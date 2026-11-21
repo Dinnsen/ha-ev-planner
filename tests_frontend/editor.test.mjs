@@ -42,7 +42,9 @@ async function withHome(name, options, run) {
     await page.evaluate(([s, admin]) => window.harness.mountPanel(s, { lang: "en", admin }).then(() => null), [state, options.admin !== false]);
     await page.waitForFunction(() => window.harness.panel.shadowRoot.querySelector(".tabs button"));
     await inside('.tabs button[data-tab="home"]').click();
-    await page.waitForFunction(() => window.harness.panel.shadowRoot.querySelector(".cscene .cs-wire"));
+    // The house is in Huset's top; an administrator moves things in the card that "Move things" opens (2.5.0b56).
+    if (options.admin !== false) await inside('[data-act="x-scene-edit"]').click();
+    await page.waitForFunction(() => window.harness.panel._scene?.el.querySelector(".cs-wire"));
     await run({ page, inside, drag, layouts, state });
     assert.deepEqual(errors, [], "nothing in the console");
     assert.deepEqual(await page.evaluate(() => window.harness.unknown), [], "every command had an answer");

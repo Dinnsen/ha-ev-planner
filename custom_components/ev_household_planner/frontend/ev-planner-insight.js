@@ -517,7 +517,7 @@ function boot(host, root) {
   const $ = (s, r = root) => r.querySelector(s), $$ = (s, r = root) => [...r.querySelectorAll(s)];
   const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const css = (n) => getComputedStyle(host).getPropertyValue(n).trim();
-  // Overview ("plan") is kept, but not shown: Forside has it (2.5.0b53). Driving is the first page.
+  // Overview ("plan") is kept, but not shown: Forside has it (2.5.0b53). Driving is the first page; the cars' week is on Charging (2.5.0b56).
   const S = { tab: "bil", car: null, view: "fan", T: null, pickTrip: null };
   const tlS = { z: 1, day: 0, left: null, at: null };
   const charts = {};
@@ -775,15 +775,6 @@ function boot(host, root) {
     <div class="tl-sheet" id="tl-sheet" hidden role="dialog" aria-modal="true" aria-labelledby="tl-sheet-h"><div class="tl-sheet-in"><div class="row"><h2 id="tl-sheet-h"></h2><button class="btn" id="tl-close">${tr("Luk", "Close")}</button></div><div id="tl-sheet-b"></div></div></div>
   <div class="panel" id="p-plan">
     <section class="card hero-card" id="hero"></section>
-    <section class="card tl-card">
-      <div class="row"><h2>${tr("Ugen for bilerne", "The cars' week")}</h2></div>
-      <div class="wkp" id="wkp"></div>
-      <div class="tl-wrap"><div class="tl-scroll" id="tl-scroll"><div id="tl"></div></div><div class="tl-y" id="tl-y" aria-hidden="true"></div><div class="tl-ctl"><button data-tlz="1" aria-label="${tr("Zoom ind", "Zoom in")}">+</button><button data-tlz="-1" aria-label="${tr("Zoom ud", "Zoom out")}">−</button><button data-tlnow aria-label="${tr("Til nu", "To now")}">${tr("nu", "now")}</button></div></div>
-      <div class="legend" id="tl-legend"></div>
-      <div class="tl-day" id="tl-day"></div>
-      <p class="small">${tr("Øverst de næste syv dage fra ugeplanen: hvad hvert batteri forventes at stå på, og hvilken dag en bil lader (felt med lyn), nat eller dag. Tallet under dagen er prisen på de timer, der lades i, ellers dagens billigste. Herunder tre uger bagud og en uge frem.", "At the top the coming seven days from the week plan: where each battery is expected to be, and the day a car charges (a field with a bolt), night or day. The figure under the day is the price of the hours it charges in, else the day's cheapest. Below, three weeks back and a week ahead.")}</p>
-    </section>
-    <div class="tl-three" id="tl-three"></div>
   </div>
   <div class="panel" id="p-bil" hidden>
     <section class="card">
@@ -813,6 +804,16 @@ function boot(host, root) {
     </div>
   </div>
   <div class="panel" id="p-lad" hidden>
+    <!-- The cars' week, from the overview, at the top of Charging (2.5.0b56) -->
+    <section class="card tl-card">
+      <div class="row"><h2>${tr("Ugen for bilerne", "The cars' week")}</h2></div>
+      <div class="wkp" id="wkp"></div>
+      <div class="tl-wrap"><div class="tl-scroll" id="tl-scroll"><div id="tl"></div></div><div class="tl-y" id="tl-y" aria-hidden="true"></div><div class="tl-ctl"><button data-tlz="1" aria-label="${tr("Zoom ind", "Zoom in")}">+</button><button data-tlz="-1" aria-label="${tr("Zoom ud", "Zoom out")}">−</button><button data-tlnow aria-label="${tr("Til nu", "To now")}">${tr("nu", "now")}</button></div></div>
+      <div class="legend" id="tl-legend"></div>
+      <div class="tl-day" id="tl-day"></div>
+      <p class="small">${tr("Øverst de næste syv dage fra ugeplanen: hvad hvert batteri forventes at stå på, og hvilken dag en bil lader (felt med lyn), nat eller dag. Tallet under dagen er prisen på de timer, der lades i, ellers dagens billigste. Herunder tre uger bagud og en uge frem.", "At the top the coming seven days from the week plan: where each battery is expected to be, and the day a car charges (a field with a bolt), night or day. The figure under the day is the price of the hours it charges in, else the day's cheapest. Below, three weeks back and a week ahead.")}</p>
+    </section>
+    <div class="tl-three" id="tl-three"></div>
     <section class="card"><div class="kpis" id="kpi-lad"></div></section>
     <section class="card"><div class="row"><h2>${tr("Hvor strømmen kom fra, og hvad den blev til", "Where the power came from, and what it became")}</h2><span class="demo">${tr("kWh på 90 dage", "kWh in 90 days")}</span></div><div class="scroll"><div id="flow" style="min-width:560px"></div></div></section>
     <div class="two">
@@ -1111,7 +1112,8 @@ function boot(host, root) {
   // A day's price against the week's other days: cheap, ordinary or dear.
   const tierOf = (v) => { const ref = PLAN.nights.map((n) => n.price).filter((x) => x != null); if (v == null || ref.length < 3) return ""; return v <= q(ref, 0.33) ? "lo" : v >= q(ref, 0.67) ? "hi" : "mid"; };
   function tidslinje() {
-    hero(); ugeplan();
+    if (S.tab === "plan") hero();
+    ugeplan();
     const Z = [1.6, 4.2, 13], w = Z[tlS.z];
     if (!ids.length) { $("#tl").innerHTML = none(tr("Ingen biler endnu.", "No cars yet.")); return; }
     const n = TL.hours.length, W = Math.round(n * w), X = (h) => (h - TL.H0) * w, rows = ids.length;
@@ -1686,7 +1688,7 @@ function boot(host, root) {
     wrap.classList.toggle("calm", calm);
     $("#tabs").innerHTML = TABS().map(([k, name]) => `<button data-tab="${k}" class="${S.tab === k ? "on" : ""}"><i></i>${name}</button>`).join("");
     for (const k of PANELS) $(`#p-${k}`).hidden = !GROUP[S.tab].includes(k);
-    const draw = { bil: biler, pris: priser, lad: ladning, laer: laering, forud: forudsigelse, plan: tidslinje };
+    const draw = { bil: biler, pris: priser, lad: () => { tidslinje(); ladning(); }, laer: laering, forud: forudsigelse, plan: tidslinje };
     for (const k of GROUP[S.tab]) draw[k]();
     if (!raf && !still) raf = requestAnimationFrame(river); else if (still) river();
   }

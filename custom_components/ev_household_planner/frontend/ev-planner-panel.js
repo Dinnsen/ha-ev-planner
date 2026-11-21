@@ -35,6 +35,8 @@ const TEXT = {
     x_theme_dark: "Mørk",
     x_theme_sky: "Himmel",
     x_wheel_cars: "Drejeskiven",
+    x_scene_edit: "Flyt ting",
+    x_scene_done: "Færdig",
     x_wheel_house: "Husets hjul",
     x_clock_title: "Husets ur",
     x_clock_house: "Huset",
@@ -942,6 +944,8 @@ const TEXT = {
     x_theme_dark: "Dark",
     x_theme_sky: "Sky",
     x_wheel_cars: "The turntable",
+    x_scene_edit: "Move things",
+    x_scene_done: "Done",
     x_wheel_house: "The house's wheel",
     x_clock_title: "The house's clock",
     x_clock_house: "House",
@@ -5902,6 +5906,16 @@ function mergeState(last, message) {
    the sky of now (moon, sun, clouds, stars, the day's sky), the ground, the pavement and the road past the
    end of the drive, street lamps at even spacing with their light falling down on the road, the neighbours'
    houses either side and cars going by. Drawn in the clay house's own metres and projection. */
+/* Huset's top (2.5.0b56): the house's labels and its editor shown in the street, at their own size. */
+const VJ_ZOOM_CSS = `
+.vj-host.live .cs-labels, .vj-host.live .cs-leaders { display: block !important; }
+.vj-host.live .cs-label { display: flex !important; transform: translate(-50%, -50%) scale(var(--lz, 1)); }
+.vj-stage > svg { pointer-events: none; }
+.vj-stage.zooming { transition: transform 1.1s cubic-bezier(.3,.75,.2,1); }
+.vj-stage.zooming .cs-label { animation: vjz-pop .6s cubic-bezier(.3,1.6,.5,1) both; animation-delay: calc(.8s + var(--k, 0) * 80ms); }
+@keyframes vjz-pop { from { opacity: 0; transform: translate(-50%, -50%) scale(calc(var(--lz, 1) * .3)); } to { opacity: 1; transform: translate(-50%, -50%) scale(var(--lz, 1)); } }
+`;
+
 const VJ_CSS = `
 .vj-stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
 .vj-stage > svg { position: absolute; left: 0; top: 0; overflow: visible; }
@@ -6564,6 +6578,8 @@ class EvPlannerPanel extends HTMLElement {
   }
 
   _setTabNow(tab) {
+    if (tab === "home" && this._tab !== "home") this._houseZoomIn = true;
+    if (tab !== "home") this._xSceneEdit = false;
     this._tab = tab;
     this._histClassic = null;
     this._sheet = null;
@@ -7166,6 +7182,9 @@ class EvPlannerPanel extends HTMLElement {
     this._watchTabBar();
     const content = this.shadowRoot.querySelector(".content");
     const view = this._viewKey();
+    // The same page drawn again stays where it was scrolled to: while the new page is built, it is shorter
+    // for a moment (the wheel is moved in after), and the browser would pull the reader up (2.5.0b56).
+    const keepTop = view === this._lastView ? content.scrollTop : null;
     if (view !== this._lastView) {
       // A new page: its clock sweeps in once.
       this._lastView = view;
@@ -7223,6 +7242,7 @@ class EvPlannerPanel extends HTMLElement {
     // Look's big picture after the small ones: painting those must not paint it in day colours.
     if (this._tab === "settings" && this._sheet === "look") this._xMountLook();
     this._sheetRestore(content, sheet);
+    if (keepTop != null && Math.abs(content.scrollTop - keepTop) > 1) content.scrollTop = keepTop;
     if (focus) content.querySelector(`[data-f="${cssId(focus)}"]`)?.focus({ preventScroll: true });
     this._renderToast();
   }
@@ -10693,6 +10713,13 @@ class EvPlannerPanel extends HTMLElement {
   _mountScene() {
     const slot = this.shadowRoot.querySelector(".scene-slot");
     if (!slot) return;
+    slot.appendChild(this._sceneObj().el);
+    this._scene.update(this._sceneModel());
+  }
+
+  /* Huset's clay house, with its labels and (for an administrator) the editor: on Huset it stands in the top's
+     street (2.5.0b56), in a card where a card asks for it. */
+  _sceneObj() {
     if (!this._scene) {
       this._scene = new ClayScene();
       this._scene.t = (key, vars) => this._t(key, vars);
@@ -10707,8 +10734,7 @@ class EvPlannerPanel extends HTMLElement {
         return true;
       };
     }
-    slot.appendChild(this._scene.el);
-    this._scene.update(this._sceneModel());
+    return this._scene;
   }
 
   /* The place the Home tab shows: the home, or another place the household has chosen to look at. */
@@ -13035,6 +13061,12 @@ class EvPlannerPanel extends HTMLElement {
       case "support-export":
         this._exportSupport();
         break;
+      case "x-scene-edit": {
+        this._xSceneEdit = !this._xSceneEdit;
+        this._render();
+        if (this._xSceneEdit) this.shadowRoot.querySelector(".x-scene-card")?.scrollIntoView({ block: "start" });
+        break;
+      }
       case "scene-label": {
         const open = (this._scene.open = this._scene.open || new Set());
         if (open.has(button.dataset.key)) open.delete(button.dataset.key);
@@ -13699,15 +13731,19 @@ Object.assign(EvPlannerPanel.prototype, {
     const root = this.shadowRoot;
     for (const slot of root.querySelectorAll(".x-street")) {
       const compact = slot.classList.contains("small");
-      const key = compact ? "_vjSmall" : "_vjBig";
-      if (!this[key]) {
+      const zoom = slot.classList.contains("zoom");
+      // On Huset the street's house is Huset's own, with its labels (2.5.0b56); while it is edited in the card,
+      // the top has a plain one.
+      const live = zoom && !this._xSceneEdit;
+      const key = compact ? "_vjSmall" : zoom ? "_vjHouse" : "_vjBig";
+      if (!live && !this[key]) {
         this[key] = new ClayScene();
         this[key].t = (k, vars) => this._t(k, vars);
       }
-      const clay = this[key];
+      const clay = live ? this._sceneObj() : this[key];
       const w = slot.clientWidth || 390, h = slot.clientHeight || (compact ? 300 : 600);
       const night = this._xNight();
-      const model = { ...this._sceneModel(), labels: [], canEdit: false, bare: true };
+      const model = live ? { ...this._sceneModel(), canEdit: false, bare: true } : { ...this._sceneModel(), labels: [], canEdit: false, bare: true };
       const house = model.house, season = model.season;
       const id = compact ? "vjs" : "vjb";
       const scale = compact ? 0.62 : 1;
@@ -13723,10 +13759,22 @@ Object.assign(EvPlannerPanel.prototype, {
       stage.innerHTML = `<svg class="vj-sky" width="${SW}" height="${SH}" aria-hidden="true">${vjSky({ night, season, w: SW, h: SH, compact, id })}</svg><svg class="vj-under" width="${SW}" height="${SH}" aria-hidden="true"></svg><div class="vj-host" style="left:${hostL}px;top:${hostT}px;width:${hostW}px"></div><svg class="vj-over" width="${SW}" height="${SH}" aria-hidden="true"></svg>`;
       // In a closed root of its own: the street's clay house is not Huset's picture (for its styles,
       // and for anything that looks for the scene on the page).
-      if (!slot._vj) slot._vj = slot.attachShadow({ mode: "closed" });
-      slot._vj.innerHTML = `<style>${CLAY_CSS}${VJ_CSS}</style>`;
+      if (!slot._vj) {
+        slot._vj = slot.attachShadow({ mode: zoom ? "open" : "closed" });
+        // Huset's labels open and close where they are, as they did in the card.
+        if (zoom) slot._vj.addEventListener("click", (event) => {
+          const label = event.target.closest?.('[data-act="scene-label"]');
+          if (!label || !this._scene) return;
+          const open = (this._scene.open = this._scene.open || new Set());
+          if (open.has(label.dataset.key)) open.delete(label.dataset.key); else open.add(label.dataset.key);
+          this._scene.relabel();
+          this._xHouseLabels(slot);
+        });
+      }
+      slot._vj.innerHTML = `<style>${CLAY_CSS}${VJ_CSS}${zoom ? VJ_ZOOM_CSS : ""}</style>`;
       slot._vj.appendChild(stage);
       const host = stage.querySelector(".vj-host");
+      if (live) host.classList.add("live");
       host.appendChild(clay.el);
       clay.view = null;
       clay.update(model);
@@ -13743,7 +13791,32 @@ Object.assign(EvPlannerPanel.prototype, {
       const gTop = hostT + 30, gFull = hostT + 150;
       stage.querySelector(".vj-under").innerHTML = `<defs><linearGradient id="${id}gr" gradientUnits="userSpaceOnUse" x1="0" y1="${gTop}" x2="0" y2="${gFull}"><stop offset="0" stop-color="${street.lawn}" stop-opacity="0"/><stop offset="1" stop-color="${street.lawn}"/></linearGradient></defs><rect x="0" y="${gTop}" width="${SW}" height="${SH - gTop}" fill="url(#${id}gr)"/>${street.under}`;
       stage.querySelector(".vj-over").innerHTML = street.over + vjClouds(night, SW, compact) + vjFront(season, SW, SH, hostT + 250);
+      if (zoom) this._xHouseZoom(slot, stage, { hostL, hostT, hostW, host, w, h });
     }
+  },
+
+  /* The camera in to the house: the house's middle to the middle of the top, larger; the labels keep their size.
+     Arriving from another page it travels there and the labels pop up one by one. */
+  _xHouseZoom(slot, stage, { hostL, hostT, hostW, host, w, h }) {
+    const Z = w > 700 ? 1.35 : 1.6;
+    const cx = hostL + hostW / 2, cy = hostT + (host.offsetHeight || hostW * 0.8) * 0.52;
+    const to = `translate(${Math.round(w / 2 - cx * Z)}px,${Math.round(h * 0.55 - cy * Z)}px) scale(${Z})`;
+    stage.style.setProperty("--lz", String(1.2 / Z));
+    this._xHouseLabels(slot);
+    if (this._houseZoomIn && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      this._houseZoomIn = false;
+      stage.style.transform = "translate(0,0) scale(1)";
+      stage.classList.add("zooming");
+      requestAnimationFrame(() => requestAnimationFrame(() => { stage.style.transform = to; }));
+      setTimeout(() => stage.classList.remove("zooming"), 2400);
+    } else {
+      this._houseZoomIn = false;
+      stage.style.transform = to;
+    }
+  },
+
+  _xHouseLabels(slot) {
+    slot._vj?.querySelectorAll(".cs-label").forEach((label, k) => label.style.setProperty("--k", String(k)));
   },
 
   // ------------------------------------------------------------------ Forside (2.5.0b52)
@@ -14090,9 +14163,28 @@ Object.assign(EvPlannerPanel.prototype, {
     const only = sites.length > 1 ? place.id : null;
     const supply = place.home || !only ? this._state.supply : place.supply;
     const places = sites.length > 1 ? `<div class="x-pills x-places">${sites.map((site) => `<button class="x-pill place${site.id === place.id ? " on" : ""}" data-act="place" data-id="${esc(site.id)}" data-f="place-${esc(site.id)}" aria-pressed="${site.id === place.id}">${esc(site.name || this._t("place_home"))}</button>`).join("")}</div>` : "";
-    const scene = `<section class="x-card x-scene-card">${places}<div class="x-house scene-slot" role="img" aria-label="${esc(this._t("home_title"))}"></div></section>`;
+    // The house is in the top: Forside's street, gone in close, its things labelled on it (2.5.0b56). An
+    // administrator who moves things does it in the card, as before, opened from the top.
+    const scene = this._xSceneEdit ? `<section class="x-card x-scene-card"><div class="x-house scene-slot" role="img" aria-label="${esc(this._t("home_title"))}"></div></section>` : "";
     const cards = [scene, place.home ? this._xWheelCard("house") : "", this._xTonightLink(only), place.home ? this._xClockCard() : "", supply ? this._xSupplyCard(supply, place.home ? null : place) : "", this._xChargersCard(only)].filter(Boolean);
-    return `${this._xSmallTop({ title: this._t("tab_home"), line: this._xLine(), art: "street" })}<div class="x-wrap x-home">${cards.join("")}</div>`;
+    return `${this._xHouseTop(places)}<div class="x-wrap x-home">${cards.join("")}</div>`;
+  },
+
+  /* Huset's top: Forside's street with the camera gone in to the house, and the house's labels (the sun, the
+     battery, the grid, the chargers and the cars) on it; coming from another page it zooms in (2.5.0b56). */
+  _xHouseTop(places = "") {
+    const night = this._xNight();
+    const line = this._xLine().split("\n")[0];
+    const edit = this._hass?.user?.is_admin ? `<div class="x-pills"><button class="x-glass x-pill${this._xSceneEdit ? " on" : ""}" data-act="x-scene-edit" data-f="x-scene-edit" aria-pressed="${!!this._xSceneEdit}"><span>${esc(this._t(this._xSceneEdit ? "x_scene_done" : "x_scene_edit"))}</span></button></div>` : "";
+    return `<header class="x-top front house ${night ? "night" : "day"}" aria-label="${esc(this._t("tab_home"))}">
+      <div class="x-street big zoom" role="img" aria-label="${esc(this._t("home_title"))}"></div>
+      <div class="x-fade" aria-hidden="true"></div>
+      <div class="x-in">
+        <div class="x-dock"></div>
+        <div class="x-hello"><h1>${esc(this._t("tab_home"))}</h1>${line ? `<p>${esc(line)}</p>` : ""}${places}${edit}</div>
+      </div>
+      <div class="x-tabs x-in"></div>
+    </header>`;
   },
 
   /* "Bilerne i nat": the cars by the charger, each one's level and what it does tonight; it opens Biler. */
@@ -18105,6 +18197,7 @@ button.x-card { font: inherit; text-align: left; cursor: pointer; width: 100%; }
 .x-week .x-head h2 { white-space: nowrap; }
 /* 2.5.0b52 Vejen: the street in the tops, Forside, Mere. */
 .x-street { position: absolute; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; }
+.x-street.zoom { pointer-events: auto; }
 /* The front page's top: the street behind the greeting, fading into the page under the first card. */
 .x-top.front { height: calc(600px + var(--evp-safe-top)); background: var(--x-bg); }
 .x-top.front .x-fade { position: absolute; inset: 0; z-index: 1; pointer-events: none; background: linear-gradient(180deg, rgba(5,10,30,.35) 0%, rgba(11,16,32,0) 26%, rgba(11,16,32,0) 64%, color-mix(in srgb, var(--x-bg) 60%, transparent) 84%, var(--x-bg) 100%); }
@@ -18156,8 +18249,8 @@ button.x-card { font: inherit; text-align: left; cursor: pointer; width: 100%; }
 /* Drejeskiven and Husets hjul (2.5.0b55): the wheel draws itself; the card only holds it */
 .x-wheel-card { gap: 8px; padding-top: 6px; overflow: hidden; }
 .x-wheel-card.house { padding-top: 16px; }
-.x-wheel-host { min-height: 380px; }
-.x-wheel-card.house .x-wheel-host { min-height: 420px; }
+.x-wheel-host { min-height: 320px; }
+.x-wheel-card.house .x-wheel-host { min-height: 380px; }
 ev-planner-wheel { display: block; }
 
 /* Husets ur (2.5.0b55) */

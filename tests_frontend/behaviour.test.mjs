@@ -254,8 +254,9 @@ test("a plan on the price forecast says so, and a button makes it from the known
 
 test("each place has its own picture and its own house", async () => {
   await withPanel("two-chargers", {}, async ({ page, tap, touch, read, calls, waitForCall, push, state }) => {
-    const scene = () => page.evaluate(() => window.harness.panel.shadowRoot.querySelector(".cscene svg.cs-main")?.innerHTML || "");
-    const count = (selector) => page.evaluate((s) => window.harness.panel.shadowRoot.querySelectorAll(s).length, selector);
+    const scene = () => page.evaluate(() => window.harness.panel._scene?.el.querySelector("svg.cs-main")?.innerHTML || "");
+    // The house is in Huset's top now (2.5.0b56): counted in the scene itself.
+    const count = (selector) => page.evaluate((s) => window.harness.panel._scene?.el.querySelectorAll(s.replace(".cscene ", "")).length ?? 0, selector);
     await tap('.tabs button[data-tab="home"]');
     // The home is shown first: its two chargers, and not the summer house's.
     assert.equal(await read('[data-act="place"][data-id="home"]', "aria-pressed"), "true");
@@ -263,7 +264,7 @@ test("each place has its own picture and its own house", async () => {
     const home = await scene();
 
     await tap('[data-act="place"][data-id="summer"]');
-    await page.waitForFunction((was) => window.harness.panel.shadowRoot.querySelector(".cscene svg.cs-main")?.innerHTML !== was, home, { timeout: 5000 });
+    await page.waitForFunction((was) => window.harness.panel._scene?.el.querySelector("svg.cs-main")?.innerHTML !== was, home, { timeout: 5000 });
     assert.equal(await read('[data-act="place"][data-id="summer"]', "aria-pressed"), "true");
     assert.equal(await count(".cscene .cs-charger"), 1, "the summer house has its one charger");
     assert.equal(await count(".cscene .cs-car"), 0, "and no car is there");
@@ -292,7 +293,7 @@ test("each place has its own picture and its own house", async () => {
 
 test("the house's look is stored, and the house is drawn again when it changes", async () => {
   await withPanel("shared-supply", {}, async ({ page, tap, touch, read, calls, waitForCall, push, state }) => {
-    const scene = () => page.evaluate(() => window.harness.panel.shadowRoot.querySelector(".cscene svg.cs-main")?.innerHTML || "");
+    const scene = () => page.evaluate(() => window.harness.panel._scene?.el.querySelector("svg.cs-main")?.innerHTML || "");
     await tap('.tabs button[data-tab="home"]');
     const classic = await scene();
     assert.ok(classic.includes("cs-wire"), "the classic house is drawn");
@@ -317,7 +318,7 @@ test("the house's look is stored, and the house is drawn again when it changes",
 
     // And back, while the Home tab is open: Home Assistant sends only what changed.
     await page.evaluate((settings) => window.harness.patch({ patch: { now: window.harness.state.now, settings } }), { ...state.settings, house: "classic" });
-    await page.waitForFunction((was) => window.harness.panel.shadowRoot.querySelector(".cscene svg.cs-main")?.innerHTML !== was, angle, { timeout: 5000 });
+    await page.waitForFunction((was) => window.harness.panel._scene?.el.querySelector("svg.cs-main")?.innerHTML !== was, angle, { timeout: 5000 });
     assert.equal(await scene(), classic, "the classic house is back");
   });
 });
@@ -689,11 +690,11 @@ test("on a phone Insight's row of pages sits above the floating tab bar", async 
 
 test("each page has its own picture in the top: the street, the cars, the price landscape", async () => {
   await withPanel("shared-supply", { size: { width: 390, height: 844 }, lang: "da" }, async ({ page }) => {
-    const top = () => page.evaluate(() => { const t = window.harness.panel.shadowRoot.querySelector(".content .x-top"); return [...t.classList].filter((c) => c.startsWith("art-") || c === "front").join() + (t.querySelector(".x-street") ? "+street" : ""); });
+    const top = () => page.evaluate(() => { const t = window.harness.panel.shadowRoot.querySelector(".content .x-top"); return [...t.classList].filter((c) => c.startsWith("art-") || c === "front" || c === "house").join() + (t.querySelector(".x-street") ? "+street" : ""); });
     assert.equal(await top(), "front+street");
     const seen = [];
     for (const tab of ["home", "cars", "history"]) { await page.evaluate((t) => window.harness.panel._setTab(t), tab); seen.push(await top()); }
-    assert.deepEqual(seen, ["art-street+street", "art-cars", "art-prices"], "no two pages share a picture");
+    assert.deepEqual(seen, ["front,house+street", "art-cars", "art-prices"], "Huset goes in to the house in Forside's street; the others have their own picture");
     assert.equal(await page.evaluate(() => window.harness.panel.shadowRoot.querySelectorAll(".x-art.prices .x-artridge").length), 1, "the price landscape has its ridge");
   });
 });
@@ -926,6 +927,9 @@ test("Insight's page shows the evening, the cars, the prices, the charging, the 
     assert.match(await inside((root) => root.querySelector("#hero .hcue").textContent), /Tesla/);
     assert.match(await inside((root) => root.querySelector("#hero").textContent), /Mercedes charges/);
     assert.equal(await inside((root) => root.querySelectorAll("#hero .hstep").length), 0, "no steps under the picture");
+    // The cars' week and its three answers are at the top of Charging (2.5.0b56).
+    await page.evaluate(() => { window.harness.panel.shadowRoot.querySelector("ev-planner-insight").tab = "lad"; });
+    assert.equal(await inside((root) => root.querySelector("#p-lad .tl-card") && !root.querySelector("#p-lad").hidden), true, "the cars' week is on Charging");
     assert.equal(await inside((root) => root.querySelectorAll(".tl-q").length), 3);
     assert.match(await inside((root) => root.querySelector(".tl-q b").textContent), /Tesla/);
     // The week for the cars: seven days from the week plan, each car's level, and a bolt on the car that charges tonight.
@@ -976,6 +980,8 @@ test("Insight's page shows the evening, the cars, the prices, the charging, the 
     assert.equal(await inside((root) => root.querySelectorAll("#sum-wk rect").length), 13);
     // A trip made often is given a name: kept with the settings by the car and how far it goes, and shown at once.
     // A tap on the place on the map chooses it, with its name ready to be written.
+    // The map in the middle of the screen, not under the sticky row of pages.
+    await inside((root) => root.querySelector("#map").scrollIntoView({ block: "center" }));
     await page.locator("ev-planner-panel ev-planner-insight #map g[data-mp]").first().click({ force: true });
     assert.match(await inside((root) => root.querySelector("#trip .facts").textContent), /2×driven in 90 days/);
     // The ten places driven to most, and the box folds away.
@@ -1050,7 +1056,7 @@ test("Insight's page shows the evening, the cars, the prices, the charging, the 
     assert.ok(await inside((root) => root.querySelectorAll("#tl-sheet .strip i").length > 80));
     await tap("ev-planner-insight #tl-close");
     // An answer opens a sheet; from it the history is one tap away, with a way back to where one was.
-    await overview();
+    await page.evaluate(() => { window.harness.panel.shadowRoot.querySelector("ev-planner-insight").tab = "lad"; });
     await tap('ev-planner-insight .tl-q[data-tlsheet="kost"]');
     assert.equal(await inside((root) => root.querySelector("#tl-sheet").hidden), false);
     await tap('ev-planner-insight #tl-sheet [data-open="history"]');
@@ -1140,7 +1146,7 @@ test("the house on Home has the light of now: dark before the sun is known in a 
   const state = fixture("shared-supply");
   await withPanel(state, { size: DESKTOP }, async ({ page, tap }) => {
     await tap('.tabs button[data-tab="home"]');
-    const look = () => page.evaluate(() => window.harness.panel.shadowRoot.querySelector(".cscene").classList.contains("is-dark"));
+    const look = () => page.evaluate(() => window.harness.panel._scene.el.classList.contains("is-dark"));
     // The app opens in dark mode before Home Assistant has told the sun: the house is drawn at night, not white.
     await page.evaluate(() => {
       const panel = window.harness.panel, states = { ...panel._hass.states };
@@ -1209,8 +1215,9 @@ test("Forside has the big top: the date, a greeting and the street; Huset and th
     assert.ok(await page.evaluate(() => window.harness.panel.shadowRoot.querySelector(".x-top.front .x-dock .bar .prof")), "the profile is in the top");
     await tap('.tabs button[data-tab="home"]');
     assert.equal(await read('.tabs button[data-tab="home"] span'), "Huset");
-    assert.ok(await page.evaluate(() => window.harness.panel.shadowRoot.querySelector(".x-top.small.street .x-street.small")), "Huset has the small top with the street");
-    assert.ok(await page.evaluate(() => window.harness.panel.shadowRoot.querySelector(".x-scene-card .scene-slot .cscene")), "the house is drawn in its own card");
+    assert.ok(await page.evaluate(() => window.harness.panel.shadowRoot.querySelector(".x-top.front.house .x-street.big.zoom")), "Huset has Forside's street in its top, gone in to the house");
+    assert.ok(await page.evaluate(() => window.harness.panel.shadowRoot.querySelector(".x-top.house .x-street.zoom").shadowRoot.querySelector(".vj-host.live .cscene .cs-label")), "the house and its labels are in the top");
+    assert.equal(await page.evaluate(() => window.harness.panel.shadowRoot.querySelector(".x-scene-card")), null, "no card of its own");
     await tap('.tabs button[data-tab="cars"]');
     assert.equal(await read(".x-top.small h1"), "Biler");
     assert.equal(await page.evaluate(() => window.harness.panel.shadowRoot.querySelectorAll(".x-rib i").length), 0, "no price dots in the small top");

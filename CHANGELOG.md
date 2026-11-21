@@ -2,6 +2,18 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
+## [2.5.0b56] - 2026-11-21
+
+### Changed
+- **Drejeskiven and Husets hjul are the day's clock**: the ring is 24 hours with 00 at the top, 06 to the right, 12 at the bottom and 18 to the left, a hand at now, and the next 24 hours all round it. The long labels are gone: a bolt in the car's colour where it starts charging and a flag where it leaves, each with its hour; a tap on a sign or on an hour of the ring says what it is in a small bubble (the price, who charges). Look ahead is gone, so nothing changes while you read. The charger's display is short (⚡ 10.8 kW, ⚡ at 04, Free); the moon and the sun are not drawn on the wheels.
+- **Husets hjul**: a larger house (a thinner ring, the camera closer) and only a row of small tiles under it; Next and The next 36 hours are gone.
+- **Huset's top is Forside's street, gone in to the house**: coming from another page the camera travels in and the house's labels (the sun, the battery, the grid, the heat pump, the chargers, the cars) pop up on it, and open with a tap as before. The card with the house is gone; an administrator opens it with Move things in the top to move things and wires.
+- **The cars' week from Learning's overview** (three weeks back and a week ahead, scrolled sideways, with the week plan over it) is at the top of Learning's Charging.
+
+### Fixed
+- **The cars on the wheels faced the wrong way**: the clay body was drawn back to front, so the red lights were where the bonnet looked to be. The bonnet and the headlights are at the front now.
+- **A page jumped up by itself after a while**: when new data came, the page was drawn again and was shorter for a moment while the wheel was put back in, and the browser pulled the reader up. The page now stays where it was scrolled to.
+
 ## [2.5.0b55] - 2026-11-21
 
 ### Added

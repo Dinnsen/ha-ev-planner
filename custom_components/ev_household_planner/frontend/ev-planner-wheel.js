@@ -1,7 +1,7 @@
 /* Drejeskiven and Husets hjul (2.5.0b55): the household on a turntable in EV Planner's clay world, the next 36 hours
    as a ring round it. Drejeskiven on Forside has the cars, each with a track in the ring; Husets hjul on Huset has
    the whole house in its design from Husets billede, with the sun, the battery, the heat pump and the cars, and the
-   energy running between them as light. Both turn slowly, and a drag across them looks ahead in time.
+   energy running between them as light. Both turn slowly; the ring is the day's clock (2.5.0b56).
    The panel hands each its model (the prices, the cars' plans and departures, the house now) and is told what
    was tapped by an "evp-wheel" event; nothing here changes anything in Home Assistant. */
 
@@ -128,8 +128,11 @@ function World(ctx, ox, oy, s, light, spin = 0) {
     sedan: { L: 4.7, W: 1.84, belt: .95, wheels: [1.0, 3.8], r: .34, pts: [[0, .3, .12], [0, .62, .15], [.3, .78, .08], [1.0, .86, .05], [1.55, 1.08, .15], [2.15, 1.42, .25], [3.0, 1.44, .26], [3.5, 1.3, .23], [3.95, 1.0, .14], [4.5, .9, .1], [4.7, .72, .14], [4.66, .32, .13]] },
     suv: { L: 4.68, W: 1.9, belt: 1.12, wheels: [1.0, 3.8], r: .38, pts: [[0, .36, .12], [0, .96, .12], [.2, 1.06, .07], [.65, 1.12, .06], [.95, 1.6, .18], [1.35, 1.7, .21], [3.95, 1.7, .21], [4.2, 1.28, .12], [4.6, 1.14, .09], [4.68, .92, .11], [4.66, .38, .12]] },
   };
+  // The profiles were drawn from the nose; the car's front is +x, so they are turned round once: the long bonnet
+  // and the headlights go to the front, the boot and the red lights to the back (2.5.0b56).
+  const TURNED = Object.fromEntries(Object.entries(PROFILES).map(([k, p]) => [k, { ...p, wheels: p.wheels.map((w) => p.L - w).reverse(), pts: p.pts.map(([px, pz, pi]) => [p.L - px, pz, pi]).reverse() }]));
   function car(x, y, c, o = {}) {
-    const pf = PROFILES[c.kind] || PROFILES.sedan, Lc = pf.L, Wc = pf.W, rot = o.rot || 0, alpha = o.alpha;
+    const pf = TURNED[c.kind] || TURNED.sedan, Lc = pf.L, Wc = pf.W, rot = o.rot || 0, alpha = o.alpha;
     const rx = x + Lc / 2, ry = y + Wc / 2, cs = Math.cos(rot), sn = Math.sin(rot);
     const z0 = o.z || 0, T = (px, py, pz) => [rx + (px - Lc / 2) * cs - (py - Wc / 2) * sn, ry + (px - Lc / 2) * sn + (py - Wc / 2) * cs, pz + z0];
     const paint = hexRgb(c.paint), glassRgb = [38, 48, 72], d0 = o.depth ?? D(rx, ry);
@@ -234,23 +237,13 @@ function sky(ctx, w, h, light, t, stars = true) {
   ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
   if (light.night && stars) for (let i = 0; i < 44; i++) { ctx.fillStyle = `rgba(255,255,255,${.25 + .4 * Math.abs(Math.sin(t * .0015 + i * 1.3))})`; ctx.fillRect((i * 83.7) % w, (i * 41.9) % (h * .55), 1.3, 1.3); }
 }
-function moonOrSun(ctx, x, y, light, r = 14) {
-  if (light.night) {
-    ctx.fillStyle = "rgba(255,243,207,.14)"; ctx.beginPath(); ctx.arc(x, y, r * 2, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = "#fff3cf"; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = css(light.top); ctx.beginPath(); ctx.arc(x + r * .45, y - r * .25, r * .9, 0, Math.PI * 2); ctx.fill();
-  } else {
-    const g = ctx.createRadialGradient(x, y, 2, x, y, r * 3.2); g.addColorStop(0, "rgba(255,240,190,1)"); g.addColorStop(.3, "rgba(255,214,107,.8)"); g.addColorStop(1, "rgba(255,214,107,0)");
-    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r * 3.2, 0, Math.PI * 2); ctx.fill();
-  }
-}
 function roundRect(ctx, x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
 
 /* A canvas at the screen's sharpness, drawn only while it is seen. Its height is read once: setting cv.height
    writes the attribute back, and a phone fires resize on every scroll. */
 const reduce = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 function stage(cv, draw) {
-  let S = null, seen = true, raf = 0;
+  let S = null, seen = true, raf = 0, last = -1e9;
   const H = Number(cv.getAttribute("height")) || 400;
   cv.style.height = `${H}px`;
   const size = () => { const r = cv.getBoundingClientRect(), dpr = Math.min(2.5, devicePixelRatio || 1); if (S && Math.abs(S.w - r.width) < 1) return; cv.width = Math.round(r.width * dpr); cv.height = Math.round(H * dpr); const ctx = cv.getContext("2d"); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); S = { ctx, w: r.width, h: H }; };
@@ -259,6 +252,9 @@ function stage(cv, draw) {
     // a wheel taken off the page (another tab) stops; it starts again when it is seen
     if (!cv.isConnected) return;
     if (!S || Math.abs(cv.clientWidth - S.w) >= 1) size();
+    // about 30 pictures a second are enough for a slow turn, and spare a phone's battery
+    if (!reduce && seen && t - last < 30) { raf = requestAnimationFrame(loop); return; }
+    last = t;
     if (S.w > 0) { S.ctx.clearRect(0, 0, S.w, S.h); try { draw(S, t); } catch (err) { console.error("EV Planner: the wheel", err); return; } }
     if (!reduce && seen) raf = requestAnimationFrame(loop);
   };
@@ -531,14 +527,17 @@ function drawDesign(Wd, L, o) {
   });
 }
 
+/* The clock's 00: at the top of the screen, which on the disc is the far side, the direction (-1, -1). */
+const CLOCK0 = -Math.PI * 3 / 4;
+
 /* ---------- the words */
 const TEXT = {
   da: {
-    now: "NU", span_now: "nu", ahead: "Se frem", ahead_now: "nu", back: "Nu", ahead_hint: "Sådan ser det ud da · træk tilbage for nu",
+    now: "NU", span_now: "nu", ahead_now: "nu",
     today: "i dag", tomorrow: "i morgen", after: "i overmorgen",
     out: "{car} ude", out_till: "{car} ude · hjem {t}", leaves: "{car} kører {t}", leaves_pct: "{car} kører {t} · {pct}",
     charges: "{car} lader {span}", charges_to: "{car} lader {span} → {pct}",
-    holo_live: "{car} · {kw} · {price}", holo_plan: "{car} lader · {price}", holo_wait: "{car} venter på billig strøm", holo_free: "Laderen er ledig",
+    holo_live: "⚡ {kw}", holo_plan: "⚡ {price}", holo_wait: "⚡ kl. {t}", holo_idle: "⚡ i kablet", holo_free: "Ledig",
     all_ok: "Alt er klar", missing: "Noget mangler", is_charging: "{car} lader", is_plugged: "{car} er i kablet", none_charging: "Ingen lader",
     tier_lo: "billigt", tier_mid: "normalt", tier_hi: "dyrt", is_tier: "{price} er {tier}",
     st_charging: "lader", st_plugged: "i kablet", st_home: "hjemme", st_out: "ude",
@@ -555,15 +554,15 @@ const TEXT = {
     own_battery: "Batteriet styres af sig selv, ikke af EV Planner. Her er det lige nu.", own_heat: "Varmepumpen styres af sig selv, ikke af EV Planner. Her er den lige nu.",
     own_grid: "Nettet tager det, sol og batteri ikke dækker. Kanten af skiven lyser i timens pris.", own_sun: "Solen efter Energi-dashboardets prognose.",
     one_cable: "Én lader til to biler: den bil, der sidder i kablet, beholder det om natten.", inside: "{t}",
-    label_cars: "Drejeskiven: bilerne på en skive, ringen om den er de næste 36 timer. Træk til siden for at se frem. Tryk på en bil for dens plan.",
-    label_house: "Husets hjul: huset på en skive, ringen om den er de næste 36 timer. Træk til siden for at se frem. Tryk på en ting for at se den.",
+    label_cars: "Drejeskiven: bilerne på en skive, ringen om den er døgnets ur med de næste 24 timer. Tryk på et tegn eller en time for at se den, på en bil for dens plan.",
+    label_house: "Husets hjul: huset på en skive, ringen om den er døgnets ur med de næste 24 timer. Tryk på en time eller en ting for at se den.",
   },
   en: {
-    now: "NOW", span_now: "now", ahead: "Look ahead", ahead_now: "Now", back: "Now", ahead_hint: "How it will look · drag back for now",
+    now: "NOW", span_now: "now", ahead_now: "Now",
     today: "today", tomorrow: "tomorrow", after: "the day after",
     out: "{car} out", out_till: "{car} out · home {t}", leaves: "{car} leaves {t}", leaves_pct: "{car} leaves {t} · {pct}",
     charges: "{car} charges {span}", charges_to: "{car} charges {span} → {pct}",
-    holo_live: "{car} · {kw} · {price}", holo_plan: "{car} charges · {price}", holo_wait: "{car} waits for cheap power", holo_free: "The charger is free",
+    holo_live: "⚡ {kw}", holo_plan: "⚡ {price}", holo_wait: "⚡ at {t}", holo_idle: "⚡ plugged in", holo_free: "Free",
     all_ok: "All ready", missing: "Something is short", is_charging: "{car} charges", is_plugged: "{car} is plugged in", none_charging: "Nothing charges",
     tier_lo: "cheap", tier_mid: "normal", tier_hi: "dear", is_tier: "{price} is {tier}",
     st_charging: "charging", st_plugged: "plugged in", st_home: "home", st_out: "out",
@@ -580,8 +579,8 @@ const TEXT = {
     own_battery: "The battery runs itself, not EV Planner. This is it now.", own_heat: "The heat pump runs itself, not EV Planner. This is it now.",
     own_grid: "The grid gives what the sun and the battery do not. The disc's edge glows in the hour's price.", own_sun: "The sun by the Energy dashboard's forecast.",
     one_cable: "One charger for two cars: the car on the cable keeps it through the night.", inside: "{t}",
-    label_cars: "The turntable: the cars on a disc, the ring round it the next 36 hours. Drag sideways to look ahead. Tap a car for its plan.",
-    label_house: "The house's wheel: the house on a disc, the ring round it the next 36 hours. Drag sideways to look ahead. Tap a thing to see it.",
+    label_cars: "The turntable: the cars on a disc, the ring round it the day's clock with the next 24 hours. Tap a sign or an hour to see it, a car for its plan.",
+    label_house: "The house's wheel: the house on a disc, the ring round it the day's clock with the next 24 hours. Tap an hour or a thing to see it.",
   },
 };
 const fill = (s, v = {}) => s.replace(/\{(\w+)\}/g, (_m, k) => (v[k] ?? ""));
@@ -649,12 +648,11 @@ class EvPlannerWheel extends HTMLElement {
 
   set model(m) {
     const first = !this.m;
-    const offset = this.st.V != null && this.st.T != null ? this.st.V - this.st.T : 0;
     const before = this.m ? new Set(this._ids()) : null;
     this.m = m;
     this._prepare();
     this.st.T = m.nowH;
-    this.st.V = m.nowH + clamp(offset, 0, 35.5);
+    this.st.V = m.nowH;
     if (before) for (const id of this._ids()) if (!before.has(id)) this.st.born[id] = performance.now();
     if (this.st.focus && !this._ids().includes(this.st.focus) && this.st.focus !== "grid" && this.st.focus !== "sun") this.st.focus = null;
     if (first) this._build();
@@ -748,58 +746,33 @@ class EvPlannerWheel extends HTMLElement {
   _build() {
     const root = this.shadowRoot;
     root.innerHTML = `<style>${WHEEL_CSS}</style>
-      <canvas height="${this.mode === "house" ? 420 : 380}" role="img"></canvas>
-      <div class="scrub"><label for="ahead"></label><input id="ahead" type="range" min="0" max="35" step="0.25" value="0"><output></output><button type="button" class="back" hidden></button></div>
-      <div class="legend"></div>
+      <canvas height="${this.mode === "house" ? 380 : 320}" role="img"></canvas>
       <div class="pills"></div>
-      <div class="box detail" hidden></div>
-      <div class="box nextbox"><h3></h3><ol class="next"></ol></div>
-      <div class="box daybox" hidden><h3></h3><div class="day"></div></div>`;
+      <div class="box detail" hidden></div>`;
     const cv = root.querySelector("canvas");
     this.cv = cv;
     this._S = stage(cv, (S, t) => this._draw(S, t));
-    root.querySelector("#ahead").addEventListener("input", (e) => this._view(this.st.T + Number(e.target.value)));
-    root.querySelector(".back").addEventListener("click", () => this._view(this.st.T));
     root.querySelector(".pills").addEventListener("click", (e) => { const b = e.target.closest(".pill"); if (b) this._focus(this.st.focus === b.dataset.id ? null : b.dataset.id); });
     root.querySelector(".detail").addEventListener("click", (e) => { const b = e.target.closest("button[data-a]"); if (b) this._act(b.dataset.a, b.dataset.id); });
-    cv.addEventListener("pointerdown", (e) => { this.st.drag = { x: e.clientX, y: e.clientY, V: this.st.V, moved: false }; });
-    cv.addEventListener("pointermove", (e) => {
-      const d = this.st.drag; if (!d) return;
-      const dx = e.clientX - d.x;
-      if (!d.moved && Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(e.clientY - d.y)) { d.moved = true; try { cv.setPointerCapture(e.pointerId); } catch (_err) { /* a mouse */ } }
-      if (d.moved) this._view(clamp(d.V + (dx / (cv.clientWidth || 1)) * 22, this.st.T, this.st.T + 35.5));
-    });
+    // A tap, not a drag: the page still scrolls under a finger that moves (2.5.0b56).
+    cv.addEventListener("pointerdown", (e) => { this.st.drag = { x: e.clientX, y: e.clientY, moved: false }; });
+    cv.addEventListener("pointermove", (e) => { const d = this.st.drag; if (d && Math.hypot(e.clientX - d.x, e.clientY - d.y) > 8) d.moved = true; });
     cv.addEventListener("pointercancel", () => { this.st.drag = null; });
     cv.addEventListener("pointerup", (e) => {
       const d = this.st.drag; this.st.drag = null; if (!d || d.moved) return;
-      const r = cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
-      const hit = this.st.hits.map(([id, hx, hy]) => [id, Math.hypot(hx - x, hy - y)]).sort((a, b) => a[1] - b[1])[0];
-      this._focus(hit && hit[1] < (this.mode === "house" ? 40 : 70) ? (this.st.focus === hit[0] ? null : hit[0]) : null);
+      const r = cv.getBoundingClientRect();
+      this._tap(e.clientX - r.left, e.clientY - r.top);
     });
   }
-  _view(h) { this.st.V = h; this._ui(); this._S.redraw(); }
   _focus(id) { this.st.focus = id; this._ui(); this._S.redraw(); }
-  _act(a, id) {
-    if (this.st.V > this.st.T + .01) this._view(this.st.T);
-    this.dispatchEvent(new CustomEvent("evp-wheel", { detail: { act: a, id }, bubbles: true, composed: true }));
-  }
+  _act(a, id) { this.dispatchEvent(new CustomEvent("evp-wheel", { detail: { act: a, id }, bubbles: true, composed: true })); }
 
   _ui() {
-    const root = this.shadowRoot, m = this.m, T = this.st.T, V = this.st.V;
+    const root = this.shadowRoot, m = this.m, V = this.st.T;
     if (!root.querySelector(".pills")) return;
     this.cv.setAttribute("aria-label", this._t(this.mode === "house" ? "label_house" : "label_cars"));
-    root.querySelector("label").textContent = this._t("ahead");
-    root.querySelector("#ahead").value = String(V - T);
-    root.querySelector("output").textContent = V <= T + .01 ? this._t("ahead_now") : this._when(V);
-    const back = root.querySelector(".back"); back.textContent = this._t("back"); back.hidden = V <= T + .01;
-    root.querySelector(".legend").innerHTML = [["price", "linear-gradient(90deg,#3ee08f,#f5b94a,#ff7a6b)", this._t("price")], ...this._tracks().map((id) => [id, this._colorOf(id), this._nameOf(id)])].map(([, c, n]) => `<span style="--c:${c}"><i></i>${escH(n)}</span>`).join("");
     const pills = this.mode === "house" ? [...(m.house?.sun ? ["sun"] : []), ...(m.house?.battery ? ["battery"] : []), ...(m.house?.heat ? ["heat"] : []), ...m.cars.map((c) => c.id), "grid"] : m.cars.map((c) => c.id);
     root.querySelector(".pills").innerHTML = pills.map((id) => this._pill(id, V)).join("");
-    root.querySelector(".nextbox h3").textContent = this._t("next");
-    root.querySelector(".next").innerHTML = this._nextList(V);
-    const day = root.querySelector(".daybox");
-    day.hidden = this.mode !== "house";
-    if (this.mode === "house") { day.querySelector("h3").textContent = this._t("day36"); day.querySelector(".day").innerHTML = this._dayBox(); }
     this._detail();
   }
   _pill(id, V) {
@@ -819,40 +792,8 @@ class EvPlannerWheel extends HTMLElement {
     const cars = this.m.cars.reduce((t, c) => t + (this._charging(c, V) ? c.power || 11 : 0), 0);
     return (Number.isFinite(H.houseKw) ? H.houseKw : .6) + cars - this._sunAt(V);
   }
-  _nextList(V) {
-    const items = [];
-    for (const c of this.m.cars) {
-      for (const x of c.charges) if (x.a > V + .05) items.push({ h: x.a, c: c.color, b: `${this._short(c)} · ${Number.isFinite(x.level) ? this._t("s_charge_to", { pct: this._pct(x.level) }) : this._t("s_charge")}`, s: `${this._tt(x.a)}–${this._tt(x.b)} · ${this._price(this._priceAt(x.a))}` });
-      for (const d of c.deps) if (d.h > V) items.push({ h: d.h, c: c.color, b: `${this._short(c)} · ${this._t("s_leaves")}`, s: this._t("s_with", { pct: this._pct(this._level(c, d.h - .01)) }) });
-    }
-    if (this.mode === "house") for (const p of this._periods("sun")) if (p.a > V + .05) items.push({ h: p.a, c: "#ffd45c", b: this._t("s_sun"), s: this._t("s_sun_detail", { kwh: p.kwh, t: this._tt(p.top) }) });
-    const list = items.filter((x) => x.h < this.st.T + 36).sort((a, b) => a.h - b.h).slice(0, 3);
-    if (!list.length) return `<li><time>–</time><b>${escH(this._t("nothing"))}</b></li>`;
-    return list.map((x) => `<li style="--c:${x.c}"><time>${escH(this._when(x.h))}</time><b>${escH(x.b)}</b><span>${escH(x.s)}</span></li>`).join("");
-  }
-  _dayBox() {
-    const T = this.st.T, rows = [];
-    const sun = this._periods("sun").reduce((t, p) => t + parseFloat(String(p.kwh).replace(",", ".")), 0);
-    if (this.m.house?.sun?.hours) rows.push(["#ffd45c", `${this.m.num(sun, sun < 10 ? 1 : 0)} kWh`, this._t("r_sun")]);
-    for (const c of this.m.cars) {
-      let kwh = 0, cost = 0;
-      for (const x of c.charges) if (x.b > T && x.a < T + 36) { kwh += Number(x.kwh) || 0; cost += Number(x.cost) || 0; }
-      if (kwh > 0) rows.push([c.color, `${this.m.num(kwh, 0)} kWh`, this._t("r_car", { car: this._short(c), price: this._price(cost / kwh) })]);
-    }
-    const hours = [];
-    for (let h = Math.floor(T) + 1; h < T + 36; h++) { const p = this._priceAt(h); if (p != null) hours.push([h, p]); }
-    if (hours.length > 3) {
-      const best = (sign) => { let bi = 0, bv = Infinity; for (let i = 0; i + 1 < hours.length; i++) { const v = sign * (hours[i][1] + hours[i + 1][1]); if (hours[i + 1][0] === hours[i][0] + 1 && v < bv) { bv = v; bi = i; } } return hours[bi]; };
-      const lo = best(1), hi = best(-1);
-      rows.push(["#3ee08f", this._price(lo[1]), this._t("r_cheap", { span: `${this._relP(lo[0])}${this._tt(lo[0])}–${this._tt(lo[0] + 2)}` })]);
-      rows.push(["#ff7a6b", this._price(hi[1]), this._t("r_dear", { span: `${this._relP(hi[0])}${this._tt(hi[0])}–${this._tt(hi[0] + 2)}` })]);
-    }
-    if (Number.isFinite(this.m.house?.houseKw)) rows.push(["#9fb4ff", this._kw(this.m.house.houseKw), this._t("r_house")]);
-    return rows.map(([c, v, s]) => `<div style="--c:${c}"><i></i><b>${escH(v)}</b><span>${escH(s)}</span></div>`).join("");
-  }
   _detail() {
-    const box = this.shadowRoot.querySelector(".detail"), id = this.st.focus, V = this.st.V, m = this.m;
-    this.shadowRoot.querySelector(".nextbox").hidden = !!id;
+    const box = this.shadowRoot.querySelector(".detail"), id = this.st.focus, V = this.st.T, m = this.m;
     if (!id) { box.hidden = true; box.innerHTML = ""; return; }
     const c = m.cars.find((x) => x.id === id), col = this._colorOf(id);
     let html = "";
@@ -901,15 +842,17 @@ class EvPlannerWheel extends HTMLElement {
     return n;
   }
 
-  /* ---------- drawing: the disc and the ring are shared; what stands on the disc is each mode's own */
+  /* ---------- drawing: the disc and its clock are shared; what stands on the disc is each mode's own.
+     The ring is a 24-hour clock (2.5.0b56): 00 at the top, 06 to the right, 12 at the bottom, 18 to the left,
+     a hand at now, and the next 24 hours all round it; small signs on it say when a car charges and leaves. */
   _draw(S, t) {
     const st = this.st, m = this.m;
     if (!m || st.T == null) return;
     const { ctx, w, h } = S, dt = st.last ? Math.min(.05, (t - st.last) / 1000) : 0; st.last = t;
-    const V = st.V, light = lightAt(V, m.rise ?? 8, m.set ?? 16), house = this.mode === "house";
+    const V = st.T, light = lightAt(V, m.rise ?? 8, m.set ?? 16), house = this.mode === "house";
     const RAD = house ? this.G.RAD : 5.4, sc = RAD / (house ? 6.6 : 5.4);
     // the camera: in to the chosen thing, out again when nothing is chosen
-    let want = { z: house ? 1.18 : 1, x: 0, y: 0 };
+    let want = { z: house ? 1.22 : 1, x: 0, y: 0 };
     if (st.focus) {
       const p = house ? this._nodes()[st.focus === "grid" ? "hub" : st.focus] : this._spot(st.focus);
       if (p) { const c = Math.cos(st.spin), s2 = Math.sin(st.spin); want = { z: house ? (this.m.cars.some((x) => x.id === st.focus) ? 1.9 : st.focus === "sun" ? 1.6 : 2.3) : 1.32, x: house ? p[0] * c - p[1] * s2 : p[0], y: house ? p[0] * s2 + p[1] * c : p[1] }; }
@@ -917,16 +860,16 @@ class EvPlannerWheel extends HTMLElement {
     for (const k of ["z", "x", "y"]) st.cam[k] = lerp(st.cam[k], want[k], reduce ? 1 : Math.min(1, dt * 4));
     if (!reduce && !st.focus && !st.drag) st.spin += dt * (house ? .07 : .1);
     sky(ctx, w, h, light, t);
-    moonOrSun(ctx, w * .84, 60, light, 12);
     const s = (w * .43) / (1.2247 * RAD) * st.cam.z;
-    const ox = w / 2 - (st.cam.x - st.cam.y) * C30 * s, oy = h * .58 - (st.cam.x + st.cam.y) * .5 * s;
+    const ox = w / 2 - (st.cam.x - st.cam.y) * C30 * s, oy = h * (house ? .58 : .6) - (st.cam.x + st.cam.y) * .5 * s;
     const W = World(ctx, ox, oy, s, light), P = W.P;
     const SIDE = .42 * sc, TOP = house ? 0 : .42;
+    this._proj = { ox, oy, s, TOP };
     const circle = (r, z, a0 = 0, a1 = Math.PI * 2, n = 96) => Array.from({ length: n + 1 }, (_, i) => { const a = a0 + ((a1 - a0) * i) / n; return [Math.cos(a) * r, Math.sin(a) * r, z]; });
     const path = (pts) => { ctx.beginPath(); pts.forEach((p, i) => { const [x, y] = P(...p); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }); };
     const fade = (id) => (st.born[id] == null ? 1 : clamp((t - st.born[id]) / 900, 0, 1));
     const dimOf = (id) => (st.focus && st.focus !== id ? .4 : 1);
-    const ang = (hh) => Math.PI / 4 + ((hh - st.T) / 36) * Math.PI * 2;
+    const ang = (hh) => CLOCK0 + ((((hh % 24) + 24) % 24) / 24) * Math.PI * 2;
     const priceNow = this._priceRgb(this._priceAt(V));
     // the floor, the disc's side with its edge in the hour's price colour, the top
     W.add(-2000, () => { const [cx, cy] = P(0, 0, TOP - SIDE); ctx.fillStyle = "rgba(0,0,0,.35)"; ctx.beginPath(); ctx.ellipse(cx, cy + 10, RAD * 1.27 * s, RAD * .74 * s, 0, 0, Math.PI * 2); ctx.fill(); });
@@ -956,6 +899,7 @@ class EvPlannerWheel extends HTMLElement {
       ids.forEach((id, k) => { tracks[id] = [RAD - .66 - k * .34, RAD - .42 - k * .34]; });
       inner = RAD - .42 - ids.length * .34 - .24;
     }
+    this._ring = { RAD, inner, tracks };
     const seg = (r0, r1, a0, a1) => [...circle(r1, TOP + .01, a0, a1, 6), ...circle(r0, TOP + .01, a1, a0, 6)];
     const fillSeg = (pts, style, depth, glow) => W.add(depth, () => { ctx.save(); path(pts); ctx.closePath(); if (glow) { ctx.shadowColor = glow; ctx.shadowBlur = 10; } ctx.fillStyle = style; ctx.fill(); ctx.restore(); });
     const look = (id, hm) => {
@@ -963,61 +907,97 @@ class EvPlannerWheel extends HTMLElement {
       const c = m.cars.find((x) => x.id === id);
       return this._charging(c, hm) ? [hexRgb(c.color), .9, true] : this._home(c, hm) ? [[255, 255, 255], .1] : [[0, 0, 0], .3];
     };
-    const STEP = .5;
-    for (let k = 0; k < 36 / STEP; k++) {
-      const h0 = st.T + k * STEP, a0 = ang(h0) + .012, a1 = ang(h0 + STEP) - .012, mid = (a0 + a1) / 2, depth = -1800 + (Math.cos(mid) + Math.sin(mid)) * 5;
-      const seen = h0 + STEP <= V ? .45 : 1, p = this._priceAt(h0 + STEP / 2);
-      fillSeg(seg(...tracks.price, a0, a1), css(this._priceRgb(p), (p == null ? .25 : .78) * seen), depth);
+    // the next 24 hours in half hours, each where it stands on the clock
+    const STEP = .5, start = Math.floor(st.T / STEP) * STEP;
+    for (let k = 0; k < 24 / STEP; k++) {
+      const h0 = start + k * STEP, a0 = ang(h0) + .012, a1 = ang(h0) + (STEP / 24) * Math.PI * 2 - .012, mid = (a0 + a1) / 2, depth = -1800 + (Math.cos(mid) + Math.sin(mid)) * 5;
+      const hm = Math.max(h0 + STEP / 2, st.T), p = this._priceAt(hm), far = k >= 24 / STEP - 2 ? .55 : 1;
+      fillSeg(seg(...tracks.price, a0, a1), css(this._priceRgb(p), (p == null ? .25 : .78) * far), depth);
       for (const id of ids) {
-        const [rgb, a, live] = look(id, h0 + STEP / 2), d = dimOf(id) * seen * fade(id);
+        const [rgb, a, live] = look(id, hm), d = dimOf(id) * fade(id) * far;
         fillSeg(seg(...tracks[id], a0, a1), css(rgb, a * d * (live ? .8 + .2 * Math.sin(t * .006 - k * .5) : 1)), depth + .1, live && d > .5 ? css(rgb) : null);
       }
-      const hh = ((h0 % 24) + 24) % 24;
-      if (Math.abs(hh % 6) < .01) W.add(-1700, () => {
-        const midn = hh === 0, [x, y] = P(Math.cos(a0) * RAD * 1.08, Math.sin(a0) * RAD * 1.08, TOP - SIDE / 2);
-        ctx.font = `${midn ? 800 : 600} ${midn ? 10 : 9.5}px ${midn ? "'Schibsted Grotesk', Inter, sans-serif" : "'JetBrains Mono', ui-monospace, monospace"}`;
-        ctx.fillStyle = midn ? "#fff" : "rgba(241,243,255,.6)"; ctx.textAlign = "center";
-        const word = midn ? String(m.days?.[clamp(Math.floor(h0 / 24), 0, 2)] || "").toUpperCase() : String(hh).padStart(2, "0"), half = ctx.measureText(word).width / 2 + 4;
-        ctx.fillText(word, clamp(x, half, w - half), y + 4);
-      });
     }
+    // the clock's figures: 00 at the top, 06, 12 and 18
+    W.add(-1700, () => {
+      ctx.font = "700 10px 'JetBrains Mono', ui-monospace, monospace"; ctx.textAlign = "center";
+      for (const hh of [0, 6, 12, 18]) {
+        const a = ang(hh), [x, y] = P(Math.cos(a) * RAD * 1.075, Math.sin(a) * RAD * 1.075, TOP - SIDE / 2), word = this._tt(hh), half = ctx.measureText(word).width / 2 + 4;
+        ctx.fillStyle = hh === 0 ? "#fff" : "rgba(241,243,255,.62)"; ctx.fillText(word, clamp(x, half, w - half), y + 4);
+      }
+    });
+    // the hand: from the middle to now, like a clock's; where it stands the day turns into tomorrow
     W.add(-1650, () => {
-      const notch = (hh, col) => { const a = ang(hh), [x0, y0] = P(Math.cos(a) * inner, Math.sin(a) * inner, TOP + .02), [x1, y1] = P(Math.cos(a) * RAD * 1.02, Math.sin(a) * RAD * 1.02, TOP + .02); ctx.save(); ctx.strokeStyle = col; ctx.lineWidth = 3; ctx.shadowColor = col; ctx.shadowBlur = 12; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke(); ctx.restore(); return [x1, y1]; };
-      notch(st.T, "#ffb547");
-      const a = ang(st.T), [lx, ly] = P(Math.cos(a) * RAD * 1.13, Math.sin(a) * RAD * 1.13, TOP - SIDE / 2);
-      ctx.font = "800 11px 'Schibsted Grotesk', Inter, sans-serif"; ctx.fillStyle = "#ffcf85"; ctx.textAlign = "center"; ctx.fillText(`${this._t("now")} ${this._hhmm(st.T)}`, lx, ly + 10);
-      if (V > st.T + .01) { const [x, y] = notch(V, "#ffffff"); ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(x, y, 4, 0, Math.PI * 2); ctx.fill(); }
+      const a = ang(st.T), [x0, y0] = P(Math.cos(a) * inner * .18, Math.sin(a) * inner * .18, TOP + .02), [x1, y1] = P(Math.cos(a) * RAD * 1.02, Math.sin(a) * RAD * 1.02, TOP + .02);
+      ctx.save(); ctx.strokeStyle = "#ffb547"; ctx.lineCap = "round"; ctx.shadowColor = "#ffb547"; ctx.shadowBlur = 12;
+      ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+      ctx.fillStyle = "#ffb547"; ctx.beginPath(); ctx.arc(x1, y1, 3.5, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+      const [lx, ly] = P(Math.cos(a) * RAD * 1.15, Math.sin(a) * RAD * 1.15, TOP - SIDE / 2);
+      ctx.font = "800 11px 'Schibsted Grotesk', Inter, sans-serif"; ctx.fillStyle = "#ffcf85"; ctx.textAlign = "center";
+      const word = this._hhmm(st.T), half = ctx.measureText(word).width / 2 + 4;
+      ctx.fillText(word, clamp(lx, half, w - half), ly + 6);
     });
     W.draw();
     const placed = [];
     if (house) this._drawHouse({ ctx, w, h, t, s, ox, oy, light, V, fade, dimOf, placed });
     else this._drawCars({ ctx, w, h, t, s, ox, oy, light, V, fade, dimOf, placed, TOP });
-    // the labels: the chosen thing's periods, or the next few; at the sides of the stage
-    let L = (st.focus && ids.includes(st.focus) ? [st.focus] : ids).flatMap((id) => this._periods(id)).filter((p) => p.b > V);
-    if (!st.focus || !ids.includes(st.focus)) L = L.sort((a, b) => a.a - b.a).slice(0, 3);
-    const free = (r) => !placed.some((q) => r[0] < q[0] + q[2] + 3 && r[0] + r[2] + 3 > q[0] && r[1] < q[1] + q[3] + 2 && r[1] + r[3] + 2 > q[1]);
-    ctx.font = "700 10px Inter, system-ui, sans-serif";
-    for (const p of L) {
-      if (!tracks[p.id]) continue;
-      const a = ang((Math.max(p.a, st.T) + Math.min(p.b, st.T + 36)) / 2), r = (tracks[p.id][0] + tracks[p.id][1]) / 2, col = this._colorOf(p.id);
-      const [ax, ay] = P(Math.cos(a) * r, Math.sin(a) * r, TOP + .02);
-      const tw = ctx.measureText(p.txt).width + 16, th = 18, left = ax < w / 2, x = left ? 6 : w - tw - 6;
-      let y = clamp(ay - th / 2, 36, h - 60);
-      for (let g = 0; g < 16 && !free([x, y, tw, th]); g++) y += (g % 2 ? 1 : -1) * (g + 1) * (th + 4);
-      placed.push([x, y, tw, th]);
-      ctx.save(); ctx.globalAlpha = fade(p.id) * (st.focus && st.focus !== p.id ? .35 : 1);
-      ctx.strokeStyle = col; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(left ? x + tw : x, y + th / 2); ctx.stroke();
-      ctx.fillStyle = col; ctx.beginPath(); ctx.arc(ax, ay, 2.6, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = "rgba(12,15,36,.92)"; roundRect(ctx, x, y, tw, th, 9); ctx.fill(); ctx.strokeStyle = col; if (p.kind === "out") ctx.setLineDash([3, 2]); ctx.stroke(); ctx.setLineDash([]);
-      ctx.fillStyle = "#fff"; ctx.textAlign = "left"; ctx.fillText(p.txt, x + 8, y + 12.5);
-      ctx.restore();
+    // the signs on the ring: a bolt where a car starts charging, a flag where it leaves; each with its hour
+    st.marks = [];
+    const used = [];
+    for (const id of ids) {
+      const c = m.cars.find((x) => x.id === id); if (!c) continue;
+      const r = (tracks[id][0] + tracks[id][1]) / 2, col = c.color, dim = st.focus && st.focus !== id ? .35 : 1;
+      const signs = [];
+      for (const x of c.charges) if (x.b > st.T && x.a < st.T + 24) signs.push({ kind: "bolt", h: Math.max(x.a, st.T), txt: this._t(Number.isFinite(x.level) ? "charges_to" : "charges", { car: this._short(c), span: this._span(Math.max(x.a, st.T), x.b), pct: Number.isFinite(x.level) ? this._pct(Math.max(this._level(c, x.b), x.level)) : null }) });
+      for (const d of c.deps) if (d.h < st.T + 24) signs.push({ kind: "flag", h: d.h, txt: this._t("leaves_pct", { car: this._short(c), t: this._hhmm(d.h), pct: this._pct(this._level(c, d.h - .01)) }) });
+      for (const g of signs) {
+        const a = ang(g.h), [x, y] = P(Math.cos(a) * r, Math.sin(a) * r, TOP + .02), [tx, ty0] = P(Math.cos(a) * (RAD * 1.06 + 4 / s), Math.sin(a) * (RAD * 1.06 + 4 / s), TOP);
+        // the hour beside the sign, unless the hand already says it; pushed out from the ring when two meet
+        const say = Math.abs(g.h - st.T) > .75;
+        let ty = ty0, txx = tx; for (const u of used) if (Math.hypot(u[0] - txx, u[1] - ty) < 18) { txx += Math.cos(a) * 14; ty += Math.sin(a) * 9 + 4; }
+        if (say) used.push([txx, ty]);
+        ctx.save(); ctx.globalAlpha = dim * fade(id);
+        ctx.fillStyle = col; ctx.shadowColor = col; ctx.shadowBlur = 8; ctx.beginPath(); ctx.arc(x, y, 7.5, 0, Math.PI * 2); ctx.fill(); ctx.shadowBlur = 0;
+        ctx.strokeStyle = "rgba(10,13,30,.85)"; ctx.lineWidth = 1.5; ctx.stroke();
+        ctx.fillStyle = "#0c0f24"; ctx.strokeStyle = "#0c0f24"; ctx.lineWidth = 1.4; ctx.lineJoin = "round";
+        if (g.kind === "bolt") { ctx.beginPath(); ctx.moveTo(x + 1.2, y - 5); ctx.lineTo(x - 3, y + .8); ctx.lineTo(x - .2, y + .8); ctx.lineTo(x - 1.2, y + 5); ctx.lineTo(x + 3, y - .8); ctx.lineTo(x + .2, y - .8); ctx.closePath(); ctx.fill(); }
+        else { ctx.beginPath(); ctx.moveTo(x - 2.6, y + 4.5); ctx.lineTo(x - 2.6, y - 4.5); ctx.stroke(); ctx.beginPath(); ctx.moveTo(x - 2.6, y - 4.5); ctx.lineTo(x + 3.6, y - 2.6); ctx.lineTo(x - 2.6, y - .6); ctx.closePath(); ctx.fill(); }
+        ctx.font = "700 9.5px 'JetBrains Mono', ui-monospace, monospace"; ctx.textAlign = "center";
+        const word = this._tt(g.h), half = ctx.measureText(word).width / 2 + 3, cx = clamp(txx, half, w - half);
+        if (say) { ctx.lineWidth = 3; ctx.strokeStyle = "rgba(10,13,30,.85)"; ctx.strokeText(word, cx, ty + 3); ctx.fillStyle = col; ctx.fillText(word, cx, ty + 3); }
+        ctx.restore();
+        st.marks.push([x, y, g.txt, id]);
+      }
     }
-    if (V > st.T + .01) {
-      ctx.textAlign = "center"; ctx.font = "900 28px 'Schibsted Grotesk', Inter, sans-serif"; ctx.fillStyle = "#fff"; ctx.shadowColor = "rgba(0,0,0,.6)"; ctx.shadowBlur = 12;
-      const day = String(m.days?.[clamp(Math.floor(V / 24), 0, 2)] || "");
-      ctx.fillText(`${day.charAt(0).toUpperCase()}${day.slice(1)} ${this._hhmm(V)}`, w / 2, h - 40); ctx.shadowBlur = 0;
-      ctx.font = "600 11px Inter, system-ui, sans-serif"; ctx.fillStyle = "rgba(241,243,255,.85)"; ctx.fillText(this._t("ahead_hint"), w / 2, h - 22);
+    // the bubble after a tap: one short line
+    const b = st.bubble;
+    if (b && t < b.until) {
+      ctx.save(); ctx.globalAlpha = clamp((b.until - t) / 300, 0, 1);
+      ctx.font = "700 11px Inter, system-ui, sans-serif"; const tw = ctx.measureText(b.txt).width + 20, x = clamp(b.x - tw / 2, 6, w - tw - 6), y = clamp(b.y - 38, 6, h - 30);
+      ctx.fillStyle = "rgba(10,13,30,.94)"; roundRect(ctx, x, y, tw, 24, 12); ctx.fill(); ctx.strokeStyle = b.col || "rgba(214,222,255,.4)"; ctx.lineWidth = 1; ctx.stroke();
+      ctx.fillStyle = "#fff"; ctx.textAlign = "left"; ctx.fillText(b.txt, x + 10, y + 16); ctx.restore();
+    } else if (b) st.bubble = null;
+  }
+
+  /* A tap: a sign on the ring or an hour of it says what it is in a bubble; a car or a thing is chosen. */
+  _tap(x, y) {
+    const st = this.st, now = performance.now();
+    const mark = (st.marks || []).map((q) => [q, Math.hypot(q[0] - x, q[1] - y)]).sort((a, b) => a[1] - b[1])[0];
+    if (mark && mark[1] < 16) { st.bubble = { txt: mark[0][2], x: mark[0][0], y: mark[0][1], col: this._colorOf(mark[0][3]), until: now + 3600 }; this._S.redraw(); return; }
+    // which hour of the ring is under the finger: back from the screen to the disc
+    const pr = this._proj, ring = this._ring;
+    if (pr && ring) {
+      const a = (x - pr.ox) / (C30 * pr.s), b2 = (y - pr.oy + pr.TOP * pr.s) / (.5 * pr.s), u = (a + b2) / 2, v = (b2 - a) / 2, r = Math.hypot(u, v);
+      if (r > ring.inner * .98 && r < ring.RAD * 1.04) {
+        let k = (Math.atan2(v, u) - CLOCK0) / (Math.PI * 2); k = ((k % 1) + 1) % 1;
+        let hh = Math.floor(k * 24 + 1e-6) + Math.floor(st.T / 24) * 24; if (hh + 1 <= st.T) hh += 24;
+        const p = this._priceAt(Math.max(hh, st.T)), who = this.m.cars.filter((c) => this._charging(c, Math.max(hh + .5, st.T))).map((c) => this._short(c));
+        st.bubble = { txt: [`${this._tt(hh)}–${this._tt(hh + 1)}`, this._price(p), ...(who.length ? [this._t("is_charging", { car: who.join(" + ") })] : [])].join(" · "), x, y, until: now + 3600 };
+        this._S.redraw(); return;
+      }
     }
+    const hit = st.hits.map(([id, hx, hy]) => [id, Math.hypot(hx - x, hy - y)]).sort((a, b) => a[1] - b[1])[0];
+    this._focus(hit && hit[1] < (this.mode === "house" ? 40 : 70) ? (st.focus === hit[0] ? null : hit[0]) : null);
   }
 
   /* Drejeskiven: the cars on the disc, the charger between them with its little display */
@@ -1065,7 +1045,9 @@ class EvPlannerWheel extends HTMLElement {
     }
     // the charger's display: who charges, at what power and price; who waits; or that it is free
     const [x, y0] = P(cxw, cyw, TOP + 1.9), y = y0 + (reduce ? 0 : Math.sin(t * .002) * 2), now = V <= st.T + .05, p = this._priceAt(V);
-    const txt = live ? (now && Number.isFinite(live.kw) && live.kw > 0 ? this._t("holo_live", { car: this._short(live), kw: this._kw(live.kw), price: this._price(p) }) : this._t("holo_plan", { car: this._short(live), price: this._price(p) })) : onCable ? this._t("holo_wait", { car: this._short(onCable) }) : this._t("holo_free");
+    // short: the power while it charges, the hour it starts while it waits, free when nothing is on it (2.5.0b56)
+    const waits = onCable && !live ? onCable.charges.find((x) => x.a >= st.T) : null;
+    const txt = live ? (now && Number.isFinite(live.kw) && live.kw > 0 ? this._t("holo_live", { kw: this._kw(live.kw) }) : this._t("holo_plan", { price: this._price(p) })) : onCable ? (waits ? this._t("holo_wait", { t: this._tt(waits.a) }) : this._t("holo_idle")) : this._t("holo_free");
     ctx.font = "700 10px Inter, system-ui, sans-serif"; const tw = ctx.measureText(txt).width + 22, hx = clamp(x, tw / 2 + 6, w - tw / 2 - 6);
     ctx.fillStyle = "rgba(10,13,30,.8)"; roundRect(ctx, hx - tw / 2, y - 20, tw, 20, 10); ctx.fill();
     ctx.strokeStyle = live ? live.color : "rgba(214,222,255,.25)"; ctx.lineWidth = 1; ctx.stroke();
