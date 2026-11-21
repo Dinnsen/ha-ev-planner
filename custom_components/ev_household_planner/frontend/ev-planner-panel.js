@@ -7243,6 +7243,7 @@ class EvPlannerPanel extends HTMLElement {
     if (this._tab === "settings" && this._sheet === "look") this._xMountLook();
     this._sheetRestore(content, sheet);
     if (keepTop != null && Math.abs(content.scrollTop - keepTop) > 1) content.scrollTop = keepTop;
+    this._scrubAgain?.();
     if (focus) content.querySelector(`[data-f="${cssId(focus)}"]`)?.focus({ preventScroll: true });
     this._renderToast();
   }
@@ -14249,6 +14250,7 @@ Object.assign(EvPlannerPanel.prototype, {
       tip.innerHTML = hit.html;
       el.classList.add("scrubbing");
     };
+    let last = null;
     root.addEventListener("pointerdown", (ev) => {
       const target = ev.composedPath().find((n) => n?.dataset?.scrub);
       if (!target) return;
@@ -14256,9 +14258,18 @@ Object.assign(EvPlannerPanel.prototype, {
       if (this._scrubHost && this._scrubHost !== target) clear(this._scrubHost);
       el = this._scrubHost = target;
       pointer = ev.pointerId;
+      last = { clientX: ev.clientX };
       show(ev);
     });
-    root.addEventListener("pointermove", (ev) => { if (el && ev.pointerId === pointer && el.isConnected) show(ev); });
+    root.addEventListener("pointermove", (ev) => { if (el && ev.pointerId === pointer && el.isConnected) { last = { clientX: ev.clientX }; show(ev); } });
+    // New data while a finger is on a chart draws the page again: the bubble comes back on the new chart (2.5.0b56).
+    this._scrubAgain = () => {
+      if (!el || el.isConnected || !last) return;
+      const next = root.querySelector(`[data-scrub="${cssId(el.dataset.scrub)}"]`);
+      if (!next) return;
+      el = this._scrubHost = next;
+      show(last);
+    };
     const up = (ev) => {
       if (!el || ev.pointerId !== pointer) return;
       const host = el;
