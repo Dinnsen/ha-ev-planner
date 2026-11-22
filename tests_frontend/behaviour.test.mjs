@@ -357,9 +357,9 @@ test("each place has its own picture and its own house", async () => {
     const cabin = await scene();
 
     // Each place's house is chosen by itself: the summer house starts as the wooden one.
+    // Each place's house is chosen under Look (2.5.0b64: Settings → Places had it too).
     await tap(".prof");
-    await tap('[data-prof="settings"]');
-    await tap('[data-act="tile"][data-tile="places"]');
+    await tap('[data-prof="look"]');
     assert.equal(await read('[data-act="house-look"][data-site="home"][data-house="classic"]', "aria-pressed"), "true");
     assert.equal(await read('[data-act="house-look"][data-site="summer"][data-house="cabin"]', "aria-pressed"), "true");
     await touch('[data-act="house-look"][data-site="summer"][data-house="funkis"]');
@@ -384,9 +384,9 @@ test("the house's look is stored, and the house is drawn again when it changes",
     const classic = await scene();
     assert.ok(classic.includes("cs-wire"), "the classic house is drawn");
 
+    // Each place's house is chosen under Look (2.5.0b64: Settings → Places had it too).
     await tap(".prof");
-    await tap('[data-prof="settings"]');
-    await tap('[data-act="tile"][data-tile="places"]');
+    await tap('[data-prof="look"]');
     assert.equal(await read('[data-act="house-look"][data-house="classic"]', "aria-pressed"), "true");
     // The focus is on the sheet's "Done" button and stays there: the choice must show all the same.
     await touch('[data-act="house-look"][data-house="angle"]');
@@ -747,11 +747,14 @@ test("Huset: Husets hjul has the house's design, its things and the cars; Lad nu
   await withPanel({ ...state, settings: { ...state.settings, house: "angle" } }, { size: { width: 390, height: 844 } }, async ({ page }) => {
     await page.evaluate(() => window.harness.panel._setTab("home"));
     await page.waitForFunction(() => window.harness.panel.shadowRoot.querySelector('ev-planner-wheel[mode="house"]')?.shadowRoot?.querySelector(".pill"), null, { timeout: 8000 });
-    const wheel = await page.evaluate(() => { const el = window.harness.panel.shadowRoot.querySelector('ev-planner-wheel[mode="house"]'); return { design: el.lay.key, pills: [...el.shadowRoot.querySelectorAll(".pill")].map((b) => b.dataset.id) }; });
+    const wheel = await page.evaluate(() => { const el = window.harness.panel.shadowRoot.querySelector('ev-planner-wheel[mode="house"]'); return { design: el.lay.key, pills: [...el.shadowRoot.querySelectorAll(".pill")].map((b) => b.dataset.id), tags: [...el.shadowRoot.querySelectorAll(".tag")].map((b) => b.dataset.id) }; });
     assert.equal(wheel.design, "angle", "the design from Husets billede");
     assert.ok(wheel.pills.includes("grid"), "the grid is always there");
-    const car = wheel.pills.find((id) => !["sun", "battery", "heat", "grid"].includes(id));
-    await page.evaluate((id) => window.harness.panel.shadowRoot.querySelector('ev-planner-wheel[mode="house"]').shadowRoot.querySelector(`.pill[data-id="${id}"]`).click(), car);
+    // The cars' batteries and words are on the disc and in its sky (2.5.0b64), not among the house's tags.
+    assert.equal(wheel.tags.length, 2, "each car has its words in the sky");
+    assert.ok(wheel.pills.every((id) => ["sun", "battery", "heat", "grid"].includes(id)), "the tags on the disc's foot are the house's");
+    const car = wheel.tags[0];
+    await page.evaluate((id) => window.harness.panel.shadowRoot.querySelector('ev-planner-wheel[mode="house"]')._focus(id), car);
     await page.evaluate(() => window.harness.panel.shadowRoot.querySelector('ev-planner-wheel[mode="house"]').shadowRoot.querySelector('.detail button[data-a="quick-now"]').click());
     assert.deepEqual(await page.evaluate(() => [window.harness.panel._quick?.tab, window.harness.panel._quick?.pick]), ["now", [car]], "the quick menu opens on Lad nu for that car; nothing is started");
     assert.equal(await page.evaluate(() => window.harness.calls.filter((c) => /mode|charge_now|vehicle_set/.test(c.type)).length), 0, "nothing was sent");
@@ -791,7 +794,7 @@ test("one top for every sub page: Forside's street with the camera gone in to th
     assert.equal(new Set(subs.map((t) => t.height)).size, 1, `the same height: ${subs.map((t) => t.height)}`);
     assert.equal(new Set(subs.map((t) => Math.round(t.title))).size, 1, "the title in the same place");
     await page.evaluate(() => window.harness.panel._setTab("history"));
-    assert.ok(await page.evaluate(() => window.harness.panel.shadowRoot.querySelectorAll(".x-learned-card .x-art.learned .x-artlridge").length) >= 1, "Learning shows when the cars are plugged in, in a card");
+    assert.ok(await page.evaluate(() => window.harness.panel.shadowRoot.querySelectorAll(".x-learned-card .x-laneridge").length) >= 1, "Learning shows when the cars are plugged in, in a card");
     await page.evaluate(() => window.harness.panel._setTab("cars"));
     await page.evaluate(() => window.harness.panel.shadowRoot.querySelector('[data-act="open-car"]').click());
     const car = await top();
@@ -1533,10 +1536,13 @@ test("the quick menu: Lad nu to a level for one car, the climate and the next de
   });
 });
 
-test("the quick menu stays put: the same window and one height whichever tile is open, also when new numbers come", async () => {
+test("the quick menu stays put: the same window, its bottom fixed whichever tile is open, under the status bar, also when new numbers come", async () => {
   await withPanel("two-cars", { size: PHONE, lang: "da" }, async ({ page, tap, waitForCall, calls }) => {
     await tap(".qfab");
-    const look = () => page.evaluate(() => { const el = window.harness.panel.shadowRoot.querySelector(".x-quick"); el._mark = el._mark || Math.random(); const b = el.getBoundingClientRect(); return [el._mark, Math.round(b.top), Math.round(b.bottom)]; });
+    // Its height is its panel's own (2.5.0b64: the tallest panel's height made it reach up under the status bar).
+    const look = () => page.evaluate(() => { const el = window.harness.panel.shadowRoot.querySelector(".x-quick"); el._mark = el._mark || Math.random(); const b = el.getBoundingClientRect(); return [el._mark, Math.round(b.bottom)]; });
+    const tops = () => page.evaluate(() => Math.round(window.harness.panel.shadowRoot.querySelector(".x-quick").getBoundingClientRect().top));
+    assert.ok((await tops()) >= 16, "below the top of the screen");
     const first = await look();
     for (const tab of ["climate", "ready", "now"]) {
       await tap(`.x-quick [data-tab-q="${tab}"]`);

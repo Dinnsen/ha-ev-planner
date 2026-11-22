@@ -137,6 +137,29 @@ function World(ctx, ox, oy, s, light, spin = 0) {
     const z0 = o.z || 0, T = (px, py, pz) => [rx + (px - Lc / 2) * cs - (py - Wc / 2) * sn, ry + (px - Lc / 2) * sn + (py - Wc / 2) * cs, pz + z0];
     const paint = hexRgb(c.paint), glassRgb = [38, 48, 72], d0 = o.depth ?? D(rx, ry);
     const cv2 = Math.cos(rot + spin), sv2 = Math.sin(rot + spin); // how the car faces the viewer, the turntable included
+    // The car as on Husets billede (2.5.0b64): its picture, turned to the side it faces (the pictures face down to the
+    // left, so a car facing down to the right is the picture mirrored).
+    const pic = c.pic ? carImage(c.pic) : null;
+    if (pic) {
+      const mirror = cv2 > sv2;
+      add(d0, () => {
+        const [sx, sy] = P(rx, ry, z0), k = s / 25;
+        ctx.save(); if (alpha != null) ctx.globalAlpha = alpha;
+        if (light.amb < .95 && "filter" in ctx) ctx.filter = `brightness(${(.52 + .48 * light.amb).toFixed(2)})`;
+        ctx.translate(sx, sy); if (mirror) ctx.scale(-1, 1);
+        // The footprint's middle is 96.9 px from the picture's left and 99.1 px from its top (at 25 px a metre);
+        // mirrored about the middle it is the same place.
+        ctx.drawImage(pic, -96.9 * k, -99.1 * k, 190 * k, 160 * k);
+        ctx.restore();
+      });
+      if (o.lights) add(d0 + .5, () => {
+        const P2 = (px, py) => P(...T(px, py, 0).slice(0, 2), z0);
+        const a1 = P2(Lc, .2), b1 = P2(Lc, Wc - .2), a2 = P2(Lc + 4, -.8), b2 = P2(Lc + 4, Wc + .8);
+        const g = ctx.createLinearGradient(...a1, ...a2); g.addColorStop(0, "rgba(255,236,180,.28)"); g.addColorStop(1, "rgba(255,236,180,0)");
+        ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(...a1); ctx.lineTo(...a2); ctx.lineTo(...b2); ctx.lineTo(...b1); ctx.fill();
+      });
+      return { port: T(.45, (-sv2 + cv2) >= 0 ? Wc : 0, .78), front: T(Lc, Wc / 2, 0) };
+    }
     const V = [.62, .62, .48], LT = [-.42, .55, .72];
     const dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
     shadow(rx - Lc / 2 - .1, ry - Wc / 2 - .1, Lc + .2, Wc + .2, d0 - 3, .5 * (alpha ?? 1), z0);
@@ -231,13 +254,43 @@ function World(ctx, ox, oy, s, light, spin = 0) {
   return { P, D, R2, spin, box, shadow, flat, glow, house, charger, car, cable, tree, lamp, draw, add, poly, lit, ctx, s };
 }
 
+/* The cars' pictures from Husets billede, loaded once; a car is drawn as boxes until its picture is there. */
+const CAR_IMAGES = new Map();
+function carImage(url) {
+  let e = CAR_IMAGES.get(url);
+  if (!e) {
+    e = { img: new Image(), ok: false };
+    e.img.onload = () => { e.ok = true; };
+    e.img.src = url;
+    CAR_IMAGES.set(url, e);
+  }
+  return e.ok ? e.img : null;
+}
+
 /* ---------- the sky behind a scene */
-function sky(ctx, w, h, light, t, stars = true) {
-  const g = ctx.createLinearGradient(0, 0, 0, h); g.addColorStop(0, css(light.top)); g.addColorStop(1, css(light.bot));
+function sky(ctx, w, h, light, t, stars = true, pal = null) {
+  const g = ctx.createLinearGradient(0, 0, 0, h);
+  if (pal) { g.addColorStop(0, css(pal.sky[0])); g.addColorStop(.45, css(pal.sky[1])); g.addColorStop(1, css(pal.sky[2])); }
+  else { g.addColorStop(0, css(light.top)); g.addColorStop(1, css(light.bot)); }
   ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
   if (light.night && stars) for (let i = 0; i < 44; i++) { ctx.fillStyle = `rgba(255,255,255,${.25 + .4 * Math.abs(Math.sin(t * .0015 + i * 1.3))})`; ctx.fillRect((i * 83.7) % w, (i * 41.9) % (h * .55), 1.3, 1.3); }
 }
 function roundRect(ctx, x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
+
+/* The theme's colours at an hour's light (2.5.0b64): its night and its day mixed by how much daylight there is,
+   or the one the panel is held to. */
+function themed(light, TH) {
+  if (!TH) return null;
+  const forced = TH.light === "day" ? 1 : TH.light === "night" ? 0 : null;
+  const d = forced ?? clamp((light.amb - .3) / .7, 0, 1);
+  const mixc = (a, b) => { const A = hexRgb(a), B = hexRgb(b); return A.map((v, i) => lerp(v, B[i], d)); };
+  const pal = { d };
+  for (const k of ["page", "card", "well", "ink", "ink2", "acc", "title"]) pal[k] = mixc(TH.night[k], TH.day[k]);
+  pal.sky = [0, 1, 2].map((i) => mixc(TH.night.sky[i], TH.day.sky[i]));
+  if (forced != null) { light.amb = .3 + .7 * d; light.night = d < .5; }
+  light.top = pal.sky[0]; light.bot = pal.sky[2];
+  return pal;
+}
 
 /* A canvas at the screen's sharpness, drawn only while it is seen. Its height is read once: setting cv.height
    writes the attribute back, and a phone fires resize on every scroll. */
@@ -652,6 +705,15 @@ const WHEEL_CSS = `
   .tag.out b, .tag.out span { opacity: .62; }
   .tag:focus-visible { outline: 2px solid var(--x-acc, #ffb547); outline-offset: 4px; border-radius: 8px; }
   :host([mode="cars"]) .pills { display: none; }
+  /* Husets hjul (2.5.0b64): the house's energy as tags at the disc's foot, over the picture; the cars as on Bilernes hjul. */
+  .sbox { position: relative; }
+  .tag, .tag small, .tag span { color: var(--wheel-ink, #fff); }
+  .tag { text-shadow: 0 1px 2px var(--wheel-shade, rgba(6,10,30,.4)), 0 1px 8px var(--wheel-shade, rgba(6,10,30,.4)); }
+  :host([mode="house"]) .pills { position: absolute; left: 10px; right: 10px; bottom: 14px; display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; pointer-events: none; }
+  :host([mode="house"]) .pill { pointer-events: auto; display: inline-flex; align-items: center; gap: 6px; padding: 6px 11px 6px 9px; border-radius: 999px; background: color-mix(in srgb, var(--x-card, #141a31) 64%, transparent); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); border: 1px solid var(--x-line2, rgba(255,255,255,.14)); }
+  :host([mode="house"]) .pill i { position: static; width: 8px; height: 8px; border-radius: 50%; box-shadow: 0 0 8px var(--c); }
+  :host([mode="house"]) .pill b { font-size: 13px; }
+  :host([mode="house"]) .pill small { font-size: 11px; white-space: nowrap; }
 `;
 
 /* ---------- the element */
@@ -776,9 +838,9 @@ class EvPlannerWheel extends HTMLElement {
   _build() {
     const root = this.shadowRoot;
     root.innerHTML = `<style>${WHEEL_CSS}</style>
-      <canvas height="${this.mode === "house" ? 380 : 360}" role="img"></canvas>
+      <div class="sbox"><canvas height="${this.mode === "house" ? 410 : 360}" role="img"></canvas>
       <div class="tags"></div>
-      <div class="pills"></div>
+      <div class="pills"></div></div>
       <div class="box detail" hidden></div>`;
     const cv = root.querySelector("canvas");
     this.cv = cv;
@@ -803,9 +865,10 @@ class EvPlannerWheel extends HTMLElement {
     const root = this.shadowRoot, m = this.m, V = this.st.T;
     if (!root.querySelector(".pills")) return;
     this.cv.setAttribute("aria-label", this._t(this.mode === "house" ? "label_house" : "label_cars"));
-    const pills = this.mode === "house" ? [...(m.house?.sun ? ["sun"] : []), ...(m.house?.battery ? ["battery"] : []), ...(m.house?.heat ? ["heat"] : []), ...m.cars.map((c) => c.id), "grid"] : m.cars.map((c) => c.id);
+    // On Husets hjul the house's energy as small tags on the disc's foot; the cars have their words in the sky.
+    const pills = this.mode === "house" ? [...(m.house?.sun ? ["sun"] : []), ...(m.house?.battery ? ["battery"] : []), ...(m.house?.heat ? ["heat"] : []), "grid"] : m.cars.map((c) => c.id);
     root.querySelector(".pills").innerHTML = pills.map((id) => this._pill(id, V)).join("");
-    if (this.mode === "cars") this._tags(V);
+    this._tags(V);
     this._detail();
   }
   /* What a car does next, in a few words: charging now, its next charge, its next departure. */
@@ -828,7 +891,9 @@ class EvPlannerWheel extends HTMLElement {
     else if (id === "battery") { const b = H.battery; val = [Number.isFinite(b.soc) ? this._pct(b.soc) : "–", Math.abs(b.kw || 0) < .05 ? this._t("b_idle") : this._t(b.kw > 0 ? "b_charge" : "b_give")]; }
     else if (id === "heat") { const k = H.heat.kw || 0; val = [this._kw(k), k > .05 ? this._t("h_on") : this._t("h_off")]; }
     else { const g = this._gridAt(V); val = [g == null ? "–" : this._kw(g), g == null ? "" : g > .05 ? this._t("g_buy") : g < -.05 ? this._t("g_sell") : this._t("g_even")]; }
-    return `<button class="pill" type="button" data-id="${escH(id)}" style="--c:${this._colorOf(id)}" aria-pressed="${this.st.focus === id}"><i></i><b>${escH(val[0])}</b><small>${escH(this._nameOf(id))}${val[1] ? ` · ${escH(val[1])}` : ""}</small></button>`;
+    // On the disc's foot only the name (the rest is in its box when it is tapped), and its state as the label read aloud.
+    const tag = this.mode === "house";
+    return `<button class="pill" type="button" data-id="${escH(id)}" style="--c:${this._colorOf(id)}" aria-pressed="${this.st.focus === id}"${tag ? ` aria-label="${escH(`${this._nameOf(id)}: ${val[0]}${val[1] ? `, ${val[1]}` : ""}`)}"` : ""}><i></i><b>${escH(val[0])}</b><small>${escH(this._nameOf(id))}${!tag && val[1] ? ` · ${escH(val[1])}` : ""}</small></button>`;
   }
   _gridAt(V) {
     const H = this.m.house || {};
@@ -895,19 +960,27 @@ class EvPlannerWheel extends HTMLElement {
     if (!m || st.T == null) return;
     const { ctx, w, h } = S, dt = st.last ? Math.min(.05, (t - st.last) / 1000) : 0; st.last = t;
     const V = st.T, light = lightAt(V, m.rise ?? 8, m.set ?? 16), house = this.mode === "house";
+    const pal = themed(light, m.theme);
+    this.pal = pal;
+    // The words in the sky take the theme's ink by day, white by night.
+    const ink = pal && pal.d > .5 ? css(pal.title) : "#fff";
+    if (this._ink !== ink) { this._ink = ink; this.style.setProperty("--wheel-ink", ink); this.style.setProperty("--wheel-shade", pal && pal.d > .5 ? "rgba(255,255,255,.55)" : "rgba(6,10,30,.45)"); }
     const RAD = house ? this.G.RAD : 5.4, sc = RAD / (house ? 6.6 : 5.4);
     // the camera: in to the chosen thing, out again when nothing is chosen
-    let want = { z: house ? 1.22 : 1, x: 0, y: 0 };
+    let want = { z: 1, x: 0, y: 0 };
     if (st.focus) {
       const p = house ? this._nodes()[st.focus === "grid" ? "hub" : st.focus] : this._spot(st.focus);
       if (p) { const c = Math.cos(st.spin), s2 = Math.sin(st.spin); want = { z: house ? (this.m.cars.some((x) => x.id === st.focus) ? 1.9 : st.focus === "sun" ? 1.6 : 2.3) : 1.32, x: house ? p[0] * c - p[1] * s2 : p[0], y: house ? p[0] * s2 + p[1] * c : p[1] }; }
     }
     for (const k of ["z", "x", "y"]) st.cam[k] = lerp(st.cam[k], want[k], reduce ? 1 : Math.min(1, dt * 4));
-    if (!reduce && !st.focus && !st.drag) st.spin += dt * (house ? .07 : .1);
-    sky(ctx, w, h, light, t);
-    // On a wide card the disc is held to the canvas' height, so it stays whole under the cars' words (2.5.0b60).
-    const s = Math.min(w * .43, house ? Infinity : h * .5) / (1.2247 * RAD) * st.cam.z;
-    const ox = w / 2 - (st.cam.x - st.cam.y) * C30 * s, oy = h * (house ? .58 : .6) - (st.cam.x + st.cam.y) * .5 * s;
+    // The disc sways a little (2.5.0b64): the cars are the pictures from Husets billede, which face one way.
+    st.sw = (st.sw || 0) + dt;
+    if (!reduce && !st.focus && !st.drag) st.spin = lerp(st.spin, Math.sin(st.sw * .22) * .12, Math.min(1, dt * 2));
+    sky(ctx, w, h, light, t, true, pal);
+    // The disc is held to the canvas' width and height, so it stays whole between the words (2.5.0b64: Husets hjul
+    // was cut at its sides).
+    const s = Math.min(w * (house ? .42 : .43), h * (house ? .44 : .5)) / (1.2247 * RAD) * st.cam.z;
+    const ox = w / 2 - (st.cam.x - st.cam.y) * C30 * s, oy = h * (house ? .56 : .6) - (st.cam.x + st.cam.y) * .5 * s;
     const W = World(ctx, ox, oy, s, light), P = W.P;
     const SIDE = .42 * sc, TOP = house ? 0 : .42;
     this._proj = { ox, oy, s, TOP };
@@ -922,12 +995,15 @@ class EvPlannerWheel extends HTMLElement {
     W.add(-1900, () => {
       path([...circle(RAD, TOP - SIDE, -Math.PI / 4, Math.PI * 3 / 4), ...circle(RAD, TOP, -Math.PI / 4, Math.PI * 3 / 4).reverse()]); ctx.closePath();
       const [ax, ay] = P(-RAD, RAD, 0), [bx, by] = P(RAD, -RAD, 0), g = ctx.createLinearGradient(ax, ay, bx, by);
-      g.addColorStop(0, css(W.lit([48, 56, 96], 1.05))); g.addColorStop(1, css(W.lit([26, 31, 60], 1))); ctx.fillStyle = g; ctx.fill();
+      if (pal) { g.addColorStop(0, css(pal.card.map((v) => v * 1.06))); g.addColorStop(1, css(pal.page.map((v) => v * .9))); }
+      else { g.addColorStop(0, css(W.lit([48, 56, 96], 1.05))); g.addColorStop(1, css(W.lit([26, 31, 60], 1))); }
+      ctx.fillStyle = g; ctx.fill();
       ctx.save(); ctx.strokeStyle = css(priceNow, .75 + .25 * Math.sin(t * .003)); ctx.lineWidth = 2.2; ctx.shadowColor = css(priceNow); ctx.shadowBlur = 12;
       path(circle(RAD - .02, TOP - SIDE / 2, -Math.PI / 4, Math.PI * 3 / 4)); ctx.stroke(); ctx.restore();
       path(circle(RAD, TOP)); ctx.closePath();
       const [cx, cy] = P(-RAD * .25, -RAD * .25, TOP), tg = ctx.createRadialGradient(cx, cy, 4, cx, cy, RAD * 1.6 * s);
       if (house) { tg.addColorStop(0, css(W.lit([70, 98, 84], 1.1))); tg.addColorStop(1, css(W.lit([36, 52, 58], 1))); }
+      else if (pal) { tg.addColorStop(0, css(pal.well)); tg.addColorStop(1, css(pal.card)); }
       else { tg.addColorStop(0, css(W.lit([78, 88, 140], 1.1))); tg.addColorStop(1, css(W.lit([36, 42, 80], 1))); }
       ctx.fillStyle = tg; ctx.fill();
     });
@@ -939,7 +1015,7 @@ class EvPlannerWheel extends HTMLElement {
       tracks.price = [RAD * .955, RAD * .995];
       ids.forEach((id, k) => { const r1 = RAD * .948 - k * (TW + GAP); tracks[id] = [r1 - TW, r1]; });
       inner = RAD * .948 - ids.length * (TW + GAP);
-      W.add(-1850, () => { path(circle(inner - .3 * sc, .005)); ctx.closePath(); ctx.fillStyle = css(W.lit([62, 70, 104], 1), .55); ctx.fill(); });
+      W.add(-1850, () => { path(circle(inner - .3 * sc, .005)); ctx.closePath(); ctx.fillStyle = pal ? css(pal.well, .5) : css(W.lit([62, 70, 104], 1), .55); ctx.fill(); });
     } else {
       tracks.price = [RAD - .32, RAD - .08];
       ids.forEach((id, k) => { tracks[id] = [RAD - .66 - k * .34, RAD - .42 - k * .34]; });
@@ -969,24 +1045,28 @@ class EvPlannerWheel extends HTMLElement {
       ctx.font = "700 10px 'JetBrains Mono', ui-monospace, monospace"; ctx.textAlign = "center";
       for (const hh of [0, 6, 12, 18]) {
         const a = ang(hh), [x, y] = P(Math.cos(a) * RAD * 1.075, Math.sin(a) * RAD * 1.075, TOP - SIDE / 2), word = this._tt(hh), half = ctx.measureText(word).width / 2 + 4;
-        ctx.fillStyle = hh === 0 ? "#fff" : "rgba(241,243,255,.62)"; ctx.fillText(word, clamp(x, half, w - half), y + 4);
+        ctx.fillStyle = pal ? css(pal.d > .5 ? pal.ink : [255, 255, 255], hh === 0 ? 1 : .62) : hh === 0 ? "#fff" : "rgba(241,243,255,.62)"; ctx.fillText(word, clamp(x, half, w - half), y + 4);
       }
     });
     // the hand: from the middle to now, like a clock's; where it stands the day turns into tomorrow
     W.add(-1650, () => {
       const a = ang(st.T), [x0, y0] = P(Math.cos(a) * inner * .18, Math.sin(a) * inner * .18, TOP + .02), [x1, y1] = P(Math.cos(a) * RAD * 1.02, Math.sin(a) * RAD * 1.02, TOP + .02);
-      ctx.save(); ctx.strokeStyle = "#ffb547"; ctx.lineCap = "round"; ctx.shadowColor = "#ffb547"; ctx.shadowBlur = 12;
+      const hand = pal ? css(pal.acc) : "#ffb547";
+      ctx.save(); ctx.strokeStyle = hand; ctx.lineCap = "round"; ctx.shadowColor = hand; ctx.shadowBlur = 12;
       ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
-      ctx.fillStyle = "#ffb547"; ctx.beginPath(); ctx.arc(x1, y1, 3.5, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+      ctx.fillStyle = hand; ctx.beginPath(); ctx.arc(x1, y1, 3.5, 0, Math.PI * 2); ctx.fill(); ctx.restore();
       const [lx, ly] = P(Math.cos(a) * RAD * 1.15, Math.sin(a) * RAD * 1.15, TOP - SIDE / 2);
-      ctx.font = "800 11px 'Schibsted Grotesk', Inter, sans-serif"; ctx.fillStyle = "#ffcf85"; ctx.textAlign = "center";
+      ctx.font = "800 11px 'Schibsted Grotesk', Inter, sans-serif"; ctx.fillStyle = pal ? css(pal.d > .5 ? pal.ink : pal.acc) : "#ffcf85"; ctx.textAlign = "center";
       const word = this._hhmm(st.T), half = ctx.measureText(word).width / 2 + 4;
       ctx.fillText(word, clamp(lx, half, w - half), ly + 6);
     });
     W.draw();
     const placed = [];
-    if (house) this._drawHouse({ ctx, w, h, t, s, ox, oy, light, V, fade, dimOf, placed });
-    else {
+    if (house) {
+      this._drawHouse({ ctx, w, h, t, s, ox, oy, light, V, fade, dimOf, placed });
+      // The cars' batteries on the disc and their words in the sky, as on Bilernes hjul (2.5.0b64).
+      if (m.cars.length) { this._gauges({ ctx, P, TOP, inner, t, V, s, light, dimOf }); this._leaders(ctx); }
+    } else {
       this._gauges({ ctx, P, TOP, inner, t, V, s, light, dimOf });
       this._drawCars({ ctx, w, h, t, s, ox, oy, light, V, fade, dimOf, placed, TOP });
       this._leaders(ctx);
@@ -1066,7 +1146,7 @@ class EvPlannerWheel extends HTMLElement {
       const rad = Math.max(2.8, s * .17), a0 = mid - dir * SPAN / 2, a1 = mid + dir * SPAN / 2, dim = dimOf(c.id);
       ctx.save(); ctx.globalAlpha = dim;
       // the channel the dots sit in
-      ctx.lineCap = "round"; ctx.lineWidth = rad * 2 + 6; ctx.strokeStyle = `rgba(8,12,34,${light.night ? .55 : .38})`;
+      ctx.lineCap = "round"; ctx.lineWidth = rad * 2 + 6; ctx.strokeStyle = this.pal ? css(this.pal.page, light.night ? .55 : .4) : `rgba(8,12,34,${light.night ? .55 : .38})`;
       ctx.beginPath(); for (let i = 0; i <= 24; i++) { const a = a0 + (a1 - a0) * i / 24, [x, y] = P(Math.cos(a) * r, Math.sin(a) * r, TOP + .01); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); } ctx.stroke();
       for (let i = 0; i < N; i++) {
         const a = a0 + (a1 - a0) * (i + .5) / N, [x, y] = P(Math.cos(a) * r, Math.sin(a) * r, TOP + .015), lo = i * 100 / N;
@@ -1081,8 +1161,8 @@ class EvPlannerWheel extends HTMLElement {
           const run = live && !reduce ? Math.max(0, Math.sin(t * .006 - i * .9)) : live ? .4 : 0;
           ctx.fillStyle = css(rgb, .16 + .55 * run); if (run > .3) { ctx.shadowColor = css(rgb); ctx.shadowBlur = 10 * run; }
           dot(); ctx.fill(); ctx.shadowBlur = 0; ctx.strokeStyle = css(rgb, .55); ctx.lineWidth = 1; ctx.stroke();
-        } else { ctx.fillStyle = "rgba(255,255,255,.10)"; dot(); ctx.fill(); }
-        if (tgt != null && Math.abs(lo + 100 / N - tgt) < 100 / N / 2) { ctx.strokeStyle = "#fff"; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.ellipse(x, y, rad + 3, (rad + 3) * .72, 0, 0, Math.PI * 2); ctx.stroke(); }
+        } else { ctx.fillStyle = this.pal && this.pal.d > .5 ? css(this.pal.ink, .14) : "rgba(255,255,255,.10)"; dot(); ctx.fill(); }
+        if (tgt != null && Math.abs(lo + 100 / N - tgt) < 100 / N / 2) { ctx.strokeStyle = this.pal && this.pal.d > .5 ? css(this.pal.ink) : "#fff"; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.ellipse(x, y, rad + 3, (rad + 3) * .72, 0, 0, Math.PI * 2); ctx.stroke(); }
         ctx.restore();
         if (i === N - 1) this._tops[k] = [x, y];
       }

@@ -2,6 +2,20 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
+## [2.5.0b64] - 2026-11-22
+
+### Changed
+- **Quick menu: its own height, the bottom fixed.** The window was as tall as its tallest panel and reached up under the phone's status bar; it now takes the open panel's height and never comes nearer the top than the status bar. Charge now and Ready by light up in the theme's colours.
+- **Quick menu, Climate:** the car large, seen from above, its air streaming while the climate runs, with a glow that breathes in the colour of heating or cooling. The temperature big under it, with − and +, and a line from the temperature inside to the one it is set to.
+- **The wheels take the theme's colours:** Drejeskiven's and Husets hjul's sky, disc, hand and figures follow the theme, by day and by night.
+- **The cars on the wheels are the cars from Husets billede.** The disc sways a little instead of turning round, so the cars face the way their pictures do.
+- **Husets hjul as Bilernes hjul:** the whole disc is in the card (it was cut at its sides); each car's battery is an arc of dots on the disc with its name, battery and what comes next in the sky over it; the house's energy (sun, battery, heat pump, grid) are small tags at the disc's foot, each opening its box when tapped. The tiles under the wheel are gone.
+- **When the cars are usually plugged in:** a lane for each car through the day, drawn in as the card comes, with when the car is usually plugged in and taken out, its hours a day, its most usual hour and the hour now; a ? explains the lanes.
+- **The house's design is chosen under Look only** (one row for each place when there are more); Settings → Places no longer has it.
+
+### Fixed
+- **A car's departures: the date boxes' text ran out of the boxes.** Forside's departure tiles share their class, and their large type was used in the rows; the rows have their own sizes again.
+
 ## [2.5.0b63] - 2026-11-22
 
 ### Added
