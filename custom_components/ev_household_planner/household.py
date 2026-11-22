@@ -46,6 +46,7 @@ from .const import (
     CONF_CONNECTED_ENTITY,
     CONF_COUNTRY,
     CONF_CURRENCY,
+    CONF_CURRENT_ENTITY,
     CONF_ENERGY_ENTITY,
     CONF_EXPORT_PRICE,
     CONF_EXPORT_PRICE_ENTITY,
@@ -1235,6 +1236,10 @@ class Household(DataUpdateCoordinator[None]):
         )
         if not known or vehicle.connected_car is False:
             vehicle.odd_since, elsewhere = None, False
+        elif charger is not None and self.charger_silent(charger) and self.located_at_charger(vehicle):
+            # Its charger does not answer (its integration is down; what it last said is stale), and the
+            # car's own location says it is at the charger's place: it is there, not at another charger.
+            vehicle.odd_since, elsewhere = None, False
         elif vehicle.connected_car is None or (charger is not None and charger.connected is None):
             elsewhere = vehicle.elsewhere  # not known now (an integration starts): as it was
         elif charger is not None and (charger.connected is False or vehicle.elsewhere):
@@ -1249,6 +1254,31 @@ class Household(DataUpdateCoordinator[None]):
         self.events.add(now, "elsewhere" if elsewhere else "elsewhere_ended", vehicle=vehicle.name)
         return True
 
+    def charger_silent(self, charger: Charger) -> bool:
+        """The charger does not answer: the entities EV Planner starts and stops it with are unavailable."""
+        for entity in (charger.switch_entity, charger.config.get(CONF_CURRENT_ENTITY)):
+            if entity and self._state(entity) == STATE_UNAVAILABLE:
+                return True
+        return False
+
+    def located_at_charger(self, vehicle: Vehicle) -> bool:
+        """The car's own location entity says it is at the place of its charger."""
+        charger = self.chargers.get(vehicle.charger_id or "")
+        if charger is None or vehicle.home_entity is None:
+            return False
+        return self.pairing.here(vehicle, self.pairing.site_of(charger)) is True
+
+    def charger_down(self, vehicle: Vehicle) -> bool:
+        """The car is plugged in at its charger's place, and the charger does not answer."""
+        charger = self.chargers.get(vehicle.charger_id or "")
+        return (
+            charger is not None
+            and vehicle.connected is True
+            and not vehicle.elsewhere
+            and vehicle.home is not False
+            and self.charger_silent(charger)
+        )
+
     def charges_elsewhere(self, vehicle: Vehicle) -> bool:
         """The car charges away from the household's chargers: out, or at a charger at home EV Planner does not
         have (a Clever box) while its own has no car or another. Its charging is kept apart from the home's."""
@@ -1258,7 +1288,8 @@ class Household(DataUpdateCoordinator[None]):
         if charger is None:
             return False  # no charger of EV Planner's: the car's charging at home is the household's
         if charger.connected is False:
-            return True
+            # A charger that does not answer says what it said last: at its place by the car's own location, home's.
+            return not (self.charger_silent(charger) and self.located_at_charger(vehicle))
         occupant = self.pairing.occupant(charger)
         return occupant is not None and occupant != vehicle.vehicle_id
 
@@ -3380,6 +3411,28 @@ class Household(DataUpdateCoordinator[None]):
         self.async_save()
         if self.insight.enabled:
             # The trip is a need the week plan goes by: made again with it, not at the next hour.
+            await self.insight.async_week(now)
+        await self.async_recalculate(force=True)
+        return at
+
+    async def async_trip_target(self, vehicle_id: str, target: float | None) -> datetime | None:
+        """A new target for the trip that is set (a preset or a moved departure); its time is kept.
+
+        The battery's handle while a preset is the next departure: it sets that departure's target, not the
+        car's own limit (Frank: Morning at 80 %, the handle moved the car's limit and sprang back).
+        """
+        vehicle = self.vehicles.get(vehicle_id)
+        if vehicle is None:
+            raise ServiceValidationError(translation_domain=DOMAIN, translation_key="car_not_found")
+        trip = vehicle.settings.get(SET_TRIP)
+        if vehicle.trip is None or not isinstance(trip, Mapping):
+            raise ServiceValidationError(translation_domain=DOMAIN, translation_key="invalid_trip")
+        now = dt_util.now()
+        at: datetime = vehicle.trip["at"]
+        vehicle.settings[SET_TRIP] = {**trip, "target": target}
+        self.events.add(now, "trip", vehicle=vehicle.name, preset=trip.get("kind"), deadline=at, target=target)
+        self.async_save()
+        if self.insight.enabled:
             await self.insight.async_week(now)
         await self.async_recalculate(force=True)
         return at

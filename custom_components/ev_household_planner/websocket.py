@@ -507,6 +507,8 @@ def vehicle_state(household: Household, vehicle: Vehicle) -> dict[str, Any]:
         "elsewhere": vehicle.elsewhere,
         # Plugged in, but its charger does not say a car is: not known yet that it is at that charger.
         "charger_unsure": vehicle.odd_since is not None and not vehicle.elsewhere,
+        # At its charger's place by its own location, plugged in, and the charger does not answer.
+        "charger_down": household.charger_down(vehicle),
         "charging": vehicle.charging,
         "charger": {"id": charger.charger_id, "name": charger.name} if charger else None,
         "deadline": vehicle.deadline.isoformat() if vehicle.deadline else None,
@@ -1084,6 +1086,8 @@ async def ws_layout(hass: HomeAssistant, connection: websocket_api.ActiveConnect
         vol.Optional("time"): vol.Any(None, vol.Match(r"^([01]\d|2[0-3]):[0-5]\d$")),
         # The climate before it: on (True) or at a temperature.
         vol.Optional("climate"): vol.Any(None, vol.All(vol.Coerce(float), vol.Range(min=10, max=32)), cv.boolean),
+        # Only the target of the trip that is set: its time and the rest are kept (the battery's handle).
+        vol.Optional("only_target"): cv.boolean,
     }
 )
 @websocket_api.async_response
@@ -1092,6 +1096,10 @@ async def ws_vehicle_trip(hass: HomeAssistant, connection: websocket_api.ActiveC
     """A preset (tomorrow morning, this afternoon, the weekend, a holiday), or back to the week plan."""
     household = _household(hass, msg)
     _vehicle(household, msg["vehicle_id"])
+    if msg.get("only_target"):
+        at = await household.async_trip_target(msg["vehicle_id"], msg.get("target"))
+        connection.send_result(msg["id"], {"at": at.isoformat() if at else None})
+        return
     at = await household.async_set_trip(
         msg["vehicle_id"],
         msg.get("kind"),

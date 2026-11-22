@@ -178,11 +178,61 @@ test("the house shows a car only when it is known to be there", async () => {
     const charger = { id: "garage", name: "Garage" };
     assert.equal(await here({ home: true, connected: false, charger }), true, "home, not plugged in");
     assert.equal(await here({ home: false, connected: true, charging: true, charger }), false, "charging on the road");
-    assert.equal(await here({ home: true, connected: true, charging: true, elsewhere: true, charger }), false, "at another charger");
+    // At another charger at home, or with a charger that does not answer: its own location says home (Frank, 2.5.0b57).
+    assert.equal(await here({ home: true, connected: true, charging: true, elsewhere: true, charger }), true, "at another charger at home");
+    assert.equal(await here({ home: null, connected: true, elsewhere: true, charger }), false, "at another charger, place not known");
     // Without a location: only when it is plugged in at a charger here that says a car is.
     assert.equal(await here({ home: null, connected: false, charger }), false);
     assert.equal(await here({ home: null, connected: true, charger }), true);
     assert.equal(await here({ home: null, connected: true, charger_unsure: true, charger }), false);
+  });
+});
+
+test("with a preset as the next departure, the battery's handle sets that preset's target, and the week plan says it is off until then", async () => {
+  const state = fixture("two-cars");
+  const v = state.vehicles.find((car) => car.id === "tesla_model_y");
+  v.trip = { kind: "midday", at: "2026-11-12T12:00:00+01:00", target: 80, day: null };
+  v.deadline = "2026-11-12T12:00:00+01:00";
+  await withPanel(state, { size: PHONE }, async ({ page, tap, read, calls, waitForCall }) => {
+    await tap('.tabs button[data-tab="cars"]');
+    // The cars first on Biler, each row a button to its page (Frank, 2.5.0b57).
+    const first = await page.evaluate(() => [...window.harness.panel.shadowRoot.querySelectorAll(".x-cars > *")].filter((el) => !el.classList.contains("x-issue"))[0]?.className);
+    assert.match(first, /x-fcars/);
+    await tap('.x-fcars .x-frow[data-id="tesla_model_y"]');
+    await page.waitForFunction(() => window.harness.panel.shadowRoot.querySelector(".car-page.view-now .x-deps-body .x-wkstrip"));
+    // The selector over the week plan, and Afgange before the prices.
+    const order = await page.evaluate(() => {
+      const root = window.harness.panel.shadowRoot;
+      const card = [...root.querySelector(".x-deps").children].map((el) => el.className);
+      const side = [...root.querySelector(".x-side").children].map((el) => el.className);
+      return { card, side };
+    });
+    assert.ok(order.card.findIndex((c) => c.includes("x-gobox")) < order.card.findIndex((c) => c.includes("x-deps-body")), JSON.stringify(order.card));
+    assert.ok(order.side.findIndex((c) => c.includes("x-deps")) < order.side.findIndex((c) => c.includes("x-price")), JSON.stringify(order.side));
+    assert.match(await read(".x-paused"), /off until/);
+    assert.ok(await page.evaluate(() => window.harness.panel.shadowRoot.querySelectorAll(".x-wk.skip").length) >= 1, "the departures before it are off");
+    const model = await page.evaluate(() => { const m = window.harness.panel._batteryModel(); return { limit: m.limit, trip: m.trip }; });
+    assert.equal(model.limit, 80);
+    assert.ok(model.trip, "the handle belongs to the preset");
+    await page.evaluate(() => { const m = window.harness.panel._batteryModel(); m.set({ target_soc: 90 }); m.commit(); });
+    await waitForCall("vehicle_trip");
+    const sent = (await calls("vehicle_trip")).at(-1);
+    assert.equal(sent.only_target, true);
+    assert.equal(sent.target, 90);
+    assert.deepEqual(await calls("vehicle_set"), [], "the car's own target is left alone");
+  });
+});
+
+test("a car at home whose charger does not answer is shown at home, and says so", async () => {
+  const state = fixture("two-cars");
+  const v = state.vehicles.find((car) => car.id === "tesla_model_y");
+  Object.assign(v, { home: true, connected: true, elsewhere: false, charger_down: true });
+  await withPanel(state, { size: PHONE }, async ({ page, tap, read }) => {
+    await tap('.tabs button[data-tab="cars"]');
+    assert.match(await read('.x-fcars .x-frow[data-id="tesla_model_y"] small'), /charger does not answer/);
+    assert.match(await read(".x-issue"), /does not answer/);
+    await tap('.x-fcars .x-frow[data-id="tesla_model_y"]');
+    await page.waitForFunction(() => window.harness.panel.shadowRoot.querySelector(".car-notes")?.textContent.includes("does not answer"));
   });
 });
 

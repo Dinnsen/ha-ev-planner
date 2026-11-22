@@ -746,6 +746,51 @@ async def test_at_an_open_place_a_car_nobody_knows_charges_at_once_and_nobody_is
     assert state["sites"][0]["open"] is True
 
 
+async def test_a_car_at_home_with_a_charger_that_does_not_answer(
+    hass: HomeAssistant, now: datetime, freezer: FrozenDateTimeFactory, switches: SwitchCalls, presses: list[str]
+) -> None:
+    """Frank (2.5.0b42): the Zaptec's integration was down. Its switch was unavailable and its mode said
+    "disconnected" from before, while the Epiq at home said plugged in. The Epiq was taken to be at another
+    charger and not shown at home. A charger that does not answer is not believed: the car is at home, and
+    the panel says the charger does not answer."""
+    set_prices(hass, now, NIGHT)
+    _set_car(hass, "epiq", place="home", cable=True)
+    hass.states.async_set("binary_sensor.garage_car", "off")
+    hass.states.async_set("switch.garage", "unavailable")
+    # A switch that is unavailable takes no command.
+    switches.mirror, switches.error = False, "unavailable"
+    entry = entry_with(
+        _charger(
+            GARAGE,
+            "Garage",
+            {"power": 11.0, "switch_entity": "switch.garage", "connected_entity": "binary_sensor.garage_car"},
+        ),
+        vehicle_sub(EPIQ, "Epiq", _car("epiq", charger=GARAGE)),
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    await settle(hass, freezer)
+    household = entry.runtime_data
+    epiq: Vehicle = household.vehicles[EPIQ]
+    for _minute in range(6):
+        await move(hass, freezer, dt_util.now() + timedelta(minutes=1))
+    assert epiq.elsewhere is False
+    assert epiq.plan_error != "elsewhere"
+    assert household.charges_elsewhere(epiq) is False
+    car = next(car for car in panel_state(hass, household)["vehicles"] if car["id"] == EPIQ)
+    assert car["elsewhere"] is False and car["charger_down"] is True and car["home"] is True
+    # The charger answers again, and still says no car: the Epiq is at another charger (a Clever box).
+    switches.mirror, switches.error = True, None
+    hass.states.async_set("switch.garage", "on")
+    await settle(hass, freezer)
+    for _minute in range(6):
+        await move(hass, freezer, dt_util.now() + timedelta(minutes=1))
+    assert epiq.elsewhere is True
+    car = next(car for car in panel_state(hass, household)["vehicles"] if car["id"] == EPIQ)
+    assert car["charger_down"] is False
+
+
 async def test_two_cars_of_one_charger_one_at_another_charger(
     hass: HomeAssistant, now: datetime, freezer: FrozenDateTimeFactory, switches: SwitchCalls, presses: list[str]
 ) -> None:

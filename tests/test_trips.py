@@ -137,6 +137,26 @@ async def test_a_preset_is_the_ready_by_time_once_then_the_week_plan(
     assert tesla.settings.get("trip") is None
 
 
+async def test_the_battery_handle_sets_the_target_of_the_preset_that_is_set(
+    hass: HomeAssistant, init_integration: MockConfigEntry, freezer: FrozenDateTimeFactory
+) -> None:
+    """Frank: with Morning set at 80 %, the handle moved the car's own limit and sprang back to 80 %.
+    It sets the preset's target, and the preset keeps its time; the car's own target is left alone."""
+    household = init_integration.runtime_data
+    tesla = household.vehicles[TESLA]
+    own = tesla.settings.get("target_soc")
+    with pytest.raises(ServiceValidationError):
+        await household.async_trip_target(TESLA, 90)  # no trip set
+    at = await household.async_set_trip(TESLA, "afternoon", target=80)
+    await settle(hass, freezer)
+    assert tesla.target == 80
+    assert await household.async_trip_target(TESLA, 90) == at
+    await settle(hass, freezer)
+    assert tesla.trip is not None and tesla.trip["at"] == at and tesla.trip["kind"] == "afternoon"
+    assert tesla.trip["target"] == 90 and tesla.target == 90
+    assert tesla.settings.get("target_soc") == own
+
+
 async def test_the_climate_is_started_by_hand_and_before_a_calendar_trip(
     hass: HomeAssistant, init_integration: MockConfigEntry, freezer: FrozenDateTimeFactory
 ) -> None:

@@ -142,6 +142,8 @@ const TEXT = {
     x_at_time: "kl. {time}",
     x_once: "Kun denne gang",
     x_no_departures: "Ingen afgange de næste syv dage.",
+    x_week_paused: "Ugeplanen er slået fra indtil {trip} {when}. Vælg Ugeplan for at slå den til igen.",
+    x_dep_skipped: "slået fra",
     x_saved: "sparet {money}",
     x_admin: "Administrator",
     x_user: "Bruger",
@@ -439,6 +441,7 @@ const TEXT = {
     mode_pause: "Pause",
     mode_off: "Fra",
     problem: "Bilen skulle lade, men gør det ikke. Tjek bilen og laderen.",
+    charger_down_note: "{charger} svarer ikke. Bilen er hjemme og i kablet, men EV Planner kan ikke styre laderen. Tjek laderens integration i Home Assistant.",
     control_error: "Kunne ikke styre opladningen: {error}",
     control_retry: "Kommandoen gik ikke igennem. Prøver igen kl. {time}.",
     no_control_entity: "Der er ingen kontakt at styre opladningen med. Vælg en under bilens indstillinger.",
@@ -1051,6 +1054,8 @@ const TEXT = {
     x_at_time: "at {time}",
     x_once: "This time only",
     x_no_departures: "No departures the next seven days.",
+    x_week_paused: "The week plan is off until {trip} {when}. Choose Week plan to turn it back on.",
+    x_dep_skipped: "off",
     x_saved: "saved {money}",
     x_admin: "Administrator",
     x_user: "User",
@@ -1347,6 +1352,7 @@ const TEXT = {
     mode_pause: "Pause",
     mode_off: "Off",
     problem: "The car should be charging, but it is not. Check the car and the charger.",
+    charger_down_note: "{charger} does not answer. The car is home and plugged in, but EV Planner cannot control the charger. Check the charger's integration in Home Assistant.",
     control_error: "Could not control charging: {error}",
     control_retry: "The command did not get through. Trying again at {time}.",
     no_control_entity: "There is no switch to control charging with. Choose one in the car's options.",
@@ -6692,8 +6698,14 @@ class EvPlannerPanel extends HTMLElement {
     const changes = { ...this._vdraft };
     if (!id || !Object.keys(changes).length) return;
     this._vcommitting = true;
+    const { trip_target: tripTarget, ...settings } = changes;
     try {
-      await this._ws("ev_household_planner/vehicle_set", { vehicle_id: id, settings: changes });
+      if (tripTarget !== undefined) {
+        // The target of the trip that is set: only that, its time is kept.
+        await this._ws("ev_household_planner/vehicle_trip", { vehicle_id: id, only_target: true, target: tripTarget });
+        this._state = { ...this._state, vehicles: this._cars.map((car) => (car.id === id && car.trip ? { ...car, trip: { ...car.trip, target: tripTarget } } : car)) };
+      }
+      if (Object.keys(settings).length) await this._ws("ev_household_planner/vehicle_set", { vehicle_id: id, settings });
     } catch (err) {
       this._showError(err);
     }
@@ -6711,7 +6723,8 @@ class EvPlannerPanel extends HTMLElement {
   async _loadCarPreview() {
     const id = this._vdraftId;
     if (!id || !Object.keys(this._vdraft).length) return;
-    const settings = { ...this._vdraft };
+    const { trip_target: _trip, ...settings } = this._vdraft;
+    if (!Object.keys(settings).length) return;
     const ask = JSON.stringify([id, settings]);
     this._vpreviewAsk = ask;
     try {
@@ -7392,7 +7405,8 @@ class EvPlannerPanel extends HTMLElement {
   /* The cars in tonight's picture: those at home, two at most. */
   _tonightCars() {
     // Only the cars that are home (or whose place is not known): a car out driving is not by the charger (2.5.0b49).
-    return this._cars.filter((v) => v.home !== false && !v.elsewhere && (v.site ?? "home") === "home").slice(0, 2);
+    // A car whose own location says home is home, also at another charger there or with a charger that does not answer (2.5.0b57).
+    return this._cars.filter((v) => this._carIsHere(v) && (v.site ?? "home") === "home").slice(0, 2);
   }
 
   _tonightTwo(cars) {
@@ -7573,7 +7587,8 @@ class EvPlannerPanel extends HTMLElement {
     const parts = [];
     if (v.elsewhere) parts.push(this._t("connected_elsewhere"));
     else if (v.home === false) parts.push(this._t("away"));
-    else if (v.connected === true) parts.push(v.charger?.name && !v.charger_unsure ? this._t("connected_at", { charger: v.charger.name }) : this._t("connected"));
+    else if (v.connected === true) parts.push(v.charger?.name && !v.charger_unsure && !v.charger_down ? this._t("connected_at", { charger: v.charger.name }) : this._t("connected"));
+    if (v.charger_down) parts.push(this._t("x_charger_down"));
     else if (v.connected === false) parts.push(this._t("not_connected"));
     if (v.mode !== "off") parts.push(this._readyText(v.deadline));
     return parts.join(" · ");
@@ -7581,7 +7596,7 @@ class EvPlannerPanel extends HTMLElement {
 
   /* Something to see to: a command that is tried again by itself is not, until it has failed a few times. */
   _troubled(v) {
-    return !!(v.problem || (v.control_error && v.control_error !== "finding_charger" && !v.control_retry));
+    return !!(v.problem || v.charger_down || (v.control_error && v.control_error !== "finding_charger" && !v.control_retry));
   }
 
   _statusTone(v) {
@@ -7620,6 +7635,7 @@ class EvPlannerPanel extends HTMLElement {
   _notesHtml(v, plan, { compact = false } = {}) {
     const notes = [];
     if (v.problem) notes.push(["bad", this._t("problem")]);
+    if (v.charger_down) notes.push(["bad", this._t("charger_down_note", { charger: v.charger?.name || "" })]);
     if (v.control_error === "rate_limited") notes.push(["warn", this._t("rate_limited")]);
     else if (v.control_error === "finding_charger") notes.push(["info", this._t("finding_charger")]);
     else if (v.control_retry) notes.push(["info", this._t("control_retry", { time: this._time(v.control_retry) })]);
@@ -7736,8 +7752,8 @@ class EvPlannerPanel extends HTMLElement {
   /* Whether a car is drawn at the place: known to be there, or (where it is not known) plugged in
      at a charger there that says a car is. A car on the road, or charging at another charger, is not. */
   _carIsHere(v) {
-    if (v.elsewhere || v.home === false) return false;
     if (v.home === true) return true;
+    if (v.elsewhere || v.home === false) return false;
     return v.connected === true && !v.charger_unsure && Boolean(v.charger);
   }
 
@@ -8441,6 +8457,34 @@ class EvPlannerPanel extends HTMLElement {
         commit: () => this._vcommit(),
       };
     }
+    // A preset (Morgen, Middag …) or a moved departure is the next ready-by time: the handle is that trip's
+    // target, not the car's own limit (Frank, 2.5.0b57).
+    const trip = this._nextSource(v);
+    if (trip.kind === "trip") {
+      return {
+        soc: isNum(soc) ? Number(soc) : null,
+        limit: Number(draft.trip_target ?? v.trip.target ?? v.target ?? s.target_soc ?? 80),
+        capacity: Number(v.capacity) || 0,
+        min: Number(s.min_soc) || 0,
+        nowKey: "manual_soc",
+        targetKey: "target_soc",
+        targetSteps: Array.isArray(v.target_steps) ? v.target_steps.map(Number) : null,
+        canNow: manual,
+        canTarget: true,
+        day: null,
+        auto: false,
+        steered: false,
+        trip: trip.label,
+        set: (changes, opts) => {
+          if ("target_soc" in changes) {
+            const { target_soc: value, ...rest } = changes;
+            changes = { ...rest, trip_target: value };
+          }
+          this._vchange(changes, opts);
+        },
+        commit: () => this._vcommit(),
+      };
+    }
     return {
       soc: isNum(soc) ? Number(soc) : null,
       limit: Number(dayDraft ?? (fixed ? s.day_targets[deadlineDay] : undefined) ?? (day ? undefined : draft.target_soc) ?? v.target ?? s.target_soc ?? 80),
@@ -8542,7 +8586,9 @@ class EvPlannerPanel extends HTMLElement {
       ? `<small class="tgt-chip auto">${SPARK}${esc(this._t("target_auto"))}</small> ${this._t("target")} <b>${Math.round(limit)} %</b>`
       : model.day && model.steered
         ? `<small class="tgt-chip fast">${esc(this._t("target_fast", { day: this._t(`day_${model.day}`) }))}</small><button class="tgt-back" data-act="day-fixed-clear" data-day="${model.day}" data-f="tgt-auto">${SPARK}${esc(this._t("target_back_auto"))}</button> ${this._t("target")} <b>${Math.round(limit)} %</b>`
-        : model.day
+        : model.trip
+          ? `<small class="from-week">${esc(model.trip)}</small> ${this._t("target")} <b>${Math.round(limit)} %</b>`
+          : model.day
           ? `<small class="from-week">${esc(this._t("target_from_week", { day: this._t(`day_${model.day}`) }))}</small> ${this._t("target")} <b>${Math.round(limit)} %</b>`
           : `${this._t("target")} <b>${Math.round(limit)} %</b>`;
     const gain = known ? (model.capacity * Math.max(0, limit - soc)) / 100 : 0;
@@ -8842,7 +8888,7 @@ class EvPlannerPanel extends HTMLElement {
       forecast.hidden = !points;
       this._patch(forecast, JSON.stringify([points, this._lang]), points ? this._forecastHtml(points, shown.deadline) : "");
     }
-    this._patch(root.querySelector(".car-notes"), JSON.stringify([v.problem, v.control_error, v.control_retry, v.car_limit, v.target, v.resumes, this._state.price_issue, this._state.supply, v.supply_amps, v.connected, v.plan_forecast, v.plan_other_cost, shown.plan?.cost, v.settings?.known_prices, shown.plan && [shown.plan.limited, shown.plan.min_only, shown.plan.short, shown.plan.opportunistic, shown.plan.ceiling], shown.deadline, this._lang]), this._notesHtml(v, shown.plan ? { ...shown.plan, deadline: shown.deadline } : null, { compact: true }));
+    this._patch(root.querySelector(".car-notes"), JSON.stringify([v.problem, v.charger_down, v.control_error, v.control_retry, v.car_limit, v.target, v.resumes, this._state.price_issue, this._state.supply, v.supply_amps, v.connected, v.plan_forecast, v.plan_other_cost, shown.plan?.cost, v.settings?.known_prices, shown.plan && [shown.plan.limited, shown.plan.min_only, shown.plan.short, shown.plan.opportunistic, shown.plan.ceiling], shown.deadline, this._lang]), this._notesHtml(v, shown.plan ? { ...shown.plan, deadline: shown.deadline } : null, { compact: true }));
     const glance = root.querySelector(".car-page .glance");
     if (glance) this._patch(glance, JSON.stringify([shown.deadline, shown.preview, shown.plan?.end_soc, v.target, v.calendar?.start, v.trip, this._tripPick, this._lang]), this._glanceHtml(v, shown));
     this._renderTimeline(shown.plan, { deadline: shown.deadline, ceiling: s.price_ceiling_enabled || shown.plan?.opportunistic ? ceiling : null, actual: this._chargedPeriods(v), level: this._socForecast(v, shown) });
@@ -13676,7 +13722,7 @@ Object.assign(EvPlannerPanel.prototype, {
     const pics = cars.map((v, i) => {
       const body = ClayScene.BODIES.includes(v.settings?.body) ? v.settings.body : "sedan";
       const img = v.image ? `<img class="x-carimg photo" src="${esc(v.image)}" alt="">` : `<span class="x-carimg drawn">${ClayScene.preview(body, v.settings?.paint === "black" ? "black" : "white").replace(/<rect[^>]*url\(#cs-bg\)[^>]*\/>/, "")}</span>`;
-      const out = v.home === false || v.elsewhere === true;
+      const out = !this._carIsHere(v);
       return `<span class="x-artcar${out ? " out" : ""}" style="--car:${this._carColor(i)};--i:${i}">${img}</span>`;
     }).join("");
     return `<div class="x-art cars${night ? " night" : ""}" aria-hidden="true"><i class="x-artlamp"></i><i class="x-artfloor"></i><div class="x-artcars n${cars.length}">${pics}</div></div>`;
@@ -13885,9 +13931,9 @@ Object.assign(EvPlannerPanel.prototype, {
       const note = v.charging ? this._t("x_front_charging") : c ? (soon ? this._t("x_charges", { when: this._whenSpan(c) }) : this._t("x_waits_day", { day: this._xDayShort(c.start) })) : this._t("x_enough");
       const soc = isNum(v.soc) ? Number(v.soc) : null;
       const away = !this._carIsHere(v);
-      return `<button class="x-frow" data-act="open-car" data-id="${esc(v.id)}" style="--car:${this._carColor(i)}"><span class="x-fic">${xi(XD.car, { w: 22 })}</span><span class="x-grow"><b>${esc(v.name)}</b><span class="x-meter"><i style="width:${soc === null ? 0 : clamp(soc, 0, 100)}%"></i></span><small class="${soon || v.charging ? "on" : ""}">${esc(away ? this._t("x_front_away") : note)}</small></span><b class="x-num x-disp">${soc === null ? "–" : esc(this._pct(soc))}</b></button>`;
+      return `<button class="x-frow" data-act="open-car" data-id="${esc(v.id)}" style="--car:${this._carColor(i)}"><span class="x-fic">${xi(XD.car, { w: 22 })}</span><span class="x-grow"><b>${esc(v.name)}</b><span class="x-meter"><i style="width:${soc === null ? 0 : clamp(soc, 0, 100)}%"></i></span><small class="${soon || v.charging ? "on" : ""}">${esc(away ? this._t("x_front_away") : v.elsewhere ? this._t("connected_elsewhere") : v.charger_down ? this._t("x_charger_down") : note)}</small></span><b class="x-num x-disp">${soc === null ? "–" : esc(this._pct(soc))}</b><span class="x-fchev">${xi(XD.chev, { w: 16, sw: 2.4 })}</span></button>`;
     }).join("");
-    return `<section class="x-card x-fcars">${rows}</section>`;
+    return `<section class="x-card x-fcars" aria-label="${esc(this._t("tab_cars"))}">${rows}</section>`;
   },
 
   /* Two tiles: the house now (opens Huset) and Learning (opens Læring). */
@@ -13988,7 +14034,7 @@ Object.assign(EvPlannerPanel.prototype, {
       return {
         id: v.id, name: v.name, color: this._carColor(i),
         kind: ["suv", "van"].includes(settings.body) ? "suv" : "sedan", paint: settings.paint === "black" ? "#2a2f39" : "#eef1f5",
-        soc: isNum(v.soc) ? Number(v.soc) : 0, here: this._carIsHere(v), plugged: v.connected === true || (v.connected == null && !!v.charging), charging: !!v.charging,
+        soc: isNum(v.soc) ? Number(v.soc) : 0, here: this._carIsHere(v), plugged: !v.elsewhere && (v.connected === true || (v.connected == null && !!v.charging)), charging: !!v.charging,
         kw: v.charging && isNum(v.charge_power) ? Number(v.charge_power) : null, power: isNum(v.power) ? Number(v.power) : 11,
         charger: charger < 0 ? 0 : charger, climate: !!v.climate, charges: ahead.filter((c) => c.b - c.a > 0.02), deps,
       };
@@ -14514,7 +14560,8 @@ Object.assign(EvPlannerPanel.prototype, {
     const setup = this._setupHtml();
     if (this._state.settings?.insight) this._insightLoad(() => this._tab === "cars" && !this._currentCar);
     const body = cars.length
-      ? `${this._xIssueCard()}${this._xTonightCard()}${this._xWeekCard()}`
+      // The cars first, each a button to its page (Frank, 2.5.0b57).
+      ? `${this._xIssueCard()}${this._xFrontCars()}${this._xTonightCard()}${this._xWeekCard()}`
       : setup ? "" : `<section class="x-card x-empty">${MARK}<h2>${this._t("no_cars_title")}</h2><p>${this._t("no_cars_text")}</p>
           <a class="x-btn primary" href="/config/integrations/integration/ev_household_planner" target="_top">${ICONS.plus}<span>${this._t("add_car")}</span></a></section>`;
     return `${this._xSmallTop({ title: this._t("tab_cars"), line: this._xLine(), art: "cars" })}<div class="x-wrap x-cars">${setup}${body}</div>`;
@@ -14527,7 +14574,7 @@ Object.assign(EvPlannerPanel.prototype, {
     if (!v && !short) return "";
     const car = v || short;
     const title = v ? this._t("x_issue_charger", { car: car.name }) : this._t("x_issue_short", { car: car.name, pct: this._pct(car.plan?.end_soc) });
-    const text = v ? this._t("problem") : this._t("x_issue_short_text", { when: this._readyText(car.deadline) });
+    const text = v ? (v.charger_down ? this._t("charger_down_note", { charger: v.charger?.name || "" }) : this._t("problem")) : this._t("x_issue_short_text", { when: this._readyText(car.deadline) });
     return `<div class="x-issue" role="status">${xi(XD.warn, { sw: 2.2 })}<div><b>${esc(title)}</b><span>${esc(text)}</span>
       <div class="x-btns"><button class="x-btn warn" data-act="open-car" data-id="${esc(car.id)}">${esc(this._t("x_issue_open"))}</button></div></div></div>`;
   },
@@ -14584,7 +14631,7 @@ Object.assign(EvPlannerPanel.prototype, {
       const c = this._nextCharge(v);
       const soon = c && ZD(c.start).getTime() < now + 24 * 3600e3;
       const down = this._troubled(v);
-      const note = down ? this._t("x_charger_down") : c ? (soon ? `${this._t("x_charges", { when: this._whenSpan(c) })}${isNum(c.cost) && c.cost >= 0.5 ? ` · ${this._money(c.cost, 0)}` : ""}` : this._t(ZD(c.start).getHours() >= 18 || ZD(c.start).getHours() < 6 ? "x_charges_night" : "x_charges_day", { day: this._xDayShort(c.start) })) : this._t("x_enough");
+      const note = v.elsewhere ? this._t("connected_elsewhere") : down ? this._t("x_charger_down") : c ? (soon ? `${this._t("x_charges", { when: this._whenSpan(c) })}${isNum(c.cost) && c.cost >= 0.5 ? ` · ${this._money(c.cost, 0)}` : ""}` : this._t(ZD(c.start).getHours() >= 18 || ZD(c.start).getHours() < 6 ? "x_charges_night" : "x_charges_day", { day: this._xDayShort(c.start) })) : this._t("x_enough");
       const s = this._vs(v);
       const day = this._deadlineDay(v);
       const fast = day && isNum(s.day_targets?.[day]) && (!steered(v) || (s.day_fixed || []).includes(day));
@@ -14663,8 +14710,10 @@ Object.assign(EvPlannerPanel.prototype, {
         }
       }
       const charge = at !== null ? charges.find((c) => ZD(c.end).getTime() <= at && ZD(c.end).getTime() > at - 30 * 3600e3) : null;
+      // A preset is set (Morgen, Middag …): the week plan's departures before it are off until then (2.5.0b57).
+      const skip = !!(tripAt && trip.kind !== "once" && at !== null && at > now && at < tripAt.getTime() - 60000);
       out.push({
-        k, wd, iso, date, value: once ? "other" : value, time, at, past: at !== null && at <= now, once, fixed, pct, auto, steered,
+        k, wd, iso, date, value: once ? "other" : value, time, at, past: at !== null && at <= now, once, fixed, pct, auto, steered, skip,
         climate: isNum(s.day_climate?.[wd]) ? Number(s.day_climate[wd]) : null, charge,
         weekend: (date.getDay() === 0 || date.getDay() === 6),
       });
@@ -15026,8 +15075,8 @@ Object.assign(EvPlannerPanel.prototype, {
           <div class="car-notes"></div>
         </section>
         <div class="x-side">
+          <section class="x-card x-deps" aria-label="${esc(this._t("x_deps"))}"><div class="x-head"><h2>${esc(this._t("x_deps"))}</h2><button class="x-link" data-act="x-tab" data-tab="cars">${esc(this._t("x_household_week"))}</button></div><div class="go-box x-gobox"></div><div class="x-deps-body"></div></section>
           <section class="x-card x-price" aria-label="${esc(this._t("prices_title"))}"><div class="x-head"><h2>${esc(this._t("x_price_days"))}</h2><span class="x-legend"><span><i class="line acc"></i>${esc(this._t("x_battery"))}</span></span></div><div class="x-price-body"></div></section>
-          <section class="x-card x-deps" aria-label="${esc(this._t("x_deps"))}"><div class="x-head"><h2>${esc(this._t("x_deps"))}</h2><button class="x-link" data-act="x-tab" data-tab="cars">${esc(this._t("x_household_week"))}</button></div><div class="x-deps-body"></div><div class="go-box x-gobox"></div></section>
         </div>
       </div>
     </div>`;
@@ -15051,6 +15100,7 @@ Object.assign(EvPlannerPanel.prototype, {
     if (mode === "charge_now") { ctl = this._t("mode_charge_now"); cls = "now"; }
     else if (mode === "pause") { ctl = this._t("mode_pause"); cls = "plain"; }
     else if (model?.auto) { ctl = `${this._t("target_auto")} · ${target} %`; cls = "auto"; }
+    else if (model?.trip) { ctl = `${model.trip} · ${target} %`; cls = "plain"; }
     else { ctl = `${this._t("x_fast_short")} · ${target} %`; cls = "plain"; }
     const help = mode === "charge_now" ? this._t("x_ctl_now") : model?.auto ? this._t("x_ctl_auto") : steered ? this._t("x_ctl_fast") : this._t("x_ctl_plain");
     return `<div class="x-nh"><small class="x-over2">${esc(this._t("x_next_dep_caps"))}</small><b class="x-disp x-num">${esc(when)}</b><span class="x-num x-soft">${esc(line)}</span></div>
@@ -15068,7 +15118,7 @@ Object.assign(EvPlannerPanel.prototype, {
     const now = v?.mode === "charge_now";
     lab.style.left = `${clamp(limit, 8, 92)}%`;
     lab.className = `x-slab x-num ${now ? "now" : model.auto ? "auto" : "fast"}`;
-    lab.innerHTML = now ? esc(this._t("q_go", { pct: `${limit} %` })) : model.auto ? `${XSPARK} ${esc(this._t("target_auto"))} · ${limit} %` : `${esc(this._t("x_fast_short"))} · ${limit} %`;
+    lab.innerHTML = now ? esc(this._t("q_go", { pct: `${limit} %` })) : model.auto ? `${XSPARK} ${esc(this._t("target_auto"))} · ${limit} %` : model.trip ? `${esc(model.trip)} · ${limit} %` : `${esc(this._t("x_fast_short"))} · ${limit} %`;
     const box = root.querySelector(".x-slider");
     box?.classList.toggle("now", now);
     box?.classList.toggle("auto", !!model.auto);
@@ -15141,14 +15191,14 @@ Object.assign(EvPlannerPanel.prototype, {
     const open = this._xDepOpen && this._xDepOpen.car === v.id ? this._xDepOpen.k : null;
     const strip = deps.map((d) => {
       const pct = this._xPctText(d);
-      const cls = [open === d.k ? "on" : "", d.k === 0 && d.past ? "past" : "", d.time === null ? "none" : "", d.once ? "once" : "", d.fixed ? "fast" : d.steered ? "auto" : ""].filter(Boolean).join(" ");
+      const cls = [open === d.k ? "on" : "", d.k === 0 && d.past ? "past" : "", d.time === null ? "none" : "", d.once ? "once" : "", d.skip ? "skip" : "", d.fixed ? "fast" : d.steered ? "auto" : ""].filter(Boolean).join(" ");
       return `<button class="x-wk ${cls}" data-act="x-dep" data-id="${esc(v.id)}" data-k="${d.k}" aria-pressed="${open === d.k}" aria-label="${esc(`${this._weekdayName(d.wd)}: ${d.time ? this._hhmm(d.time) : this._t("no_deadline")}`)}"><small>${esc(this._xWd(d.date))}</small><b class="x-num">${esc(pct)}</b><small class="x-num">${d.time ? esc(this._hhmm(d.time)) : " "}</small></button>`;
     }).join("");
     const rows = deps.filter((d) => d.time !== null && !(d.k === 0 && d.past)).map((d) => {
       const isOpen = open === d.k;
       const pct = d.fixed ? `${Math.round(d.pct)} %` : d.steered ? `✦ ${isNum(d.auto) ? `≈${Math.round(d.auto)} %` : this._t("target_auto")}` : this._pct(d.auto ?? 80);
-      const note = d.charge ? ` · ${this._t("x_charges", { when: this._whenSpan(d.charge) })}` : "";
-      return `<div class="x-dep${isOpen ? " open" : ""}">
+      const note = d.skip ? ` · ${this._t("x_dep_skipped")}` : d.charge ? ` · ${this._t("x_charges", { when: this._whenSpan(d.charge) })}` : "";
+      return `<div class="x-dep${isOpen ? " open" : ""}${d.skip ? " skip" : ""}">
         <div class="x-deprow">
           <button class="x-depmain" data-act="x-dep" data-id="${esc(v.id)}" data-k="${d.k}" aria-expanded="${isOpen}">
             <span class="x-depday${d.once ? " once" : ""}"><b>${esc(this._xWd(d.date).toUpperCase())}</b><b class="x-num x-disp">${d.date.getDate()}</b></span>
@@ -15160,7 +15210,12 @@ Object.assign(EvPlannerPanel.prototype, {
         ${isOpen ? this._xEditorHtml(v, d.k, "x-ed inline") : ""}
       </div>`;
     }).join("");
-    return `<div class="x-wkstrip">${strip}</div>${rows || `<p class="x-soft">${esc(this._t("x_no_departures"))}</p>`}${open !== null && !deps[open]?.time ? this._xEditorHtml(v, open, "x-ed inline") : ""}`;
+    // The preset that is set, over the week plan: the week plan is off until it (Frank, 2.5.0b57).
+    const preset = v.trip && v.trip.kind !== "once" && ZD(v.trip.at).getTime() > znow() ? v.trip : null;
+    const paused = preset
+      ? `<p class="x-paused">${xi(XD.pause, { w: 14, sw: 2.2 })}<span>${esc(this._t("x_week_paused", { trip: this._depName((this._state.settings?.departures || []).find((d) => d.id === preset.kind) || { id: preset.kind }), when: `${this._xDayShort(preset.at).toLowerCase()} ${this._time(preset.at)}` }))}</span></p>`
+      : "";
+    return `${paused}<div class="x-wkstrip${preset ? " paused" : ""}">${strip}</div>${rows || `<p class="x-soft">${esc(this._t("x_no_departures"))}</p>`}${open !== null && !deps[open]?.time ? this._xEditorHtml(v, open, "x-ed inline") : ""}`;
   },
 
   /* Historik: the month, its days, and the latest charges. */
@@ -17282,7 +17337,7 @@ const NEXT_STYLE = `
 :host([look="evp"]) .x-dep.on { background: linear-gradient(180deg, color-mix(in oklab, var(--car) 30%, var(--x-card2)), color-mix(in oklab, var(--car) 8%, var(--x-card2))); box-shadow: inset 0 0 0 1.5px var(--car), 0 14px 28px -18px var(--car); }
 
 /* The cars: big level, a meter that glows where it is charging. */
-:host([look="evp"]) .x-frow { padding: 14px 2px; grid-template-columns: 48px minmax(0, 1fr) auto; }
+:host([look="evp"]) .x-frow { padding: 14px 2px; grid-template-columns: 48px minmax(0, 1fr) auto 16px; }
 :host([look="evp"]) .x-fic { width: 48px; height: 48px; border-radius: 16px; box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--car) 30%, transparent); }
 :host([look="evp"]) .x-frow > b { font-size: 28px; font-family: var(--n-display); letter-spacing: -.03em; }
 :host([look="evp"]) .x-meter { height: 8px; border-radius: 4px; background: var(--x-well); box-shadow: inset 0 1px 1px rgba(0, 0, 0, .25); }
@@ -17868,6 +17923,10 @@ button.x-card { font: inherit; text-align: left; cursor: pointer; width: 100%; }
 .x-wk.auto b { color: var(--x-vio); }
 .x-wk.once { border-color: color-mix(in srgb, var(--x-warn) 60%, transparent); background: color-mix(in srgb, var(--x-warn) 8%, transparent); }
 .x-wk.past, .x-wk.none { opacity: .55; }
+.x-wk.skip { opacity: .4; text-decoration: line-through; }
+.x-dep.skip { opacity: .5; }
+.x-paused { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; padding: 8px 12px; border-radius: 12px; background: color-mix(in srgb, var(--x-warn) 12%, transparent); color: var(--x-ink); font-size: 13px; line-height: 1.35; }
+.x-paused svg { flex: none; color: var(--x-warn); }
 .x-wk.on { border: 2px solid var(--x-ink); }
 .x-dep { display: flex; flex-direction: column; gap: 10px; }
 .x-deprow { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 18px; background: color-mix(in srgb, var(--x-ink) 4%, transparent); border: 1px solid var(--x-line); }
@@ -17886,6 +17945,7 @@ button.x-card { font: inherit; text-align: left; cursor: pointer; width: 100%; }
 .x-climbtn { width: 46px; height: 46px; flex: none; border-radius: 14px; border: 0; display: grid; place-items: center; cursor: pointer; background: color-mix(in srgb, var(--x-blue) 14%, transparent); color: var(--x-blue-ink); }
 .x-climbtn.on { background: var(--x-blue); color: #fff; }
 .x-gobox:empty { display: none; }
+.x-gobox { margin-bottom: 10px; }
 .x-gobox .climate-btn { display: none; }
 .x-gobox .go-row { margin: 0; }
 .x-histhead { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; }
@@ -18162,6 +18222,8 @@ button.x-card { font: inherit; text-align: left; cursor: pointer; width: 100%; }
 @media (min-width: 1000px) {
   .x-cars { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
   .x-cars > .x-issue { grid-column: 1 / -1; }
+  .x-cars > .x-fcars { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); column-gap: 28px; }
+  .x-cars > .x-fcars .x-frow + .x-frow { border-top: 0; }
   .x-cargrid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .x-home { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .x-home > .x-tonight-link { grid-row: auto; }
@@ -18317,7 +18379,9 @@ ev-planner-wheel { display: block; }
 .x-dep em.auto { background: rgba(167,139,250,.2); color: var(--x-vio); }
 .x-dep.on { box-shadow: inset 0 0 0 1.5px var(--car); background: linear-gradient(180deg, color-mix(in srgb, var(--car) 20%, transparent), color-mix(in srgb, var(--car) 6%, transparent)); }
 .x-fcars { padding-block: 4px; gap: 0; }
-.x-frow { font: inherit; color: inherit; background: none; border: 0; width: 100%; text-align: left; cursor: pointer; display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 12px 0; }
+.x-frow { font: inherit; color: inherit; background: none; border: 0; width: 100%; text-align: left; cursor: pointer; display: grid; grid-template-columns: 44px minmax(0, 1fr) auto 16px; gap: 12px; align-items: center; padding: 12px 0; }
+.x-fchev { display: grid; place-items: center; color: var(--x-soft); }
+.x-frow:hover .x-fchev, .x-frow:focus-visible .x-fchev { color: var(--x-ink); }
 .x-frow + .x-frow { border-top: 1px solid var(--x-line); }
 .x-fic { width: 44px; height: 44px; border-radius: 14px; display: grid; place-items: center; background: color-mix(in srgb, var(--car) 18%, transparent); color: var(--car); }
 .x-frow .x-grow > b { font-size: 15px; }

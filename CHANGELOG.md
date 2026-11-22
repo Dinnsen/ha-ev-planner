@@ -2,6 +2,17 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
+## [2.5.0b57] - 2026-11-22
+
+### Changed
+- **The departure picker is over the week plan** (Frank's wish): on a car's page, Afgange comes before the prices, with the picker (Week plan, Morning, Midday …) at its top. While a preset is set, a line says the week plan is off until it, and the week plan's departures before it are struck through.
+- **The cars at the top of Biler** (Frank): each car is a row with its charge, and the whole row opens its page.
+
+### Fixed
+- **A car at home was shown as out when its charger did not answer** (Frank: the Zaptec's integration was down; its switch was unavailable and its mode still said "disconnected" from before). The car was taken to be at another charger and left out of the home. A charger whose own switch or current is unavailable is no longer believed when it says no car is plugged in: a car whose own location says it is at that place is at home, its charging is the home's, and it says "the charger does not answer", with a note on its page and at the top of Biler.
+- **A car whose own location says home is shown at home**, also when it is plugged in at a charger at home that EV Planner does not have (it still gets no plan there, and its charging is kept apart).
+- **The battery's handle with a preset** (Frank: Morning at 80 %): the handle changed the car's own target (for Frank the car's own limit), and sprang back to the preset's 80 %. While a preset or a moved departure is the next ready-by time, the handle sets that departure's target, and its name is on the handle.
+
 ## [2.5.0b56] - 2026-11-21
 
 ### Changed
