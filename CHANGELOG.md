@@ -2,6 +2,21 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
+## [2.5.0b62] - 2026-11-22
+
+### Added
+- **Five themes, each with a day and a night:** Nordlys (the default), Sand, Grafit, Fjord and Skumring, chosen under Look as swatches of their day and their night. By day the cards are light and the ink dark, by night dark. The page follows the sun, or is always day or always night (Følg solen, Dag, Nat). They replace Auto, Lys, Mørk and Himmel: a choice made before becomes Nordlys in that light. The house and its street are tinted to the theme (lamps, windows and tail lights keep their glow), and the tops' sky is the theme's, never the saturated light blue.
+
+### Changed
+- **One top for every sub page:** Biler, a car, Læring, Gæst, Historik, a charger and Settings have the same top, of the same height, with the brand, the title and its line in the same places. The picture is Forside's street with the camera gone in to the cars in the drive, the road going on behind the first, glass card; a car's page goes in to that car. Forside and Huset keep the big top.
+- **Biler's cars are glass cards under the top**, each a button to its page, as before.
+- **Læring's picture of when the cars are plugged in is a card of its own** under the top.
+- **A car's photo and its climate are round buttons by its name** in the top; the photo button opens where it is changed, as the picture did.
+- **Huset: "Flyt ting" is a small round button** at the top's right.
+
+### Fixed
+- **Huset's labels could be cut off at the left:** the camera frames the house and its labels together, and every label keeps at least 16 px to the edge (it comes less close where it must).
+
 ## [2.5.0b61] - 2026-11-22
 
 ### Fixed

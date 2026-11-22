@@ -31,10 +31,15 @@ const TEXT = {
     x_cheap_pill: "Billigst {from}–{to}",
     x_none_home: "Ingen af bilerne er hjemme lige nu.",
     look_evp: "EV Planner",
-    x_theme_auto: "Auto",
-    x_theme_light: "Lys",
-    x_theme_dark: "Mørk",
-    x_theme_sky: "Himmel",
+    x_theme_label: "Tema",
+    x_theme_nordlys: "Nordlys",
+    x_theme_sand: "Sand",
+    x_theme_grafit: "Grafit",
+    x_theme_fjord: "Fjord",
+    x_theme_skumring: "Skumring",
+    x_light_sun: "Følg solen",
+    x_light_day: "Dag",
+    x_light_night: "Nat",
     x_wheel_cars: "Drejeskiven",
     x_scene_edit: "Flyt ting",
     x_scene_done: "Færdig",
@@ -957,10 +962,15 @@ const TEXT = {
     x_cheap_pill: "Cheapest {from}–{to}",
     x_none_home: "None of the cars are home right now.",
     look_evp: "EV Planner",
-    x_theme_auto: "Auto",
-    x_theme_light: "Light",
-    x_theme_dark: "Dark",
-    x_theme_sky: "Sky",
+    x_theme_label: "Theme",
+    x_theme_nordlys: "Northern lights",
+    x_theme_sand: "Sand",
+    x_theme_grafit: "Graphite",
+    x_theme_fjord: "Fjord",
+    x_theme_skumring: "Dusk",
+    x_light_sun: "Follow the sun",
+    x_light_day: "Day",
+    x_light_night: "Night",
     x_wheel_cars: "The turntable",
     x_scene_edit: "Move things",
     x_scene_done: "Done",
@@ -5092,7 +5102,8 @@ const ClayScene = (() => {
 
     update(m) {
       this.model = m;
-      const key = this._key(m);
+      // In a theme of the EV Planner look the house takes the theme's tint (2.5.0b62).
+      const key = `${this._key(m)}|${m.tintKey || ""}`;
       if (key !== this.key) {
         this.key = key;
         this._build(m);
@@ -5162,7 +5173,7 @@ const ClayScene = (() => {
       for (const p of [...this.placed].sort((a, b) => a.slot - b.slot)) {
         const slot = L.SLOTS[p.slot];
         const c = p.car;
-        s += `<g class="cs-car">${car(slot.x, slot.y, c.body, c.paint, { charging: c.charging, image: c.image })}</g>`;
+        s += `<g class="cs-car" data-id="${String(c.id || "").replace(/[^\w.-]/g, "")}">${car(slot.x, slot.y, c.body, c.paint, { charging: c.charging, image: c.image })}</g>`;
         if (c.plugged && p.box !== null) {
           const t = pos[`charger${p.box}`];
           const cable = plugCable(plugFrom(L.walls[t.w], t), portAt(slot.x, slot.y, c.body, c.image));
@@ -5178,7 +5189,7 @@ const ClayScene = (() => {
         this.el.innerHTML = `<div class="cs-pic"><svg class="cs-main" viewBox="0 0 ${W} ${H}" aria-hidden="true"></svg><svg class="cs-leaders" viewBox="0 0 ${W} ${H}" aria-hidden="true"></svg><div class="cs-labels"></div></div><div class="cs-tools"></div>`;
         this.svg = this.el.querySelector("svg");
       }
-      this.svg.innerHTML = defs() + s;
+      this.svg.innerHTML = xTintSvg(defs() + s, m.tint || null);
       this.roles = [...this.svg.querySelectorAll("[data-r]")];
       this.el.classList.toggle("editing", !!this.edit);
       this._tools(m);
@@ -5235,7 +5246,7 @@ const ClayScene = (() => {
         const first = this.light === null;
         if (first) this.el.classList.add("cs-instant");
         this.light = k;
-        paint(this.roles, look);
+        paint(this.roles, m.tint ? Object.fromEntries(Object.entries(look).map(([k2, v2]) => [k2, typeof v2 === "string" ? m.tint(v2) : v2])) : look);
         this.el.style.background = m.bare ? "transparent" : look.bg;
         this.svg.querySelector(".cs-stars").setAttribute("opacity", look.stars.toFixed(2));
         this.svg.querySelector(".cs-lights").setAttribute("opacity", look.lights.toFixed(2));
@@ -6027,7 +6038,7 @@ function vjCloud(x, y, k, night) {
 
 /* The sky: night or day, the moon or the sun high on the right, stars, clouds, shooting stars, and the
    day's own sky (fireworks, bats and a big moon, sparkles). w × h; compact for the small tops. */
-function vjSky({ night, season, w, h, compact, id }) {
+function vjSky({ night, season, w, h, compact, id, themed = false }) {
   const f = VJ_F;
   const sky = night ? (season === "halloween" ? ["#0d0b24", "#22184a", "#4a2a52", "#8a4a3a"] : season === "sankthans" ? ["#0b1330", "#2a2a62", "#5a3a6a", "#a65a3a"] : ["#0b1330", "#1d2558", "#3a2f6e", "#6a3f6d"]) : ["#4f98e6", "#86bdf0", "#bcdcf6", "#e7f1fb"];
   const MX = w - 44, MY = compact ? 70 : 128;
@@ -6035,7 +6046,8 @@ function vjSky({ night, season, w, h, compact, id }) {
     <radialGradient id="${id}mg"><stop offset="0" stop-color="${season === "halloween" ? "#ffd28a" : "#fff3cf"}" stop-opacity=".45"/><stop offset="1" stop-color="#fff3cf" stop-opacity="0"/></radialGradient>
     <radialGradient id="${id}sg"><stop offset="0" stop-color="#fff6d6" stop-opacity=".9"/><stop offset="1" stop-color="#fff6d6" stop-opacity="0"/></radialGradient>
     <mask id="${id}cr"><rect width="${w}" height="${h}" fill="#fff"/><circle cx="${MX + 10}" cy="${MY - 7}" r="18" fill="#000"/></mask></defs>
-    <rect width="${w}" height="${h}" fill="url(#${id}sk)"/>`;
+    ${themed ? "" : `<rect width="${w}" height="${h}" fill="url(#${id}sk)"/>`}`;
+  // In a theme the sky is the theme's, behind the street (2.5.0b62).
   if (night) {
     for (let i = 0; i < Math.round(w / 30); i += 1) s += `<circle class="vj-tw" style="animation-delay:${(i * 0.45).toFixed(2)}s" cx="${f((i * 53.3) % w)}" cy="${f(60 + ((i * 41.7) % 220))}" r="${i % 3 ? 1 : 1.4}" fill="#fff"/>`;
     if (!compact) {
@@ -6218,7 +6230,7 @@ class EvPlannerPanel extends HTMLElement {
     return ["evp", "frisk", "hverdag", ...(studio ? ["studio"] : [])];
   }
 
-  _applyTheme() {
+  _applyTheme(quiet = false) {
     if (this._lookAsked === undefined && this._hass?.callWS) {
       this._lookAsked = true;
       this._hass
@@ -6228,10 +6240,19 @@ class EvPlannerPanel extends HTMLElement {
     }
     if (this._themeAsked === undefined && this._hass?.callWS) {
       this._themeAsked = true;
-      this._hass
-        .callWS({ type: "frontend/get_user_data", key: "ev_planner_theme" })
-        .then((answer) => { if (X_THEMES.includes(answer?.value)) { this._theme = answer.value; this._applyTheme(); if (this._state) this._render(); } })
-        .catch(() => {});
+      const ask = (key) => this._hass.callWS({ type: "frontend/get_user_data", key }).then((answer) => answer?.value ?? null).catch(() => null);
+      Promise.all([ask("ev_planner_theme"), ask("ev_planner_light")]).then(([theme, light]) => {
+        // Before 2.5.0b62 the theme was the light (Auto, Lys, Mørk, Himmel): it becomes Nordlys in that light.
+        const old = { auto: "sun", sky: "sun", light: "day", dark: "night" }[theme];
+        const nextTheme = X_THEMES.includes(theme) ? theme : this._theme;
+        const nextLight = X_LIGHTS.includes(light) ? light : old || this._light;
+        if (nextTheme === this._theme && nextLight === this._light) return;
+        this._theme = nextTheme;
+        this._light = nextLight;
+        this._applyTheme(true);
+        this._xStreetReset?.();
+        if (this._state) this._render();
+      });
     }
     if (this._layoutAsked === undefined && this._hass?.callWS) {
       this._layoutAsked = true;
@@ -6245,17 +6266,29 @@ class EvPlannerPanel extends HTMLElement {
     let look = this._looks().includes(this._look) ? this._look : "evp";
     if (this._isClassic() && look === "evp") look = "frisk";
     if (this.getAttribute("look") !== look) this.setAttribute("look", look);
-    // Light or dark: Auto follows Home Assistant, else the person's own choice.
+    // Day or night: following the sun, or the person's own choice; the theme's colours set here (2.5.0b62).
     const dark = this._xDark();
-    const sky = this._xTheme() === "sky";
-    this.toggleAttribute("sky", sky);
-    if (sky) {
-      const tone = this._xSkyTone();
-      if (this.style.getPropertyValue("--n-sky") !== tone.bg) this.style.setProperty("--n-sky", tone.bg);
-      this.toggleAttribute("golden", tone.golden);
-    } else {
-      this.style.removeProperty("--n-sky");
-      this.removeAttribute("golden");
+    this.removeAttribute("sky");
+    this.removeAttribute("golden");
+    this.style.removeProperty("--n-sky");
+    const themed = this._xThemed();
+    const key = themed ? `${this._xTheme()}/${dark ? "night" : "day"}` : "";
+    if (key !== this._themeKey) {
+      for (const name of this._themeVars || []) this.style.removeProperty(name);
+      this._themeVars = [];
+      if (themed) {
+        const vars = xThemeVars(this._xTheme(), dark);
+        for (const [name, value] of Object.entries(vars)) this.style.setProperty(name, value);
+        this._themeVars = Object.keys(vars);
+      }
+      const was = this._themeKey;
+      this._themeKey = key;
+      if (themed) this.setAttribute("xtheme", this._xTheme()); else this.removeAttribute("xtheme");
+      // Following the sun, the page turns at sunset: the tops are drawn anew in the new light.
+      if (!quiet && was !== undefined && this._state && this.shadowRoot?.querySelector(".content .x-top")) {
+        this._xStreetReset?.();
+        queueMicrotask(() => this._state && this._render());
+      }
     }
     this.toggleAttribute("xlight", !dark);
     this.toggleAttribute("dark", dark);
@@ -6268,7 +6301,7 @@ class EvPlannerPanel extends HTMLElement {
   }
 
   _styleText() {
-    return this._isClassic() ? `${STYLE}${classicStyle()}${CLASSIC_STYLE}` : `${STYLE}${X_STYLE}${NEXT_STYLE}`;
+    return this._isClassic() ? `${STYLE}${classicStyle()}${CLASSIC_STYLE}` : `${STYLE}${X_STYLE}${NEXT_STYLE}${THEME_STYLE}`;
   }
 
   _setLayout(layout) {
@@ -10937,6 +10970,12 @@ class EvPlannerPanel extends HTMLElement {
   /* From day (0) to night (1): day above 6°, night below −6°, gliding between them. Before the sun is known
      (the app just opened), the theme decides, so a dark app does not show a white house. */
   _sceneLight() {
+    // The EV Planner look can be always day or always night (2.5.0b62): the house and its street with it.
+    if (this._xThemed?.() && this._xLight() !== "sun") return this._xLight() === "night" ? 1 : 0;
+    return this._sunLight();
+  }
+
+  _sunLight() {
     const sun = this._hass?.states?.["sun.sun"];
     const elevation = Number(sun?.attributes?.elevation);
     if (Number.isFinite(elevation)) return clamp((6 - elevation) / 12, 0, 1);
@@ -13011,6 +13050,9 @@ class EvPlannerPanel extends HTMLElement {
       case "x-theme":
         this._setTheme(button.dataset.value);
         break;
+      case "x-light":
+        this._setLight(button.dataset.value);
+        break;
       case "x-look-light":
         this._xLookNight = button.dataset.value === "night";
         this._render();
@@ -13723,8 +13765,118 @@ const XSPARK = '<svg class="xi" width="14" height="14" viewBox="0 0 12 12" aria-
 const X_FONTS = "https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Inter:wght@400;500;600;700&family=Schibsted+Grotesk:wght@500;600;700;800;900&family=JetBrains+Mono:wght@500;600&display=swap";
 const X_TIER = (p, lo, hi) => (p <= lo + (hi - lo) * 0.3 ? "lo" : p <= lo + (hi - lo) * 0.66 ? "mid" : "hi");
 const X_TIER_COLOR = { lo: "#3ee08f", mid: "#f5b94a", hi: "#ff7a6b" };
-// Himmel ("sky", 2.5.0b54): the page takes its colour from the sky over the house, light by day, dark by night.
-const X_THEMES = ["auto", "light", "dark", "sky"];
+/* The five themes (2.5.0b62), each with a day and a night: page, card, well, line, line2, ink, ink2, acc, accInk,
+   onAcc, b (the second car), title (the tops' words), the sky of the tops (three stops) and its glow. Nordlys is
+   the default. The page follows the sun ("sun"), or is always day or always night. */
+const X_THEMES = ["nordlys", "sand", "grafit", "fjord", "skumring"];
+const X_LIGHTS = ["sun", "day", "night"];
+const X_PAL = {
+  nordlys: { r: 24,
+    day: ["#eef2f6", "#ffffff", "#eef2f7", "rgba(14,27,44,.10)", "rgba(14,27,44,.22)", "#0e1b2c", "#4a5a6d", "#087f5b", "#087f5b", "#ffffff", "#5b4bd6", "#0e1b2c", ["#cbd9e8", "#dfe8f1", "#eaf0f5"], "radial-gradient(70% 34% at 72% 10%, rgba(62,230,168,.30), transparent 70%), radial-gradient(60% 30% at 20% 4%, rgba(140,123,255,.18), transparent 70%)"],
+    night: ["#070d1a", "#0f1930", "#17233f", "rgba(255,255,255,.09)", "rgba(255,255,255,.22)", "#eef4ff", "#a3b1c9", "#3ee6a8", "#3ee6a8", "#04231a", "#a99bff", "#ffffff", ["#040817", "#0a1630", "#0b1428"], "radial-gradient(80% 36% at 70% 8%, rgba(62,230,168,.34), transparent 70%), radial-gradient(60% 30% at 18% 14%, rgba(140,123,255,.26), transparent 70%)"] },
+  sand: { r: 28,
+    day: ["#f6efe4", "#fffaf1", "#f3e9d9", "rgba(43,33,24,.12)", "rgba(43,33,24,.26)", "#2b2118", "#665644", "#b8481f", "#a8401a", "#ffffff", "#5f6f2e", "#2b2118", ["#ead5b6", "#f1e3cd", "#f5ecdf"], "radial-gradient(46% 26% at 78% 12%, rgba(255,176,96,.55), transparent 70%)"],
+    night: ["#15100b", "#221a12", "#2e2318", "rgba(255,235,210,.10)", "rgba(255,235,210,.24)", "#f6ecdf", "#bfae99", "#ff9a4d", "#ff9a4d", "#2b1403", "#c9d27a", "#fff3e3", ["#0f0a06", "#24170c", "#1b130c"], "radial-gradient(90% 30% at 50% 58%, rgba(255,130,50,.26), transparent 70%)"] },
+  grafit: { r: 16,
+    day: ["#f1f1f2", "#ffffff", "#efeff1", "rgba(0,0,0,.12)", "rgba(0,0,0,.28)", "#111113", "#55555c", "#c6f432", "#4a6100", "#141a00", "#e8502a", "#111113", ["#dcdce0", "#e9e9ec", "#f0f0f1"], "none"],
+    night: ["#0a0a0b", "#151517", "#202024", "rgba(255,255,255,.10)", "rgba(255,255,255,.26)", "#f4f4f5", "#a8a8b0", "#c6f432", "#c6f432", "#141a00", "#ff7a59", "#ffffff", ["#050506", "#121215", "#0e0e10"], "radial-gradient(70% 26% at 50% 60%, rgba(198,244,50,.10), transparent 70%)"] },
+  fjord: { r: 22,
+    day: ["#e9f1f6", "#ffffff", "#ebf3f8", "rgba(12,34,56,.10)", "rgba(12,34,56,.24)", "#0c2238", "#45607a", "#0b6fb8", "#0a66aa", "#ffffff", "#0b8a8a", "#ffffff", ["#0f426b", "#2f78a8", "#bcd9ea"], "radial-gradient(50% 24% at 76% 10%, rgba(255,255,255,.30), transparent 70%)"],
+    night: ["#051523", "#0b2136", "#123049", "rgba(200,230,255,.10)", "rgba(200,230,255,.26)", "#e9f5ff", "#9db6cc", "#38c6f4", "#38c6f4", "#03202c", "#5ee0c8", "#ffffff", ["#020c18", "#07223a", "#061b2e"], "radial-gradient(70% 30% at 70% 10%, rgba(56,198,244,.22), transparent 70%)"] },
+  skumring: { r: 26,
+    day: ["#f6eff4", "#fffafc", "#f2e7ef", "rgba(42,23,48,.11)", "rgba(42,23,48,.26)", "#2a1730", "#675270", "#c2255c", "#b01f52", "#ffffff", "#6f42c1", "#2a1730", ["#f2cdbf", "#e9cfe5", "#f3e7f1"], "radial-gradient(44% 24% at 76% 14%, rgba(255,160,120,.6), transparent 70%)"],
+    night: ["#110a1b", "#1d122d", "#2a1a40", "rgba(240,220,255,.10)", "rgba(240,220,255,.26)", "#f6eaff", "#b9a5cc", "#ff5fa2", "#ff5fa2", "#2e0518", "#b79bff", "#ffffff", ["#0c0616", "#2b0f3f", "#1a0d29"], "radial-gradient(90% 28% at 50% 56%, rgba(255,80,150,.26), transparent 70%)"] },
+};
+/* The street and the clay house in each theme's light: the hue and saturation the colours take. */
+const X_TINT = {
+  nordlys: { day: { hue: 214, sat: 1, add: 0.1, lum: 1, lift: 0, acc: 160, accS: 1 }, night: { hue: 222, sat: 1.05, add: 0, lum: 1, lift: 0, acc: 158, accS: 1 } },
+  sand: { day: { hue: 36, sat: 0.6, add: 0.3, lum: 0.99, lift: 0, acc: 16, accS: 1 }, night: { hue: 26, sat: 0.75, add: 0.02, lum: 0.95, lift: 0, acc: 28, accS: 1.1 } },
+  grafit: { day: { hue: 240, sat: 0.1, add: 0, lum: 1, lift: 0, acc: 75, accS: 1.2 }, night: { hue: 240, sat: 0.12, add: 0, lum: 0.85, lift: 0, acc: 75, accS: 1.2 } },
+  fjord: { day: { hue: 204, sat: 1.2, add: 0.22, lum: 1, lift: 0, acc: 198, accS: 1 }, night: { hue: 206, sat: 1.5, add: 0.05, lum: 1, lift: 0, acc: 192, accS: 1 } },
+  skumring: { day: { hue: 310, sat: 0.8, add: 0.22, lum: 1, lift: 0, acc: 338, accS: 1 }, night: { hue: 282, sat: 1.15, add: 0.04, lum: 1, lift: 0, acc: 330, accS: 1 } },
+};
+
+/* A theme's palette in its day or night, as the panel's own variables. */
+function xThemeVars(theme, night) {
+  const t = X_PAL[theme] || X_PAL.nordlys;
+  const [page, card, well, line, line2, ink, ink2, acc, accInk, onAcc, b, title, sky, glow] = night ? t.night : t.day;
+  const mix = (a, p, c) => `color-mix(in srgb, ${a} ${p}%, ${c})`;
+  const lo = night ? "#3ee08f" : "#0f8a5f", mid = night ? "#f5b94a" : "#b97509", hi = night ? "#ff7a6b" : "#c93838";
+  const skyBg = `${glow && glow !== "none" ? `${glow}, ` : ""}linear-gradient(180deg, ${sky[0]} 0%, ${sky[1]} 40%, ${sky[2]} 72%, ${page} 100%)`;
+  return {
+    "--x-bg": page, "--x-card": card, "--x-card2": mix(well, 50, card), "--x-well": well, "--x-seg": well,
+    "--x-line": line, "--x-line2": line2, "--x-ink": ink, "--x-ink2": mix(ink, 72, ink2), "--x-soft": ink2, "--x-faint": mix(ink2, 62, page),
+    "--x-acc": acc, "--x-acc-ink": accInk, "--x-on-acc": onAcc, "--x-good": lo, "--x-vio": b, "--x-warn": mid, "--x-warn-ink": night ? "#ffd27a" : "#8f5c00", "--x-coral": hi,
+    "--x-lo": lo, "--x-mid": mid, "--x-hi": hi,
+    "--x-hero": `linear-gradient(175deg, ${mix(acc, night ? 10 : 6, card)} 0%, ${card} 60%)`,
+    "--x-pop": card, "--x-on": ink, "--x-on-ink": card,
+    "--x-brand": `linear-gradient(150deg, ${mix(acc, 70, "#ffffff")} 0%, ${acc} 100%)`,
+    "--x-shadow": night ? "0 10px 30px rgba(0,0,0,.35)" : "0 8px 24px rgba(20,30,50,.08)",
+    "--x-title": title, "--x-sky0": sky[0], "--x-sky1": sky[1], "--x-sky2": sky[2], "--x-skybg": skyBg,
+    "--x-glass": mix(card, night ? 62 : 70, "transparent"), "--x-gline": night ? "rgba(255,255,255,.14)" : "rgba(255,255,255,.75)",
+    "--x-acc-soft": mix(acc, night ? 20 : 16, "transparent"), "--x-acc-glow": mix(acc, 45, "transparent"),
+    "--n-amber": acc, "--n-amber-ink": accInk, "--n-amber-deep": acc, "--n-on-amber": onAcc, "--n-glow": mix(acc, 32, "transparent"),
+    "--n-hair": line, "--n-hair2": line2, "--n-hi": night ? "rgba(255,255,255,.05)" : "rgba(255,255,255,.9)",
+    "--n-raise": night ? mix(card, 86, "#ffffff") : card, "--n-glass": mix(card, night ? 62 : 70, "transparent"), "--n-dock": mix(card, night ? 76 : 82, "transparent"),
+    "--n-card-shadow": night ? "0 1px 0 rgba(0,0,0,.35), 0 28px 56px -36px rgba(0,0,0,.85)" : "0 1px 2px rgba(20,30,50,.06), 0 8px 24px rgba(20,30,50,.08)",
+    "--n-rail": night ? mix(page, 80, "#000000") : well,
+    "--n-r-card": `${t.r + 2}px`, "--n-r-inner": `${Math.max(10, t.r - 8)}px`,
+    "--evp-a": acc, "--evp-b": b,
+  };
+}
+
+/* The street and the clay house tinted to a theme: the colours that are not warm take the theme's hue (lamps,
+   windows and tail lights keep theirs), the green wires and the charging take the accent's hue. */
+const X_TINT_CACHE = new Map();
+function xTinter(map) {
+  if (!map) return null;
+  const key = JSON.stringify(map);
+  if (X_TINT_CACHE.has(key)) return X_TINT_CACHE.get(key);
+  const seen = new Map();
+  const hex2 = (n) => Math.round(Math.max(0, Math.min(255, n))).toString(16).padStart(2, "0");
+  const fn = (colour) => {
+    if (typeof colour !== "string") return colour;
+    const c = colour.trim();
+    if (seen.has(c)) return seen.get(c);
+    let m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(c);
+    let r, g, b, a = null;
+    if (m) {
+      const h = m[1].length === 3 ? m[1].split("").map((x) => x + x).join("") : m[1];
+      [r, g, b] = [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16));
+    } else if ((m = /^rgba?\(([^)]+)\)$/i.exec(c))) {
+      const parts = m[1].split(/[\s,/]+/).filter(Boolean).map(Number);
+      if (parts.length < 3 || parts.some((n) => !Number.isFinite(n))) { seen.set(c, c); return c; }
+      [r, g, b] = parts;
+      a = parts.length > 3 ? parts[3] : null;
+    } else { seen.set(c, c); return c; }
+    r /= 255; g /= 255; b /= 255;
+    const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+    let h = 0, s = 0, l = (mx + mn) / 2;
+    if (mx !== mn) {
+      const d = mx - mn;
+      s = l > 0.5 ? d / (2 - mx - mn) : d / (mx + mn);
+      h = (mx === r ? (g - b) / d + (g < b ? 6 : 0) : mx === g ? (b - r) / d + 2 : (r - g) / d + 4) * 60;
+    }
+    const warm = h < 70 || h > 330, green = h >= 100 && h < 190;
+    if (s > 0.35 && warm) { seen.set(c, c); return c; }
+    if (s > 0.3 && green) { h = map.acc; s = Math.min(1, s * map.accS); }
+    else { h = map.hue; s = Math.min(1, s * map.sat + map.add); l = Math.max(0, Math.min(1, l * map.lum + map.lift)); }
+    const q = l < 0.5 ? l * (1 + s) : l + s - l * s, p = 2 * l - q, hk = h / 360;
+    const ch = (t) => { t = t < 0 ? t + 1 : t > 1 ? t - 1 : t; return t < 1 / 6 ? p + (q - p) * 6 * t : t < 1 / 2 ? q : t < 2 / 3 ? p + (q - p) * (2 / 3 - t) * 6 : p; };
+    const out = s === 0 ? [l, l, l] : [ch(hk + 1 / 3), ch(hk), ch(hk - 1 / 3)];
+    const res = a === null ? `#${out.map((v) => hex2(v * 255)).join("")}` : `rgba(${out.map((v) => Math.round(v * 255)).join(",")},${a})`;
+    seen.set(c, res);
+    return res;
+  };
+  X_TINT_CACHE.set(key, fn);
+  return fn;
+}
+
+/* Every colour written in a drawing (#rgb, #rrggbb, rgb(…), rgba(…)) through the tint. */
+function xTintSvg(svg, tint) {
+  if (!tint || !svg) return svg;
+  return svg.replace(/(?<!&)#(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{3})(?![0-9a-zA-Z_-])|rgba?\([^)]*\)/g, (c) => tint(c));
+}
 
 Object.assign(EvPlannerPanel.prototype, {
   // ------------------------------------------------------------------ the shell
@@ -13739,38 +13891,68 @@ Object.assign(EvPlannerPanel.prototype, {
     document.head.appendChild(link);
   },
 
-  /* Light or dark for the EV Planner look: Auto follows Home Assistant. */
+  /* The theme of the EV Planner look (2.5.0b62): Nordlys, Sand, Grafit, Fjord or Skumring. */
   _xTheme() {
-    return X_THEMES.includes(this._theme) ? this._theme : "auto";
+    return X_THEMES.includes(this._theme) ? this._theme : "nordlys";
+  },
+
+  /* Day or night: following the sun, or always day, or always night. */
+  _xLight() {
+    return X_LIGHTS.includes(this._light) ? this._light : "sun";
+  },
+
+  /* The themes are the EV Planner look's own (Classic and the other looks keep theirs). */
+  _xThemed() {
+    // The dashboard cards borrow the panel's methods: only the panel has the themes.
+    try {
+      return this.getAttribute("look") === "evp" && !this._isClassic();
+    } catch {
+      return false;
+    }
   },
 
   _xDark() {
-    const theme = this._xTheme();
-    if (theme === "dark") return true;
-    if (theme === "light") return false;
-    if (theme === "sky") return !this._xSkyTone().light;
+    const light = this._xLight();
+    if (light === "night") return true;
+    if (light === "day") return false;
+    const sun = this._hass?.states?.["sun.sun"];
+    if (sun) return this._sunLight() > 0.5;
     return !!this._hass?.themes?.darkMode;
   },
 
-  /* Himmel: the sky's colour from the sun's height: night, the blue hour, the golden hour, the day. */
-  _xSkyTone() {
-    const el = Number(this._hass?.states?.["sun.sun"]?.attributes?.elevation);
-    const t = Math.max(-1, Math.min(1, (Number.isFinite(el) ? el : -20) / 30));
-    const stops = [[-1, [8, 10, 26]], [-0.25, [24, 22, 58]], [0.05, [74, 52, 78]], [0.35, [214, 226, 240]], [1, [236, 242, 249]]];
-    let i = 0;
-    while (i < stops.length - 2 && t > stops[i + 1][0]) i += 1;
-    const [t0, c0] = stops[i], [t1, c1] = stops[i + 1];
-    const k = Math.max(0, Math.min(1, (t - t0) / (t1 - t0)));
-    const bg = `#${c0.map((v, n) => Math.round(v + (c1[n] - v) * k).toString(16).padStart(2, "0")).join("")}`;
-    return { bg, light: t > 0.2, golden: t > -0.25 && t < 0.3 };
+  /* The tint of the street and the clay house in the theme and light of now. */
+  _xTintMap(night = this._xNight()) {
+    if (!this._xThemed()) return null;
+    return (X_TINT[this._xTheme()] || X_TINT.nordlys)[night ? "night" : "day"];
   },
 
   _setTheme(theme) {
+    // The themes before 2.5.0b62 were light or dark: they become Nordlys in that light.
+    const old = { auto: "sun", sky: "sun", light: "day", dark: "night" }[theme];
+    if (old) return this._setLight(old);
     if (!X_THEMES.includes(theme)) return;
     this._theme = theme;
-    this._applyTheme();
+    this._applyTheme(true);
     this._hass?.callWS?.({ type: "frontend/set_user_data", key: "ev_planner_theme", value: theme }).catch(() => {});
+    this._xStreetReset();
     this._render();
+  },
+
+  _setLight(light) {
+    if (!X_LIGHTS.includes(light)) return;
+    this._light = light;
+    this._applyTheme(true);
+    this._hass?.callWS?.({ type: "frontend/set_user_data", key: "ev_planner_light", value: light }).catch(() => {});
+    this._xStreetReset();
+    this._render();
+  },
+
+  /* The streets in the tops are drawn anew (another theme or light). */
+  _xStreetReset() {
+    this._vjSmallSlot = null;
+    this._vjBigSlot = null;
+    this._vjHouseSlot = null;
+    this._vjDriveSlot = null;
   },
 
   /* The brand, the menu and the profile go into the page's top; on a PC the tabs go there too. */
@@ -13842,6 +14024,8 @@ Object.assign(EvPlannerPanel.prototype, {
 
   /* The sky of now: day to night with the sun, fading into the page at the bottom. */
   _xSky(kind = "big") {
+    // The theme's own sky (2.5.0b62): never the saturated light blue.
+    if (this._xThemed()) return "var(--x-skybg)";
     const k = Math.round(this._sceneLight() * 100);
     const mix = (day, night) => `color-mix(in srgb, ${night} ${k}%, ${day})`;
     if (kind === "small") return `linear-gradient(180deg, ${mix("#5fa7ec", "#060a20")} 0%, ${mix("#9fcdf5", "#121a45")} 50%, ${mix("#cfe3f5", "#232a5c")} 86%, ${mix("#b9cde2", "#1a1f3a")} 100%)`;
@@ -13858,26 +14042,25 @@ Object.assign(EvPlannerPanel.prototype, {
     return list.map(([x, y], i) => `<i class="x-star" style="left:${x}%;top:${y}px;--d:${(i * 0.37).toFixed(2)}s;${i % 3 ? "" : "width:3px;height:3px;"}"></i>`).join("");
   },
 
-  /* The small top of the other pages: the page's name, a line, a slice of the house with the cars, and the prices. */
-  /* A small top. Each page has its own picture (2.5.0b54): Huset the street with the house, Biler the cars,
-     Learning and History the price landscape; the other pages the sky. */
-  _xSmallTop({ title, line = "", back = null, pic = true, art = null }) {
-    const kind = !pic ? "sky" : art || (this._homeShown ? "street" : "sky");
-    const drawn = kind === "street" ? this._homeShown : kind === "cars" ? this._cars.length > 0 : kind === "prices" ? this._hourPrices(24).some((h) => h.p !== null) : kind === "learned";
-    const show = drawn ? kind : "sky";
+  /* The sub pages' one top (2.5.0b62): Biler, a car, Læring, Gæst, Historik, a charger and Settings. The same height
+     and the same places for the brand, the title and its line; the picture is Forside's street with the camera gone
+     in to the cars in the drive (a car's page: to that car), the road going on behind the first, glass card.
+     Without a house the theme's sky. `tools` are round buttons at the title's right (a car's climate and photo). */
+  _xSmallTop({ title, line = "", back = null, pic = true, car = null, tools = "" }) {
     const night = this._xNight();
+    const street = pic !== false && this._homeShown;
     const backBtn = back ? `<button class="x-round" data-act="${back}" data-f="x-back" aria-label="${esc(this._t("back_label"))}">${xi(XD.back, { sw: 2.4 })}</button>` : "";
-    const picture = show === "street" ? '<div class="x-street small" aria-hidden="true"></div>'
-      : show === "cars" ? this._xArtCars(night)
-      : show === "prices" ? this._xArtPrices(night)
-      : show === "learned" ? this._xArtLearned(night)
-      : "";
+    const carKey = car ? String(car).replace(/[^\w.-]/g, "") : "";
+    const picture = street
+      ? `<div class="x-street drive"${carKey ? ` data-car="${carKey}"` : ""} aria-hidden="true"></div>`
+      : `<div class="x-sky">${this._xStars([[10, 30], [38, 18], [59, 44], [72, 22], [88, 50]])}<i class="x-orb ${night ? "moon" : "sun"}"></i></div>`;
     const sky = this._xSky("small");
-    return `<header class="x-top small ${night ? "night" : "day"}${show !== "sky" ? ` street art-${show}` : ""}" style="background:${sky};--x-topsky:${sky}" aria-label="${esc(title)}">
-      ${show !== "sky" ? `${picture}<div class="x-wash" aria-hidden="true"></div>` : `<div class="x-sky">${this._xStars([[10, 30], [38, 18], [59, 44], [72, 22], [88, 50]])}</div>`}
+    const lines = line ? `<span class="x-num x-line">${line.split("\n").map((l) => `<span>${esc(l)}</span>`).join("")}</span>` : "";
+    return `<header class="x-top small sub ${night ? "night" : "day"}${street ? " drive" : ""}${carKey ? " of-car" : ""}" style="background:${sky};--x-topsky:${sky}" aria-label="${esc(title)}">
+      ${picture}<div class="x-wash" aria-hidden="true"></div>
       <div class="x-in">
         <div class="x-dock"></div>
-        <div class="x-title">${backBtn}<div><h1>${esc(title)}</h1>${line ? `<span class="x-num x-line">${line.split("\n").map((l) => `<span>${esc(l)}</span>`).join("")}</span>` : ""}</div></div>
+        <div class="x-title">${backBtn}<div class="x-grow"><h1>${esc(title)}</h1>${lines}</div>${tools ? `<div class="x-tools">${tools}</div>` : ""}</div>
       </div>
       <div class="x-tabs x-in"></div>
     </header>`;
@@ -13895,12 +14078,12 @@ Object.assign(EvPlannerPanel.prototype, {
 
   /* Another page in a small top: its own content under it, as it was. */
   _xPage(title, inner, opts = {}) {
-    // Learning shows what it has learned: when the cars are plugged in (2.5.0b59; the prices before, unexplained).
+    // Learning shows what it has learned: when the cars are plugged in (2.5.0b59), now in a card of its own
+    // under the top (2.5.0b62: the top is the same on every page).
     const learned = this._tab === "history" ? this._xLearned() : null;
-    // Gæst has the house and its street in the top, as Huset (2.5.0b60: only the sky).
-    const art = learned ? "learned" : this._tab === "history" || this._tab === "past" ? "prices" : this._tab === "guest" && this._homeShown ? "street" : "sky";
-    const line = learned ? this._t("x_learned_line", { n: learned.n }) : opts.line ?? this._xLine();
-    return `${this._xSmallTop({ title, line, back: opts.back || null, pic: opts.pic !== false, art })}<div class="x-wrap x-old">${inner}</div>`;
+    const line = learned ? this._t("x_learned_line", { n: learned.n }).split("\n").pop() : opts.line ?? this._xLine();
+    const card = learned ? `<section class="x-card x-learned-card"><div class="x-head"><h2>${esc(this._t("x_learned_line", { n: learned.n }).split("\n")[0])}</h2></div>${this._xArtLearned(this._xNight())}<div class="x-lticks x-num" aria-hidden="true"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div></section>` : "";
+    return `${this._xSmallTop({ title, line, back: opts.back || null, pic: opts.pic !== false })}<div class="x-wrap x-old">${card}${inner}</div>`;
   },
 
   /* Biler's picture: the household's cars side by side under the lamp, on a wet floor; a car that is out is
@@ -13918,7 +14101,8 @@ Object.assign(EvPlannerPanel.prototype, {
       // Each car a button to its page: the picture, its name, its battery and a few words (2.5.0b59).
       return `<button class="x-artcar${n.away ? " out" : ""}${v.charging ? " charging" : ""}" data-act="open-car" data-id="${esc(v.id)}" style="--car:${this._carColor(i)};--i:${i}" aria-label="${esc(`${v.name}: ${soc === null ? "–" : this._pct(soc)}, ${n.text}`)}"><span class="x-acpic">${img}</span><span class="x-accap">${ring}<span class="x-acwords"><b>${esc(v.name)}</b><small class="${n.on ? "on" : ""}">${esc(n.text)}</small></span><b class="x-acpct x-num">${soc === null ? "–" : esc(this._pct(soc))}</b></span></button>`;
     }).join("");
-    return `<div class="x-art cars${night ? " night" : ""}" aria-hidden="true"><i class="x-artlamp"></i><i class="x-artfloor"></i></div><div class="x-artcars n${cars.length}">${pics}</div>`;
+    // Under the top, as glass cards over the street (2.5.0b62); the lamp and the floor were the old top's.
+    return `<div class="x-artcars x-glasscars n${cars.length}">${pics}</div>`;
   },
 
   /* When each car is usually plugged in, hour by hour, from its charges: the part of the days it was. */
@@ -13963,7 +14147,7 @@ Object.assign(EvPlannerPanel.prototype, {
     const nowH = ZD().getHours() + ZD().getMinutes() / 60;
     const ticks = [0, 6, 12, 18, 24].map((h) => `<text class="x-artltick" x="${X(h).toFixed(1)}" y="${base + 16}" text-anchor="${h === 0 ? "start" : h === 24 ? "end" : "middle"}">${String(h % 24).padStart(2, "0")}</text>`).join("");
     const sky = night ? [[40, 30], [96, 18], [150, 42], [214, 24], [262, 52], [318, 20], [372, 40]].map(([x, y], k) => `<circle class="x-artstar" style="animation-delay:${k * 0.4}s" cx="${x}" cy="${y}" r="1.2"/>`).join("") : "";
-    return `<div class="x-art prices learned${night ? " night" : ""}" aria-hidden="true"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMax meet">
+    return `<div class="x-art prices learned${night ? " night" : ""}" aria-hidden="true"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="${this._tab === "history" ? "none" : "xMidYMax meet"}">
       ${sky}<line class="x-artlbase" x1="${X(0)}" x2="${X(24)}" y1="${base}" y2="${base}"/>${hills}
       <line class="x-artnow" x1="${X(nowH).toFixed(1)}" x2="${X(nowH).toFixed(1)}" y1="${top - 14}" y2="${base}"/>${ticks}</svg></div>`;
   },
@@ -14019,45 +14203,56 @@ Object.assign(EvPlannerPanel.prototype, {
     for (const slot of root.querySelectorAll(".x-street")) {
       const compact = slot.classList.contains("small");
       const zoom = slot.classList.contains("zoom");
+      // The sub pages' one top (2.5.0b62): the street as on Forside, the camera gone in to the cars in the drive
+      // (a car's page: to that car).
+      const drive = slot.classList.contains("drive");
+      const carId = drive ? slot.dataset.car || "" : "";
       // On Huset the street's house is Huset's own, with its labels (2.5.0b56); while it is edited in the card,
       // the top has a plain one.
       const live = zoom && !this._xSceneEdit;
-      const key = compact ? "_vjSmall" : zoom ? "_vjHouse" : "_vjBig";
+      const key = drive ? "_vjDrive" : compact ? "_vjSmall" : zoom ? "_vjHouse" : "_vjBig";
       if (!live && !this[key]) {
         this[key] = new ClayScene();
         this[key].t = (k, vars) => this._t(k, vars);
       }
       const clay = live ? this._sceneObj() : this[key];
-      const w = slot.clientWidth || 390, h = slot.clientHeight || (compact ? 300 : 600);
+      const w = slot.clientWidth || 390, h = slot.clientHeight || (compact ? 300 : drive ? 330 : 600);
       const night = this._xNight();
-      const model = live ? { ...this._sceneModel(), canEdit: false, bare: true } : { ...this._sceneModel(), labels: [], canEdit: false, bare: true };
+      // The theme's tint for the street and the clay house; its sky is the top's own, behind the street.
+      const tintMap = this._xTintMap(night);
+      const tint = xTinter(tintMap);
+      const tintKey = tintMap ? `${this._xTheme()}/${night ? "n" : "d"}` : "";
+      const themed = !!tintMap;
+      const base = live ? { ...this._sceneModel(), canEdit: false, bare: true } : { ...this._sceneModel(), labels: [], canEdit: false, bare: true };
+      const model = { ...base, tint, tintKey };
       const house = model.house, season = model.season;
       // The same street as the last render (only the numbers changed): the drawn one is put back and only its
       // house and labels are brought up to date, so the picture neither jumps nor pops up again (2.5.0b59).
       const keepKey = `${key}Slot`;
       const kept = this[keepKey];
-      const sig = JSON.stringify([w, h, night, house, season, live, this._lang, compact, zoom]);
+      const sig = JSON.stringify([w, h, night, house, season, live, this._lang, compact, zoom, drive, carId, tintKey]);
       if (kept && kept !== slot && kept._sig === sig && kept._vj && clay.el && kept._vj.contains(clay.el) && !(zoom && this._houseZoomIn)) {
         slot.replaceWith(kept);
         clay.update(model);
-        if (zoom) this._xHouseLabels(kept);
+        if (zoom) this._xHouseLabels(kept, true);
         requestAnimationFrame(() => kept._again?.());
         continue;
       }
       slot._sig = sig;
       this[keepKey] = slot;
-      const id = compact ? "vjs" : "vjb";
+      const id = drive ? "vjd" : compact ? "vjs" : "vjb";
       const scale = compact ? 0.62 : 1;
       const SW = Math.ceil(w / scale), wide = SW > 700;
       const ty = compact ? Math.round(h - 30 - 520 * scale) : 0;
-      const SH = Math.ceil((h - ty) / scale);
+      // The drive's street is Forside's (600 high), seen through the smaller top.
+      const SH = drive ? Math.max(600, h) : Math.ceil((h - ty) / scale);
       const hostW = Math.min(wide ? 470 : 380, SW * 1.02);
       const hostL = wide ? Math.round(SW * 0.64 - hostW / 2) : Math.round((SW - hostW) / 2 + 8);
       const hostT = wide && !compact ? 70 : 180;
       const stage = document.createElement("div");
       stage.className = "vj-stage";
       stage.style.cssText = `width:${SW}px;height:${SH}px;transform:translate(0,${ty}px) scale(${scale})`;
-      stage.innerHTML = `<svg class="vj-sky" width="${SW}" height="${SH}" aria-hidden="true">${vjSky({ night, season, w: SW, h: SH, compact, id })}</svg><svg class="vj-under" width="${SW}" height="${SH}" aria-hidden="true"></svg><div class="vj-host" style="left:${hostL}px;top:${hostT}px;width:${hostW}px"></div><svg class="vj-over" width="${SW}" height="${SH}" aria-hidden="true"></svg>`;
+      stage.innerHTML = `<svg class="vj-sky" width="${SW}" height="${SH}" aria-hidden="true">${vjSky({ night, season, w: SW, h: SH, compact: compact || drive, id, themed })}</svg><svg class="vj-under" width="${SW}" height="${SH}" aria-hidden="true"></svg><div class="vj-host" style="left:${hostL}px;top:${hostT}px;width:${hostW}px"></div><svg class="vj-over" width="${SW}" height="${SH}" aria-hidden="true"></svg>`;
       // In a closed root of its own: the street's clay house is not Huset's picture (for its styles,
       // and for anything that looks for the scene on the page).
       if (!slot._vj) {
@@ -14069,7 +14264,7 @@ Object.assign(EvPlannerPanel.prototype, {
           const open = (this._scene.open = this._scene.open || new Set());
           if (open.has(label.dataset.key)) open.delete(label.dataset.key); else open.add(label.dataset.key);
           this._scene.relabel();
-          this._xHouseLabels(slot);
+          this._xHouseLabels(slot, true);
         });
       }
       slot._vj.innerHTML = `<style>${CLAY_CSS}${VJ_CSS}${zoom ? VJ_ZOOM_CSS : ""}</style>`;
@@ -14096,14 +14291,16 @@ Object.assign(EvPlannerPanel.prototype, {
         const { vb, sc, ox, oy } = m;
         const W = (x, y, z = 0) => { const [px, py] = VJ_CP(x, y, z); return [ox + (px - vb[0]) * sc, oy + (py - vb[1]) * sc]; };
         const street = vjStreet({ W, sc, night, id, house, season });
+        const lawn = tint ? tint(street.lawn) : street.lawn;
         // The ground: the sky above, then one flat ground colour from behind the house down past the road.
         const gTop = hostT + 30, gFull = hostT + 150;
-        stage.querySelector(".vj-under").innerHTML = `<defs><linearGradient id="${id}gr" gradientUnits="userSpaceOnUse" x1="0" y1="${gTop}" x2="0" y2="${gFull}"><stop offset="0" stop-color="${street.lawn}" stop-opacity="0"/><stop offset="1" stop-color="${street.lawn}"/></linearGradient></defs><rect x="0" y="${gTop}" width="${SW}" height="${SH - gTop}" fill="url(#${id}gr)"/>${street.under}`;
-        stage.querySelector(".vj-over").innerHTML = street.over + vjFront(season, SW, SH, hostT + 250);
+        stage.querySelector(".vj-under").innerHTML = `<defs><linearGradient id="${id}gr" gradientUnits="userSpaceOnUse" x1="0" y1="${gTop}" x2="0" y2="${gFull}"><stop offset="0" stop-color="${lawn}" stop-opacity="0"/><stop offset="1" stop-color="${lawn}"/></linearGradient></defs><rect x="0" y="${gTop}" width="${SW}" height="${SH - gTop}" fill="url(#${id}gr)"/>${xTintSvg(street.under, tint)}`;
+        stage.querySelector(".vj-over").innerHTML = xTintSvg(street.over, tint) + vjFront(season, SW, SH, hostT + 250);
         // The clouds in the sky, behind the house (they sailed in front of its roof).
         const skySvg = stage.querySelector(".vj-sky");
-        if (skySvg && !skySvg.querySelector(".vj-cloud")) skySvg.insertAdjacentHTML("beforeend", vjClouds(night, SW, compact));
+        if (skySvg && !skySvg.querySelector(".vj-cloud")) skySvg.insertAdjacentHTML("beforeend", vjClouds(night, SW, compact || drive));
         stage._drawn = m.key;
+        if (drive) this._xDriveCamera(stage, clay, { w, h, SW, SH, carId, hostL, hostT, hostW, host });
       };
       draw(measure());
       if (zoom) this._xHouseZoom(slot, stage, { hostL, hostT, hostW, host, w, h });
@@ -14119,15 +14316,43 @@ Object.assign(EvPlannerPanel.prototype, {
     }
   },
 
+  /* The camera in to the drive (2.5.0b62): the cars standing there (or the one car of a car's page) framed on the
+     right of the top, under its title, the road going on behind the first card. With no car home, the chargers;
+     with neither, the house. */
+  _xDriveCamera(stage, clay, { w, h, SW, SH, carId, hostL, hostT, hostW, host }) {
+    const sr = stage.getBoundingClientRect();
+    const k = sr.width / SW || 1;
+    const box = (els) => {
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      for (const el of els) {
+        const r = el.getBoundingClientRect();
+        if (!(r.width > 0 && r.height > 0)) continue;
+        x0 = Math.min(x0, (r.left - sr.left) / k); y0 = Math.min(y0, (r.top - sr.top) / k);
+        x1 = Math.max(x1, (r.right - sr.left) / k); y1 = Math.max(y1, (r.bottom - sr.top) / k);
+      }
+      return x1 > x0 ? { x0, y0, x1, y1 } : null;
+    };
+    const all = [...(clay.el?.querySelectorAll(".cs-car") || [])];
+    const one = carId ? all.filter((el) => el.dataset.id === carId) : [];
+    const b = box(one.length ? one : all) || box(clay.el?.querySelectorAll(".cs-charger") || []) || { x0: hostL + hostW * 0.3, y0: hostT + (host.offsetHeight || 300) * 0.45, x1: hostL + hostW * 0.7, y1: hostT + (host.offsetHeight || 300) * 0.7 };
+    const wide = w > 700;
+    const bw = Math.max(40, b.x1 - b.x0), bh = Math.max(30, b.y1 - b.y0);
+    // How large: one car fills about half the top on a phone, the drive a little more; less on a PC.
+    const target = wide ? Math.min(520, w * 0.36) : w * (one.length ? 0.6 : 0.68);
+    const Z = clamp(Math.min(target / bw, (h * 0.5) / bh), 1, 3.4);
+    const cx = wide ? Math.min(w - target / 2 - 40, w * 0.7) : w * 0.62, cy = h * (wide ? 0.58 : 0.65);
+    let tx = cx - ((b.x0 + b.x1) / 2) * Z, ty = cy - ((b.y0 + b.y1) / 2) * Z;
+    tx = clamp(tx, w - SW * Z, 0);
+    ty = clamp(ty, h - SH * Z, 0);
+    stage.style.transform = `translate(${Math.round(tx)}px,${Math.round(ty)}px) scale(${Z.toFixed(3)})`;
+  },
+
   /* The camera in to the house: the house's middle to the middle of the top, larger; the labels keep their size.
      Arriving from another page it travels there and the labels pop up one by one. */
   _xHouseZoom(slot, stage, { hostL, hostT, hostW, host, w, h }) {
-    // As in 2.5.0b58: the house's middle to the middle of the top. 2.5.0b59 aimed at the labels and came less
-    // close, and the zoom from Forside lost its pull (2.5.0b60).
-    const Z = w > 700 ? 1.35 : 1.6;
-    const cx = hostL + hostW / 2, cy = hostT + (host.offsetHeight || hostW * 0.8) * 0.52;
-    const to = `translate(${Math.round(w / 2 - cx * Z)}px,${Math.round(h * 0.55 - cy * Z)}px) scale(${Z})`;
-    stage.style.setProperty("--lz", String(1.2 / Z));
+    // The camera frames the house and its labels together (2.5.0b62): as close as 2.5.0b58 came, but never so
+    // close that a label comes nearer than 16 px to the edge (labels were cut off at the left).
+    const to = this._xHouseFit(slot, stage, { hostL, hostT, hostW, host, w, h });
     this._xHouseLabels(slot);
     if (this._houseZoomIn && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
       this._houseZoomIn = false;
@@ -14139,10 +14364,62 @@ Object.assign(EvPlannerPanel.prototype, {
       this._houseZoomIn = false;
       stage.style.transform = to;
     }
+    slot._geo = { hostL, hostT, hostW, host, w, h };
+    // The labels can still settle (the picture measures itself): framed again once they have.
+    const refit = () => {
+      if (!stage.isConnected || stage.classList.contains("zooming")) return;
+      stage.style.transform = this._xHouseFit(slot, stage, slot._geo);
+    };
+    setTimeout(refit, 450);
+    setTimeout(refit, 2500);
   },
 
-  _xHouseLabels(slot) {
+  /* Where the camera goes on Huset: the house's middle to the middle of the top at the largest zoom (up to 1.6 on a
+     phone, 1.35 on a PC) at which every label stays 16 px inside the top's sides, and inside its top and bottom. */
+  _xHouseFit(slot, stage, { hostL, hostT, hostW, host, w, h }) {
+    const Z0 = w > 700 ? 1.35 : 1.6, M = 16;
+    const cx = hostL + hostW / 2, cy = hostT + (host.offsetHeight || hostW * 0.8) * 0.52;
+    const sr = stage.getBoundingClientRect();
+    const k = sr.width / (stage.offsetWidth || 1) || 1;
+    const lzNow = Number.parseFloat(stage.style.getPropertyValue("--lz")) || 1;
+    const labels = [...(slot._vj?.querySelectorAll(".cs-label") || [])].map((el) => {
+      const r = el.getBoundingClientRect();
+      if (!(r.width > 0)) return null;
+      // Each label's middle in the street's own units, and its size on the screen at the zoom's label size (1.2).
+      const nat = (n) => n / (k * lzNow);
+      return { x: (r.left + r.width / 2 - sr.left) / k, y: (r.top + r.height / 2 - sr.top) / k, hw: nat(r.width) * 0.6, hh: nat(r.height) * 0.6 };
+    }).filter(Boolean);
+    const hr = host.getBoundingClientRect();
+    const house = hr.width > 0 ? { x0: (hr.left - sr.left) / k, x1: (hr.right - sr.left) / k } : null;
+    const range = (Z) => {
+      let lo = -Infinity, hi = Infinity, ylo = -Infinity, yhi = Infinity;
+      for (const l of labels) {
+        lo = Math.max(lo, M + l.hw - l.x * Z); hi = Math.min(hi, w - M - l.hw - l.x * Z);
+        ylo = Math.max(ylo, M + l.hh - l.y * Z); yhi = Math.min(yhi, h - M - l.hh - l.y * Z);
+      }
+      return { lo, hi, ylo, yhi };
+    };
+    let Z = Z0;
+    while (Z > 0.7) {
+      const r = range(Z);
+      if (r.lo <= r.hi && r.ylo <= r.yhi) break;
+      Z = Math.round((Z - 0.05) * 100) / 100;
+    }
+    const r = range(Z);
+    let tx = w / 2 - cx * Z, ty = h * 0.55 - cy * Z;
+    // The house stays in the picture, and the labels 16 px inside it before all.
+    if (house && (house.x1 - house.x0) * Z < w) tx = clamp(tx, -house.x0 * Z, w - house.x1 * Z);
+    if (r.lo <= r.hi) tx = clamp(tx, r.lo, r.hi);
+    if (r.ylo <= r.yhi) ty = clamp(ty, r.ylo, r.yhi);
+    stage.style.setProperty("--lz", String(1.2 / Z));
+    return `translate(${Math.round(tx)}px,${Math.round(ty)}px) scale(${Z})`;
+  },
+
+  _xHouseLabels(slot, refit = false) {
     slot._vj?.querySelectorAll(".cs-label").forEach((label, k) => label.style.setProperty("--k", String(k)));
+    // A label opened or closed: framed again so it stays clear of the edges.
+    const stage = slot._vj?.querySelector(".vj-stage");
+    if (refit && stage && slot._geo && !stage.classList.contains("zooming")) stage.style.transform = this._xHouseFit(slot, stage, slot._geo);
   },
 
   // ------------------------------------------------------------------ Forside (2.5.0b52)
@@ -14517,13 +14794,15 @@ Object.assign(EvPlannerPanel.prototype, {
   _xHouseTop(places = "") {
     const night = this._xNight();
     const line = this._xLine().split("\n")[0];
-    const edit = this._hass?.user?.is_admin ? `<div class="x-pills"><button class="x-glass x-pill${this._xSceneEdit ? " on" : ""}" data-act="x-scene-edit" data-f="x-scene-edit" aria-pressed="${!!this._xSceneEdit}"><span>${esc(this._t(this._xSceneEdit ? "x_scene_done" : "x_scene_edit"))}</span></button></div>` : "";
+    // "Move things" is a small round button at the top's right (2.5.0b62; a pill under the title before).
+    const editLabel = this._t(this._xSceneEdit ? "x_scene_done" : "x_scene_edit");
+    const edit = this._hass?.user?.is_admin ? `<button class="x-round x-glass x-scene-btn${this._xSceneEdit ? " on" : ""}" data-act="x-scene-edit" data-f="x-scene-edit" aria-pressed="${!!this._xSceneEdit}" aria-label="${esc(editLabel)}" title="${esc(editLabel)}">${xi(this._xSceneEdit ? "M5 12l5 5L20 7" : "M4 20h4L19 9l-4-4L4 16v4zM13 7l4 4", { w: 17, sw: 2.2 })}</button>` : "";
     return `<header class="x-top front house ${night ? "night" : "day"}" aria-label="${esc(this._t("tab_home"))}">
       <div class="x-street big zoom" role="img" aria-label="${esc(this._t("home_title"))}"></div>
       <div class="x-fade" aria-hidden="true"></div>
       <div class="x-in">
         <div class="x-dock"></div>
-        <div class="x-hello"><h1>${esc(this._t("tab_home"))}</h1>${line ? `<p>${esc(line)}</p>` : ""}${places}${edit}</div>
+        <div class="x-hello"><h1>${esc(this._t("tab_home"))}</h1>${line ? `<p>${esc(line)}</p>` : ""}${places}</div>${edit}
       </div>
       <div class="x-tabs x-in"></div>
     </header>`;
@@ -14859,7 +15138,7 @@ Object.assign(EvPlannerPanel.prototype, {
       ? `${this._xIssueCard()}${this._xTonightCard()}${this._xWeekCard()}`
       : setup ? "" : `<section class="x-card x-empty">${MARK}<h2>${this._t("no_cars_title")}</h2><p>${this._t("no_cars_text")}</p>
           <a class="x-btn primary" href="/config/integrations/integration/ev_household_planner" target="_top">${ICONS.plus}<span>${this._t("add_car")}</span></a></section>`;
-    return `${this._xSmallTop({ title: this._t("tab_cars"), line: this._xLine().split("\n").slice(1).join("\n"), art: cars.length ? "cars" : "sky" })}<div class="x-wrap x-cars">${setup}${body}</div>`;
+    return `${this._xSmallTop({ title: this._t("tab_cars"), line: this._xLine().split("\n").slice(1).join("\n") })}<div class="x-wrap x-cars">${cars.length ? this._xArtCars(this._xNight()) : ""}${setup}${body}</div>`;
   },
 
   /* A problem at the top: a charger that does not answer, or a plan that cannot reach its target. */
@@ -15340,27 +15619,15 @@ Object.assign(EvPlannerPanel.prototype, {
 
   // ------------------------------------------------------------------ a car's own page
 
+  /* A car's page in the sub pages' one top (2.5.0b62): the camera gone in to that car in the drive; back, the
+     climate and the car's own photo (or a camera to add one) as round buttons by its name. */
   _xCarTop(v) {
     const sub = this._carSubline(v);
     const c = v.climate;
     const on = c?.on === true;
-    const body = ClayScene.BODIES.includes(v.settings?.body) ? v.settings.body : "sedan";
-    const photo = v.image ? `<img class="x-carimg photo" src="${esc(v.image)}" alt="${esc(v.name)}">` : `<span class="x-carimg drawn" role="img" aria-label="${esc(v.name)}">${ClayScene.preview(body, v.settings?.paint === "black" ? "black" : "white").replace(/<rect[^>]*url\(#cs-bg\)[^>]*\/>/, "")}</span>`;
-    return `<header class="x-top xcar ${this._xNight() ? "night" : "day"}" style="background:${this._xSky("car")}" aria-label="${esc(v.name)}">
-      <div class="x-sky">${this._xStars([[12, 30], [30, 70], [64, 24], [82, 60]])}</div>
-      <div class="x-in">
-        <div class="x-dock"></div>
-        <div class="x-carrow">
-          ${this._embed ? "" : `<button class="x-round" data-act="back" data-f="back" aria-label="${esc(this._t("back_label"))}">${xi(XD.back, { sw: 2.4 })}</button>`}
-          <div class="x-grow"><b class="x-disp">${esc(v.name)}</b><small>${esc(sub)}</small></div>
-          ${c ? `<button class="x-round clim${on ? " on" : ""}" data-act="climate-open" data-f="climate" aria-pressed="${on}" aria-haspopup="dialog" aria-label="${esc(this._t("climate_label"))}">${xi(XD.thermo)}</button>` : ""}
-        </div>
-        <div class="x-carglow" aria-hidden="true"></div>
-        <button class="x-carpic" data-act="photo-look" data-kind="car" data-id="${esc(v.id)}" aria-label="${esc(this._t(v.image ? "photo_change" : "photo_add"))}">${photo}</button>
-        ${v.image ? `<span class="x-phototag">${esc(this._t("x_own_photo"))}</span>` : ""}
-      </div>
-      <div class="x-tabs x-in"></div>
-    </header>`;
+    const climate = c ? `<button class="x-round clim${on ? " on" : ""}" data-act="climate-open" data-f="climate" aria-pressed="${on}" aria-haspopup="dialog" aria-label="${esc(this._t("climate_label"))}">${xi(XD.thermo)}</button>` : "";
+    const photo = `<button class="x-round x-carphoto${v.image ? " has" : ""}" data-act="photo-look" data-kind="car" data-id="${esc(v.id)}" aria-label="${esc(this._t(v.image ? "photo_change" : "photo_add"))}" title="${esc(v.image ? this._t("x_own_photo") : this._t("photo_add"))}">${v.image ? `<img class="x-carimg photo" src="${esc(v.image)}" alt="">` : xi("M4 8h3l2-3h6l2 3h3v11H4zM12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8z", { w: 18 })}</button>`;
+    return this._xSmallTop({ title: v.name, line: sub, back: this._embed ? null : "back", car: v.id, tools: `${climate}${photo}` });
   },
 
   _xCarHtml(v) {
@@ -15608,7 +15875,7 @@ Object.assign(EvPlannerPanel.prototype, {
     const initial = (name[0] || "?").toUpperCase();
     const tiles = [
       ["houseday", XD.sun, "rgba(245,185,74,.16)", "var(--x-warn-ink)", this._t("preview_tag")],
-      ["look", XD.look, "rgba(47,211,163,.16)", "var(--x-acc-ink)", ""],
+      ["look", XD.look, "color-mix(in srgb, var(--x-acc) 16%, transparent)", "var(--x-acc-ink)", ""],
       ["settings", XD.gear, "rgba(255,255,255,.08)", "var(--x-ink2)", ""],
       ["notifications", XD.bell, "rgba(140,110,255,.18)", "var(--x-vio)", ""],
       ["days", XD.party, "rgba(255,122,107,.16)", "var(--x-coral)", ""],
@@ -15696,7 +15963,8 @@ Object.assign(EvPlannerPanel.prototype, {
     const night = this._xLookNight ?? this._xNight();
     const house = this._houseOf(this._placeNow());
     const toggle = `<div class="x-daynight" role="group" aria-label="${esc(this._t("x_day_night"))}"><button data-act="x-look-light" data-value="day" class="${night ? "" : "on"}" aria-pressed="${!night}">${esc(this._t("x_day"))}</button><button data-act="x-look-light" data-value="night" class="${night ? "on" : ""}" aria-pressed="${night}">${esc(this._t("x_night"))}</button></div>`;
-    const stage = this._homeShown ? `<div class="x-lookbox ${night ? "night" : "day"}">${toggle}<div class="x-lookstage x-look-slot"></div><span class="x-lookname">${esc(this._t(`house_${house}`))}</span></div>` : "";
+    const boxSky = this._xThemed() ? ` style="background:${xThemeVars(this._xTheme(), night)["--x-skybg"]}"` : "";
+    const stage = this._homeShown ? `<div class="x-lookbox ${night ? "night" : "day"}"${boxSky}>${toggle}<div class="x-lookstage x-look-slot"></div><span class="x-lookname">${esc(this._t(`house_${house}`))}</span></div>` : "";
     return { icon: "car", title: this._t("x_look"), body: `${stage}<div class="x-lookpage">${this._xLookSections()}</div>` };
   },
 
@@ -16160,7 +16428,8 @@ Object.assign(EvPlannerPanel.prototype, {
   _xLookHtml() {
     const night = this._xLookNight ?? this._xNight();
     const house = this._houseOf(this._placeNow());
-    return `<header class="x-top look ${night ? "night" : "day"}" style="background:${night ? "linear-gradient(180deg, #060a20 0%, #121a45 45%, #232a5c 75%, var(--x-bg) 100%)" : "linear-gradient(180deg, #5fa7ec 0%, #9fcdf5 40%, #dceaf7 72%, var(--x-bg) 100%)"}" aria-label="${esc(this._t("prof_look"))}">
+    const lookSky = this._xThemed() ? xThemeVars(this._xTheme(), night)["--x-skybg"] : night ? "linear-gradient(180deg, #060a20 0%, #121a45 45%, #232a5c 75%, var(--x-bg) 100%)" : "linear-gradient(180deg, #5fa7ec 0%, #9fcdf5 40%, #dceaf7 72%, var(--x-bg) 100%)";
+    return `<header class="x-top look ${night ? "night" : "day"}" style="background:${lookSky}" aria-label="${esc(this._t("prof_look"))}">
       <div class="x-in">
         <div class="x-dock"></div>
         <div class="x-lookrow"><button class="x-round" data-act="x-look-back" aria-label="${esc(this._t("back_label"))}">${xi(XD.back, { sw: 2.4 })}</button><b class="x-disp x-grow">${esc(this._t("x_look"))}</b>
@@ -16192,13 +16461,26 @@ Object.assign(EvPlannerPanel.prototype, {
     const photos = this._cars.map((v) => `<div class="x-photorow"><b>${esc(v.name)}</b>${this._photoEditHtml(v.id, v.image, ICONS.car, v.image_original)}</div>`).join("");
     return `
       <section class="x-sec"><h2>${esc(this._t("x_appearance"))}</h2><div class="x-looks">${looks}</div>
-        <div class="x-seg n4">${X_THEMES.map((t) => `<button data-act="x-theme" data-value="${t}" class="${theme === t ? "on" : ""}" aria-pressed="${theme === t}">${esc(this._t(`x_theme_${t}`))}</button>`).join("")}</div></section>
+        ${now === "evp" ? this._xThemePicker(theme) : ""}</section>
       <section class="x-sec"><h2>${esc(this._t("layout_title"))}</h2><div class="x-seg n2 x-layouts">${LAYOUTS.map((k) => `<button data-act="layout" data-value="${k}" data-f="layout-${k}" class="${(this._layout || "futuristic") === k ? "on" : ""}" aria-pressed="${(this._layout || "futuristic") === k}">${esc(this._t(`layout_${k}`))}</button>`).join("")}</div><p class="x-soft x-layout-note">${esc(this._t("layout_note"))}</p></section>
       <section class="x-sec"><h2>${esc(this._t("x_top_house"))}</h2><div class="x-houses">${houses}</div></section>
       ${cars ? `<section class="x-sec"><h2>${esc(this._t("x_top_cars"))}</h2>${cars}</section>` : ""}
       ${photos ? `<section class="x-card x-hero-card x-photos"><div class="x-head"><div><h2>${esc(this._t("x_own_picture"))}</h2><small class="x-soft">${esc(this._t("x_own_picture_sub"))}</small></div><button class="x-q small" data-act="x-pop" data-pop="photo" aria-expanded="${this._xPop === "photo"}" aria-label="${esc(this._t("x_how"))}">?</button></div>
         ${this._xPop === "photo" ? `<div class="x-popover right" role="note"><span>${esc(this._t("x_photo_help1"))}</span><span>${esc(this._t("x_photo_help2"))}</span></div>` : ""}${photos}</section>` : ""}
 `;
+  },
+
+  /* The five themes, each a swatch of its day and its night, and the light: following the sun, day or night. */
+  _xThemePicker(theme = this._xTheme()) {
+    const light = this._xLight();
+    const sw = X_THEMES.map((id) => {
+      const t = X_PAL[id];
+      const on = id === theme;
+      return `<button class="x-swatch${on ? " on" : ""}" data-act="x-theme" data-value="${id}" data-f="theme-${id}" aria-pressed="${on}"><span style="background:linear-gradient(135deg, ${t.day[12][1]} 0 50%, ${t.night[0]} 50% 100%)"><i style="background:${t.night[7]};box-shadow:16px 0 0 ${t.day[7]}"></i></span><small>${esc(this._t(`x_theme_${id}`))}</small></button>`;
+    }).join("");
+    const lights = X_LIGHTS.map((id) => `<button data-act="x-light" data-value="${id}" data-f="light-${id}" class="${light === id ? "on" : ""}" aria-pressed="${light === id}">${esc(this._t(`x_light_${id}`))}</button>`).join("");
+    return `<div class="x-themes" role="group" aria-label="${esc(this._t("x_theme_label"))}">${sw}</div>
+        <div class="x-seg n3 x-lights" role="group" aria-label="${esc(this._t("x_day_night"))}">${lights}</div>`;
   },
 
   _xMountLook() {
@@ -16211,7 +16493,8 @@ Object.assign(EvPlannerPanel.prototype, {
     slot.appendChild(this._lookScene.el);
     this._lookScene.light = null;
     const night = this._xLookNight ?? this._xNight();
-    this._lookScene.update({ ...this._sceneModel(), labels: [], canEdit: false, light: night ? 1 : 0 });
+    const tintMap = this._xTintMap(night);
+    this._lookScene.update({ ...this._sceneModel(), labels: [], canEdit: false, light: night ? 1 : 0, tint: xTinter(tintMap), tintKey: tintMap ? `${this._xTheme()}/${night ? "n" : "d"}` : "" });
   },
 });
 
@@ -17643,6 +17926,110 @@ button.hero-pill:focus-visible { outline: 2px solid currentColor; outline-offset
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; }
 }
+`;
+
+/* The pages as drawn (2.5.0b62): the five themes and the sub pages' one top. After the styles above. */
+const THEME_STYLE = `
+/* ==================================================================================================
+   The five themes (Nordlys, Sand, Grafit, Fjord, Skumring), each by day and by night. The colours are the
+   theme's own variables, set on the panel (xThemeVars): here only where the look above wrote a colour of
+   its own. Nothing here changes what a page shows.
+   ================================================================================================== */
+:host([xtheme]) { background: var(--x-bg); color: var(--x-ink); }
+:host([xtheme]) .content { background: var(--x-bg); }
+:host([xtheme]) .x-top, :host([xtheme]) .x-top.day { color: var(--x-title); }
+:host([xtheme]) .x-top .x-street { background: var(--x-skybg); }
+:host([xtheme]) .x-top .x-glass, :host([xtheme]) .x-top.day .x-glass { background: var(--x-glass); border: 1px solid var(--x-gline); color: var(--x-ink); }
+:host([xtheme]) .x-top .x-round, :host([xtheme]) .x-top.day .x-round { background: var(--x-glass); border: 1px solid var(--x-gline); color: var(--x-ink); -webkit-backdrop-filter: blur(16px) saturate(1.4); backdrop-filter: blur(16px) saturate(1.4); }
+:host([xtheme]) .x-top .x-round.on { background: var(--x-acc); color: var(--x-on-acc); border-color: transparent; }
+:host([xtheme]) .bar .prof, :host([xtheme]) .x-top.day .bar .prof, :host([xtheme]) .x-top.small .bar.docked .prof { background: var(--x-glass); color: var(--x-ink); border: 0; box-shadow: 0 0 0 1.5px var(--x-acc); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
+:host([xtheme]) .x-pill.ins, :host([xtheme]) .x-top.day .x-pill.ins, :host([xtheme]) .x-top.day .x-pill.ins.on { color: var(--x-ink); }
+:host([xtheme]) .x-pill.ins.on { box-shadow: 0 0 0 1px var(--x-acc-soft), 0 0 18px var(--x-acc-soft); }
+:host([xtheme]) .x-pill.cheap { background: var(--x-acc); color: var(--x-on-acc); }
+:host([xtheme]) .x-pill.cheap i { background: var(--x-on-acc); }
+:host([xtheme]) .x-top.day .x-tabs nav.tabs.docked button { color: var(--x-ink); background: var(--x-glass); }
+:host([xtheme]) .x-top .x-tabs nav.tabs.docked button.on { background: #fff; color: #0e1b2c; }
+:host([xtheme]) .x-orb.moon { box-shadow: -7px -3px 0 0 var(--x-sky1) inset, 0 0 24px rgba(255,236,180,.45); }
+:host([xtheme][xtheme="grafit"]) .x-orb.sun { opacity: 0; }
+/* The tops fade into the theme's page. */
+/* The words stand on the theme's sky: a veil of it over the street's top (the design's), the page at the bottom. */
+:host([xtheme]) .x-top.front .x-fade, :host([xtheme]) .x-top.front.day .x-fade, :host([xtheme]) .x-top.front.house .x-fade, :host([xtheme]) .x-top.front.house.day .x-fade {
+  background: linear-gradient(180deg, var(--x-sky0) 0px, color-mix(in srgb, var(--x-sky0) 82%, transparent) calc(110px + var(--evp-safe-top)), transparent calc(250px + var(--evp-safe-top))),
+    linear-gradient(180deg, transparent 0%, transparent 72%, color-mix(in srgb, var(--x-bg) 55%, transparent) 88%, var(--x-bg) 100%); }
+:host([xtheme]) .x-top.front .x-hello, :host([xtheme]) .x-top.front.day .x-hello, :host([xtheme]) .x-top.small.sub .x-title { text-shadow: 0 1px 14px color-mix(in srgb, var(--x-sky0) 55%, transparent); }
+/* Cards and controls in the theme's shape. */
+:host([xtheme]) .x-card { border-radius: var(--n-r-card); }
+:host([xtheme]) .x-tile.learn, :host([xtheme][xlight]) .x-tile.learn { background: linear-gradient(160deg, color-mix(in srgb, var(--x-vio) 14%, var(--x-card)), var(--x-card)); color: var(--x-ink); }
+:host([xtheme]) .x-tile.learn small, :host([xtheme][xlight]) .x-tile.learn small { color: var(--x-vio); }
+
+/* ---------- The sub pages' one top: Biler, a car, Læring, Gæst, Historik, a charger, Settings ---------- */
+.x-top.small.sub { height: calc(330px + var(--evp-safe-top)) !important; background-color: var(--x-bg); }
+.x-top.small.sub > .x-in:not(.x-tabs) { position: relative; z-index: 2; height: auto; }
+.x-top.small.sub > .x-tabs { z-index: 3; }
+.x-top.small.sub .x-street.drive { position: absolute; inset: 0; z-index: 0; }
+.x-top.small.sub .x-sky { z-index: 0; }
+.x-top.small.sub .x-wash { position: absolute; inset: 0; z-index: 1; pointer-events: none;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--x-sky0, var(--x-bg)) 80%, transparent) 0, transparent calc(120px + var(--evp-safe-top))),
+    linear-gradient(90deg, color-mix(in srgb, var(--x-sky0, var(--x-bg)) 70%, transparent) 0, transparent 210px),
+    linear-gradient(180deg, transparent 0%, transparent 66%, color-mix(in srgb, var(--x-bg) 60%, transparent) 84%, var(--x-bg) 100%); }
+.x-top.small.sub .x-title { width: auto; padding: 8px 0 0; gap: 10px; align-items: flex-start; }
+.x-top.small.sub .x-title .x-grow { flex: 1; min-width: 0; max-width: 300px; }
+.x-top.small.sub .x-title h1, :host([look="evp"]) .x-top.small.sub .x-title h1 { font-size: 34px; line-height: 1.02; letter-spacing: -.03em; margin: 0; overflow: hidden; text-overflow: ellipsis; }
+.x-top.small.sub .x-title .x-line { margin-top: 7px; font-size: 13.5px; font-weight: 500; opacity: .86; max-width: 240px; }
+.x-top.small.sub .x-title > .x-round { margin-top: 2px; }
+.x-top.small.sub .x-tools { display: flex; gap: 8px; margin-left: auto; flex: none; }
+.x-top.small.sub .x-tools .x-carphoto { overflow: hidden; padding: 0; }
+.x-top.small.sub .x-tools .x-carphoto img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
+.x-top.small.sub .x-orb { top: 74px; }
+/* The road goes on behind the first card: it is laid over the top's lower edge, in glass. */
+.x-top.small.sub + .x-wrap { margin-top: -94px; position: relative; z-index: 2; }
+.x-top.small.sub + .x-wrap > :first-child:is(.x-card, .x-views, nav.x-views),
+.x-top.small.sub + .x-wrap > .x-glasscars .x-accap {
+  background: var(--x-glass, color-mix(in srgb, var(--x-card) 70%, transparent)) !important; border: 1px solid var(--x-gline, var(--x-line2));
+  -webkit-backdrop-filter: blur(18px) saturate(1.5); backdrop-filter: blur(18px) saturate(1.5); }
+@media (min-width: 701px) {
+  .x-top.small.sub { height: 380px !important; }
+  .x-top.small.sub .x-title { padding-top: 18px; }
+  .x-top.small.sub .x-title h1, :host([look="evp"]) .x-top.small.sub .x-title h1 { font-size: 48px; }
+  .x-top.small.sub .x-title .x-line { font-size: 15px; max-width: 380px; }
+  .x-top.small.sub .x-title .x-grow { max-width: 560px; }
+  .x-top.small.sub .x-wash { background: linear-gradient(180deg, color-mix(in srgb, var(--x-sky0, var(--x-bg)) 80%, transparent) 0, transparent 150px), linear-gradient(90deg, color-mix(in srgb, var(--x-sky0, var(--x-bg)) 72%, transparent) 0, transparent 46%),
+    linear-gradient(180deg, transparent 0%, transparent 70%, color-mix(in srgb, var(--x-bg) 55%, transparent) 88%, var(--x-bg) 100%); }
+  .x-top.small.sub + .x-wrap { margin-top: 0; }
+}
+
+/* Biler's cars: glass cards under the top, each a button to its page. */
+.x-wrap > .x-artcars.x-glasscars { grid-column: 1 / -1; position: relative; left: auto; right: auto; bottom: auto; width: auto; margin: 0; z-index: 2; align-items: stretch; }
+.x-glasscars .x-acpic { display: none; }
+.x-glasscars .x-artcar { gap: 0; }
+.x-glasscars .x-accap { height: 100%; box-sizing: border-box; padding: 12px 14px; border-radius: var(--n-r-inner, 18px); background: var(--x-card); border: 1px solid var(--x-line); }
+@media (min-width: 701px) { .x-wrap > .x-artcars.x-glasscars { width: auto; max-width: none; } .x-wrap > .x-artcars.x-glasscars.n1 { max-width: 420px; } }
+
+/* Learning: when the cars are plugged in, in a card of its own (it was the top's picture). */
+.x-learned-card .x-art.prices.learned { position: relative; inset: auto; height: 120px; overflow: hidden; }
+.x-learned-card .x-art svg { position: absolute; left: 0; top: -70px; width: 100%; height: 190px; }
+.x-learned-card .x-art svg * { vector-effect: non-scaling-stroke; }
+.x-learned-card .x-artltick { display: none; }
+.x-lticks { display: flex; justify-content: space-between; font: 600 10px/1 var(--n-mono, monospace); color: var(--x-soft); margin-top: -4px; }
+.x-learned-card .x-artlbase { stroke: var(--x-line2); }
+.x-learned-card .x-artltick { fill: var(--x-soft); font: 600 10px/1 var(--n-mono, monospace); }
+.x-learned-card .x-artnow { stroke: var(--x-soft); stroke-dasharray: 3 4; }
+.x-learned-card .x-artlridge { fill: none; stroke-width: 2.4; }
+.x-learned-card .x-artstar { display: none; }
+
+/* Huset: "Move things" is a small round button at the top's right. */
+.x-top.front.house .x-scene-btn { position: absolute; right: 16px; top: calc(118px + var(--evp-safe-top)); z-index: 4; width: 38px; height: 38px; }
+@media (min-width: 701px) { .x-top.front.house .x-scene-btn { right: 24px; top: calc(96px + var(--evp-safe-top)); } }
+
+/* Look: the five themes as swatches of their day and night, and the light. */
+.x-themes { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; margin-top: 12px; }
+.x-swatch { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 6px; border-radius: 16px; border: 2px solid transparent; background: none; color: var(--x-ink); font: 600 11.5px/1.2 var(--x-text, inherit); cursor: pointer; min-width: 0; }
+.x-swatch span { position: relative; display: block; width: 100%; height: 54px; border-radius: 11px; overflow: hidden; border: 1px solid var(--x-line); box-sizing: border-box; }
+.x-swatch span i { position: absolute; left: 8px; bottom: 8px; width: 14px; height: 14px; border-radius: 50%; }
+.x-swatch small { font-size: 10.5px; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.x-swatch.on { border-color: var(--x-acc); }
+.x-swatch:focus-visible { outline: 2px solid var(--x-acc); outline-offset: 2px; }
+.x-seg.x-lights { margin-top: 10px; }
 `;
 
 /* The pages as drawn (2.5.0b48): only the panel uses these, not the dashboard cards. */

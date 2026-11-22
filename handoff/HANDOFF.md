@@ -22,6 +22,13 @@ This file is for the next Claude session. Reply to the user in Danish. Do not sp
 10. Check the logs with `ha_get_logs` (source `system` and source `error_log`, search `ev_household_planner`).
 
 ## Status
+- **b62 (2.5.0b62): the five themes** from `handoff/themes/THEMES.md` (branch `themes-spec`). `X_THEMES`, `X_LIGHTS`,
+  `X_PAL`, `X_TINT`, `xThemeVars` (the palette as CSS variables, set inline on the panel by `_applyTheme`), `xTinter`
+  and `xTintSvg` (the street and the clay house tinted where their colours are written). User data keys:
+  `ev_planner_theme` (nordlys|sand|grafit|fjord|skumring) and `ev_planner_light` (sun|day|night); the old theme values
+  auto/light/dark/sky map to the light. The sub pages' one top is `_xSmallTop` (class `x-top small sub`, street slot
+  `.x-street.drive`, camera in `_xDriveCamera`); the car page uses it with `car`. Huset's camera is `_xHouseFit`
+  (labels ≥16 px from the edge). CSS: `THEME_STYLE`, appended after `NEXT_STYLE`.
 - **b48 is released (2.5.0b48)**: every page as drawn, the top as the header, PC/tablet/phone. The draft `b48-pages.js` is merged into `ev-planner-panel.js` (the `_x*` methods and `X_STYLE`).
 - **b44–b47 are released and installed.** b47 is running, and its logs are clean.
   - b46: Auto/Fast targets (`day_fixed` setting), and the battery level line over the price graph.

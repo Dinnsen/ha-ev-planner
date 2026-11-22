@@ -159,9 +159,10 @@ test("a picture has nothing on it, and tapping it opens where it is changed", as
   await withPanel("two-cars", { size: PHONE }, async ({ tap, touch, read, page }) => {
     await tap('.tabs button[data-tab="cars"]');
     await tap('[data-act="open-car"][data-id="tesla_model_y"]');
-    const onPicture = await page.evaluate(() => window.harness.panel.shadowRoot.querySelectorAll(".x-carpic button").length);
-    assert.equal(onPicture, 0, "only the picture itself");
-    await tap('.x-carpic[data-act="photo-look"]');
+    // The car's photo (or a camera to add one) is a round button by its name in the top (2.5.0b62).
+    const onPicture = await page.evaluate(() => window.harness.panel.shadowRoot.querySelectorAll(".x-carphoto button").length);
+    assert.equal(onPicture, 0, "only the button itself");
+    await tap('.x-top .x-carphoto[data-act="photo-look"]');
     // The car's Rules, with Look open and the picture's buttons in it.
     assert.equal(await read('[data-act="car-view"][data-view="rules"]', "aria-selected"), "true");
     assert.ok(await read('.sheet [data-photo="tesla_model_y"] [data-act="photo"]'), "the picture is changed in the sheet");
@@ -196,8 +197,8 @@ test("with a preset as the next departure, the battery's handle sets that preset
   await withPanel(state, { size: PHONE }, async ({ page, tap, read, calls, waitForCall }) => {
     await tap('.tabs button[data-tab="cars"]');
     // The cars first on Biler, each row a button to its page (Frank, 2.5.0b57).
-    // In the top's picture since 2.5.0b59.
-    assert.ok(await page.evaluate(() => window.harness.panel.shadowRoot.querySelector('.x-top .x-artcars .x-artcar[data-id="tesla_model_y"]')));
+    // In the top's picture since 2.5.0b59; glass cards under the top since 2.5.0b62.
+    assert.ok(await page.evaluate(() => window.harness.panel.shadowRoot.querySelector('.x-wrap > .x-artcars .x-artcar[data-id="tesla_model_y"]')));
     await tap('.x-artcars .x-artcar[data-id="tesla_model_y"]');
     await page.waitForFunction(() => window.harness.panel.shadowRoot.querySelector(".car-page.view-now .x-deps-body .x-wkstrip"));
     // The selector under Smart, Lad nu and Pause (2.5.0b59), and Afgange before the prices.
@@ -774,31 +775,66 @@ test("on a phone Insight's row of pages sits above the floating tab bar", async 
   });
 });
 
-test("each page has its own picture in the top: the street, the cars, the price landscape", async () => {
+test("one top for every sub page: Forside's street with the camera gone in to the drive (2.5.0b62)", async () => {
   await withPanel("shared-supply", { size: { width: 390, height: 844 }, lang: "da" }, async ({ page }) => {
-    const top = () => page.evaluate(() => { const t = window.harness.panel.shadowRoot.querySelector(".content .x-top"); return [...t.classList].filter((c) => c.startsWith("art-") || c === "front" || c === "house").join() + (t.querySelector(".x-street") ? "+street" : ""); });
-    assert.equal(await top(), "front+street");
-    const seen = [];
-    for (const tab of ["home", "cars", "history"]) { await page.evaluate((t) => window.harness.panel._setTab(t), tab); seen.push(await top()); }
-    assert.deepEqual(seen, ["front,house+street", "art-cars", "art-learned"], "Huset goes in to the house in Forside's street; the others have their own picture");
-    assert.ok(await page.evaluate(() => window.harness.panel.shadowRoot.querySelectorAll(".x-art.learned .x-artlridge").length) >= 1, "Learning shows when the cars are plugged in (2.5.0b59)");
-    await page.evaluate(() => window.harness.panel._setTab("past"));
-    assert.equal(await top(), "art-prices");
-    assert.equal(await page.evaluate(() => window.harness.panel.shadowRoot.querySelectorAll(".x-art.prices .x-artridge").length), 1, "the price landscape has its ridge");
+    const top = () => page.evaluate(() => {
+      const t = window.harness.panel.shadowRoot.querySelector(".content .x-top");
+      const s = t.querySelector(".x-street");
+      return { cls: [...t.classList].filter((c) => ["front", "house", "sub"].includes(c)).join(), street: s ? [...s.classList].filter((c) => c !== "x-street").join() : "", height: Math.round(t.getBoundingClientRect().height), title: t.querySelector("h1").getBoundingClientRect().top };
+    });
+    assert.equal((await top()).cls, "front");
+    const home = await page.evaluate((t) => window.harness.panel._setTab(t), "home").then(top);
+    assert.deepEqual([home.cls, home.street], ["front,house", "big,zoom"], "Huset goes in to the house in Forside's street");
+    const subs = [];
+    for (const tab of ["cars", "history", "past", "guest"]) { await page.evaluate((t) => window.harness.panel._setTab(t), tab); subs.push(await top()); }
+    for (const t of subs) assert.deepEqual([t.cls, t.street], ["sub", "drive"], "the sub pages' one top, gone in to the drive");
+    assert.equal(new Set(subs.map((t) => t.height)).size, 1, `the same height: ${subs.map((t) => t.height)}`);
+    assert.equal(new Set(subs.map((t) => Math.round(t.title))).size, 1, "the title in the same place");
+    await page.evaluate(() => window.harness.panel._setTab("history"));
+    assert.ok(await page.evaluate(() => window.harness.panel.shadowRoot.querySelectorAll(".x-learned-card .x-art.learned .x-artlridge").length) >= 1, "Learning shows when the cars are plugged in, in a card");
+    await page.evaluate(() => window.harness.panel._setTab("cars"));
+    await page.evaluate(() => window.harness.panel.shadowRoot.querySelector('[data-act="open-car"]').click());
+    const car = await top();
+    assert.deepEqual([car.cls, car.street], ["sub", "drive"], "a car's page: the same top");
+    assert.equal(car.height, subs[0].height);
+    assert.ok(await page.evaluate(() => window.harness.panel.shadowRoot.querySelector(".x-top .x-street.drive[data-car]")), "gone in to that car");
   });
 });
 
-test("Himmel: the page takes its colour from the sun, light by day, dark by night", async () => {
+test("the five themes, each by day and by night; the page follows the sun, or is always day or night (2.5.0b62)", async () => {
   await withPanel("two-cars", { size: { width: 390, height: 844 }, lang: "da" }, async ({ page }) => {
-    await page.evaluate(() => window.harness.panel._setTheme("sky"));
-    const look = () => page.evaluate(() => { const p = window.harness.panel; return [p.hasAttribute("sky"), p.hasAttribute("xlight"), p.style.getPropertyValue("--n-sky")]; });
-    const [sky, light, tone] = await look();
-    assert.ok(sky && !light && /^#/.test(tone), `night: dark, tinted ${tone}`);
+    const look = () => page.evaluate(() => { const p = window.harness.panel; return [p.getAttribute("xtheme"), p.hasAttribute("xlight"), p.style.getPropertyValue("--x-bg").trim()]; });
+    assert.deepEqual(await look(), ["nordlys", false, "#070d1a"], "Nordlys is the default; the evening is night");
     await page.evaluate(() => { const h = window.harness.hass; window.harness.panel.hass = { ...h, states: { ...h.states, "sun.sun": { ...h.states["sun.sun"], state: "above_horizon", attributes: { elevation: 28 } } } }; });
-    const [, day] = await look();
-    assert.ok(day, "day: light");
-    assert.deepEqual(await page.evaluate(() => window.harness.userData.ev_planner_theme), "sky");
+    assert.deepEqual(await look(), ["nordlys", true, "#eef2f6"], "following the sun: day");
+    await page.evaluate(() => window.harness.panel._setLight("night"));
+    assert.deepEqual(await look(), ["nordlys", false, "#070d1a"], "always night");
+    await page.evaluate(() => window.harness.panel._setTheme("sand"));
+    assert.deepEqual(await look(), ["sand", false, "#15100b"]);
+    assert.deepEqual(await page.evaluate(() => [window.harness.userData.ev_planner_theme, window.harness.userData.ev_planner_light]), ["sand", "night"]);
+    // The themes before 2.5.0b62 (Auto, Lys, Mørk, Himmel) were the light: they set it.
+    await page.evaluate(() => window.harness.panel._setTheme("light"));
+    assert.deepEqual(await look(), ["sand", true, "#f6efe4"]);
   });
+});
+
+test("Huset frames the house and its labels: every label 16 px or more inside the top (2.5.0b62)", async () => {
+  for (const house of ["classic", "angle"]) {
+    const state = fixture("shared-supply");
+    state.settings.house = house;
+    await withPanel(state, { size: { width: 390, height: 844 }, lang: "da" }, async ({ page }) => {
+      await page.evaluate(() => window.harness.panel._setTab("home"));
+      await page.waitForFunction(() => window.harness.panel.shadowRoot.querySelector(".x-street.zoom")?.shadowRoot?.querySelector(".cs-label"));
+      await page.waitForTimeout(700);
+      const edges = await page.evaluate(() => {
+        const slot = window.harness.panel.shadowRoot.querySelector(".x-street.zoom");
+        const b = slot.getBoundingClientRect();
+        return [...slot.shadowRoot.querySelectorAll(".cs-label")].map((l) => { const r = l.getBoundingClientRect(); return Math.min(r.left - b.left, b.right - r.right); });
+      });
+      assert.ok(edges.length >= 3 && edges.every((e) => e >= 15.5), `${house}: ${edges.map((e) => e.toFixed(1))}`);
+      assert.ok(await page.evaluate(() => window.harness.panel.shadowRoot.querySelector('.x-top.house .x-round[data-act="x-scene-edit"]')), "Move things is a round button");
+    });
+  }
 });
 
 test("the week plan's climate: on or off for the day, and its temperature", async () => {
@@ -1539,10 +1575,15 @@ test("Look: the look, light or dark, the house and each car's body, in a sheet o
     assert.ok(await read(".x-setlayer .sheet .x-lookbox"), "Look is a sheet with the house in it");
     assert.equal(await page.evaluate(() => window.harness.panel._tab), "cars", "over the page it was opened on");
     assert.equal(await read('[data-act="look"][data-look="evp"]', "aria-pressed"), "true", "EV Planner's own look is the default");
-    await tap('[data-act="x-theme"][data-value="light"]');
+    assert.equal(await page.evaluate(() => window.harness.panel.shadowRoot.querySelectorAll('.x-themes [data-act="x-theme"]').length), 5, "the five themes");
+    await tap('[data-act="x-theme"][data-value="fjord"]');
+    assert.equal(await page.evaluate(() => window.harness.panel.getAttribute("xtheme")), "fjord");
+    assert.equal(await page.evaluate(() => window.harness.userData.ev_planner_theme), "fjord");
+    assert.equal(await read('[data-act="x-theme"][data-value="fjord"]', "aria-pressed"), "true");
+    await tap('[data-act="x-light"][data-value="day"]');
     assert.equal(await page.evaluate(() => window.harness.panel.hasAttribute("xlight")), true);
-    assert.equal(await page.evaluate(() => window.harness.userData.ev_planner_theme), "light");
-    await tap('[data-act="x-theme"][data-value="dark"]');
+    assert.equal(await page.evaluate(() => window.harness.userData.ev_planner_light), "day");
+    await tap('[data-act="x-light"][data-value="night"]');
     assert.equal(await page.evaluate(() => window.harness.panel.hasAttribute("xlight")), false);
     await tap('[data-act="x-body"][data-id="tesla_model_y"][data-value="sedan"]');
     await waitForCall("vehicle_set");
