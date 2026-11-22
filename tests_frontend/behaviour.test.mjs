@@ -721,20 +721,21 @@ function swipe(page, selector, dx, dy) {
   );
 }
 
-test("Forside: Drejeskiven turns with the cars at home; a car in it opens its page on the Cars tab", async () => {
+test("Forside: Drejeskiven turns with the cars at home; each car's battery is fixed to its side, and its words open its page", async () => {
   await withPanel("two-cars", { size: { width: 390, height: 844 } }, async ({ page }) => {
-    await page.waitForFunction(() => window.harness.panel.shadowRoot.querySelector("ev-planner-wheel")?.shadowRoot?.querySelector(".pill"), null, { timeout: 8000 });
+    await page.waitForFunction(() => window.harness.panel.shadowRoot.querySelector("ev-planner-wheel")?.shadowRoot?.querySelector(".tag"), null, { timeout: 8000 });
     const wheel = await page.evaluate(() => {
-      const r = window.harness.panel.shadowRoot, el = r.querySelector(".x-front ev-planner-wheel");
-      return { mode: el.getAttribute("mode"), pills: [...el.shadowRoot.querySelectorAll(".pill")].map((b) => b.dataset.id), canvas: !!el.shadowRoot.querySelector("canvas"), charges: el.m.cars.map((c) => c.charges.length > 0), tonight: !!r.querySelector(".x-front .x-tn") };
+      const r = window.harness.panel.shadowRoot, el = r.querySelector(".x-front ev-planner-wheel"), sr = el.shadowRoot;
+      return { mode: el.getAttribute("mode"), tags: [...sr.querySelectorAll(".tag")].map((b) => [b.dataset.id, b.classList.contains("l") ? "l" : "r"]), cards: getComputedStyle(sr.querySelector(".pills")).display, canvas: !!sr.querySelector("canvas"), colours: el.m.cars.map((c) => /^#[0-9a-f]{6}$/i.test(c.color)), charges: el.m.cars.map((c) => c.charges.length > 0), tonight: !!r.querySelector(".x-front .x-tn") };
     });
-    assert.deepEqual({ ...wheel, charges: undefined }, { mode: "cars", pills: wheel.pills, canvas: true, charges: undefined, tonight: false });
-    assert.equal(wheel.pills.length, 2, "both cars on the disc");
+    assert.equal(wheel.mode, "cars");
+    assert.ok(wheel.canvas && !wheel.tonight);
+    assert.deepEqual(wheel.tags.map((t) => t[1]), ["l", "r"], "the first car to the left, the second to the right");
+    assert.equal(wheel.cards, "none", "no cards under the disc");
+    assert.deepEqual(wheel.colours, [true, true], "the cars' colours reach the canvas as #rrggbb");
     assert.ok(wheel.charges.some(Boolean), "a plan is in the ring");
-    // A car is chosen: its plan unfolds; Åbn bilen opens its page on the Cars tab.
-    await page.evaluate(() => window.harness.panel.shadowRoot.querySelector("ev-planner-wheel").shadowRoot.querySelector('.pill[data-id="tesla_model_y"]').click());
-    assert.ok(await page.evaluate(() => !window.harness.panel.shadowRoot.querySelector("ev-planner-wheel").shadowRoot.querySelector(".detail").hidden), "the car's plan is shown");
-    await page.evaluate(() => window.harness.panel.shadowRoot.querySelector("ev-planner-wheel").shadowRoot.querySelector('.detail button[data-a="open-car"]').click());
+    // A car's words open its page on the Cars tab.
+    await page.evaluate(() => window.harness.panel.shadowRoot.querySelector("ev-planner-wheel").shadowRoot.querySelector('.tag[data-id="tesla_model_y"]').click());
     assert.equal(await page.evaluate(() => [window.harness.panel._tab, window.harness.panel._carId].join()), "cars,tesla_model_y");
     assert.ok(await page.evaluate(() => window.harness.panel.shadowRoot.querySelector('.car-page[data-id="tesla_model_y"]')), "the car's page is shown");
   });
@@ -1524,12 +1525,13 @@ test("Insight's pop-up opens from the top, shows what it has learned, and turns 
   });
 });
 
-test("Look: the look, light or dark, the house and each car's body; the back button goes back", async () => {
+test("Look: the look, light or dark, the house and each car's body, in a sheet over the page; Færdig closes it", async () => {
   await withPanel("two-cars", { size: PHONE, lang: "da" }, async ({ page, tap, read, waitForCall, calls }) => {
     await tap('.tabs button[data-tab="cars"]');
     await tap(".prof");
     await tap('[data-prof="look"]');
-    assert.ok(await read(".x-top.look"), "Look has its own top");
+    assert.ok(await read(".x-setlayer .sheet .x-lookbox"), "Look is a sheet with the house in it");
+    assert.equal(await page.evaluate(() => window.harness.panel._tab), "cars", "over the page it was opened on");
     assert.equal(await read('[data-act="look"][data-look="evp"]', "aria-pressed"), "true", "EV Planner's own look is the default");
     await tap('[data-act="x-theme"][data-value="light"]');
     assert.equal(await page.evaluate(() => window.harness.panel.hasAttribute("xlight")), true);
@@ -1539,8 +1541,42 @@ test("Look: the look, light or dark, the house and each car's body; the back but
     await tap('[data-act="x-body"][data-id="tesla_model_y"][data-value="sedan"]');
     await waitForCall("vehicle_set");
     assert.deepEqual((await calls("vehicle_set")).at(-1).settings, { body: "sedan" });
-    await tap('[data-act="x-look-back"]');
-    assert.equal(await page.evaluate(() => window.harness.panel._tab), "cars", "back where it was opened");
+    await tap('.x-setlayer [data-act="sheet-close"][data-f]');
+    assert.equal(await page.evaluate(() => window.harness.panel._tab), "cars", "still where it was opened");
+    await page.waitForFunction(() => !window.harness.panel.shadowRoot.querySelector(".x-setlayer"));
+  });
+});
+
+test("the profile's tiles and Settings' tiles open the same sheet; Settings is not drawn anew under it", async () => {
+  await withPanel("two-cars", { size: PHONE, lang: "da" }, async ({ page, tap, read }) => {
+    await tap('.tabs button[data-tab="cars"]');
+    await tap(".prof");
+    await tap('[data-prof="days"]');
+    assert.equal(await page.evaluate(() => window.harness.panel._tab), "cars", "no detour over Settings");
+    assert.ok(await read('.x-setlayer .sheet[role="dialog"] [data-act="sheet-close"][data-f]'), "the sheet has Færdig");
+    await tap('.x-setlayer [data-act="sheet-close"][data-f]');
+    await tap(".prof");
+    await tap('[data-prof="settings"]');
+    assert.equal(await page.evaluate(() => window.harness.panel._tab), "settings");
+    await page.evaluate(() => { window.harness.panel.shadowRoot.querySelector(".settings-page .tile")._kept = 1; });
+    await tap('.settings-page .tile[data-tile="billing"]');
+    const field = () => page.evaluate(() => !!window.harness.panel.shadowRoot.querySelector(".x-setlayer .sheet #price-add"));
+    assert.ok(await field(), "the section opens as the same sheet");
+    await page.evaluate(() => window.harness.panel._render());
+    assert.equal(await page.evaluate(() => window.harness.panel.shadowRoot.querySelector(".settings-page .tile")._kept), 1, "the tiles are kept when the page is drawn again");
+    assert.ok(await field(), "and the sheet stays open");
+  });
+});
+
+test("More opens from the bottom with only the pages that are not in the bar and Husets døgn", async () => {
+  await withPanel("two-cars", { size: PHONE, lang: "da" }, async ({ page, tap }) => {
+    await tap('.tabs button[data-tab="more"]');
+    const more = await page.evaluate(() => {
+      const m = window.harness.panel.shadowRoot.querySelector(".prof-menu");
+      const r = m.getBoundingClientRect();
+      return { more: m.classList.contains("more"), items: [...m.querySelectorAll(".prof-tiles [data-prof]")].map((b) => b.dataset.t || b.dataset.prof), low: r.bottom > innerHeight * .7 };
+    });
+    assert.deepEqual(more, { more: true, items: ["guest", "past", "houseday"], low: true });
   });
 });
 

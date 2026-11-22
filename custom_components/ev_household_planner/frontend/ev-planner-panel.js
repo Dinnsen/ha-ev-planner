@@ -6091,7 +6091,9 @@ function vjFront(season, w, h, ground) {
 function vjStreet({ W, sc, night, id, house, season }) {
   const pts = (list) => list.map((p) => W(...p).map((n) => n.toFixed(1)).join(",")).join(" ");
   const [px0, px1, py0, road] = VJ_PLOT[house] || VJ_PLOT.classic;
-  const yS = VJ_STREET[house] || road + 7.6;
+  // The pavement starts where the drive ends (2.5.0b60): it lay over the drive's last 1.9 m, so the cars stood
+  // on it and the drive seemed to run out over the road.
+  const yS = (VJ_STREET[house] || road + 7.6) + 1.9;
   const L = -70, R = 90;
   const lawn = night ? "#151a34" : "#eceef2", roadC = night ? "#151a36" : "#c3c9d4", walk = night ? "#232a52" : "#f6f7fa", kerb = night ? "#2f3768" : "#ffffff", line = night ? "#3c4280" : "#ffffff";
   let under = "", over = "";
@@ -6277,6 +6279,7 @@ class EvPlannerPanel extends HTMLElement {
   }
 
   _layoutChanged() {
+    if (this._xSetKey) { this._xSetKey = null; this._xSetEl?.remove(); this._xSetEl = null; }
     this.toggleAttribute("classic", this._isClassic());
     const style = this.shadowRoot?.querySelector("style.evp-style");
     if (style) style.textContent = this._styleText();
@@ -6304,7 +6307,7 @@ class EvPlannerPanel extends HTMLElement {
     this._look = look;
     this._applyTheme();
     this._hass?.callWS?.({ type: "frontend/set_user_data", key: "ev_planner_look", value: look }).catch(() => {});
-    if (this._tab === "settings") this._render();
+    if (this._tab === "settings" || this._xSetKey) this._render();
   }
 
   set hass(hass) {
@@ -6532,7 +6535,7 @@ class EvPlannerPanel extends HTMLElement {
     // Settings wait while something is typed or chosen in a field; a switch or a button just tapped is drawn
     // again at once (its focus is kept by data-f), so it shows what it was set to.
     const typing = root.activeElement?.matches?.("input:not([type=checkbox]):not([type=radio]):not([type=range]), textarea, select");
-    if (this._tab === "settings" && typing && root.activeElement.closest(".content")) return "skip";
+    if ((this._tab === "settings" || this._xSetKey) && typing && root.activeElement.closest(".content")) return "skip";
     return "render";
   }
 
@@ -6590,7 +6593,7 @@ class EvPlannerPanel extends HTMLElement {
 
   get _currentCar() {
     // A car's messages in Settings work on that car as its own page does.
-    if (this._tab === "settings") return this._ncar ? this._car(this._ncar) : null;
+    if (this._tab === "settings" || this._ncar) return this._ncar ? this._car(this._ncar) : null;
     return this._tab === "cars" && this._carId ? this._car(this._carId) : null;
   }
 
@@ -6691,6 +6694,8 @@ class EvPlannerPanel extends HTMLElement {
   _setTabNow(tab) {
     if (tab === "home" && this._tab !== "home") this._houseZoomIn = true;
     if (tab !== "home") this._xSceneEdit = false;
+    // A settings sheet belongs to the page it was opened on (2.5.0b60).
+    if (this._xSetKey) { this._xSetKey = null; this._xSetEl?.remove(); this._xSetEl = null; }
     this._tab = tab;
     this._histClassic = null;
     this._sheet = null;
@@ -6787,7 +6792,7 @@ class EvPlannerPanel extends HTMLElement {
       this._vdraftId = v.id;
     }
     Object.assign(this._vdraft, changes);
-    if (this._tab === "settings") this._render();
+    if (this._tab === "settings" || this._xSetKey) this._render();
     else this._renderCarPage({ live: false });
     clearTimeout(this._vpreviewTimer);
     this._vpreviewTimer = setTimeout(() => this._loadCarPreview(), PREVIEW_DELAY);
@@ -6821,7 +6826,7 @@ class EvPlannerPanel extends HTMLElement {
       if (JSON.stringify(this._vdraft[key]) === JSON.stringify(value)) delete this._vdraft[key];
     }
     if (!Object.keys(this._vdraft).length) this._vpreview = null;
-    if (this._tab === "settings") this._render();
+    if (this._tab === "settings" || this._xSetKey) this._render();
     else this._renderCarPage();
   }
 
@@ -7026,6 +7031,7 @@ class EvPlannerPanel extends HTMLElement {
         if (!profMenu.hidden) { close(); return; }
         // Drops from the top as six tiles, under the name (2.5.0b48, as drawn); in Classic a list, as before.
         profMenu.innerHTML = this._isClassic() ? this._classicProfHtml(items()) : this._xProfHtml();
+        profMenu.classList.remove("more");
         profMenu.hidden = false;
         prof.setAttribute("aria-expanded", "true");
         profMenu.querySelector(".x-prof-tiles button, button")?.focus();
@@ -7052,8 +7058,11 @@ class EvPlannerPanel extends HTMLElement {
         if (kind === "tab") { this._setTab(item.dataset.t); return; }
         if (item.dataset.prof === "close") { prof.focus(); return; }
         if (item.dataset.prof === "houseday") { this._openHouseDay(); return; }
-        if (item.dataset.prof === "look") this._xLookFrom = { tab: this._tab, car: this._carId, charger: this._chargerId };
         const sheet = items().find(([key]) => key === item.dataset.prof)?.[1] || null;
+        // Each opens as a sheet over the page it is opened on, the same way as from Settings (2.5.0b60: all but
+        // Husets døgn went to Settings first, and Look was a page of its own).
+        if (sheet && !this._isClassic()) { this._xSetOpen(sheet, prof); return; }
+        if (item.dataset.prof === "look") this._xLookFrom = { tab: this._tab, car: this._carId, charger: this._chargerId };
         this._setTab("settings");
         if (sheet) { this._sheet = sheet; this._render(); this.shadowRoot.querySelector('[data-f="sheet-close"]')?.focus(); }
       });
@@ -7310,6 +7319,7 @@ class EvPlannerPanel extends HTMLElement {
       this._animatePlan = this._lastPlanKey !== "[]";
     }
     this._renderTabs();
+    if (this._tab !== "settings" || this._isClassic()) delete content.dataset.settled;
     // Keep the focus on the same control across a fresh render.
     const focus = this.shadowRoot.activeElement?.dataset?.f;
     const sheet = this._sheetState(content);
@@ -7331,7 +7341,7 @@ class EvPlannerPanel extends HTMLElement {
     }
     else if (this._tab === "past") content.innerHTML = page(this._t("tab_past"), this._historyHtml());
     else if (this._tab === "settings" && this._sheet === "look") content.innerHTML = this._xLookHtml();
-    else if (this._tab === "settings") content.innerHTML = page(this._t("tab_settings"), this._settingsHtml());
+    else if (this._tab === "settings") this._xMorph(content, page(this._t("tab_settings"), this._settingsHtml()));
     else if (car) content.innerHTML = this._xCarHtml(car);
     else if (this._currentCharger) content.innerHTML = page(this._currentCharger.name, this._chargerPageHtml(this._currentCharger));
     else content.innerHTML = this._xCarsHtml();
@@ -7365,6 +7375,7 @@ class EvPlannerPanel extends HTMLElement {
     // Look's big picture after the small ones: painting those must not paint it in day colours.
     if (this._tab === "settings" && this._sheet === "look" && !classic) this._xMountLook();
     this._sheetRestore(content, sheet);
+    if (!classic) this._xSetPaint();
     if (keepTop != null && Math.abs(content.scrollTop - keepTop) > 1) content.scrollTop = keepTop;
     this._scrubAgain?.();
     if (focus) content.querySelector(`[data-f="${cssId(focus)}"]`)?.focus({ preventScroll: true });
@@ -12146,7 +12157,7 @@ class EvPlannerPanel extends HTMLElement {
     const sw = (key) => `<button class="switch" role="switch" data-act="hh-toggle" data-key="${key}" data-f="hh-${key}" aria-checked="${Boolean(settings[key])}" aria-label="${esc(t(key === "insight" ? "log" : key.slice(8)))}"><i></i></button>`;
     const time = (id, key, fallback) => `<label class="chip-input time on"><input type="time" step="900" id="${id}" data-insight="${key}" value="${esc(settings[key] || fallback)}" aria-label="${esc(t("title"))}"></label>`;
     const on = Boolean(settings.insight);
-    if (this._sheet === "insight" && on) this._insightLoad(() => this._sheet === "insight");
+    if ((this._sheet || this._xSetKey) === "insight" && on) this._insightLoad(() => (this._sheet || this._xSetKey) === "insight");
     const data = this._insight;
     const names = Object.fromEntries((this._state.vehicles || []).map((v) => [v.id, v.name]));
     const num = (value, digits = 0) => (value == null ? "–" : Number(value).toFixed(digits).replace(".", this._lang === "da" ? "," : "."));
@@ -12396,7 +12407,7 @@ class EvPlannerPanel extends HTMLElement {
             this._msgEl = document.createElement("div");
             this._msgEl.className = "msg-centre";
             this._msgApi = mod.mountMessages(this._msgEl, this._messagesInput());
-            if (this._tab === "settings") this._messagesMount();
+            if (this._tab === "settings" || this._xSetKey) this._messagesMount();
           })
           .catch(() => { this._msgWait = null; });
       }
@@ -12461,6 +12472,28 @@ class EvPlannerPanel extends HTMLElement {
   }
 
   _settingsHtml() {
+    const sections = this._settingsSections();
+    const open = sections[this._sheet];
+    const tiles = Object.entries(sections)
+      .map(
+        ([key, g]) => `<button class="tile" data-act="tile" data-tile="${key}" data-f="tile-${key}" aria-haspopup="dialog">
+          <span class="tile-icon">${ICONS[g.icon] || ""}</span>
+          <span class="tile-text"><strong>${esc(g.title)}</strong><small>${esc(g.summary || "")}</small></span>
+          <span class="tile-go">${ICONS.back}</span></button>`,
+      )
+      .join("");
+    const sheet = open
+      ? `<div class="scrim in-page" data-act="sheet-close"></div>
+        <div class="sheet in-page${open.wide ? " wide" : ""}" role="dialog" aria-modal="true" aria-label="${esc(open.title)}">
+          <header><h2>${ICONS[open.icon] || ""}<span>${esc(open.title)}</span></h2><button class="btn ghost small" data-act="sheet-close" data-f="sheet-close">${this._t("tile_close")}</button></header>
+          <div class="sheet-body">${open.body}</div>
+        </div>`
+      : "";
+    return `<div class="page settings-page"><div class="tile-grid">${tiles}</div>${sheet}</div>`;
+  }
+
+  /* Settings' sections: each a tile on the page and a sheet with its body. */
+  _settingsSections() {
     const s = this._state;
     const settings = s.settings || {};
     const config = s.config || {};
@@ -12514,23 +12547,7 @@ class EvPlannerPanel extends HTMLElement {
         <p class="hint">${this._t("support_also")}</p>`,
       },
     };
-    const open = sections[this._sheet];
-    const tiles = Object.entries(sections)
-      .map(
-        ([key, g]) => `<button class="tile" data-act="tile" data-tile="${key}" data-f="tile-${key}" aria-haspopup="dialog">
-          <span class="tile-icon">${ICONS[g.icon] || ""}</span>
-          <span class="tile-text"><strong>${esc(g.title)}</strong><small>${esc(g.summary || "")}</small></span>
-          <span class="tile-go">${ICONS.back}</span></button>`,
-      )
-      .join("");
-    const sheet = open
-      ? `<div class="scrim in-page" data-act="sheet-close"></div>
-        <div class="sheet in-page${open.wide ? " wide" : ""}" role="dialog" aria-modal="true" aria-label="${esc(open.title)}">
-          <header><h2>${ICONS[open.icon] || ""}<span>${esc(open.title)}</span></h2><button class="btn ghost small" data-act="sheet-close" data-f="sheet-close">${this._t("tile_close")}</button></header>
-          <div class="sheet-body">${open.body}</div>
-        </div>`
-      : "";
-    return `<div class="page settings-page"><div class="tile-grid">${tiles}</div>${sheet}</div>`;
+    return sections;
   }
 
   /* Settings → Look: Frisk, Hverdag, or Theme Studio when it is installed; kept for this person only. */
@@ -12939,7 +12956,7 @@ class EvPlannerPanel extends HTMLElement {
     if (!button || button.disabled) return;
     const act = button.dataset.act;
     const id = button.dataset.id;
-    this._ncar = this._tab === "settings" ? button.closest("[data-ncar]")?.dataset.ncar || null : null;
+    this._ncar = this._tab === "settings" || this._xSetKey ? button.closest("[data-ncar]")?.dataset.ncar || null : null;
     const v = this._currentCar;
     const s = v ? this._vs(v) : null;
     if (["x-kind", "x-mode", "x-step", "x-scope", "x-clim", "x-clim-temp", "x-make-std"].includes(act)) {
@@ -13076,18 +13093,22 @@ class EvPlannerPanel extends HTMLElement {
         break;
       case "goto-settings":
         if (button.dataset.car) this._ncarOpen = button.dataset.car;
+        // Over the page it is opened from, as a sheet (2.5.0b60: it went to Settings first).
+        if (!this._isClassic()) { this._xSetOpen(button.dataset.tile, button); break; }
         this._setTab("settings");
         this._sheet = button.dataset.tile;
         this._render();
         this.shadowRoot.querySelector('[data-f="sheet-close"]')?.focus();
         break;
       case "tile":
+        if (this._tab === "settings" && !this._isClassic()) { this._xSetOpen(button.dataset.tile, button); break; }
         this._sheet = button.dataset.tile;
         if (this._tab === "settings") this._render();
         else this._renderCarPage({ live: false });
         this.shadowRoot.querySelector('[data-f="sheet-close"]')?.focus();
         break;
       case "sheet-close": {
+        if (this._xSetKey) { this._xSetClose(); break; }
         const was = this._sheet;
         this._sheet = null;
         if (this._tab === "settings") this._render();
@@ -13135,6 +13156,7 @@ class EvPlannerPanel extends HTMLElement {
       case "look-top":
         // The top is edited where it is: on Huset, with the house's own editor.
         this._sheet = null;
+        if (this._xSetKey) this._xSetClose();
         this._setTab("home");
         requestAnimationFrame(() => {
           const edit = this.shadowRoot.querySelector(".cs-editbtn");
@@ -13428,7 +13450,10 @@ class EvPlannerPanel extends HTMLElement {
         this._openTripDate();
         break;
       case "photo-look":
-        if (button.dataset.kind === "charger") {
+        if (button.dataset.kind === "charger" && !this._isClassic()) {
+          this._xSetOpen("look", button);
+          requestAnimationFrame(() => [...this.shadowRoot.querySelectorAll(".x-setlayer [data-photo]")].find((el) => el.dataset.photo === id)?.scrollIntoView?.({ block: "center" }));
+        } else if (button.dataset.kind === "charger") {
           this._setTab("settings");
           this._sheet = "look";
           this._render();
@@ -13537,7 +13562,7 @@ class EvPlannerPanel extends HTMLElement {
 
   _onChange(ev) {
     const el = ev.target;
-    this._ncar = this._tab === "settings" ? el.closest("[data-ncar]")?.dataset.ncar || null : null;
+    this._ncar = this._tab === "settings" || this._xSetKey ? el.closest("[data-ncar]")?.dataset.ncar || null : null;
     if (el.dataset.xTime) {
       this._xEditorTime(el);
       return;
@@ -13618,7 +13643,7 @@ class EvPlannerPanel extends HTMLElement {
 
   _onInput(ev) {
     const el = ev.target;
-    this._ncar = this._tab === "settings" ? el.closest("[data-ncar]")?.dataset.ncar || null : null;
+    this._ncar = this._tab === "settings" || this._xSetKey ? el.closest("[data-ncar]")?.dataset.ncar || null : null;
     if (el.id === "plate") {
       el.value = el.value.toUpperCase();
     } else if (el.type === "range") {
@@ -13628,7 +13653,7 @@ class EvPlannerPanel extends HTMLElement {
 
   _onKey(ev) {
     if (ev.target.id === "plate" && ev.key === "Enter" && this._guest?.lookup) this._lookup();
-    if (ev.key === "Escape" && this._sheet) this.shadowRoot.querySelector('[data-act="sheet-close"][data-f]')?.click();
+    if (ev.key === "Escape" && (this._sheet || this._xSetKey)) this.shadowRoot.querySelector('[data-act="sheet-close"][data-f]')?.click();
   }
 
   /* A rule's value field: a time or a number within its limits. Empty or invalid input is ignored. */
@@ -13832,17 +13857,18 @@ Object.assign(EvPlannerPanel.prototype, {
   /* A small top. Each page has its own picture (2.5.0b54): Huset the street with the house, Biler the cars,
      Learning and History the price landscape; the other pages the sky. */
   _xSmallTop({ title, line = "", back = null, pic = true, art = null }) {
-    const night = this._xNight();
     const kind = !pic ? "sky" : art || (this._homeShown ? "street" : "sky");
     const drawn = kind === "street" ? this._homeShown : kind === "cars" ? this._cars.length > 0 : kind === "prices" ? this._hourPrices(24).some((h) => h.p !== null) : kind === "learned";
     const show = drawn ? kind : "sky";
+    const night = this._xNight();
     const backBtn = back ? `<button class="x-round" data-act="${back}" data-f="x-back" aria-label="${esc(this._t("back_label"))}">${xi(XD.back, { sw: 2.4 })}</button>` : "";
     const picture = show === "street" ? '<div class="x-street small" aria-hidden="true"></div>'
       : show === "cars" ? this._xArtCars(night)
       : show === "prices" ? this._xArtPrices(night)
       : show === "learned" ? this._xArtLearned(night)
       : "";
-    return `<header class="x-top small ${night ? "night" : "day"}${show !== "sky" ? ` street art-${show}` : ""}" style="background:${this._xSky("small")}" aria-label="${esc(title)}">
+    const sky = this._xSky("small");
+    return `<header class="x-top small ${night ? "night" : "day"}${show !== "sky" ? ` street art-${show}` : ""}" style="background:${sky};--x-topsky:${sky}" aria-label="${esc(title)}">
       ${show !== "sky" ? `${picture}<div class="x-wash" aria-hidden="true"></div>` : `<div class="x-sky">${this._xStars([[10, 30], [38, 18], [59, 44], [72, 22], [88, 50]])}</div>`}
       <div class="x-in">
         <div class="x-dock"></div>
@@ -13866,7 +13892,8 @@ Object.assign(EvPlannerPanel.prototype, {
   _xPage(title, inner, opts = {}) {
     // Learning shows what it has learned: when the cars are plugged in (2.5.0b59; the prices before, unexplained).
     const learned = this._tab === "history" ? this._xLearned() : null;
-    const art = learned ? "learned" : this._tab === "history" || this._tab === "past" ? "prices" : "sky";
+    // Gæst has the house and its street in the top, as Huset (2.5.0b60: only the sky).
+    const art = learned ? "learned" : this._tab === "history" || this._tab === "past" ? "prices" : this._tab === "guest" && this._homeShown ? "street" : "sky";
     const line = learned ? this._t("x_learned_line", { n: learned.n }) : opts.line ?? this._xLine();
     return `${this._xSmallTop({ title, line, back: opts.back || null, pic: opts.pic !== false, art })}<div class="x-wrap x-old">${inner}</div>`;
   },
@@ -14080,7 +14107,6 @@ Object.assign(EvPlannerPanel.prototype, {
         const m = measure();
         if (m.key === stage._drawn || !(m.sc > 0)) return;
         draw(m);
-        if (zoom) this._xHouseFade(stage, slot._zoom);
       };
       slot._again = again;
       requestAnimationFrame(() => requestAnimationFrame(again));
@@ -14091,27 +14117,12 @@ Object.assign(EvPlannerPanel.prototype, {
   /* The camera in to the house: the house's middle to the middle of the top, larger; the labels keep their size.
      Arriving from another page it travels there and the labels pop up one by one. */
   _xHouseZoom(slot, stage, { hostL, hostT, hostW, host, w, h }) {
-    let Z = w > 700 ? 1.35 : 1.6;
-    let cx = hostL + hostW / 2, cy = hostT + (host.offsetHeight || hostW * 0.8) * 0.52;
-    // Towards the things with labels (the cars, the charger, the house), so a house that lies to one side in
-    // its picture does not cut off its cars (2.5.0b59).
-    const sr = stage.getBoundingClientRect(), k = sr.width / (stage.offsetWidth || 1) || 1;
-    const boxes = [...host.querySelectorAll(".cs-label")].map((el) => el.getBoundingClientRect()).filter((b) => b.width > 0);
-    if (boxes.length >= 2) {
-      const x0 = Math.min(...boxes.map((b) => b.left)), x1 = Math.max(...boxes.map((b) => b.right));
-      const y0 = Math.min(...boxes.map((b) => b.top)), y1 = Math.max(...boxes.map((b) => b.bottom));
-      const lx = ((x0 + x1) / 2 - sr.left) / k, ly = ((y0 + y1) / 2 - sr.top) / k;
-      cx = lx;
-      cy = (cy * 2 + ly) / 3;
-      // All of them on the screen: a little less close when they lie far apart.
-      const span = (x1 - x0) / k + 24;
-      Z = clamp(Math.min(Z, (w - 32) / span), 1.1, Z);
-    }
-    const tx = Math.round(w / 2 - cx * Z), ty = Math.round(h * 0.52 - cy * Z);
-    const to = `translate(${tx}px,${ty}px) scale(${Z})`;
+    // As in 2.5.0b58: the house's middle to the middle of the top. 2.5.0b59 aimed at the labels and came less
+    // close, and the zoom from Forside lost its pull (2.5.0b60).
+    const Z = w > 700 ? 1.35 : 1.6;
+    const cx = hostL + hostW / 2, cy = hostT + (host.offsetHeight || hostW * 0.8) * 0.52;
+    const to = `translate(${Math.round(w / 2 - cx * Z)}px,${Math.round(h * 0.55 - cy * Z)}px) scale(${Z})`;
     stage.style.setProperty("--lz", String(1.2 / Z));
-    slot._zoom = { tx, ty, Z, w, h };
-    this._xHouseFade(stage, slot._zoom);
     this._xHouseLabels(slot);
     if (this._houseZoomIn && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
       this._houseZoomIn = false;
@@ -14123,16 +14134,6 @@ Object.assign(EvPlannerPanel.prototype, {
       this._houseZoomIn = false;
       stage.style.transform = to;
     }
-  },
-
-  /* The fade into the page at the bottom, drawn in the picture under the labels (it lay over them). */
-  _xHouseFade(stage, zoom) {
-    const over = stage.querySelector(".vj-over");
-    if (!over || !zoom) return;
-    const { tx, ty, Z, w, h } = zoom;
-    const y0 = (h * 0.74 - ty) / Z, y1 = (h + 2 - ty) / Z, x0 = (-tx) / Z - 4, x1 = (w - tx) / Z + 4;
-    over.querySelector(".vjz")?.remove();
-    over.insertAdjacentHTML("beforeend", `<g class="vjz"><defs><linearGradient id="vjzfade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--x-bg, #0b1020);stop-opacity:0"/><stop offset=".55" style="stop-color:var(--x-bg, #0b1020);stop-opacity:.55"/><stop offset="1" style="stop-color:var(--x-bg, #0b1020);stop-opacity:1"/></linearGradient></defs><rect x="${x0}" y="${y0}" width="${x1 - x0}" height="${y1 - y0}" fill="url(#vjzfade)"/></g>`);
   },
 
   _xHouseLabels(slot) {
@@ -14359,6 +14360,7 @@ Object.assign(EvPlannerPanel.prototype, {
     if (!menu.hidden) { menu.hidden = true; return; }
     this._xMoreEdit = false;
     menu.innerHTML = this._xMoreHtml();
+    menu.classList.add("more");
     menu.hidden = false;
     menu.querySelector(".x-prof-tiles button")?.focus();
   },
@@ -14375,17 +14377,10 @@ Object.assign(EvPlannerPanel.prototype, {
     const extra = TABS.filter((t) => !bar.includes(t) && (t !== "home" || this._homeShown));
     const icons = { front: XD.now, home: XD.house, cars: XD.car, guest: XD.guest, history: XD.bulb, past: XD.history };
     const pages = extra.map((t) => `<button role="menuitem" data-prof="tab" data-t="${t}"><span class="x-tile-ic" style="background:rgba(124,192,255,.16);color:#8cc4ff">${xi(icons[t] || XD.house)}</span><span>${esc(this._t(`tab_${t}`))}</span></button>`).join("");
-    const tiles = [
-      ["houseday", XD.sun, "rgba(245,185,74,.16)", "var(--x-warn-ink)"],
-      ["look", XD.look, "rgba(47,211,163,.16)", "var(--x-acc-ink)"],
-      ["settings", XD.gear, "rgba(255,255,255,.08)", "var(--x-ink2)"],
-      ["notifications", XD.bell, "rgba(140,110,255,.18)", "var(--x-vio)"],
-      ["days", XD.party, "rgba(255,122,107,.16)", "var(--x-coral)"],
-      ["support", XD.help, "rgba(59,139,255,.16)", "var(--x-blue-ink)"],
-    ].map(([key, d, bg, fg]) => `<button role="menuitem" data-prof="${key}"><span class="x-tile-ic" style="background:${bg};color:${fg}">${xi(d)}</span><span>${esc(this._t(`prof_${key}`))}</span></button>`).join("");
-    const custom = `<button role="menuitem" data-prof="more-edit" class="x-custom"><span class="x-tile-ic" style="background:rgba(167,139,250,.2);color:#c4b5fd">${xi(XD.look)}</span><span>${esc(this._t("more_custom"))}</span></button>`;
-    return `<div class="x-prof-head"><span class="x-avatar">${esc(initial)}</span><div class="x-grow"><b class="x-disp">${esc(this._t("tab_more"))}</b><small>${esc(name)}</small></div><button class="x-round small" data-prof="close" aria-label="${esc(this._t("close"))}">${xi(XD.close, { w: 16, sw: 2.4 })}</button></div>
-      <div class="prof-tiles x-prof-tiles">${pages}${tiles}${custom}</div><i class="x-handle" aria-hidden="true"></i>`;
+    // Only the pages and Husets døgn (2.5.0b60): the settings are in the profile's menu.
+    const day = `<button role="menuitem" data-prof="houseday"><span class="x-tile-ic" style="background:rgba(245,185,74,.16);color:var(--x-warn-ink)">${xi(XD.sun)}</span><span>${esc(this._t("prof_houseday"))}</span></button>`;
+    return `<div class="x-prof-head"><div class="x-grow"><b class="x-disp">${esc(this._t("tab_more"))}</b></div><button class="x-round small" data-prof="close" aria-label="${esc(this._t("close"))}">${xi(XD.close, { w: 16, sw: 2.4 })}</button></div>
+      <div class="prof-tiles x-prof-tiles">${pages}${day}</div>`;
   },
 
   // ------------------------------------------------------------------ the tabs
@@ -15597,6 +15592,113 @@ Object.assign(EvPlannerPanel.prototype, {
       <i class="x-handle" aria-hidden="true"></i>`;
   },
 
+  // ------------------------------------------------------------------ settings as sheets (2.5.0b60)
+
+  /* Everything from the profile's menu and from Settings opens the same way: a sheet from the bottom over the
+     page it is opened on, with its title and Færdig; it closes with Færdig, a swipe down or a tap beside it. The
+     sheet is kept across the page's renders, and only what changed in it is drawn again. */
+  _xSetOpen(key, from = null) {
+    if (!key) return;
+    if (this._xSetEl) { this._xSetEl.remove(); this._xSetEl = null; }
+    this._xSetKey = key;
+    this._xSetFrom = from;
+    if (key === "look") this._xLookNight = undefined;
+    this._xSetPaint();
+    this._xSetEl?.querySelector('[data-f="sheet-close"]')?.focus({ preventScroll: true });
+  },
+
+  _xSetClose() {
+    const was = this._xSetKey, el = this._xSetEl;
+    this._xSetKey = null;
+    this._xSetEl = null;
+    this._xLookNight = undefined;
+    if (el) {
+      const sheet = el.querySelector(".sheet");
+      if (sheet && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        el.classList.add("out");
+        setTimeout(() => el.remove(), 200);
+      } else el.remove();
+    }
+    const back = this.shadowRoot.querySelector(`.content [data-f="tile-${was}"]`) || (this._xSetFrom?.isConnected ? this._xSetFrom : null);
+    this._xSetFrom = null;
+    back?.focus?.({ preventScroll: true });
+  },
+
+  _xSetPaint() {
+    const content = this.shadowRoot.querySelector(".content");
+    const key = this._xSetKey;
+    if (!key || !content || this._isClassic()) {
+      if (this._xSetEl) { this._xSetEl.remove(); this._xSetEl = null; }
+      return;
+    }
+    const g = key === "look" ? this._xLookSheet() : this._settingsSections()[key];
+    if (!g) { this._xSetClose(); return; }
+    let el = this._xSetEl;
+    if (!el) {
+      el = document.createElement("div");
+      el.className = "x-setlayer";
+      el.innerHTML = `<div class="scrim in-page" data-act="sheet-close"></div><div class="sheet in-page x-setsheet" role="dialog" aria-modal="true"><header><h2></h2><button class="btn ghost small" data-act="sheet-close" data-f="sheet-close">${esc(this._t("tile_close"))}</button></header><div class="sheet-body"></div></div>`;
+      this._xSetEl = el;
+      // It comes in once: put back after the page is drawn again, it stays where it is.
+      setTimeout(() => el.querySelectorAll(".sheet, .scrim").forEach((n) => n.classList.add("stay")), 320);
+    }
+    const sheet = el.querySelector(".sheet"), body = el.querySelector(".sheet-body");
+    sheet.classList.toggle("wide", !!g.wide);
+    sheet.setAttribute("aria-label", g.title);
+    const head = `${ICONS[g.icon] || ""}<span>${esc(g.title)}</span>`;
+    if (el._head !== head) { el.querySelector("header h2").innerHTML = head; el._head = head; }
+    const active = this.shadowRoot.activeElement;
+    const typing = active && el.contains(active) && active.matches?.("input:not([type=checkbox]):not([type=radio]):not([type=range]), textarea, select");
+    if (el._body !== g.body && !typing) {
+      const top = sheet.scrollTop, f = el.contains(active) ? active?.dataset?.f : null;
+      const box = document.createElement("div");
+      box.innerHTML = g.body;
+      if (!el._body || !this._xMorphInto(body, box, 0)) body.innerHTML = g.body;
+      el._body = g.body;
+      sheet.scrollTop = top;
+      if (f) body.querySelector(`[data-f="${cssId(f)}"]`)?.focus({ preventScroll: true });
+    }
+    if (el.parentNode !== content) content.appendChild(el);
+    if (key === "look") this._xMountLook();
+    this._messagesMount();
+    if (body.querySelector(".house-pic")) ClayScene.paintPreview(body);
+  },
+
+  /* Look as a sheet: the house in the hour's light, then the looks, the layout, the house and the cars. */
+  _xLookSheet() {
+    const night = this._xLookNight ?? this._xNight();
+    const house = this._houseOf(this._placeNow());
+    const toggle = `<div class="x-daynight" role="group" aria-label="${esc(this._t("x_day_night"))}"><button data-act="x-look-light" data-value="day" class="${night ? "" : "on"}" aria-pressed="${!night}">${esc(this._t("x_day"))}</button><button data-act="x-look-light" data-value="night" class="${night ? "on" : ""}" aria-pressed="${night}">${esc(this._t("x_night"))}</button></div>`;
+    const stage = this._homeShown ? `<div class="x-lookbox ${night ? "night" : "day"}">${toggle}<div class="x-lookstage x-look-slot"></div><span class="x-lookname">${esc(this._t(`house_${house}`))}</span></div>` : "";
+    return { icon: "car", title: this._t("x_look"), body: `${stage}<div class="x-lookpage">${this._xLookSections()}</div>` };
+  },
+
+  /* A page drawn again with only what changed put in (2.5.0b60: Settings was built anew at every tap, and its
+     tiles came in again one by one). False when the two are not built alike, and the caller draws it anew. */
+  _xMorph(box, html) {
+    const fresh = document.createElement("div");
+    fresh.innerHTML = html;
+    if (this._xMorphInto(box, fresh, 0)) box.dataset.settled = "";
+    else { box.innerHTML = html; delete box.dataset.settled; }
+  },
+
+  _xMorphInto(old, fresh, depth) {
+    const keep = (el) => !el.classList?.contains("x-setlayer");
+    const a = [...old.children].filter(keep), b = [...fresh.children];
+    const text = (el) => [...el.childNodes].filter((n) => n.nodeType !== 1).map((n) => n.textContent).join("\u0001");
+    if (a.length !== b.length || text(old) !== text(fresh)) return false;
+    if (a.some((el, i) => el.tagName !== b[i].tagName)) return false;
+    const attrs = (x, y) => x.attributes.length === y.attributes.length && [...x.attributes].every((at) => y.getAttribute(at.name) === at.value);
+    a.forEach((el, i) => {
+      const nu = b[i];
+      if (el.isEqualNode(nu)) return;
+      // A field keeps what is typed in it; the docks keep what was moved into them.
+      if (depth < 6 && attrs(el, nu) && !/^(INPUT|TEXTAREA|SELECT|svg)$/.test(el.tagName) && this._xMorphInto(el, nu, depth + 1)) return;
+      el.replaceWith(nu);
+    });
+    return true;
+  },
+
   // ------------------------------------------------------------------ the quick menu
 
   _xQuickCars() {
@@ -16030,6 +16132,21 @@ Object.assign(EvPlannerPanel.prototype, {
 
   _xLookHtml() {
     const night = this._xLookNight ?? this._xNight();
+    const house = this._houseOf(this._placeNow());
+    return `<header class="x-top look ${night ? "night" : "day"}" style="background:${night ? "linear-gradient(180deg, #060a20 0%, #121a45 45%, #232a5c 75%, var(--x-bg) 100%)" : "linear-gradient(180deg, #5fa7ec 0%, #9fcdf5 40%, #dceaf7 72%, var(--x-bg) 100%)"}" aria-label="${esc(this._t("prof_look"))}">
+      <div class="x-in">
+        <div class="x-dock"></div>
+        <div class="x-lookrow"><button class="x-round" data-act="x-look-back" aria-label="${esc(this._t("back_label"))}">${xi(XD.back, { sw: 2.4 })}</button><b class="x-disp x-grow">${esc(this._t("x_look"))}</b>
+          <div class="x-daynight" role="group" aria-label="${esc(this._t("x_day_night"))}"><button data-act="x-look-light" data-value="day" class="${night ? "" : "on"}" aria-pressed="${!night}">${esc(this._t("x_day"))}</button><button data-act="x-look-light" data-value="night" class="${night ? "on" : ""}" aria-pressed="${night}">${esc(this._t("x_night"))}</button></div></div>
+        <div class="x-lookstage x-look-slot"></div>
+        <span class="x-lookname">${esc(this._t(`house_${house}`))}</span>
+      </div>
+      <div class="x-tabs x-in"></div>
+    </header>
+    <div class="x-wrap x-lookpage">${this._xLookSections()}</div>`;
+  },
+
+  _xLookSections() {
     const now = this.getAttribute("look") || "evp";
     const theme = this._xTheme();
     const looks = this._looks().map((look) => {
@@ -16046,17 +16163,7 @@ Object.assign(EvPlannerPanel.prototype, {
         <div class="x-bodies">${ClayScene.BODIES.map((b) => `<button class="${b === body ? "on" : ""}" data-act="x-body" data-id="${esc(v.id)}" data-value="${b}" aria-pressed="${b === body}" aria-label="${esc(this._t(`body_${b}`))}" style="--car:${this._carColor(i)}"><span class="x-bodypic">${ClayScene.preview(b, paint).replace(/<rect[^>]*url\(#cs-bg\)[^>]*\/>/, "")}</span><small>${esc(this._t(`body_${b}`))}</small></button>`).join("")}</div></div>`;
     }).join("");
     const photos = this._cars.map((v) => `<div class="x-photorow"><b>${esc(v.name)}</b>${this._photoEditHtml(v.id, v.image, ICONS.car, v.image_original)}</div>`).join("");
-    return `<header class="x-top look ${night ? "night" : "day"}" style="background:${night ? "linear-gradient(180deg, #060a20 0%, #121a45 45%, #232a5c 75%, var(--x-bg) 100%)" : "linear-gradient(180deg, #5fa7ec 0%, #9fcdf5 40%, #dceaf7 72%, var(--x-bg) 100%)"}" aria-label="${esc(this._t("prof_look"))}">
-      <div class="x-in">
-        <div class="x-dock"></div>
-        <div class="x-lookrow"><button class="x-round" data-act="x-look-back" aria-label="${esc(this._t("back_label"))}">${xi(XD.back, { sw: 2.4 })}</button><b class="x-disp x-grow">${esc(this._t("x_look"))}</b>
-          <div class="x-daynight" role="group" aria-label="${esc(this._t("x_day_night"))}"><button data-act="x-look-light" data-value="day" class="${night ? "" : "on"}" aria-pressed="${!night}">${esc(this._t("x_day"))}</button><button data-act="x-look-light" data-value="night" class="${night ? "on" : ""}" aria-pressed="${night}">${esc(this._t("x_night"))}</button></div></div>
-        <div class="x-lookstage x-look-slot"></div>
-        <span class="x-lookname">${esc(this._t(`house_${house}`))}</span>
-      </div>
-      <div class="x-tabs x-in"></div>
-    </header>
-    <div class="x-wrap x-lookpage">
+    return `
       <section class="x-sec"><h2>${esc(this._t("x_appearance"))}</h2><div class="x-looks">${looks}</div>
         <div class="x-seg n4">${X_THEMES.map((t) => `<button data-act="x-theme" data-value="${t}" class="${theme === t ? "on" : ""}" aria-pressed="${theme === t}">${esc(this._t(`x_theme_${t}`))}</button>`).join("")}</div></section>
       <section class="x-sec"><h2>${esc(this._t("layout_title"))}</h2><div class="x-seg n2 x-layouts">${LAYOUTS.map((k) => `<button data-act="layout" data-value="${k}" data-f="layout-${k}" class="${(this._layout || "futuristic") === k ? "on" : ""}" aria-pressed="${(this._layout || "futuristic") === k}">${esc(this._t(`layout_${k}`))}</button>`).join("")}</div><p class="x-soft x-layout-note">${esc(this._t("layout_note"))}</p></section>
@@ -16064,7 +16171,7 @@ Object.assign(EvPlannerPanel.prototype, {
       ${cars ? `<section class="x-sec"><h2>${esc(this._t("x_top_cars"))}</h2>${cars}</section>` : ""}
       ${photos ? `<section class="x-card x-hero-card x-photos"><div class="x-head"><div><h2>${esc(this._t("x_own_picture"))}</h2><small class="x-soft">${esc(this._t("x_own_picture_sub"))}</small></div><button class="x-q small" data-act="x-pop" data-pop="photo" aria-expanded="${this._xPop === "photo"}" aria-label="${esc(this._t("x_how"))}">?</button></div>
         ${this._xPop === "photo" ? `<div class="x-popover right" role="note"><span>${esc(this._t("x_photo_help1"))}</span><span>${esc(this._t("x_photo_help2"))}</span></div>` : ""}${photos}</section>` : ""}
-    </div>`;
+`;
   },
 
   _xMountLook() {
@@ -17622,6 +17729,15 @@ const NEXT_STYLE = `
   gap: 14px;
 }
 :host([look="evp"][xlight]) .x-card, :host([look="evp"][sky][xlight]) .x-card { background: var(--x-card); }
+/* The older pages under the new top (Gæst, Historik, a charger's page) in the new cards (2.5.0b60). */
+:host([look="evp"]) .x-old .panel, :host([look="evp"]) .x-old .guest-page .hero {
+  border-radius: var(--n-r-card);
+  background: linear-gradient(180deg, color-mix(in oklab, var(--x-card) 94%, #ffffff 6%) 0, var(--x-card) 140px);
+  border: 1px solid var(--n-hair);
+  box-shadow: inset 0 1px 0 var(--n-hi), var(--n-card-shadow);
+}
+:host([look="evp"][xlight]) .x-old .panel, :host([look="evp"][xlight]) .x-old .guest-page .hero { background: var(--x-card); }
+:host([look="evp"]) .x-old .guest-page .hero { padding: 18px 12px 16px; }
 :host([look="evp"]) .x-hero-card { background: var(--x-hero); }
 :host([look="evp"]) .x-well, :host([look="evp"]) .x-chart { border-radius: var(--n-r-inner); background: var(--x-well); box-shadow: inset 0 1px 2px rgba(0, 0, 0, .18); }
 :host([look="evp"][xlight]) .x-well, :host([look="evp"][xlight]) .x-chart, :host([look="evp"][sky][xlight]) .x-well, :host([look="evp"][sky][xlight]) .x-chart { box-shadow: inset 0 1px 2px rgba(16, 26, 48, .06); }
@@ -18727,9 +18843,10 @@ button.x-card { font: inherit; text-align: left; cursor: pointer; width: 100%; }
 .x-top.front { height: calc(600px + var(--evp-safe-top)); background: var(--x-bg); }
 .x-top.front .x-fade { position: absolute; inset: 0; z-index: 1; pointer-events: none; background: linear-gradient(180deg, rgba(5,10,30,.35) 0%, rgba(11,16,32,0) 26%, rgba(11,16,32,0) 64%, color-mix(in srgb, var(--x-bg) 60%, transparent) 84%, var(--x-bg) 100%); }
 .x-top.front.day .x-fade { background: linear-gradient(180deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0) 72%, color-mix(in srgb, var(--x-bg) 45%, transparent) 88%, var(--x-bg) 100%); }
-/* Huset: the fade at the bottom is in the picture, under the labels; only the top's shade for the title. */
-.x-top.front.house .x-fade, :host([look="evp"]) .x-top.front.house .x-fade { background: linear-gradient(180deg, rgba(5,10,30,.3) 0%, rgba(11,16,32,0) 24%); }
-.x-top.front.house.day .x-fade, :host([look="evp"]) .x-top.front.house.day .x-fade { background: linear-gradient(180deg, rgba(255,255,255,.2) 0%, rgba(255,255,255,0) 22%); }
+/* Huset: the fade into the page again (2.5.0b59 took it away and the picture ended in an edge), but shorter, so
+   the labels over the cars stay clear of it (2.5.0b60). */
+.x-top.front.house .x-fade, :host([look="evp"]) .x-top.front.house .x-fade { background: linear-gradient(180deg, rgba(5,10,30,.3) 0%, rgba(11,16,32,0) 22%, rgba(11,16,32,0) 80%, color-mix(in srgb, var(--x-bg) 55%, transparent) 91%, var(--x-bg) 100%); }
+.x-top.front.house.day .x-fade, :host([look="evp"]) .x-top.front.house.day .x-fade { background: linear-gradient(180deg, rgba(255,255,255,.2) 0%, rgba(255,255,255,0) 20%, rgba(255,255,255,0) 80%, color-mix(in srgb, var(--x-bg) 45%, transparent) 91%, var(--x-bg) 100%); }
 .x-top.front > .x-in:not(.x-tabs), .x-top.small.street > .x-in:not(.x-tabs) { position: relative; z-index: 2; }
 .x-top.front > .x-tabs, .x-top.small.street > .x-tabs { z-index: 3; }
 .x-top.front .x-hello { text-shadow: 0 2px 18px rgba(0,0,0,.35); }
@@ -18743,6 +18860,9 @@ button.x-card { font: inherit; text-align: left; cursor: pointer; width: 100%; }
 /* By day only the fade into the page: the white veil from the left read as a white haze (2.5.0b59). */
 .x-top.small.street.day .x-wash { background: linear-gradient(180deg, rgba(255,255,255,0) 55%, color-mix(in srgb, var(--x-bg) 55%, transparent) 80%, var(--x-bg) 100%); }
 .x-top.small.street + .x-wrap { margin-top: -72px; position: relative; }
+/* Biler's and Learning's pictures by day: the sky behind them, as on Forside and Gæst, fading into the page at the
+   bottom; the dark title on the light sky (it was dark on the dark page, 2.5.0b60). */
+.x-top.small.street.day:is(.art-cars, .art-prices, .art-learned) { background: var(--x-topsky, var(--x-bg)) !important; }
 /* On a tablet and a PC the tabs sit at the bottom of the top: the cards start under them, not over them. */
 @media (min-width: 701px) {
   .x-top.small.street + .x-wrap { margin-top: 0; }
@@ -18824,6 +18944,11 @@ button.x-card { font: inherit; text-align: left; cursor: pointer; width: 100%; }
 .x-wheel-card.house { padding-top: 16px; --wheel-radius: 0px; }
 .x-wheel-host { min-height: 320px; }
 .x-wheel-card.house .x-wheel-host { min-height: 380px; }
+/* Over the look's own card padding (2.5.0b60: the wheel sat 20 px down in its card). */
+:host .x-wrap .x-card.x-wheel-card { padding-top: 0; }
+:host .x-wrap .x-card.x-wheel-card.house { padding-top: 16px; }
+:host([look="evp"]) .x-wrap .x-card.x-wheel-card { --wheel-bleed: 18px; --wheel-radius: calc(var(--n-r-card, 26px) - 1px); }
+:host([look="evp"]) .x-wrap .x-card.x-wheel-card.house { --wheel-radius: 0px; }
 ev-planner-wheel { display: block; }
 
 /* Husets ur (2.5.0b55) */
@@ -18910,6 +19035,25 @@ ev-planner-wheel { display: block; }
 .x-tabpick.on i { background: var(--x-acc); }
 .x-tabpick.on i::after { transform: translateX(18px); }
 .x-more-note { margin: 6px 4px 0; font-size: 12.5px; color: var(--x-soft); }
+/* More from the bottom, over the tabs (2.5.0b60: it dropped from the top). */
+@media (max-width: 700px) {
+  .app > .x-profmenu.more { top: auto; bottom: calc(94px + var(--evp-safe-bottom)); left: 12px; right: 12px; padding: 14px 16px 16px; border-radius: 26px; border: 1px solid var(--x-line2); animation: x-rise .26s cubic-bezier(.2,.9,.3,1.1); transform-origin: bottom right; }
+}
+/* Settings as sheets (2.5.0b60): one way in and out for all of them. */
+.content[data-settled] .settings-page .tile { animation: none; }
+.x-setsheet { max-height: min(88vh, 88dvh); overflow-y: auto; overscroll-behavior: contain; }
+.app:has(.x-setlayer) > .qfab { display: none; }
+.x-setlayer.out .sheet { animation: x-set-out .2s ease-in forwards; }
+.x-setlayer.out .scrim { animation: x-set-fade .2s ease-in forwards; }
+@keyframes x-set-out { to { translate: 0 100%; opacity: .4; } }
+@keyframes x-set-fade { to { opacity: 0; } }
+.x-setsheet .x-lookbox { position: relative; height: 230px; border-radius: 20px; overflow: hidden; margin: 2px 0 4px; background: linear-gradient(180deg, #5fa7ec 0%, #9fcdf5 55%, #dceaf7 100%); }
+.x-setsheet .x-lookbox.night { background: linear-gradient(180deg, #060a20 0%, #121a45 55%, #232a5c 100%); }
+.x-setsheet .x-lookbox .x-daynight { position: absolute; top: 10px; right: 10px; z-index: 3; color: #fff; }
+.x-setsheet .x-lookbox.day .x-daynight { background: rgba(255,255,255,.6); color: #10182e; }
+.x-setsheet .x-lookstage { position: absolute; left: 0; right: 0; top: 30px; bottom: 4px; width: auto; transform: none; }
+.x-setsheet .x-lookname { left: 10px; bottom: 10px; }
+.x-setsheet .x-lookpage { display: grid; gap: 18px; }
 
 /* The layout of the whole app, lifted to the tops: deeper night colours, softer cards, the glass bar. */
 .x-card { border-radius: 24px; }

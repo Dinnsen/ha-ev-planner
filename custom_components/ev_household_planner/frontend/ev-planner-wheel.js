@@ -607,20 +607,6 @@ const WHEEL_CSS = `
   .pill b { font: 800 16px/1.1 var(--x-display, inherit); font-variant-numeric: tabular-nums; }
   .pill small { font-size: 11.5px; color: var(--x-soft, #9ba2c6); line-height: 1.25; }
   .pill[aria-pressed="true"] { border-color: var(--c); box-shadow: 0 0 0 1px var(--c); }
-  .pill.car { gap: 4px; padding: 12px 14px 12px; background: linear-gradient(160deg, color-mix(in srgb, var(--c) 14%, transparent), transparent 70%), var(--x-card2, rgba(255,255,255,.04)); }
-  .pill.car > i { display: none; }
-  .pill.car .pn { display: flex; align-items: center; gap: 6px; font: 700 12.5px/1.2 var(--x-text, Inter, system-ui, sans-serif); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .pill.car .pn i { position: static; width: 8px; height: 8px; border-radius: 50%; background: var(--c); flex: none; }
-  .pill.car b { font-size: 24px; letter-spacing: -.02em; }
-  .pill.car .pbar { position: relative; height: 6px; border-radius: 3px; background: var(--x-well, rgba(255,255,255,.1)); margin: 2px 0 3px; }
-  .pill.car .pbar u { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; background: var(--c); }
-  .pill.car.on .pbar u { animation: pfill 2s ease-in-out infinite; }
-  @keyframes pfill { 0%, 100% { opacity: .75; } 50% { opacity: 1; } }
-  .pill.car .pbar s { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--x-ink, #fff); opacity: .8; }
-  .pill.car small { font-size: 12px; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-  .pill.car.on small { color: var(--c); }
-  .pill.car.out { border-style: dashed; }
-  .pill.car.out b, .pill.car.out .pbar { opacity: .55; }
   .box { margin-top: 12px; padding: 12px 14px; border-radius: 18px; background: var(--x-card2, rgba(255,255,255,.04)); border: 1px solid var(--x-line, rgba(214,222,255,.12)); }
   .box h3 { margin: 0 0 8px; font: 800 14px var(--x-display, inherit); }
   ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
@@ -651,6 +637,21 @@ const WHEEL_CSS = `
   .day span { color: var(--x-soft, #9ba2c6); }
   button:focus-visible { outline: 2px solid var(--x-acc, #ffb547); outline-offset: 2px; }
   [hidden] { display: none !important; }
+  /* Bilernes hjul (2.5.0b60): each car's name, battery and what comes next in the sky over its side of the disc,
+     a button to the car's page. The cards under the disc are gone. */
+  .tags { position: absolute; left: 0; right: 0; top: 0; pointer-events: none; }
+  .tag { position: absolute; top: var(--tag-top, 22px); max-width: calc(50% - 22px); display: grid; gap: 1px; padding: 0; border: 0; background: none; color: #fff; font: inherit; text-align: left; pointer-events: auto; cursor: pointer; text-shadow: 0 1px 2px rgba(6,10,30,.4), 0 1px 6px rgba(6,10,30,.45); }
+  .tag.l { left: 16px; }
+  .tag.r { right: 16px; text-align: right; justify-items: end; }
+  .tag small { font: 800 10.5px/1.2 var(--x-text, Inter, system-ui, sans-serif); letter-spacing: .12em; text-transform: uppercase; color: #fff; display: inline-flex; align-items: center; gap: 6px; max-width: 100%; }
+  .tag small em { font-style: normal; padding: 6px; margin: -6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tag small i { width: 7px; height: 7px; border-radius: 50%; background: var(--c); box-shadow: 0 0 8px var(--c); flex: none; }
+  .tag b { font: 800 30px/1 var(--x-display, 'Schibsted Grotesk', Inter, sans-serif); letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+  .tag b sup { font-size: 14px; vertical-align: 11px; margin-left: 2px; letter-spacing: 0; }
+  .tag span { font: 600 12px/1.3 var(--x-text, Inter, system-ui, sans-serif); color: rgba(255,255,255,.9); max-width: calc(100% + 16px); padding: 4px 8px; margin: -4px -8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tag.out b, .tag.out span { opacity: .62; }
+  .tag:focus-visible { outline: 2px solid var(--x-acc, #ffb547); outline-offset: 4px; border-radius: 8px; }
+  :host([mode="cars"]) .pills { display: none; }
 `;
 
 /* ---------- the element */
@@ -684,6 +685,7 @@ class EvPlannerWheel extends HTMLElement {
   _prepare() {
     const m = this.m;
     m.cars = (m.cars || []).slice(0, 2);
+    m.cars.forEach((c, k) => { c.color = this._hex(c.color, ["#2cc4b8", "#9b83ff"][k]); });
     for (const c of m.cars) {
       c.charges = (c.charges || []).filter((x) => x.b > m.nowH - .05).sort((a, b) => a.a - b.a);
       c.deps = (c.deps || []).filter((d) => d.h > m.nowH).sort((a, b) => a.h - b.h);
@@ -695,6 +697,16 @@ class EvPlannerWheel extends HTMLElement {
       c.pts = pts;
     }
     if (this.mode === "house") { this.lay = layoutOf(DESIGNS[m.house?.design] ? m.house.design : "classic"); this._geometry(); }
+  }
+  /* The panel gives a car's colour as its look's variable; the canvas needs it as #rrggbb (2.5.0b60: it drew none). */
+  _hex(v, fb) {
+    let x = String(v || "").trim();
+    const va = /^var\((--[\w-]+)/.exec(x);
+    if (va) x = getComputedStyle(this).getPropertyValue(va[1]).trim();
+    if (/^#[0-9a-f]{3}$/i.test(x)) x = `#${[...x.slice(1)].map((d) => d + d).join("")}`;
+    const rgb = /^rgba?\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)/i.exec(x);
+    if (rgb) x = `#${rgb.slice(1, 4).map((n) => Number(n).toString(16).padStart(2, "0")).join("")}`;
+    return /^#[0-9a-f]{6}$/i.test(x) ? x : fb;
   }
   _ids() { const m = this.m; if (!m) return []; const ids = m.cars.map((c) => c.id); if (this.mode === "house") { if (m.house?.sun) ids.unshift("sun"); if (m.house?.battery) ids.push("battery"); if (m.house?.heat) ids.push("heat"); } return ids; }
   _priceAt(h) { const x = this.m.prices?.[Math.floor(h)]; return x && Number.isFinite(x.p) ? x.p : null; }
@@ -764,13 +776,15 @@ class EvPlannerWheel extends HTMLElement {
   _build() {
     const root = this.shadowRoot;
     root.innerHTML = `<style>${WHEEL_CSS}</style>
-      <canvas height="${this.mode === "house" ? 380 : 320}" role="img"></canvas>
+      <canvas height="${this.mode === "house" ? 380 : 360}" role="img"></canvas>
+      <div class="tags"></div>
       <div class="pills"></div>
       <div class="box detail" hidden></div>`;
     const cv = root.querySelector("canvas");
     this.cv = cv;
     this._S = stage(cv, (S, t) => this._draw(S, t));
     root.querySelector(".pills").addEventListener("click", (e) => { const b = e.target.closest(".pill"); if (b) this._focus(this.st.focus === b.dataset.id ? null : b.dataset.id); });
+    root.querySelector(".tags").addEventListener("click", (e) => { const b = e.target.closest(".tag"); if (b) this._act("open-car", b.dataset.id); });
     root.querySelector(".detail").addEventListener("click", (e) => { const b = e.target.closest("button[data-a]"); if (b) this._act(b.dataset.a, b.dataset.id); });
     // A tap, not a drag: the page still scrolls under a finger that moves (2.5.0b56).
     cv.addEventListener("pointerdown", (e) => { this.st.drag = { x: e.clientX, y: e.clientY, moved: false }; });
@@ -791,26 +805,23 @@ class EvPlannerWheel extends HTMLElement {
     this.cv.setAttribute("aria-label", this._t(this.mode === "house" ? "label_house" : "label_cars"));
     const pills = this.mode === "house" ? [...(m.house?.sun ? ["sun"] : []), ...(m.house?.battery ? ["battery"] : []), ...(m.house?.heat ? ["heat"] : []), ...m.cars.map((c) => c.id), "grid"] : m.cars.map((c) => c.id);
     root.querySelector(".pills").innerHTML = pills.map((id) => this._pill(id, V)).join("");
+    if (this.mode === "cars") this._tags(V);
     this._detail();
   }
   /* What a car does next, in a few words: charging now, its next charge, its next departure. */
-  _next(c, V) {
+  _next(c, V, short = false) {
     if (!this._home(c, V)) return this._t("st_out");
     const now = c.charges.find((x) => x.a <= V && x.b > V);
     if (now) return this._t("n_charging", { pct: Number.isFinite(now.level) ? this._pct(now.level) : "–", t: this._tt(now.b) });
     const next = c.charges.find((x) => x.a > V && x.a < V + 24);
     if (next) return this._t(Number.isFinite(next.level) ? "n_charges" : "n_charges_plain", { span: this._span(next.a, next.b), pct: Number.isFinite(next.level) ? this._pct(next.level) : "" });
     const d = c.deps.find((x) => x.h > V);
+    if (d && short) return this._t("n_ready_plain", { when: this._when(d.h) });
     if (d) return this._t("n_ready", { when: this._when(d.h), pct: this._pct(this._level(c, d.h - .01)) });
     return this._plugged(c, V) ? this._t("st_plugged") : this._t("st_home");
   }
   _pill(id, V) {
     const m = this.m, c = m.cars.find((x) => x.id === id), now = V <= this.st.T + .05, H = m.house || {};
-    if (c && this.mode === "cars") {
-      // The car's own card under the disc (2.5.0b59): its name, its battery with the target, and what comes next.
-      const lv = clamp(this._level(c, V), 0, 100), tg = Number.isFinite(c.target) ? clamp(c.target, 0, 100) : null;
-      return `<button class="pill car${this._home(c, V) ? "" : " out"}${this._charging(c, V) ? " on" : ""}" type="button" data-id="${escH(id)}" style="--c:${this._colorOf(id)}" aria-pressed="${this.st.focus === id}"><span class="pn"><i></i>${escH(c.name)}</span><b>${escH(this._pct(lv))}</b><span class="pbar"><u style="width:${lv}%"></u>${tg !== null ? `<s style="left:${tg}%"></s>` : ""}</span><small>${escH(this._next(c, V))}</small></button>`;
-    }
     let val;
     if (c) val = [this._pct(this._level(c, V)), this._charging(c, V) ? this._t("st_charging") : !this._home(c, V) ? this._t("st_out") : this._plugged(c, V) ? this._t("st_plugged") : this._t("st_home")];
     else if (id === "sun") { const kw = now ? H.sun.kw ?? this._sunAt(V) : this._sunAt(V); val = [this._kw(kw || 0), (kw || 0) > .05 ? this._t("sun_on") : this._t("sun_off")]; }
@@ -894,7 +905,8 @@ class EvPlannerWheel extends HTMLElement {
     for (const k of ["z", "x", "y"]) st.cam[k] = lerp(st.cam[k], want[k], reduce ? 1 : Math.min(1, dt * 4));
     if (!reduce && !st.focus && !st.drag) st.spin += dt * (house ? .07 : .1);
     sky(ctx, w, h, light, t);
-    const s = (w * .43) / (1.2247 * RAD) * st.cam.z;
+    // On a wide card the disc is held to the canvas' height, so it stays whole under the cars' words (2.5.0b60).
+    const s = Math.min(w * .43, house ? Infinity : h * .5) / (1.2247 * RAD) * st.cam.z;
     const ox = w / 2 - (st.cam.x - st.cam.y) * C30 * s, oy = h * (house ? .58 : .6) - (st.cam.x + st.cam.y) * .5 * s;
     const W = World(ctx, ox, oy, s, light), P = W.P;
     const SIDE = .42 * sc, TOP = house ? 0 : .42;
@@ -974,7 +986,11 @@ class EvPlannerWheel extends HTMLElement {
     W.draw();
     const placed = [];
     if (house) this._drawHouse({ ctx, w, h, t, s, ox, oy, light, V, fade, dimOf, placed });
-    else this._drawCars({ ctx, w, h, t, s, ox, oy, light, V, fade, dimOf, placed, TOP });
+    else {
+      this._gauges({ ctx, P, TOP, inner, t, V, s, light, dimOf });
+      this._drawCars({ ctx, w, h, t, s, ox, oy, light, V, fade, dimOf, placed, TOP });
+      this._leaders(ctx);
+    }
     // the signs on the ring: a bolt where a car starts charging, a flag where it leaves; each with its hour
     st.marks = [];
     const used = [];
@@ -1036,6 +1052,65 @@ class EvPlannerWheel extends HTMLElement {
 
   /* Drejeskiven: the cars on the disc, the charger between them with its little display */
   _spot(id) { const k = this.m.cars.findIndex((c) => c.id === id); if (k < 0) return null; const p = [[-.2, -1.5], [-.2, 1.6]][k], c = Math.cos(this.st.spin), s = Math.sin(this.st.spin); return [p[0] * c - p[1] * s, p[0] * s + p[1] * c]; }
+  /* Bilernes hjul (2.5.0b60): each car's battery as an arc of dots on the disc, the first car to the left and the
+     second to the right, fixed while the disc turns. Ten dots, ten per cent each; a white ring at the target; the
+     dots its plan will fill have a rim, and while it charges a light runs up through them. */
+  _side(k) { return this.m.cars.length > 1 && k === 0 ? { mid: Math.PI * 3 / 4, dir: 1, l: true } : { mid: -Math.PI / 4, dir: -1, l: false }; }
+  _gauges({ ctx, P, TOP, inner, t, V, s, light, dimOf }) {
+    const N = 10, SPAN = Math.PI * .44, r = inner - .3;
+    this._tops = [];
+    this.m.cars.forEach((c, k) => {
+      const { mid, dir } = this._side(k), rgb = hexRgb(c.color), home = this._home(c, V), live = this._charging(c, V);
+      const soc = clamp(this._level(c, V), 0, 100), tgt = Number.isFinite(c.target) ? clamp(c.target, 0, 100) : null;
+      const plan = Math.max(soc, ...c.charges.filter((x) => x.b > V).map((x) => (Number.isFinite(x.level) ? x.level : soc)));
+      const rad = Math.max(2.8, s * .17), a0 = mid - dir * SPAN / 2, a1 = mid + dir * SPAN / 2, dim = dimOf(c.id);
+      ctx.save(); ctx.globalAlpha = dim;
+      // the channel the dots sit in
+      ctx.lineCap = "round"; ctx.lineWidth = rad * 2 + 6; ctx.strokeStyle = `rgba(8,12,34,${light.night ? .55 : .38})`;
+      ctx.beginPath(); for (let i = 0; i <= 24; i++) { const a = a0 + (a1 - a0) * i / 24, [x, y] = P(Math.cos(a) * r, Math.sin(a) * r, TOP + .01); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); } ctx.stroke();
+      for (let i = 0; i < N; i++) {
+        const a = a0 + (a1 - a0) * (i + .5) / N, [x, y] = P(Math.cos(a) * r, Math.sin(a) * r, TOP + .015), lo = i * 100 / N;
+        const k1 = clamp((soc - lo) / (100 / N), 0, 1), planned = !k1 && lo < plan - .5;
+        const dot = () => { ctx.beginPath(); ctx.ellipse(x, y, rad, rad * .72, 0, 0, Math.PI * 2); };
+        ctx.save();
+        if (k1 > 0) {
+          const al = (home ? 1 : .5) * (.35 + .65 * k1);
+          ctx.shadowColor = css(rgb); ctx.shadowBlur = home ? 12 : 4; ctx.fillStyle = css(rgb, al); dot(); ctx.fill();
+          ctx.shadowBlur = 0; ctx.fillStyle = `rgba(255,255,255,${.55 * al})`; ctx.beginPath(); ctx.ellipse(x - rad * .25, y - rad * .2, rad * .38, rad * .26, 0, 0, Math.PI * 2); ctx.fill();
+        } else if (planned) {
+          const run = live && !reduce ? Math.max(0, Math.sin(t * .006 - i * .9)) : live ? .4 : 0;
+          ctx.fillStyle = css(rgb, .16 + .55 * run); if (run > .3) { ctx.shadowColor = css(rgb); ctx.shadowBlur = 10 * run; }
+          dot(); ctx.fill(); ctx.shadowBlur = 0; ctx.strokeStyle = css(rgb, .55); ctx.lineWidth = 1; ctx.stroke();
+        } else { ctx.fillStyle = "rgba(255,255,255,.10)"; dot(); ctx.fill(); }
+        if (tgt != null && Math.abs(lo + 100 / N - tgt) < 100 / N / 2) { ctx.strokeStyle = "#fff"; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.ellipse(x, y, rad + 3, (rad + 3) * .72, 0, 0, Math.PI * 2); ctx.stroke(); }
+        ctx.restore();
+        if (i === N - 1) this._tops[k] = [x, y];
+      }
+      ctx.restore();
+    });
+  }
+  // a dotted line from each car's words in the sky down to the top of its arc
+  _leaders(ctx) {
+    const A = this._anch || [];
+    this.m.cars.forEach((c, k) => {
+      const a = A[k], b = this._tops?.[k]; if (!a || !b || b[1] - 12 < a[1]) return;
+      ctx.save(); ctx.strokeStyle = css(hexRgb(c.color), .7); ctx.lineWidth = 1; ctx.setLineDash([2, 3]);
+      ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(a[0], b[1] - 12); ctx.lineTo(b[0], b[1] - 7); ctx.stroke(); ctx.restore();
+    });
+  }
+  _tags(V) {
+    const box = this.shadowRoot.querySelector(".tags");
+    if (!box) return;
+    box.innerHTML = this.m.cars.map((c, k) => {
+      const home = this._home(c, V);
+      return `<button type="button" class="tag ${this._side(k).l ? "l" : "r"}${home ? "" : " out"}" data-id="${escH(c.id)}" style="--c:${c.color}" aria-label="${escH(this._t("a_open"))}: ${escH(c.name)}"><small><i></i><em>${escH(this._short(c))}</em></small><b>${Math.round(clamp(this._level(c, V), 0, 100))}<sup>%</sup></b><span>${escH(this._next(c, V, true))}</span></button>`;
+    }).join("");
+    requestAnimationFrame(() => {
+      if (!this.cv) return;
+      const cr = this.cv.getBoundingClientRect();
+      this._anch = [...box.querySelectorAll(".tag")].map((el) => { const r = el.getBoundingClientRect(), l = el.classList.contains("l"); return [(l ? r.left + 14 : r.right - 14) - cr.left, r.bottom - cr.top + 4]; });
+    });
+  }
   _drawCars({ ctx, w, t, s, ox, oy, light, V, fade, dimOf, placed, TOP }) {
     const st = this.st, m = this.m, W = World(ctx, ox, oy, s, light), P = W.P;
     const rotP = ([x, y]) => [x * Math.cos(st.spin) - y * Math.sin(st.spin), x * Math.sin(st.spin) + y * Math.cos(st.spin)];
@@ -1063,7 +1138,6 @@ class EvPlannerWheel extends HTMLElement {
       if (cableHere && !leaving && mine) W.cable([mine[0] + .1, mine[1] + .1, TOP + .7], r.port, this._charging(c, V) ? c.color : null, t, wx + wy + 3);
       st.hits.push([c.id, ...P(wx + dx, wy + dy, TOP + .7)]);
       c._top = P(wx + dx, wy + dy, TOP + 1.6);
-      c._base = P(wx + dx, wy + dy, TOP);
     });
     if (light.night) W.add(900, () => {
       for (const c of m.cars) {
@@ -1074,38 +1148,10 @@ class EvPlannerWheel extends HTMLElement {
       }
     });
     W.draw();
-    // Each car's battery over it, as a small gauge: the charge in the car's colour, a tick at its target (2.5.0b59).
-    m.cars.forEach((c) => {
-      if (!c._base) return;
-      // On the disc in front of the car, where nothing else is drawn.
-      const [x, y0] = c._base, y = y0 + 26, lv = clamp(this._level(c, V), 0, 100), R0 = 13;
-      const a0 = -Math.PI / 2, col = c.color, on = this._charging(c, V);
-      ctx.save();
-      ctx.globalAlpha = (this._home(c, V) ? 1 : .55) * dimOf(c.id) * fade(c.id);
-      ctx.fillStyle = "rgba(10,13,30,.88)"; ctx.beginPath(); ctx.arc(x, y, R0 + 5, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = "rgba(255,255,255,.14)"; ctx.lineWidth = 3.5; ctx.beginPath(); ctx.arc(x, y, R0, 0, Math.PI * 2); ctx.stroke();
-      ctx.strokeStyle = col; ctx.lineCap = "round"; if (on && !reduce) { ctx.shadowColor = col; ctx.shadowBlur = 8 + 4 * Math.sin(t * .006); }
-      ctx.beginPath(); ctx.arc(x, y, R0, a0, a0 + (Math.max(lv, 1) / 100) * Math.PI * 2); ctx.stroke(); ctx.shadowBlur = 0;
-      if (Number.isFinite(c.target)) { const a = a0 + (clamp(c.target, 0, 100) / 100) * Math.PI * 2; ctx.strokeStyle = "#fff"; ctx.lineWidth = 2; ctx.lineCap = "butt"; ctx.beginPath(); ctx.moveTo(x + Math.cos(a) * (R0 - 4), y + Math.sin(a) * (R0 - 4)); ctx.lineTo(x + Math.cos(a) * (R0 + 4), y + Math.sin(a) * (R0 + 4)); ctx.stroke(); }
-      ctx.fillStyle = "#fff"; ctx.font = "800 10px 'Schibsted Grotesk', Inter, sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-      ctx.fillText(`${Math.round(lv)}`, x, y + .5);
-      ctx.restore();
-    });
     if (live && live._top && !reduce) {
       const [x, y] = live._top;
       for (let i = 0; i < 6; i++) { const k = (t * .0006 + i / 6) % 1; ctx.fillStyle = css(hexRgb(live.color), 1 - k); ctx.beginPath(); ctx.arc(x - 18 + i * 7, y - k * 26, 1.8, 0, Math.PI * 2); ctx.fill(); }
     }
-    // the charger's display: who charges, at what power and price; who waits; or that it is free
-    const [x, y0] = P(cxw, cyw, TOP + 1.9), y = y0 + (reduce ? 0 : Math.sin(t * .002) * 2), now = V <= st.T + .05, p = this._priceAt(V);
-    // short: the power while it charges, the hour it starts while it waits, free when nothing is on it (2.5.0b56)
-    const waits = onCable && !live ? onCable.charges.find((x) => x.a >= st.T) : null;
-    const txt = live ? (now && Number.isFinite(live.kw) && live.kw > 0 ? this._t("holo_live", { kw: this._kw(live.kw) }) : this._t("holo_plan", { price: this._price(p) })) : onCable ? (waits ? this._t("holo_wait", { t: this._tt(waits.a) }) : this._t("holo_idle")) : this._t("holo_free");
-    ctx.font = "700 10px Inter, system-ui, sans-serif"; const tw = ctx.measureText(txt).width + 22, hx = clamp(x, tw / 2 + 6, w - tw / 2 - 6);
-    ctx.fillStyle = "rgba(10,13,30,.8)"; roundRect(ctx, hx - tw / 2, y - 20, tw, 20, 10); ctx.fill();
-    ctx.strokeStyle = live ? live.color : "rgba(214,222,255,.25)"; ctx.lineWidth = 1; ctx.stroke();
-    ctx.fillStyle = live ? live.color : "rgba(214,222,255,.5)"; ctx.beginPath(); ctx.arc(hx - tw / 2 + 9, y - 10, 3, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = "#fff"; ctx.textAlign = "left"; ctx.fillText(txt, hx - tw / 2 + 16, y - 6.5);
-    placed.push([hx - tw / 2, y - 22, tw, 24]);
   }
 
   /* Husets hjul: the house in its design, turning; the things on their walls; the energy as light */

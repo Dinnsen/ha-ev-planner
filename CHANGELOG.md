@@ -2,6 +2,23 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
+## [2.5.0b60] - 2026-11-22
+
+### Changed
+- **Forside's wheel: each car's battery is on the disc, fixed to its side.** The first car to the left, the second to the right, as an arc of ten glowing dots (ten per cent each) that stays where it is while the disc turns. A white ring marks the target; the dots the plan will fill have a rim, and while the car charges a light runs up through them. Over each arc, in the sky: the car's name, its battery and what comes next, a button to the car's page. The two cards under the wheel and the small gauges in front of the cars are gone, and so is the charger's sign that turned with the disc.
+- **Settings open the same way everywhere.** Each of the profile menu's tiles (Look, Messages, Holidays, Support) and each of Settings' sections opens as a sheet from the bottom over the page it is opened on, with its title and Færdig; it closes with Færdig, a swipe down or a tap beside it. The profile's tiles no longer go to Settings first, and Look is a sheet with the house in it (it was a page of its own).
+- **More opens from the bottom**, over the tabs, with only the pages not in the bar (Gæst and Historik) and Husets døgn. The settings are in the profile's menu.
+- **Gæst has the house and its street in its top**, and its price clock is in a card. Gæst's, Historik's and a charger's older cards are drawn as the newer pages' cards.
+
+### Fixed
+- **The zoom from Forside to Huset is as before 2.5.0b59**: 2.5.0b59 aimed at the labels and came less close, and drew a fade into the picture that could be seen as a box while the camera moved.
+- **Huset fades into the page at the bottom again** (2.5.0b59 took the fade away, and the picture ended in an edge when the page was scrolled). The fade is shorter, so the labels over the cars stay clear of it.
+- **Biler's and Learning's titles could not be read by day on a dark page** (dark on dark). Their tops have the sky behind them by day, as Forside and Gæst, fading into the page at the bottom.
+- **Settings was drawn anew at every tap**, and its tiles came in again one by one. Only what changed is drawn again, and the sheet stays open and in place.
+- **The wheels drew the cars' colours wrong** (the signs on the ring, the charging tracks): the panel gives the colours as its look's variables, and a canvas cannot read those. They are now read as colours.
+- **The drive ran out over the road** on Forside and Huset: the pavement was drawn over the drive's last 1.9 m, so the cars stood on it and the road seemed to start under them. The pavement now starts where the drive ends, and the road lies beyond it.
+- **Forside's wheel still sat 20 px down in its card** with EV Planner's own look (the look's own card padding won). It now reaches the card's top and sides.
+
 ## [2.5.0b59] - 2026-11-22
 
 ### Changed
