@@ -32,6 +32,13 @@ const TEXT = {
     x_none_home: "Ingen af bilerne er hjemme lige nu.",
     look_evp: "EV Planner",
     x_theme_label: "Tema",
+    x_cam_title: "Billedet i toppen",
+    x_cam_adjust: "Juster billedet på denne side",
+    x_cam_zoom: "Zoom",
+    x_cam_in: "Zoom ind",
+    x_cam_out: "Zoom ud",
+    x_cam_reset: "Nulstil",
+    x_cam_done: "Færdig",
     x_theme_nordlys: "Nordlys",
     x_theme_sand: "Sand",
     x_theme_grafit: "Grafit",
@@ -963,6 +970,13 @@ const TEXT = {
     x_none_home: "None of the cars are home right now.",
     look_evp: "EV Planner",
     x_theme_label: "Theme",
+    x_cam_title: "The picture in the top",
+    x_cam_adjust: "Adjust the picture on this page",
+    x_cam_zoom: "Zoom",
+    x_cam_in: "Zoom in",
+    x_cam_out: "Zoom out",
+    x_cam_reset: "Reset",
+    x_cam_done: "Done",
     x_theme_nordlys: "Northern lights",
     x_theme_sand: "Sand",
     x_theme_grafit: "Graphite",
@@ -5970,6 +5984,16 @@ const VJ_ZOOM_CSS = `
 @keyframes vjz-pop { from { opacity: 0; transform: translate(-50%, -50%) scale(calc(var(--lz, 1) * .3)); } to { opacity: 1; transform: translate(-50%, -50%) scale(var(--lz, 1)); } }
 `;
 
+/* The one world (2.5.0b63): the labels are always laid out (so the camera can measure them) and seen on Huset. */
+const VJ_WORLD_CSS = `
+.vj-host .cs-labels, .vj-host .cs-leaders { display: block !important; opacity: 0; transition: opacity .45s ease; pointer-events: none; z-index: 3; }
+.vj-host .cs-label { display: flex !important; transform: translate(-50%, -50%) scale(var(--lz, 1)); font-size: 10.5px; padding: 2px 7px 2px 3px; gap: 4px; }
+.vj-host .cs-label .cs-ring { width: 15px; height: 15px; }
+.vj-host.live .cs-labels, .vj-host.live .cs-leaders { opacity: 1; pointer-events: auto; }
+.vj-host .cscene { container-type: normal; }
+.vj-stage.moving { transition: transform .95s cubic-bezier(.3,.75,.2,1); }
+`;
+
 const VJ_CSS = `
 .vj-stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
 .vj-stage > svg { position: absolute; left: 0; top: 0; overflow: visible; }
@@ -6038,10 +6062,10 @@ function vjCloud(x, y, k, night) {
 
 /* The sky: night or day, the moon or the sun high on the right, stars, clouds, shooting stars, and the
    day's own sky (fireworks, bats and a big moon, sparkles). w × h; compact for the small tops. */
-function vjSky({ night, season, w, h, compact, id, themed = false }) {
+function vjSky({ night, season, w, h, compact, id, themed = false, mx = null }) {
   const f = VJ_F;
   const sky = night ? (season === "halloween" ? ["#0d0b24", "#22184a", "#4a2a52", "#8a4a3a"] : season === "sankthans" ? ["#0b1330", "#2a2a62", "#5a3a6a", "#a65a3a"] : ["#0b1330", "#1d2558", "#3a2f6e", "#6a3f6d"]) : ["#4f98e6", "#86bdf0", "#bcdcf6", "#e7f1fb"];
-  const MX = w - 44, MY = compact ? 70 : 128;
+  const MX = mx ?? w - 44, MY = compact ? 70 : 128;
   let s = `<defs><linearGradient id="${id}sk" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${sky[0]}"/><stop offset=".45" stop-color="${sky[1]}"/><stop offset=".72" stop-color="${sky[2]}"/><stop offset="1" stop-color="${sky[3]}"/></linearGradient>
     <radialGradient id="${id}mg"><stop offset="0" stop-color="${season === "halloween" ? "#ffd28a" : "#fff3cf"}" stop-opacity=".45"/><stop offset="1" stop-color="#fff3cf" stop-opacity="0"/></radialGradient>
     <radialGradient id="${id}sg"><stop offset="0" stop-color="#fff6d6" stop-opacity=".9"/><stop offset="1" stop-color="#fff6d6" stop-opacity="0"/></radialGradient>
@@ -6072,8 +6096,8 @@ function vjSky({ night, season, w, h, compact, id, themed = false }) {
 // The clouds drift in front of the houses: by day soft heaps, at night thin veils (one over the moon).
 /* The clouds sail slowly across the whole sky, each at its own speed and height, and come round again
    (2.5.0b59: they swayed 16 px and looked still). Still for those who ask for less motion. */
-function vjClouds(night, w, compact) {
-  const MX = w - 44, MY = compact ? 70 : 128;
+function vjClouds(night, w, compact, mx = null) {
+  const MX = mx ?? w - 44, MY = compact ? 70 : 128;
   const defs = `<defs><radialGradient id="vjcpuff" cx=".42" cy=".32" r=".75"><stop offset="0" stop-color="#ffffff"/><stop offset=".62" stop-color="#fbfdff"/><stop offset="1" stop-color="#dbe6f4"/></radialGradient><filter id="vjcsoft" x="-20%" y="-40%" width="140%" height="180%"><feGaussianBlur stdDeviation="${night ? 2.2 : 0.7}"/></filter></defs>`;
   const sail = (x, y, k, secs, at, extra = "") => {
     const a = -(x + 90 * k + 20), b = w - x + 90 * k + 20, span = b - a;
@@ -7358,6 +7382,8 @@ class EvPlannerPanel extends HTMLElement {
     const sheet = this._sheetState(content);
     const car = this._currentCar;
     if (this._tab === "home" && !this._homeShown) this._tab = "cars";
+    // The top's height before the page changes: the new top grows or shrinks from it while the camera travels.
+    const topBefore = content.querySelector(":scope > .x-top")?.offsetHeight || 0;
     // The brand, menu and profile (and on a PC the tabs) are taken back out of the old top first.
     this._xPark();
     const page = (title, html) => this._xPage(title, html);
@@ -7382,7 +7408,21 @@ class EvPlannerPanel extends HTMLElement {
     if (!classic) {
       this._xMountMini();
       // The street is a picture: whatever goes wrong drawing it must not stop the page.
-      try { this._xStreetMount(); } catch (err) { console.error("EV Planner: the street", err); }
+      try {
+        this._xStreetMount();
+        // The bar for setting the camera by hand floats over the page, above the tabs.
+        content.querySelector(":scope > .x-cambar")?.remove();
+        if (this._xCamEdit && this._world?.el.isConnected) content.insertAdjacentHTML("beforeend", this._xCamBar());
+        const top = content.querySelector(":scope > .x-top");
+        if (this._world?.traveled && top && topBefore && Math.abs(top.offsetHeight - topBefore) > 2) {
+          top.style.setProperty("transition", "none");
+          top.style.setProperty("height", `${topBefore}px`, "important");
+          top.offsetHeight;
+          top.style.setProperty("transition", "height .95s cubic-bezier(.3,.75,.2,1)");
+          top.style.removeProperty("height");
+          setTimeout(() => top.style.removeProperty("transition"), 1100);
+        }
+      } catch (err) { console.error("EV Planner: the street", err); }
       // Drejeskiven and Husets hjul keep their own element across renders: they turn on (2.5.0b55).
       if (this._tab === "front" || this._tab === "home") { try { this._xWheelMount(); } catch (err) { console.error("EV Planner: the wheel", err); } }
     }
@@ -10943,7 +10983,10 @@ class EvPlannerPanel extends HTMLElement {
       // Where an administrator placed things, saved for this house; the other house keeps its own.
       this._scene.onSave = async (layout, house) => {
         const all = { ...(this._state.layout || {}) };
-        if (Object.keys(layout).length) all[house] = layout;
+        // The pages' cameras (2.5.0b63) are kept with the house's layout: what the editor saves keeps them.
+        const cameras = layout.cameras || all[house]?.cameras;
+        const next = cameras ? { ...layout, cameras } : layout;
+        if (Object.keys(next).length) all[house] = next;
         else delete all[house];
         if (!(await this._run("layout", "ev_household_planner/layout", { layout: all }))) return false;
         this._state = { ...this._state, layout: all };
@@ -13053,6 +13096,25 @@ class EvPlannerPanel extends HTMLElement {
       case "x-light":
         this._setLight(button.dataset.value);
         break;
+      case "x-cam-edit":
+        this._xSetClose?.();
+        this._xCamStart();
+        break;
+      case "x-cam-in":
+        this._xCamMove(0, 0, 1.15);
+        break;
+      case "x-cam-out":
+        this._xCamMove(0, 0, 1 / 1.15);
+        break;
+      case "x-cam-reset":
+        if (this._xCamEdit) {
+          this._xCamEdit.draft = null;
+          if (this._world) { this._world.adjusting = false; this._world.cam = null; this._xAim(this._world, "settle"); this._world.adjusting = true; }
+        }
+        break;
+      case "x-cam-done":
+        this._xCamSave();
+        break;
       case "x-look-light":
         this._xLookNight = button.dataset.value === "night";
         this._render();
@@ -13949,10 +14011,7 @@ Object.assign(EvPlannerPanel.prototype, {
 
   /* The streets in the tops are drawn anew (another theme or light). */
   _xStreetReset() {
-    this._vjSmallSlot = null;
-    this._vjBigSlot = null;
-    this._vjHouseSlot = null;
-    this._vjDriveSlot = null;
+    this._world = null;
   },
 
   /* The brand, the menu and the profile go into the page's top; on a PC the tabs go there too. */
@@ -14056,7 +14115,7 @@ Object.assign(EvPlannerPanel.prototype, {
       : `<div class="x-sky">${this._xStars([[10, 30], [38, 18], [59, 44], [72, 22], [88, 50]])}<i class="x-orb ${night ? "moon" : "sun"}"></i></div>`;
     const sky = this._xSky("small");
     const lines = line ? `<span class="x-num x-line">${line.split("\n").map((l) => `<span>${esc(l)}</span>`).join("")}</span>` : "";
-    return `<header class="x-top small sub ${night ? "night" : "day"}${street ? " drive" : ""}${carKey ? " of-car" : ""}" style="background:${sky};--x-topsky:${sky}" aria-label="${esc(title)}">
+    return `<header class="x-top small sub ${night ? "night" : "day"}${street ? " drive" : ""}${carKey ? " of-car" : ""}${street && this._xCamEdit ? " camedit" : ""}" style="background:${sky};--x-topsky:${sky}" aria-label="${esc(title)}">
       ${picture}<div class="x-wash" aria-hidden="true"></div>
       <div class="x-in">
         <div class="x-dock"></div>
@@ -14196,132 +14255,193 @@ Object.assign(EvPlannerPanel.prototype, {
 
   // ------------------------------------------------------------------ Vejen: the street in the tops (2.5.0b52)
 
-  /* Each top with a street slot gets the street: the clay house (bare) in its street under the sky of now.
-     The stage is drawn at full size; a small top shows it at 62 %, the house on its lower edge. */
+  /* The street in the tops is one world (2.5.0b63): one street and one clay house, kept from page to page. Each
+     kind of page has its camera on it: Forside the street, Huset the house and its labels, Biler the drive, a car
+     that car, the other pages the drive. Going from one page to another the camera travels there while the top
+     grows or shrinks; an administrator can set where each kind of page looks and how close (Look → the picture). */
   _xStreetMount() {
-    const root = this.shadowRoot;
-    for (const slot of root.querySelectorAll(".x-street")) {
-      const compact = slot.classList.contains("small");
-      const zoom = slot.classList.contains("zoom");
-      // The sub pages' one top (2.5.0b62): the street as on Forside, the camera gone in to the cars in the drive
-      // (a car's page: to that car).
-      const drive = slot.classList.contains("drive");
-      const carId = drive ? slot.dataset.car || "" : "";
-      // On Huset the street's house is Huset's own, with its labels (2.5.0b56); while it is edited in the card,
-      // the top has a plain one.
-      const live = zoom && !this._xSceneEdit;
-      const key = drive ? "_vjDrive" : compact ? "_vjSmall" : zoom ? "_vjHouse" : "_vjBig";
-      if (!live && !this[key]) {
-        this[key] = new ClayScene();
-        this[key].t = (k, vars) => this._t(k, vars);
-      }
-      const clay = live ? this._sceneObj() : this[key];
-      const w = slot.clientWidth || 390, h = slot.clientHeight || (compact ? 300 : drive ? 330 : 600);
-      const night = this._xNight();
-      // The theme's tint for the street and the clay house; its sky is the top's own, behind the street.
-      const tintMap = this._xTintMap(night);
-      const tint = xTinter(tintMap);
-      const tintKey = tintMap ? `${this._xTheme()}/${night ? "n" : "d"}` : "";
-      const themed = !!tintMap;
-      const base = live ? { ...this._sceneModel(), canEdit: false, bare: true } : { ...this._sceneModel(), labels: [], canEdit: false, bare: true };
-      const model = { ...base, tint, tintKey };
-      const house = model.house, season = model.season;
-      // The same street as the last render (only the numbers changed): the drawn one is put back and only its
-      // house and labels are brought up to date, so the picture neither jumps nor pops up again (2.5.0b59).
-      const keepKey = `${key}Slot`;
-      const kept = this[keepKey];
-      const sig = JSON.stringify([w, h, night, house, season, live, this._lang, compact, zoom, drive, carId, tintKey]);
-      if (kept && kept !== slot && kept._sig === sig && kept._vj && clay.el && kept._vj.contains(clay.el) && !(zoom && this._houseZoomIn)) {
-        slot.replaceWith(kept);
-        clay.update(model);
-        if (zoom) this._xHouseLabels(kept, true);
-        requestAnimationFrame(() => kept._again?.());
-        continue;
-      }
-      slot._sig = sig;
-      this[keepKey] = slot;
-      const id = drive ? "vjd" : compact ? "vjs" : "vjb";
-      const scale = compact ? 0.62 : 1;
-      const SW = Math.ceil(w / scale), wide = SW > 700;
-      const ty = compact ? Math.round(h - 30 - 520 * scale) : 0;
-      // The drive's street is Forside's (600 high), seen through the smaller top.
-      const SH = drive ? Math.max(600, h) : Math.ceil((h - ty) / scale);
-      const hostW = Math.min(wide ? 470 : 380, SW * 1.02);
-      const hostL = wide ? Math.round(SW * 0.64 - hostW / 2) : Math.round((SW - hostW) / 2 + 8);
-      const hostT = wide && !compact ? 70 : 180;
-      const stage = document.createElement("div");
-      stage.className = "vj-stage";
-      stage.style.cssText = `width:${SW}px;height:${SH}px;transform:translate(0,${ty}px) scale(${scale})`;
-      stage.innerHTML = `<svg class="vj-sky" width="${SW}" height="${SH}" aria-hidden="true">${vjSky({ night, season, w: SW, h: SH, compact: compact || drive, id, themed })}</svg><svg class="vj-under" width="${SW}" height="${SH}" aria-hidden="true"></svg><div class="vj-host" style="left:${hostL}px;top:${hostT}px;width:${hostW}px"></div><svg class="vj-over" width="${SW}" height="${SH}" aria-hidden="true"></svg>`;
-      // In a closed root of its own: the street's clay house is not Huset's picture (for its styles,
-      // and for anything that looks for the scene on the page).
-      if (!slot._vj) {
-        slot._vj = slot.attachShadow({ mode: zoom ? "open" : "closed" });
-        // Huset's labels open and close where they are, as they did in the card.
-        if (zoom) slot._vj.addEventListener("click", (event) => {
-          const label = event.target.closest?.('[data-act="scene-label"]');
-          if (!label || !this._scene) return;
-          const open = (this._scene.open = this._scene.open || new Set());
-          if (open.has(label.dataset.key)) open.delete(label.dataset.key); else open.add(label.dataset.key);
-          this._scene.relabel();
-          this._xHouseLabels(slot, true);
-        });
-      }
-      slot._vj.innerHTML = `<style>${CLAY_CSS}${VJ_CSS}${zoom ? VJ_ZOOM_CSS : ""}</style>`;
-      slot._vj.appendChild(stage);
-      const host = stage.querySelector(".vj-host");
-      if (live) host.classList.add("live");
-      host.appendChild(clay.el);
+    const slot = this.shadowRoot.querySelector(".content .x-top .x-street");
+    if (!slot) return;
+    const view = slot.classList.contains("zoom") ? "home" : slot.classList.contains("drive") ? (slot.dataset.car ? "car" : this._tab === "cars" ? "cars" : "sub") : "front";
+    const carId = slot.dataset.car || "";
+    const w = slot.clientWidth || 390;
+    const h = slot.clientHeight || (view === "front" || view === "home" ? 600 : 330);
+    const night = this._xNight();
+    const tintMap = this._xTintMap(night);
+    const tint = xTinter(tintMap);
+    const tintKey = tintMap ? `${this._xTheme()}/${night ? "n" : "d"}` : "";
+    const model = { ...this._sceneModel(), canEdit: false, bare: true, tint, tintKey };
+    const SH = Math.max(760, h + 60);
+    const sig = JSON.stringify([w, SH, night, model.house, model.season, this._lang, tintKey]);
+    // Setting a kind of page's camera ends when another kind of page is opened.
+    if (this._xCamEdit && this._xCamEdit.view !== view) this._xCamEdit = null;
+    let world = this._world;
+    const same = !!world && world.sig === sig;
+    const from = same ? world.view : null;
+    const fromCar = same ? world.carId : null;
+    if (!same) world = this._xWorldBuild({ w, SH, night, model, sig, tint });
+    world.el.className = slot.className;
+    if (carId) world.el.dataset.car = carId; else delete world.el.dataset.car;
+    if (slot !== world.el) slot.replaceWith(world.el);
+    world.view = view;
+    world.carId = carId;
+    world.h = h;
+    this._world = world;
+    world.host.classList.toggle("live", view === "home" && !this._xSceneEdit);
+    // The street's house is Huset's own clay house (its labels, its light); while it is edited in Huset's card, the
+    // top has a plain one.
+    const clay = this._xSceneEdit ? (this._vjPlain ||= Object.assign(new ClayScene(), { t: (k, vars) => this._t(k, vars) })) : this._sceneObj();
+    if (world.clay !== clay || clay.el.parentNode !== world.host) {
+      world.host.replaceChildren(clay.el);
+      world.clay = clay;
       clay.view = null;
       clay.update(model);
-      const svg = clay.el.querySelector(".cs-main");
-      if (!svg) continue;
-      // The road, the lamps and the neighbours are drawn where the house's picture lies: measured from it, and
-      // measured again once the picture has settled (Huset's own picture could still change its size, and the
-      // road then lay across the drive, 2.5.0b59).
-      const measure = () => {
-        const vb = (svg.getAttribute("viewBox") || "0 0 800 560").split(" ").map(Number);
-        const hr = host.getBoundingClientRect(), sr = svg.getBoundingClientRect();
-        const ratio = hr.width / (host.offsetWidth || 1) || 1;
-        const sw = sr.width / ratio, sh = sr.height / ratio, sc = Math.min(sw / vb[2], sh / vb[3]);
-        const ox = hostL + (sr.left - hr.left) / ratio + (sw - vb[2] * sc) / 2, oy = hostT + (sr.top - hr.top) / ratio + (sh - vb[3] * sc) / 2;
-        return { vb, sc, ox, oy, key: [vb.join(" "), sc.toFixed(4), ox.toFixed(1), oy.toFixed(1)].join("|") };
-      };
-      const draw = (m) => {
-        const { vb, sc, ox, oy } = m;
-        const W = (x, y, z = 0) => { const [px, py] = VJ_CP(x, y, z); return [ox + (px - vb[0]) * sc, oy + (py - vb[1]) * sc]; };
-        const street = vjStreet({ W, sc, night, id, house, season });
-        const lawn = tint ? tint(street.lawn) : street.lawn;
-        // The ground: the sky above, then one flat ground colour from behind the house down past the road.
-        const gTop = hostT + 30, gFull = hostT + 150;
-        stage.querySelector(".vj-under").innerHTML = `<defs><linearGradient id="${id}gr" gradientUnits="userSpaceOnUse" x1="0" y1="${gTop}" x2="0" y2="${gFull}"><stop offset="0" stop-color="${lawn}" stop-opacity="0"/><stop offset="1" stop-color="${lawn}"/></linearGradient></defs><rect x="0" y="${gTop}" width="${SW}" height="${SH - gTop}" fill="url(#${id}gr)"/>${xTintSvg(street.under, tint)}`;
-        stage.querySelector(".vj-over").innerHTML = xTintSvg(street.over, tint) + vjFront(season, SW, SH, hostT + 250);
-        // The clouds in the sky, behind the house (they sailed in front of its roof).
-        const skySvg = stage.querySelector(".vj-sky");
-        if (skySvg && !skySvg.querySelector(".vj-cloud")) skySvg.insertAdjacentHTML("beforeend", vjClouds(night, SW, compact || drive));
-        stage._drawn = m.key;
-        if (drive) this._xDriveCamera(stage, clay, { w, h, SW, SH, carId, hostL, hostT, hostW, host });
-      };
-      draw(measure());
-      if (zoom) this._xHouseZoom(slot, stage, { hostL, hostT, hostW, host, w, h });
-      const again = () => {
-        if (!stage.isConnected) return;
-        const m = measure();
-        if (m.key === stage._drawn || !(m.sc > 0)) return;
-        draw(m);
-      };
-      slot._again = again;
-      requestAnimationFrame(() => requestAnimationFrame(again));
-      setTimeout(again, 700);
+      world.redraw();
+    } else if (same) clay.update(model);
+    else world.redraw();
+    world.labelsIndexed();
+    const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const travel = same && !reduce && (from !== view || fromCar !== carId);
+    world.traveled = travel;
+    world.adjusting = false;
+    this._xAim(world, travel ? "travel" : same ? "settle" : "now");
+    world.adjusting = !!this._xCamEdit;
+    if (this._xCamEdit) this._xCamWire();
+    if (travel && view === "home") {
+      world.stage.classList.add("zooming");
+      clearTimeout(world.zt);
+      world.zt = setTimeout(() => world.stage.classList.remove("zooming"), 2400);
     }
+    requestAnimationFrame(() => requestAnimationFrame(() => world.again()));
+    setTimeout(() => world.again(), 700);
   },
 
-  /* The camera in to the drive (2.5.0b62): the cars standing there (or the one car of a car's page) framed on the
-     right of the top, under its title, the road going on behind the first card. With no car home, the chargers;
-     with neither, the house. */
-  _xDriveCamera(stage, clay, { w, h, SW, SH, carId, hostL, hostT, hostW, host }) {
+  /* The world: the street drawn wider than the top (the camera can go to either side), the house in it. */
+  _xWorldBuild({ w, SH, night, model, sig, tint }) {
+    const wide = w > 700;
+    const pad = Math.round(w * 0.35);
+    const SW = w + 2 * pad;
+    const hostW = Math.min(wide ? 470 : 380, w * 1.02);
+    const hostL = pad + (wide ? Math.round(w * 0.64 - hostW / 2) : Math.round((w - hostW) / 2 + 8));
+    const hostT = wide ? 70 : 180;
+    const id = "vjw";
+    const { house, season } = model;
+    const el = document.createElement("div");
+    const shadow = el.attachShadow({ mode: "open" });
+    shadow.innerHTML = `<style>${CLAY_CSS}${VJ_CSS}${VJ_ZOOM_CSS}${VJ_WORLD_CSS}</style>`;
+    const stage = document.createElement("div");
+    stage.className = "vj-stage";
+    stage.style.cssText = `width:${SW}px;height:${SH}px;transform:translate(${-pad}px,0) scale(1)`;
+    const mx = pad + w - 44;
+    stage.innerHTML = `<svg class="vj-sky" width="${SW}" height="${SH}" aria-hidden="true">${vjSky({ night, season, w: SW, h: SH, compact: false, id, themed: !!tint, mx })}</svg><svg class="vj-under" width="${SW}" height="${SH}" aria-hidden="true"></svg><div class="vj-host" style="left:${hostL}px;top:${hostT}px;width:${hostW}px"></div><svg class="vj-over" width="${SW}" height="${SH}" aria-hidden="true"></svg>`;
+    shadow.appendChild(stage);
+    const host = stage.querySelector(".vj-host");
+    const clay = this._xSceneEdit ? (this._vjPlain ||= Object.assign(new ClayScene(), { t: (k, vars) => this._t(k, vars) })) : this._sceneObj();
+    host.appendChild(clay.el);
+    clay.view = null;
+    clay.update(model);
+    const world = { el, shadow, stage, host, clay, sig, SW, SH, pad, w, hostW, hostL, hostT, view: null, carId: "", h: 0 };
+    // Huset's labels open and close where they are, and the camera keeps them clear of the edges.
+    shadow.addEventListener("click", (event) => {
+      const label = event.target.closest?.('[data-act="scene-label"]');
+      if (!label || world.view !== "home") return;
+      const open = (world.clay.open = world.clay.open || new Set());
+      if (open.has(label.dataset.key)) open.delete(label.dataset.key); else open.add(label.dataset.key);
+      world.clay.relabel();
+      world.labelsIndexed();
+      this._xAim(world, "settle");
+    });
+    world.labelsIndexed = () => shadow.querySelectorAll(".cs-label").forEach((l, k) => l.style.setProperty("--k", String(k)));
+    // The road, the lamps and the neighbours are drawn where the house's picture lies: measured from it, and
+    // measured again once the picture has settled.
+    const measure = () => {
+      const svg = world.clay.el.querySelector(".cs-main");
+      if (!svg) return null;
+      const vb = (svg.getAttribute("viewBox") || "0 0 800 560").split(" ").map(Number);
+      const hr = host.getBoundingClientRect(), sr = svg.getBoundingClientRect();
+      const ratio = hr.width / (host.offsetWidth || 1) || 1;
+      const sw = sr.width / ratio, sh = sr.height / ratio, sc = Math.min(sw / vb[2], sh / vb[3]);
+      const ox = hostL + (sr.left - hr.left) / ratio + (sw - vb[2] * sc) / 2, oy = hostT + (sr.top - hr.top) / ratio + (sh - vb[3] * sc) / 2;
+      return { vb, sc, ox, oy, key: [vb.join(" "), sc.toFixed(4), ox.toFixed(1), oy.toFixed(1)].join("|") };
+    };
+    const draw = (m) => {
+      const { vb, sc, ox, oy } = m;
+      const W = (x, y, z = 0) => { const [px, py] = VJ_CP(x, y, z); return [ox + (px - vb[0]) * sc, oy + (py - vb[1]) * sc]; };
+      const street = vjStreet({ W, sc, night, id, house, season });
+      const lawn = tint ? tint(street.lawn) : street.lawn;
+      const gTop = hostT + 30, gFull = hostT + 150;
+      stage.querySelector(".vj-under").innerHTML = `<defs><linearGradient id="${id}gr" gradientUnits="userSpaceOnUse" x1="0" y1="${gTop}" x2="0" y2="${gFull}"><stop offset="0" stop-color="${lawn}" stop-opacity="0"/><stop offset="1" stop-color="${lawn}"/></linearGradient></defs><rect x="0" y="${gTop}" width="${SW}" height="${SH - gTop}" fill="url(#${id}gr)"/>${xTintSvg(street.under, tint)}`;
+      stage.querySelector(".vj-over").innerHTML = xTintSvg(street.over, tint) + vjFront(season, SW, SH, hostT + 250);
+      const skySvg = stage.querySelector(".vj-sky");
+      if (skySvg && !skySvg.querySelector(".vj-cloud")) skySvg.insertAdjacentHTML("beforeend", vjClouds(night, SW, false, mx));
+      stage._drawn = m.key;
+    };
+    world.redraw = () => { const m = measure(); if (m) draw(m); };
+    world.again = () => {
+      if (!el.isConnected) return;
+      const m = measure();
+      if (m && m.key !== stage._drawn && m.sc > 0) draw(m);
+      // The picture may have settled since the camera was aimed: aimed again, gliding.
+      if (!world.adjusting) this._xAim(world, "settle");
+    };
+    return world;
+  },
+
+  /* Where the camera puts a kind of page's point of interest: the middle of the picture, or right of the title. */
+  _xAnchor(world, view) {
+    const { w, h } = world;
+    if (view === "front") return [w / 2, h * 0.6];
+    if (view === "home") return [w / 2, h * 0.55];
+    return w > 700 ? [Math.min(w - Math.min(520, w * 0.36) / 2 - 40, w * 0.7), h * 0.58] : [w * 0.62, h * 0.65];
+  },
+
+  /* A kind of page's camera as an administrator set it (or as being set now): [x, y] where it looks, measured in
+     the house's picture (its width is 1), and how close (the house's width over the top's), so it fits any screen. */
+  _xCamStored(view) {
+    if (this._xCamEdit?.view === view) return this._xCamEdit.draft;
+    const key = this._sceneModel().layoutKey;
+    const cam = this._state?.layout?.[key]?.cameras?.[view];
+    return Array.isArray(cam) && cam.length === 3 && cam.every(Number.isFinite) ? cam : null;
+  },
+
+  _xCamFrom(world, view, [fx, fy, k]) {
+    const [ax, ay] = this._xAnchor(world, view);
+    const Z = clamp((k * world.w) / world.hostW, 0.75, 4.2);
+    const X = world.hostL + fx * world.hostW, Y = world.hostT + fy * world.hostW;
+    return { tx: ax - X * Z, ty: ay - Y * Z, Z };
+  },
+
+  _xCamTo(world, view, { tx, ty, Z }) {
+    const [ax, ay] = this._xAnchor(world, view);
+    return [((ax - tx) / Z - world.hostL) / world.hostW, ((ay - ty) / Z - world.hostT) / world.hostW, (Z * world.hostW) / world.w];
+  },
+
+  /* The camera of the page shown: the kind's own (or as set), kept so the street fills the top, and on Huset so
+     every label stays 16 px inside it. */
+  _xCam(world, view) {
+    const { w, h, SW, SH, pad } = world;
+    const custom = this._xCamStored(view);
+    let c;
+    if (view === "home") return this._xHouseFit(world, custom);
+    if (custom) c = this._xCamFrom(world, view, custom);
+    else if (view === "front") c = { tx: -pad, ty: 0, Z: 1 };
+    else c = this._xDriveCam(world, view);
+    return this._xCover(world, c);
+  },
+
+  _xCover(world, c) {
+    const { w, h, SW, SH } = world;
+    const tx = SW * c.Z >= w ? clamp(c.tx, w - SW * c.Z, 0) : (w - SW * c.Z) / 2;
+    const ty = SH * c.Z >= h ? clamp(c.ty, h - SH * c.Z, 0) : 0;
+    return { tx, ty, Z: c.Z };
+  },
+
+  /* The camera in to the drive: the cars standing there (or the one car of a car's page) framed right of the title,
+     the road going on behind the first card. With no car home, the chargers; with neither, the house. */
+  _xDriveCam(world, view) {
+    const { w, h, stage, clay, hostL, hostT, hostW, host } = world;
     const sr = stage.getBoundingClientRect();
-    const k = sr.width / SW || 1;
+    const k = sr.width / world.SW || 1;
     const box = (els) => {
       let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
       for (const el of els) {
@@ -14333,61 +14453,30 @@ Object.assign(EvPlannerPanel.prototype, {
       return x1 > x0 ? { x0, y0, x1, y1 } : null;
     };
     const all = [...(clay.el?.querySelectorAll(".cs-car") || [])];
-    const one = carId ? all.filter((el) => el.dataset.id === carId) : [];
+    const one = view === "car" && world.carId ? all.filter((el) => el.dataset.id === world.carId) : [];
     const b = box(one.length ? one : all) || box(clay.el?.querySelectorAll(".cs-charger") || []) || { x0: hostL + hostW * 0.3, y0: hostT + (host.offsetHeight || 300) * 0.45, x1: hostL + hostW * 0.7, y1: hostT + (host.offsetHeight || 300) * 0.7 };
     const wide = w > 700;
     const bw = Math.max(40, b.x1 - b.x0), bh = Math.max(30, b.y1 - b.y0);
-    // How large: one car fills about half the top on a phone, the drive a little more; less on a PC.
     const target = wide ? Math.min(520, w * 0.36) : w * (one.length ? 0.6 : 0.68);
-    const Z = clamp(Math.min(target / bw, (h * 0.5) / bh), 1, 3.4);
-    const cx = wide ? Math.min(w - target / 2 - 40, w * 0.7) : w * 0.62, cy = h * (wide ? 0.58 : 0.65);
-    let tx = cx - ((b.x0 + b.x1) / 2) * Z, ty = cy - ((b.y0 + b.y1) / 2) * Z;
-    tx = clamp(tx, w - SW * Z, 0);
-    ty = clamp(ty, h - SH * Z, 0);
-    stage.style.transform = `translate(${Math.round(tx)}px,${Math.round(ty)}px) scale(${Z.toFixed(3)})`;
+    const Z = clamp(Math.min(target / bw, (h * (one.length ? 0.62 : 0.5)) / bh), 1, 3.4);
+    const [cx, cy] = this._xAnchor(world, view);
+    return { tx: cx - ((b.x0 + b.x1) / 2) * Z, ty: cy - ((b.y0 + b.y1) / 2) * Z, Z };
   },
 
-  /* The camera in to the house: the house's middle to the middle of the top, larger; the labels keep their size.
-     Arriving from another page it travels there and the labels pop up one by one. */
-  _xHouseZoom(slot, stage, { hostL, hostT, hostW, host, w, h }) {
-    // The camera frames the house and its labels together (2.5.0b62): as close as 2.5.0b58 came, but never so
-    // close that a label comes nearer than 16 px to the edge (labels were cut off at the left).
-    const to = this._xHouseFit(slot, stage, { hostL, hostT, hostW, host, w, h });
-    this._xHouseLabels(slot);
-    if (this._houseZoomIn && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      this._houseZoomIn = false;
-      stage.style.transform = "translate(0,0) scale(1)";
-      stage.classList.add("zooming");
-      requestAnimationFrame(() => requestAnimationFrame(() => { stage.style.transform = to; }));
-      setTimeout(() => stage.classList.remove("zooming"), 2400);
-    } else {
-      this._houseZoomIn = false;
-      stage.style.transform = to;
-    }
-    slot._geo = { hostL, hostT, hostW, host, w, h };
-    // The labels can still settle (the picture measures itself): framed again once they have.
-    const refit = () => {
-      if (!stage.isConnected || stage.classList.contains("zooming")) return;
-      stage.style.transform = this._xHouseFit(slot, stage, slot._geo);
-    };
-    setTimeout(refit, 450);
-    setTimeout(refit, 2500);
-  },
-
-  /* Where the camera goes on Huset: the house's middle to the middle of the top at the largest zoom (up to 1.6 on a
-     phone, 1.35 on a PC) at which every label stays 16 px inside the top's sides, and inside its top and bottom. */
-  _xHouseFit(slot, stage, { hostL, hostT, hostW, host, w, h }) {
-    const Z0 = w > 700 ? 1.35 : 1.6, M = 16;
-    const cx = hostL + hostW / 2, cy = hostT + (host.offsetHeight || hostW * 0.8) * 0.52;
+  /* Huset's camera: the house's middle (or the point set) to the middle of the top, as close as 1.6 on a phone and
+     1.35 on a PC (or as set), but never so close that a label comes nearer than 16 px to the top's edge. The labels
+     are measured by their place in the picture, not as they are drawn, so their popping in does not fool it. */
+  _xHouseFit(world, custom = null) {
+    const { w, h, stage, shadow, hostL, hostT, hostW, host } = world;
+    const M = 16;
+    const [ax, ay] = this._xAnchor(world, "home");
     const sr = stage.getBoundingClientRect();
-    const k = sr.width / (stage.offsetWidth || 1) || 1;
-    const lzNow = Number.parseFloat(stage.style.getPropertyValue("--lz")) || 1;
-    const labels = [...(slot._vj?.querySelectorAll(".cs-label") || [])].map((el) => {
-      const r = el.getBoundingClientRect();
-      if (!(r.width > 0)) return null;
-      // Each label's middle in the street's own units, and its size on the screen at the zoom's label size (1.2).
-      const nat = (n) => n / (k * lzNow);
-      return { x: (r.left + r.width / 2 - sr.left) / k, y: (r.top + r.height / 2 - sr.top) / k, hw: nat(r.width) * 0.6, hh: nat(r.height) * 0.6 };
+    const k = sr.width / world.SW || 1;
+    const labels = [...shadow.querySelectorAll(".cs-label")].map((el) => {
+      const parent = el.offsetParent;
+      if (!parent || !(el.offsetWidth > 0)) return null;
+      const pr = parent.getBoundingClientRect();
+      return { x: (pr.left - sr.left) / k + el.offsetLeft, y: (pr.top - sr.top) / k + el.offsetTop, hw: el.offsetWidth * 0.6, hh: el.offsetHeight * 0.6 };
     }).filter(Boolean);
     const hr = host.getBoundingClientRect();
     const house = hr.width > 0 ? { x0: (hr.left - sr.left) / k, x1: (hr.right - sr.left) / k } : null;
@@ -14399,27 +14488,142 @@ Object.assign(EvPlannerPanel.prototype, {
       }
       return { lo, hi, ylo, yhi };
     };
-    let Z = Z0;
-    while (Z > 0.7) {
+    const start = custom ? this._xCamFrom(world, "home", custom) : null;
+    let Z = start ? start.Z : w > 700 ? 1.35 : 1.6;
+    while (Z > 0.75) {
       const r = range(Z);
       if (r.lo <= r.hi && r.ylo <= r.yhi) break;
       Z = Math.round((Z - 0.05) * 100) / 100;
     }
+    const X = custom ? world.hostL + custom[0] * hostW : hostL + hostW / 2;
+    const Y = custom ? world.hostT + custom[1] * hostW : hostT + (host.offsetHeight || hostW * 0.8) * 0.52;
+    let { tx, ty } = this._xCover(world, { tx: ax - X * Z, ty: ay - Y * Z, Z });
+    if (!custom && house && (house.x1 - house.x0) * Z < w) tx = clamp(tx, -house.x0 * Z, w - house.x1 * Z);
     const r = range(Z);
-    let tx = w / 2 - cx * Z, ty = h * 0.55 - cy * Z;
-    // The house stays in the picture, and the labels 16 px inside it before all.
-    if (house && (house.x1 - house.x0) * Z < w) tx = clamp(tx, -house.x0 * Z, w - house.x1 * Z);
     if (r.lo <= r.hi) tx = clamp(tx, r.lo, r.hi);
     if (r.ylo <= r.yhi) ty = clamp(ty, r.ylo, r.yhi);
-    stage.style.setProperty("--lz", String(1.2 / Z));
-    return `translate(${Math.round(tx)}px,${Math.round(ty)}px) scale(${Z})`;
+    return { tx, ty, Z };
   },
 
-  _xHouseLabels(slot, refit = false) {
-    slot._vj?.querySelectorAll(".cs-label").forEach((label, k) => label.style.setProperty("--k", String(k)));
-    // A label opened or closed: framed again so it stays clear of the edges.
-    const stage = slot._vj?.querySelector(".vj-stage");
-    if (refit && stage && slot._geo && !stage.classList.contains("zooming")) stage.style.transform = this._xHouseFit(slot, stage, slot._geo);
+  /* The camera put where it should be: at once, or gliding there ("travel" from another page, "settle" when the
+     picture has settled or a label opened). */
+  _xAim(world, mode = "now") {
+    if (!world?.el.isConnected) return;
+    const c = world.adjusting && world.cam ? world.cam : this._xCam(world, world.view);
+    world.cam = c;
+    const t = `translate(${Math.round(c.tx)}px,${Math.round(c.ty)}px) scale(${c.Z.toFixed(3)})`;
+    world.stage.style.setProperty("--lz", String(1.2 / c.Z));
+    if (world.stage.style.transform === t) return;
+    if (mode === "now" || world.adjusting) {
+      world.stage.classList.remove("moving");
+    } else {
+      // A fresh look at the stage first: moved into the new top, it glides from where it was.
+      world.stage.getBoundingClientRect();
+      world.stage.classList.add("moving");
+      clearTimeout(world.mt);
+      world.mt = setTimeout(() => world.stage.classList.remove("moving"), 1100);
+    }
+    world.stage.style.transform = t;
+  },
+
+  /* ---------------------------------------------------------------- the picture's camera, set by hand (2.5.0b63) */
+
+  /* The bar in the top while an administrator sets this kind of page's camera: drag the picture, pinch or the
+     slider to come closer, Nulstil for the page's own, Færdig to keep it for the household. */
+  _xCamBar() {
+    if (!this._xCamEdit) return "";
+    const Z = this._world?.cam?.Z || 1;
+    return `<div class="x-cambar x-glass" role="group" aria-label="${esc(this._t("x_cam_title"))}" data-noswipe>
+      <button class="x-round small" data-act="x-cam-out" aria-label="${esc(this._t("x_cam_out"))}">${xi("M5 12h14", { w: 16, sw: 2.4 })}</button>
+      <input type="range" class="x-camzoom" data-x-camzoom min="0.75" max="4.2" step="0.01" value="${Z.toFixed(2)}" aria-label="${esc(this._t("x_cam_zoom"))}">
+      <button class="x-round small" data-act="x-cam-in" aria-label="${esc(this._t("x_cam_in"))}">${xi("M5 12h14M12 5v14", { w: 16, sw: 2.4 })}</button>
+      <button class="x-cambtn" data-act="x-cam-reset">${esc(this._t("x_cam_reset"))}</button>
+      <button class="x-cambtn on" data-act="x-cam-done" data-f="x-cam-done">${esc(this._t("x_cam_done"))}</button>
+    </div>`;
+  },
+
+  _xCamStart() {
+    const world = this._world;
+    if (!world?.el.isConnected || !this._hass?.user?.is_admin) return;
+    this._xCamEdit = { view: world.view, draft: this._xCamStored(world.view) };
+    this._render();
+  },
+
+  /* A change of the camera being set: from the camera now, moved and scaled, kept as the draft. */
+  _xCamMove(dx, dy, scale = 1) {
+    const world = this._world;
+    if (!world || !this._xCamEdit) return;
+    const now = world.cam || this._xCam(world, world.view);
+    const [ax, ay] = this._xAnchor(world, world.view);
+    const Z = clamp(now.Z * scale, 0.75, 4.2);
+    const f = Z / now.Z;
+    // Scaled about the anchor: what is there stays there.
+    const c = { tx: ax - (ax - now.tx) * f + dx, ty: ay - (ay - now.ty) * f + dy, Z };
+    this._xCamEdit.draft = this._xCamTo(world, world.view, c).map((n) => Math.round(n * 1000) / 1000);
+    world.adjusting = false;
+    world.cam = null;
+    this._xAim(world, "now");
+    world.adjusting = true;
+    const slider = this.shadowRoot.querySelector("[data-x-camzoom]");
+    if (slider && world.cam) slider.value = world.cam.Z.toFixed(2);
+  },
+
+  async _xCamSave() {
+    const edit = this._xCamEdit;
+    if (!edit) return;
+    this._xCamEdit = null;
+    if (this._world) this._world.adjusting = false;
+    const key = this._sceneModel().layoutKey;
+    const all = { ...(this._state.layout || {}) };
+    const lay = { ...(all[key] || {}) };
+    const cams = { ...(lay.cameras || {}) };
+    if (edit.draft) cams[edit.view] = edit.draft; else delete cams[edit.view];
+    if (Object.keys(cams).length) lay.cameras = cams; else delete lay.cameras;
+    if (Object.keys(lay).length) all[key] = lay; else delete all[key];
+    if (await this._run("layout", "ev_household_planner/layout", { layout: all })) {
+      this._state = { ...this._state, layout: all };
+      this._toast(this._t("edit_saved"));
+    }
+    this._render();
+  },
+
+  /* Dragging, pinching and the wheel on the top while its camera is set. */
+  _xCamWire() {
+    if (this._xCamWired) return;
+    this._xCamWired = true;
+    const root = this.shadowRoot;
+    const pts = new Map();
+    let last = null;
+    const inTop = (ev) => this._xCamEdit && ev.target.closest?.(".content .x-top") && !ev.target.closest("button, input, a, .x-cambar");
+    root.addEventListener("pointerdown", (ev) => {
+      if (!inTop(ev)) return;
+      pts.set(ev.pointerId, [ev.clientX, ev.clientY]);
+      last = null;
+      ev.target.setPointerCapture?.(ev.pointerId);
+      ev.preventDefault();
+    });
+    root.addEventListener("pointermove", (ev) => {
+      if (!pts.has(ev.pointerId) || !this._xCamEdit) return;
+      pts.set(ev.pointerId, [ev.clientX, ev.clientY]);
+      const list = [...pts.values()];
+      const mid = list.reduce((a, p) => [a[0] + p[0] / list.length, a[1] + p[1] / list.length], [0, 0]);
+      const span = list.length > 1 ? Math.hypot(list[0][0] - list[1][0], list[0][1] - list[1][1]) : 0;
+      if (last && last.n === list.length) this._xCamMove(mid[0] - last.mid[0], mid[1] - last.mid[1], span && last.span ? span / last.span : 1);
+      last = { mid, span, n: list.length };
+      ev.preventDefault();
+    });
+    const up = (ev) => { pts.delete(ev.pointerId); last = null; };
+    root.addEventListener("pointerup", up);
+    root.addEventListener("pointercancel", up);
+    root.addEventListener("wheel", (ev) => {
+      if (!inTop(ev)) return;
+      ev.preventDefault();
+      this._xCamMove(0, 0, Math.exp(-ev.deltaY * 0.0015));
+    }, { passive: false });
+    root.addEventListener("input", (ev) => {
+      if (!ev.target.matches?.("[data-x-camzoom]") || !this._world?.cam) return;
+      this._xCamMove(0, 0, Number(ev.target.value) / this._world.cam.Z);
+    });
   },
 
   // ------------------------------------------------------------------ Forside (2.5.0b52)
@@ -14433,7 +14637,7 @@ Object.assign(EvPlannerPanel.prototype, {
     const pills = [];
     if (s.insight) pills.push(`<button class="x-glass x-pill ins${s.insight_use ? " on" : ""}" data-act="insight-open" data-f="insight-open">${XSPARK}<span>${esc(this._t(s.insight_use ? "hero_insight" : "hero_learning"))}</span></button>`);
     if (sites.length > 1) sites.forEach((site) => pills.push(`<button class="x-glass x-pill place${site.id === place.id ? " on" : ""}" data-act="place" data-id="${esc(site.id)}" data-f="place-${esc(site.id)}" aria-pressed="${site.id === place.id}">${esc(site.name || this._t("place_home"))}</button>`));
-    return `<header class="x-top front ${night ? "night" : "day"}" aria-label="${esc(this._t("tab_front"))}">
+    return `<header class="x-top front ${night ? "night" : "day"}${this._xCamEdit ? " camedit" : ""}" aria-label="${esc(this._t("tab_front"))}">
       <div class="x-street big" aria-hidden="true"></div>
       <div class="x-fade" aria-hidden="true"></div>
       <div class="x-in">
@@ -14797,7 +15001,7 @@ Object.assign(EvPlannerPanel.prototype, {
     // "Move things" is a small round button at the top's right (2.5.0b62; a pill under the title before).
     const editLabel = this._t(this._xSceneEdit ? "x_scene_done" : "x_scene_edit");
     const edit = this._hass?.user?.is_admin ? `<button class="x-round x-glass x-scene-btn${this._xSceneEdit ? " on" : ""}" data-act="x-scene-edit" data-f="x-scene-edit" aria-pressed="${!!this._xSceneEdit}" aria-label="${esc(editLabel)}" title="${esc(editLabel)}">${xi(this._xSceneEdit ? "M5 12l5 5L20 7" : "M4 20h4L19 9l-4-4L4 16v4zM13 7l4 4", { w: 17, sw: 2.2 })}</button>` : "";
-    return `<header class="x-top front house ${night ? "night" : "day"}" aria-label="${esc(this._t("tab_home"))}">
+    return `<header class="x-top front house ${night ? "night" : "day"}${this._xCamEdit ? " camedit" : ""}" aria-label="${esc(this._t("tab_home"))}">
       <div class="x-street big zoom" role="img" aria-label="${esc(this._t("home_title"))}"></div>
       <div class="x-fade" aria-hidden="true"></div>
       <div class="x-in">
@@ -16462,6 +16666,7 @@ Object.assign(EvPlannerPanel.prototype, {
     return `
       <section class="x-sec"><h2>${esc(this._t("x_appearance"))}</h2><div class="x-looks">${looks}</div>
         ${now === "evp" ? this._xThemePicker(theme) : ""}</section>
+      ${this._hass?.user?.is_admin && this._homeShown && this._world ? `<section class="x-sec"><h2>${esc(this._t("x_cam_title"))}</h2><button class="x-btn x-cam-start" data-act="x-cam-edit" data-f="x-cam-edit">${xi("M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M12 9v6M9 12h6", { w: 18 })}<span>${esc(this._t("x_cam_adjust"))}</span></button></section>` : ""}
       <section class="x-sec"><h2>${esc(this._t("layout_title"))}</h2><div class="x-seg n2 x-layouts">${LAYOUTS.map((k) => `<button data-act="layout" data-value="${k}" data-f="layout-${k}" class="${(this._layout || "futuristic") === k ? "on" : ""}" aria-pressed="${(this._layout || "futuristic") === k}">${esc(this._t(`layout_${k}`))}</button>`).join("")}</div><p class="x-soft x-layout-note">${esc(this._t("layout_note"))}</p></section>
       <section class="x-sec"><h2>${esc(this._t("x_top_house"))}</h2><div class="x-houses">${houses}</div></section>
       ${cars ? `<section class="x-sec"><h2>${esc(this._t("x_top_cars"))}</h2>${cars}</section>` : ""}
@@ -18020,6 +18225,16 @@ const THEME_STYLE = `
 /* Huset: "Move things" is a small round button at the top's right. */
 .x-top.front.house .x-scene-btn { position: absolute; right: 16px; top: calc(118px + var(--evp-safe-top)); z-index: 4; width: 38px; height: 38px; }
 @media (min-width: 701px) { .x-top.front.house .x-scene-btn { right: 24px; top: calc(96px + var(--evp-safe-top)); } }
+
+/* Setting a page's camera by hand (2.5.0b63): the picture is dragged, the bar at the top's bottom. */
+.x-top.camedit { cursor: grab; touch-action: none; }
+.x-top.camedit .x-street { box-shadow: inset 0 0 0 2px var(--x-acc, #2fd3a3); }
+.x-cambar { position: fixed; z-index: 14; left: 50%; transform: translateX(-50%); bottom: calc(var(--evp-tabbar, calc(62px + var(--evp-safe-bottom))) + 88px); display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 999px; width: min(420px, calc(100% - 24px)); box-sizing: border-box; color: var(--x-ink); }
+.x-cambar .x-camzoom { flex: 1; min-width: 60px; accent-color: var(--x-acc); }
+.x-cambtn { flex: none; height: 34px; padding: 0 12px; border-radius: 999px; border: 0; font: 700 12.5px/1 var(--x-text, inherit); cursor: pointer; background: color-mix(in srgb, var(--x-ink) 8%, transparent); color: var(--x-ink); }
+.x-cambtn.on { background: var(--x-acc); color: var(--x-on-acc, #fff); }
+.x-cam-start { display: inline-flex; align-items: center; gap: 8px; }
+@media (min-width: 701px) { .x-cambar { bottom: calc(28px + var(--evp-safe-bottom)); } }
 
 /* Look: the five themes as swatches of their day and night, and the light. */
 .x-themes { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; margin-top: 12px; }

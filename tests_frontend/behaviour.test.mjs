@@ -837,6 +837,34 @@ test("Huset frames the house and its labels: every label 16 px or more inside th
   }
 });
 
+test("one street for every top: the camera travels from page to page, and an administrator sets each kind's own (2.5.0b63)", async () => {
+  await withPanel("two-cars", { size: { width: 390, height: 844 }, lang: "da" }, async ({ page, tap, waitForCall, calls }) => {
+    const world = () => page.evaluate(() => { const p = window.harness.panel; const w = p._world; w.el._mark = w.el._mark || Math.random(); return { mark: w.el._mark, view: w.view, Z: w.cam.Z, in: !!p.shadowRoot.querySelector(".content .x-top").contains(w.el) }; });
+    const seen = [];
+    for (const tab of ["front", "home", "cars"]) { await page.evaluate((t) => window.harness.panel._setTab(t), tab); await page.waitForTimeout(150); seen.push(await world()); }
+    await tap('.x-artcars [data-act="open-car"][data-id="tesla_model_y"]');
+    await page.waitForTimeout(150);
+    seen.push(await world());
+    assert.deepEqual(seen.map((w) => w.view), ["front", "home", "cars", "car"]);
+    assert.equal(new Set(seen.map((w) => w.mark)).size, 1, "the same street in every top");
+    assert.ok(seen.every((w) => w.in), "in the page's own top");
+    assert.ok(seen[3].Z > seen[2].Z, "a car's page goes closer than Biler");
+    // Look → the picture: the camera of this kind of page, dragged and kept for the household.
+    await tap(".prof");
+    await tap('[data-prof="look"]');
+    await tap('[data-act="x-cam-edit"]');
+    await page.waitForFunction(() => window.harness.panel.shadowRoot.querySelector(".content > .x-cambar"));
+    await page.evaluate(() => window.harness.panel._xCamMove(-30, 10, 1.3));
+    await tap('[data-act="x-cam-done"]');
+    await waitForCall("layout");
+    const saved = (await calls("layout")).at(-1).layout;
+    const cam = Object.values(saved)[0].cameras.car;
+    assert.equal(cam.length, 3);
+    assert.ok(await page.evaluate(() => !window.harness.panel.shadowRoot.querySelector(".x-cambar")), "the bar is gone");
+    assert.ok(Math.abs((await world()).Z - seen[3].Z * 1.3) < 0.05, "the car's page keeps the camera set");
+  });
+});
+
 test("the week plan's climate: on or off for the day, and its temperature", async () => {
   const state = fixture("two-cars");
   const car = state.vehicles.find((v) => v.id === "tesla_model_y");

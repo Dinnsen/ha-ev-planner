@@ -22,6 +22,12 @@ This file is for the next Claude session. Reply to the user in Danish. Do not sp
 10. Check the logs with `ha_get_logs` (source `system` and source `error_log`, search `ev_household_planner`).
 
 ## Status
+- **b63 (2.5.0b63): one world in the tops.** `_xStreetMount` keeps one street (`this._world`, built by `_xWorldBuild`,
+  drawn wider than the top by `pad` on each side) and moves it into each page's top slot; its clay house is
+  `_sceneObj()` (a plain one while Huset is edited). Cameras per kind of page (`front`, `home`, `cars`, `car`, `sub`):
+  `_xCam` → `_xHouseFit` (labels ≥16 px, measured by offsetLeft/Top) / `_xDriveCam` / custom; `_xAim` glides (class
+  `moving`). The top's height is animated in `_render` (FLIP). Hand-set cameras: `layout[<house key>].cameras[view] =
+  [fx, fy, k]` (layout.py `CAMERAS`), set in `_xCamStart`/`_xCamMove`/`_xCamSave`, the bar `_xCamBar` floats in `.content`.
 - **b62 (2.5.0b62): the five themes** from `handoff/themes/THEMES.md` (branch `themes-spec`). `X_THEMES`, `X_LIGHTS`,
   `X_PAL`, `X_TINT`, `xThemeVars` (the palette as CSS variables, set inline on the panel by `_applyTheme`), `xTinter`
   and `xTintSvg` (the street and the clay house tinted where their colours are written). User data keys:

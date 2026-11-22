@@ -21,6 +21,11 @@ GROUND_THINGS = ("heat",)
 WIRES = ("sun", "grid", "heat", "battery", "car0", "car1")
 LABELS = ("sun", "grid", "home", "battery", "heat", "car0", "car1")
 ROOFS = ("roof", "garage")
+# Each kind of page's camera on the street in the tops (2.5.0b63): where it looks, in the house picture's widths,
+# and how close (the house's width over the top's).
+CAMERAS = ("front", "home", "cars", "car", "sub")
+CAMERA_REACH = 4.0
+CAMERA_ZOOM = (0.1, 6.0)
 # Enough for any house, and a limit for what is stored.
 MAX_CELLS = 120
 MAX_POINTS = 40
@@ -118,4 +123,13 @@ def clean_layout(layout: Any) -> dict[str, Any]:
             labels[key] = offset
     if labels:
         out["labels"] = labels
+    cameras: dict[str, Any] = {}
+    raw_cameras = layout.get("cameras")
+    for key in CAMERAS:
+        camera = _point(raw_cameras.get(key), 3, CAMERA_REACH * 2) if isinstance(raw_cameras, dict) else None
+        if camera is None or not CAMERA_ZOOM[0] <= camera[2] <= CAMERA_ZOOM[1]:
+            continue
+        cameras[key] = [max(-CAMERA_REACH, min(CAMERA_REACH, camera[0])), max(-CAMERA_REACH, min(CAMERA_REACH, camera[1])), camera[2]]
+    if cameras:
+        out["cameras"] = cameras
     return out

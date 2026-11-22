@@ -2,6 +2,15 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
+## [2.5.0b63] - 2026-11-22
+
+### Added
+- **One street in every top, the camera travelling between the pages.** The street and the house are kept from page to page; each kind of page has its camera on them: Forside the street, Huset the house and its labels, Biler the drive, a car that car, Læring, Gæst, Historik, a charger and Settings the drive. Going from one page to another the camera glides there while the top grows or shrinks; back zooms out again. Huset's labels fade in on Huset and out elsewhere. Each page's content is as before.
+- **Each kind of page's picture can be set by hand** (administrators, under Look → "Juster billedet på denne side"): drag the picture, pinch, the wheel or the slider to come closer, Nulstil for the page's own, Færdig to keep it for the household. It is kept as a point in the house's picture and a closeness, so it fits a phone, a tablet and a PC alike; on Huset the labels still keep 16 px to the edge.
+
+### Fixed
+- **Huset zoomed in and then jumped out** (2.5.0b62): the camera was aimed before the labels had their places, and aimed again with a jump once they had. The labels are now measured by their places in the picture before the camera moves, and a later correction glides.
+
 ## [2.5.0b62] - 2026-11-22
 
 ### Added
