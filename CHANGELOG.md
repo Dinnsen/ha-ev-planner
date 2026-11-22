@@ -2,6 +2,12 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
+## [2.5.0b67] - 2026-11-22
+
+### Changed
+- **The profile's menu on a phone is a card inside the screen**, its corners and sides whole and its tiles smaller (it went from edge to edge, and its sides were cut).
+- **When the cars are usually plugged in: the lanes go out to the card's edges.**
+
 ## [2.5.0b66] - 2026-11-22
 
 ### Fixed

@@ -18413,6 +18413,22 @@ const THEME_STYLE = `
 @keyframes x-lanenow { 0%, 100% { opacity: .5; } 50% { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .x-laneridge, .x-lanearea, .x-lanepeak, .x-lanenow { animation: none !important; opacity: 1; stroke-dashoffset: 0; transform: none; } }
 
+/* The profile's menu on a phone (2.5.0b67): a card held inside the screen, its edges and corners whole, a little
+   lower; it went from edge to edge and its sides were cut. Smaller tiles. */
+@media (max-width: 700px) {
+  .app > .x-profmenu:not(.more) { left: 10px; right: 10px; top: calc(8px + var(--evp-safe-top)); padding: 14px 14px 10px; border-radius: 26px; border: 1px solid var(--x-line2); gap: 12px; max-height: calc(100% - 24px - var(--evp-safe-top)); overflow-y: auto; }
+  .x-profmenu .x-prof-tiles { gap: 8px; }
+  .x-profmenu .x-prof-tiles button { height: 88px; gap: 8px; font-size: 12px; }
+  .x-profmenu .x-tile-ic { width: 40px !important; height: 40px !important; border-radius: 13px !important; }
+  .x-prof-head .x-avatar { width: 48px; height: 48px; font-size: 18px; }
+  .x-prof-head .x-grow b { font-size: 18px; }
+}
+
+/* When the cars are usually plugged in: the lanes out to the card's edges (2.5.0b67). */
+.x-learned-card .x-lanesvg { width: calc(100% + 2 * var(--x-cardpad, 18px)); margin: 0 calc(-1 * var(--x-cardpad, 18px)); }
+.x-learned-card .x-lanes { overflow: hidden; margin: 0 calc(-1 * var(--x-cardpad, 18px)); padding: 0 var(--x-cardpad, 18px); }
+.x-learned-card .x-lticks { margin: 0 calc(8px - var(--x-cardpad, 18px)); }
+
 /* Look: the five themes as swatches of their day and night, and the light. */
 .x-themes { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; margin-top: 12px; }
 .x-swatch { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 6px; border-radius: 16px; border: 2px solid transparent; background: none; color: var(--x-ink); font: 600 11.5px/1.2 var(--x-text, inherit); cursor: pointer; min-width: 0; }
