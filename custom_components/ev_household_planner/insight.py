@@ -50,6 +50,7 @@ from .const import (
     SET_LOW_PRICE_SOC,
     SET_MIN_SOC,
     SET_READY_BY,
+    SET_SCHEDULE,
     SET_TARGET_SOC,
     SET_USE_READY_BY,
     WEEKDAYS,
@@ -991,7 +992,9 @@ class Insight:
         if not settings.get(SET_USE_READY_BY, True):
             return []
         default = parse_hhmm(settings.get(SET_READY_BY))
-        schedule: Mapping[str, Any] = vehicle.week_days(hours[0].start if hours else None)[0]
+        days = getattr(vehicle, "week_days", None)
+        raw = days(hours[0].start if hours else None)[0] if days else settings.get(SET_SCHEDULE)
+        schedule: Mapping[str, Any] = raw if isinstance(raw, Mapping) else {}
         out = []
         for index, hour in enumerate(hours):
             if index == 0 or hour.start.hour == hours[index - 1].start.hour:
