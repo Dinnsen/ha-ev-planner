@@ -42,7 +42,6 @@ from .const import (
     SCHEDULE_DEFAULT,
     SCHEDULE_NONE,
     SET_AMOUNT,
-    SET_DAY_TARGETS,
     SET_FULL_DAYS,
     SET_FULL_ENABLED,
     SET_FULL_LEVEL,
@@ -51,7 +50,6 @@ from .const import (
     SET_LOW_PRICE_SOC,
     SET_MIN_SOC,
     SET_READY_BY,
-    SET_SCHEDULE,
     SET_TARGET_SOC,
     SET_USE_READY_BY,
     WEEKDAYS,
@@ -993,8 +991,7 @@ class Insight:
         if not settings.get(SET_USE_READY_BY, True):
             return []
         default = parse_hhmm(settings.get(SET_READY_BY))
-        raw = settings.get(SET_SCHEDULE)
-        schedule: Mapping[str, Any] = raw if isinstance(raw, Mapping) else {}
+        schedule: Mapping[str, Any] = vehicle.week_days(hours[0].start if hours else None)[0]
         out = []
         for index, hour in enumerate(hours):
             if index == 0 or hour.start.hour == hours[index - 1].start.hour:
@@ -1050,8 +1047,7 @@ class Insight:
         known = self._known_need(vehicle, now)
         if known and len(hard) > 1:
             hard[1] = max(hard[1], known)
-        raw = settings.get(SET_DAY_TARGETS)
-        targets: Mapping[str, Any] = raw if isinstance(raw, Mapping) else {}
+        targets: Mapping[str, Any] = vehicle.week_days(now)[1]
         plain = number(settings.get(SET_TARGET_SOC)) or 80.0
         if vehicle.target_entity and vehicle.target_from_car is not None and vehicle.own_step is None:
             # The car's own limit is the target.

@@ -2,6 +2,13 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
+## [2.5.0b61] - 2026-11-22
+
+### Fixed
+- **A departure changed "only this day" took the last one's place**: Wednesday set to 100 %, then Monday changed, and Wednesday was the week plan's again. Each was kept as the car's one trip, so the second replaced the first, and the week plan's departures before it were set aside. Each date now has its own change of the week plan (new per-car setting `day_once`): its time or no departure, and its target, Auto or Fast. The other days are untouched, and a date gone by is dropped.
+- **The cars' week hopped at every tap** in a day's editor: the editor came in anew each time, the page glided to it while it was put back where it was, and it was dimmed while the change was sent. The editor now comes in once, when it is opened, and a change is shown at once and saved quietly.
+- **The house hopped when the page was scrolled to its top** on Forside and Huset: the street drifted slower than the page as it scrolled, and its drift started over whenever the picture was brought up to date. The street lies still in the page now.
+
 ## [2.5.0b60] - 2026-11-22
 
 ### Changed

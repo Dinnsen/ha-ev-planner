@@ -1390,12 +1390,18 @@ test("Cars opens with tonight as in Learning and the cars' week; a day opens its
     await tap('.x-ed [data-act="x-clim"]');
     await page.waitForFunction(() => window.harness.calls.filter((c) => c.type.endsWith("vehicle_set")).length >= 3);
     assert.ok((await calls("vehicle_set")).at(-1).settings.day_climate[day] > 0);
+    // Only this day: the date gets its own change, and a second date's does not take the first one's away.
     await tap('.x-ed [data-act="x-scope"][data-value="once"]');
-    await waitForCall("vehicle_trip");
-    const trip = (await calls("vehicle_trip")).at(-1);
-    assert.equal(trip.kind, "once");
-    assert.match(trip.date, /^2026-11-12$/);
-    assert.match(trip.time, /^\d{2}:\d{2}$/);
+    await page.waitForFunction(() => window.harness.calls.some((c) => c.type.endsWith("vehicle_set") && c.settings.day_once));
+    const once = (await calls("vehicle_set")).at(-1).settings.day_once;
+    assert.deepEqual(Object.keys(once), ["2026-11-12"]);
+    assert.match(once["2026-11-12"].time, /^\d{2}:\d{2}$/);
+    assert.equal((await calls("vehicle_trip")).length, 0, "no trip: the car's one trip is not used for it");
+    await tap('[data-act="x-cell"][data-id="tesla_model_y"][data-k="4"]');
+    await tap('.x-ed [data-act="x-scope"][data-value="once"]');
+    await page.waitForFunction(() => Object.keys(window.harness.calls.filter((c) => c.type.endsWith("vehicle_set") && c.settings.day_once).at(-1).settings.day_once).length === 2);
+    assert.deepEqual(Object.keys((await calls("vehicle_set")).at(-1).settings.day_once), ["2026-11-12", "2026-11-14"]);
+    assert.equal(await page.evaluate(() => window.harness.panel.shadowRoot.querySelectorAll(".x-cell.once").length), 2, "both dates are marked");
     await tap('[data-act="x-ed-close"]');
     assert.equal(await read(".x-week .x-ed"), null, "closed again");
   });

@@ -12985,8 +12985,11 @@ class EvPlannerPanel extends HTMLElement {
       case "x-cell": {
         const k = Number(button.dataset.k);
         this._xSel = this._xSel && this._xSel.car === id && this._xSel.k === k ? null : { car: id, k };
+        this._xEdFresh = `${id}:${k}`;
         this._render();
-        this.shadowRoot.querySelector(".x-week .x-ed")?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+        this._xEdFresh = null;
+        // Brought into view at once, without a glide (the glide fought the page's own place and it hopped).
+        this.shadowRoot.querySelector(".x-week .x-ed")?.scrollIntoView({ block: "nearest" });
         break;
       }
       case "x-ed-close":
@@ -12997,7 +13000,9 @@ class EvPlannerPanel extends HTMLElement {
       case "x-dep": {
         const k = Number(button.dataset.k);
         this._xDepOpen = this._xDepOpen && this._xDepOpen.car === id && this._xDepOpen.k === k ? null : { car: id, k };
+        this._xEdFresh = `${id}:${k}`;
         this._renderCarPage();
+        this._xEdFresh = null;
         break;
       }
       case "x-body":
@@ -14982,14 +14987,20 @@ Object.assign(EvPlannerPanel.prototype, {
       const wd = WEEKDAYS[(date.getDay() + 6) % 7];
       const iso = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
       const value = s.use_ready_by === false ? "none" : (s.schedule || {})[wd] || "default";
-      const once = !!(tripAt && trip.kind === "once" && tripAt.toDateString() === date.toDateString());
+      // The date's own change of the week plan (2.5.0b61: each date its own, so one does not take another's
+      // place); a one-off trip set on the date before that is still read.
+      const own1 = (s.day_once || {})[iso] || null;
+      const tripOnce = !own1 && !!(tripAt && trip.kind === "once" && tripAt.toDateString() === date.toDateString());
+      const once = !!own1 || tripOnce;
       let time = value === "default" ? s.ready_by || "07:00" : value === "none" ? null : value;
-      if (once) time = `${String(tripAt.getHours()).padStart(2, "0")}:${String(tripAt.getMinutes()).padStart(2, "0")}`;
+      if (own1) time = own1.time === "none" ? null : own1.time || time;
+      else if (tripOnce) time = `${String(tripAt.getHours()).padStart(2, "0")}:${String(tripAt.getMinutes()).padStart(2, "0")}`;
+      const onceTarget = own1 ? own1.target : tripOnce ? trip.target : null;
       const [hh, mm] = String(time || "0:0").split(":").map(Number);
       const at = time ? new Date(date.getFullYear(), date.getMonth(), date.getDate(), hh, mm).getTime() : null;
       const own = isNum(s.day_targets?.[wd]) ? Number(s.day_targets[wd]) : null;
-      const fixed = once ? isNum(trip.target) : own !== null && (!steered || (s.day_fixed || []).includes(wd));
-      const pct = once && isNum(trip.target) ? Number(trip.target) : fixed ? own : null;
+      const fixed = once ? isNum(onceTarget) : own !== null && (!steered || (s.day_fixed || []).includes(wd));
+      const pct = once && isNum(onceTarget) ? Number(onceTarget) : fixed ? own : null;
       // Auto: Insight's level for the departure: the car's target for the next one, else where the week plan has it then.
       let auto = null;
       if (!fixed && at !== null) {
@@ -15003,7 +15014,7 @@ Object.assign(EvPlannerPanel.prototype, {
       // A preset is set (Morgen, Middag …): the week plan's departures before it are off until then (2.5.0b57).
       const skip = !!(tripAt && trip.kind !== "once" && at !== null && at > now && at < tripAt.getTime() - 60000);
       out.push({
-        k, wd, iso, date, value: once ? "other" : value, time, at, past: at !== null && at <= now, once, fixed, pct, auto, steered, skip,
+        k, wd, iso, date, value: once ? (time === null ? "none" : "other") : value, tripOnce, time, at, past: at !== null && at <= now, once, fixed, pct, auto, steered, skip,
         climate: isNum(s.day_climate?.[wd]) ? Number(s.day_climate[wd]) : null, charge,
         weekend: (date.getDay() === 0 || date.getDay() === 6),
       });
@@ -15125,7 +15136,7 @@ Object.assign(EvPlannerPanel.prototype, {
     const s = this._vs(v);
     const i = this._cars.findIndex((c) => c.id === v.id);
     const usual = s.ready_by || "07:00";
-    const kind = d.once ? "other" : d.value === "default" ? "default" : d.value === "none" ? "none" : "other";
+    const kind = d.value === "default" ? "default" : d.value === "none" ? "none" : "other";
     const seg = (act, items, current) => `<div class="x-seg n${items.length}" role="group">${items.map(([key, label]) => `<button data-act="${act}" data-id="${esc(v.id)}" data-k="${k}" data-value="${key}" aria-pressed="${key === current}" class="${key === current ? "on" : ""}">${label}</button>`).join("")}</div>`;
     const dateText = `${this._weekdayName(d.wd).toLowerCase()} ${d.date.getDate()}/${d.date.getMonth() + 1}`;
     const has = d.time !== null;
@@ -15142,7 +15153,8 @@ Object.assign(EvPlannerPanel.prototype, {
         result += ` · ${this._t("x_res_climate", { time: `${String(start.getHours()).padStart(2, "0")}${this._lang === "da" ? "." : ":"}${String(start.getMinutes()).padStart(2, "0")}` })}`;
       }
     } else if (has && d.k === 0 && d.past) result = this._t("x_res_gone");
-    return `<div class="${cls} x-pop-in" data-ed="${esc(v.id)}">
+    const fresh = this._xEdFresh === `${v.id}:${k}`;
+    return `<div class="${cls}${fresh ? " x-pop-in" : ""}" data-ed="${esc(v.id)}">
       <div class="x-ed-head"><span><i style="background:${this._carColor(i)}"></i>${esc(`${v.name.split(" ")[0]} · ${dateText}`)}</span><button class="x-round small" data-act="x-ed-close" aria-label="${esc(this._t("close"))}">${xi(XD.close, { w: 16, sw: 2.4 })}</button></div>
       <div class="x-field"><small>${esc(this._t("q_ready"))}</small>
         ${seg("x-kind", [["none", esc(this._t("sched_none_short"))], ["default", esc(this._t("x_std_time", { time: this._hhmm(usual) }))], ["other", kind === "other" && d.time ? esc(this._hhmm(d.time)) : `${esc(this._t("sched_other_short"))} …`]], kind)}
@@ -15166,27 +15178,40 @@ Object.assign(EvPlannerPanel.prototype, {
     if (!v) return;
     this._state = { ...this._state, vehicles: this._cars.map((car) => (car.id === v.id ? { ...car, settings: { ...(car.settings || {}), ...changes } } : car)) };
     this._render();
-    await this._run("set", "ev_household_planner/vehicle_set", { vehicle_id: v.id, settings: changes });
+    // Saved quietly: the page already shows the change, so it is neither dimmed nor drawn again while it is sent.
+    try {
+      await this._ws("ev_household_planner/vehicle_set", { vehicle_id: v.id, settings: changes });
+    } catch (err) {
+      this._showError(err);
+    }
   },
 
+  /* One date's own change of the week plan: its time ("none" for no departure) and its target (null: Auto).
+     Each date has its own, so changing Monday does not take Wednesday's away (2.5.0b61). */
   async _xTrip(v, d, { time, target, clear = false } = {}) {
     if (!v) return;
-    if (clear) {
+    const s = this._vs(v);
+    const once = { ...(s.day_once || {}) };
+    // A one-off trip set on this date by an earlier version is taken away: the date's own change replaces it.
+    if (d.tripOnce) {
       this._state = { ...this._state, vehicles: this._cars.map((car) => (car.id === v.id ? { ...car, trip: null } : car)) };
-      this._render();
-      await this._run("trip", "ev_household_planner/vehicle_trip", { vehicle_id: v.id, kind: null });
+      this._ws("ev_household_planner/vehicle_trip", { vehicle_id: v.id, kind: null }).catch((err) => this._showError(err));
+    }
+    if (clear) {
+      delete once[d.iso];
+      await this._xSet(v, { day_once: once });
       return;
     }
-    const t = (time || d.time || this._vs(v).ready_by || "07:00").slice(0, 5);
-    const [hh, mm] = t.split(":").map(Number);
-    const at = new Date(d.date.getFullYear(), d.date.getMonth(), d.date.getDate(), hh, mm);
-    if (at.getTime() <= znow()) {
-      this._toast(this._t("x_time_gone"));
-      return;
+    const t = time === "none" ? "none" : (time || d.time || s.ready_by || "07:00").slice(0, 5);
+    if (t !== "none") {
+      const [hh, mm] = t.split(":").map(Number);
+      if (new Date(d.date.getFullYear(), d.date.getMonth(), d.date.getDate(), hh, mm).getTime() <= znow()) {
+        this._toast(this._t("x_time_gone"));
+        return;
+      }
     }
-    this._state = { ...this._state, vehicles: this._cars.map((car) => (car.id === v.id ? { ...car, trip: { kind: "once", at: unwall(at).toISOString(), target: target ?? null, day: d.iso } } : car)) };
-    this._render();
-    await this._run("trip", "ev_household_planner/vehicle_trip", { vehicle_id: v.id, kind: "once", date: d.iso, time: t, target: target ?? null });
+    once[d.iso] = { time: t, target: t === "none" ? null : target ?? null };
+    await this._xSet(v, { day_once: once });
   },
 
   /* The editor's buttons (in Biler and in a car's Afgange). */
@@ -15204,8 +15229,10 @@ Object.assign(EvPlannerPanel.prototype, {
     switch (act) {
       case "x-kind":
         if (d.once) {
-          if (value !== "other") this._xTrip(v, d, { clear: true });
-          if (value === "none") this._xSet(v, { use_ready_by: true, schedule: { ...schedule, [d.wd]: "none" } });
+          // Only this date: no departure, the usual time, or its own (the time is set in the row under).
+          if (value === "none") this._xTrip(v, d, { time: "none" });
+          else if (value === "default") this._xTrip(v, d, { time: s.ready_by || "07:00", target: d.fixed ? d.pct : null });
+          else if (d.time === null) this._xTrip(v, d, { time: s.ready_by || "07:00" });
           return true;
         }
         if (value === "other") {
@@ -17776,12 +17803,12 @@ const NEXT_STYLE = `
 /* Scrolling: the street drifts slower than the page and the greeting steps back (where the browser can). */
 @supports (animation-timeline: scroll()) {
   :host([look="evp"]) .content { scroll-timeline: --n-page block; }
-  :host([look="evp"]) .x-top .x-street { animation: n-drift linear both; animation-timeline: --n-page; animation-range: 0 640px; }
+  /* The street no longer drifts with the scroll (2.5.0b61): the picture is put back at every update, which
+     started its drift over, and at the top of the page the house hopped. It lies still in the page now. */
   :host([look="evp"]) .x-top .x-hello, :host([look="evp"]) .x-top .x-title { animation: n-step linear both; animation-timeline: --n-page; animation-range: 0 300px; }
-  @keyframes n-drift { to { transform: translateY(34%) scale(1.04); filter: saturate(.7) brightness(.8); } }
   @keyframes n-step { to { transform: translateY(-26px) scale(.97); opacity: 0; } }
 }
-@media (prefers-reduced-motion: reduce) { :host([look="evp"]) .x-top .x-street, :host([look="evp"]) .x-top .x-hello, :host([look="evp"]) .x-top .x-title { animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { :host([look="evp"]) .x-top .x-hello, :host([look="evp"]) .x-top .x-title { animation: none !important; } }
 
 /* The lifted card over Forside's top: frosted, with the lamp light caught on its edge. */
 :host([look="evp"]) .x-front .x-lift > .x-card {

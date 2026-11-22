@@ -63,6 +63,7 @@ from .const import (
     SET_CONTINUOUS,
     SET_DAY_CLIMATE,
     SET_DAY_FIXED,
+    SET_DAY_ONCE,
     SET_DAY_TARGETS,
     SET_EARLIEST_START,
     SET_EARLY_ENABLED,
@@ -217,6 +218,12 @@ VEHICLE_SCHEMA = vol.Schema(
         vol.Optional(SET_SPOT): vol.In(SPOT_OPTIONS),
         vol.Optional(SET_DAY_TARGETS): {vol.In(WEEKDAYS): vol.All(vol.Coerce(float), vol.Range(min=10, max=100))},
         vol.Optional(SET_DAY_FIXED): [vol.In(WEEKDAYS)],
+        vol.Optional(SET_DAY_ONCE): {
+            vol.Match(r"^\d{4}-\d{2}-\d{2}$"): {
+                vol.Optional("time"): vol.Any(None, "none", vol.Match(r"^([01]\d|2[0-3]):[0-5]\d$")),
+                vol.Optional("target"): vol.Any(None, vol.All(vol.Coerce(float), vol.Range(min=10, max=100))),
+            }
+        },
         vol.Optional(SET_NOW_TARGET): vol.Any(None, vol.All(vol.Coerce(float), vol.Range(min=10, max=100))),
         vol.Optional(SET_LOW_PRICE_SOC): vol.All(vol.Coerce(float), vol.Range(min=0, max=100)),
         vol.Optional(SET_FULL_ENABLED): cv.boolean,

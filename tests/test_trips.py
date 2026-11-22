@@ -379,3 +379,34 @@ async def test_a_one_off_departure_can_ask_for_the_climate(
     at = await household.async_set_trip(TESLA, "once", day=tomorrow, at_time="10:30")
     assert tesla.trip["climate"] is None
     assert household._climate_wanted(tesla, at) == (False, None)
+
+
+async def test_each_date_has_its_own_change_of_the_week_plan(
+    hass: HomeAssistant, init_integration: MockConfigEntry, freezer: FrozenDateTimeFactory
+) -> None:
+    """Two dates changed "only this day" both stand, and the week plan's other days are as they were."""
+    household = init_integration.runtime_data
+    tesla = household.vehicles[TESLA]
+    await household.async_set_trip(TESLA, None)
+    await settle(hass, freezer)
+    usual = tesla.deadline
+    assert usual is not None
+    today = dt_util.now().date()
+    first, second = today + timedelta(days=3), today + timedelta(days=1)
+    await household.async_set_vehicle(TESLA, {"day_once": {first.isoformat(): {"time": "09:15", "target": 100}}})
+    once = dict(tesla.settings["day_once"])
+    once[second.isoformat()] = {"time": "05:45", "target": None}
+    await household.async_set_vehicle(TESLA, {"day_once": once})
+    await settle(hass, freezer)
+    assert set(tesla.settings["day_once"]) == {first.isoformat(), second.isoformat()}
+    schedule, targets, fixed = tesla.week_days()
+    days = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+    assert schedule[days[first.weekday()]] == "09:15" and schedule[days[second.weekday()]] == "05:45"
+    assert targets[days[first.weekday()]] == 100 and days[first.weekday()] in fixed
+    assert days[second.weekday()] not in fixed
+    # The week plan's own days are not written to, and a date gone by is dropped when the settings are saved.
+    assert (tesla.settings.get("schedule") or {}).get(days[first.weekday()], "default") != "09:15"
+    await household.async_set_vehicle(
+        TESLA, {"day_once": {**once, (today - timedelta(days=2)).isoformat(): {"time": "08:00"}}}
+    )
+    assert (today - timedelta(days=2)).isoformat() not in tesla.settings["day_once"]

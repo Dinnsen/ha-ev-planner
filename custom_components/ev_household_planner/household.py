@@ -121,6 +121,7 @@ from .const import (
     SET_CLIMATE_TEMP,
     SET_DAY_CLIMATE,
     SET_DAY_FIXED,
+    SET_DAY_ONCE,
     SET_DAY_TARGETS,
     SET_EVENING,
     SET_KNOWN_PRICES,
@@ -3176,6 +3177,13 @@ class Household(DataUpdateCoordinator[None]):
                 value = {day: float(entry) for day, entry in dict(value or {}).items() if day in WEEKDAYS}
             if key == SET_DAY_FIXED:
                 value = [day for day in WEEKDAYS if day in set(value or [])]
+            if key == SET_DAY_ONCE:
+                today = dt_util.now().date().isoformat()
+                value = {
+                    str(day): {"time": entry.get("time"), "target": entry.get("target")}
+                    for day, entry in sorted(dict(value or {}).items())
+                    if str(day) >= today and isinstance(entry, Mapping)
+                }
             if key == SET_TARGET_STEP:
                 value = str(value) if str(value) in TARGET_STEPS else TARGET_STEP_AUTO
             if key == SET_TARGET_SOC:

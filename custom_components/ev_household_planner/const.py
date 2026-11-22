@@ -321,6 +321,10 @@ PAINT_OPTIONS: Final = ["white", "black"]
 SET_DAY_TARGETS: Final = "day_targets"
 # The days whose own target is Fast (2.5.0b46): kept to also while Insight's week plan steers ("Auto").
 SET_DAY_FIXED: Final = "day_fixed"
+# The week plan changed for one date only (2.5.0b61): {"2026-11-25": {"time": "07:00" | "none" | None,
+# "target": 90 | None}}. Each date has its own, so one does not take another's place; the week plan's
+# other days are as they are. A date gone by is dropped.
+SET_DAY_ONCE: Final = "day_once"
 # Lad nu to this level (2.5.0b47, the quick menu): only while the mode is Lad nu, then forgotten.
 SET_NOW_TARGET: Final = "now_target"
 # The week plan (2.5.0b35): the level the low-price hours charge to (0: the target), a full charge every so
@@ -420,6 +424,7 @@ DEFAULT_VEHICLE_SETTINGS: Final[dict[str, object]] = {
     SET_SPOT: "auto",
     SET_DAY_TARGETS: {},
     SET_DAY_FIXED: [],
+    SET_DAY_ONCE: {},
     SET_NOW_TARGET: None,
     SET_LOW_PRICE_SOC: 0.0,
     SET_FULL_ENABLED: False,

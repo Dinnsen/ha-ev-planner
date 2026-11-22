@@ -12,6 +12,8 @@ from datetime import UTC, datetime, time, timedelta
 from typing import Any
 from uuid import uuid4
 
+from homeassistant.util import dt as dt_util
+
 from .const import (
     BLIP_KWH,
     CHARGER_AUTO,
@@ -54,6 +56,7 @@ from .const import (
     PAUSES_IN_WINDOW,
     PAUSES_WINDOW,
     PERIOD_JOIN,
+    SCHEDULE_NONE,
     SET_CALENDAR_KEYWORD,
     SET_CEILING,
     SET_CEILING_ABOVE,
@@ -62,6 +65,7 @@ from .const import (
     SET_CLIMATE_ENTITY,
     SET_CONTINUOUS,
     SET_DAY_FIXED,
+    SET_DAY_ONCE,
     SET_DAY_TARGETS,
     SET_EARLIEST_START,
     SET_EARLY_ENABLED,
@@ -684,22 +688,60 @@ class Vehicle:
             return self.soc
         return to_float(self.settings.get(SET_MANUAL_SOC))
 
+    def week_days(self, now: datetime | None = None) -> tuple[dict[str, Any], dict[str, Any], list[str]]:
+        """The week plan as it is for the coming seven days: the schedule, the days' targets and the Fast days.
+
+        A date with a change of its own (``day_once``) takes its weekday's place: its time (or none), and
+        its target, which is Fast. Within seven days a weekday is one date, so the other days are untouched.
+        """
+        schedule = dict(self.settings.get(SET_SCHEDULE) or {})
+        raw = self.settings.get(SET_DAY_TARGETS)
+        targets = dict(raw) if isinstance(raw, Mapping) else {}
+        fixed_raw = self.settings.get(SET_DAY_FIXED)
+        fixed = [day for day in fixed_raw if day in WEEKDAYS] if isinstance(fixed_raw, list | tuple) else []
+        once = self.settings.get(SET_DAY_ONCE)
+        if not isinstance(once, Mapping) or not once:
+            return schedule, targets, fixed
+        now = dt_util.as_local(now) if now is not None else dt_util.now()
+        for offset in range(7):
+            day = (now + timedelta(days=offset)).date()
+            entry = once.get(day.isoformat())
+            if not isinstance(entry, Mapping):
+                continue
+            weekday = WEEKDAYS[day.weekday()]
+            moment = entry.get("time")
+            if offset == 0 and moment not in (None, SCHEDULE_NONE):
+                at = parse_hhmm(moment)
+                if at is not None and now.time() >= at:
+                    # Today's own time has gone by: the weekday is the week plan's again (next week's).
+                    continue
+            if moment is not None:
+                schedule[weekday] = moment
+            target = to_float(entry.get("target"))
+            if target is not None:
+                targets[weekday] = target
+                if weekday not in fixed:
+                    fixed.append(weekday)
+            else:
+                # The date keeps Auto (or the car's usual target), whatever its weekday has otherwise.
+                targets.pop(weekday, None)
+                fixed = [d for d in fixed if d != weekday]
+        return schedule, targets, fixed
+
     @property
     def day_target(self) -> float | None:
         """The target set for the weekday of the next ready-by time (not a calendar trip's)."""
         deadline = self.deadline
-        targets = self.settings.get(SET_DAY_TARGETS)
-        if deadline is None or not isinstance(targets, Mapping) or deadline == self.calendar_event:
+        if deadline is None or deadline == self.calendar_event:
             return None
-        return to_float(targets.get(WEEKDAYS[deadline.weekday()]))
+        return to_float(self.week_days()[1].get(WEEKDAYS[deadline.weekday()]))
 
     @property
     def day_fixed(self) -> bool:
         """The departure's day has its own target, and it is Fast: Insight's week plan keeps to it."""
         if self.day_target is None or self.deadline is None:
             return False
-        fixed = self.settings.get(SET_DAY_FIXED)
-        return isinstance(fixed, list | tuple) and WEEKDAYS[self.deadline.weekday()] in fixed
+        return WEEKDAYS[self.deadline.weekday()] in self.week_days()[2]
 
     @property
     def target(self) -> float:
@@ -832,7 +874,7 @@ class Vehicle:
             now,
             default=self.ready_by,
             use_default=bool(self.settings.get(SET_USE_READY_BY, True)),
-            schedule=self.settings.get(SET_SCHEDULE) or {},
+            schedule=self.week_days(now)[0],
             event=event,
         )
 
