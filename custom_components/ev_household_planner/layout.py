@@ -129,7 +129,11 @@ def clean_layout(layout: Any) -> dict[str, Any]:
         camera = _point(raw_cameras.get(key), 3, CAMERA_REACH * 2) if isinstance(raw_cameras, dict) else None
         if camera is None or not CAMERA_ZOOM[0] <= camera[2] <= CAMERA_ZOOM[1]:
             continue
-        cameras[key] = [max(-CAMERA_REACH, min(CAMERA_REACH, camera[0])), max(-CAMERA_REACH, min(CAMERA_REACH, camera[1])), camera[2]]
+        cameras[key] = [
+            max(-CAMERA_REACH, min(CAMERA_REACH, camera[0])),
+            max(-CAMERA_REACH, min(CAMERA_REACH, camera[1])),
+            camera[2],
+        ]
     if cameras:
         out["cameras"] = cameras
     return out

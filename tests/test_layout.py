@@ -112,7 +112,16 @@ async def test_the_layout_comes_back_after_a_restart(hass: HomeAssistant, init_i
 def test_each_kind_of_pages_camera_is_kept() -> None:
     """Where each kind of page's camera looks and how close (2.5.0b63): kept in reach, anything else left out."""
     clean = clean_layout(
-        {"cameras": {"home": [0.5, 0.42, 1.234], "car": [9, -9, 2], "front": [0.1, 0.2, 0], "cars": "x", "else": [0, 0, 1], "sub": [0.3, True, 1]}}
+        {
+            "cameras": {
+                "home": [0.5, 0.42, 1.234],
+                "car": [9, -9, 2],
+                "front": [0.1, 0.2, 0],
+                "cars": "x",
+                "else": [0, 0, 1],
+                "sub": [0.3, True, 1],
+            }
+        }
     )
     assert clean == {"cameras": {"home": [0.5, 0.42, 1.23], "car": [4.0, -4.0, 2.0]}}
     assert clean_layout({"cameras": {"front": [0, 0, 9]}}) == {}
