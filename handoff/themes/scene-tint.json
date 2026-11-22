@@ -1,0 +1,7 @@
+{
+ "nordlys": {"day":{"hue":214,"sat":1,"add":0.10,"lum":1,"lift":0,"acc":160,"accS":1},"night":{"hue":222,"sat":1.05,"add":0,"lum":1,"lift":0,"acc":158,"accS":1}},
+ "sand": {"day":{"hue":36,"sat":0.6,"add":0.30,"lum":0.99,"lift":0,"acc":16,"accS":1},"night":{"hue":26,"sat":0.75,"add":0.02,"lum":0.95,"lift":0,"acc":28,"accS":1.1}},
+ "grafit": {"day":{"hue":240,"sat":0.1,"add":0,"lum":1,"lift":0,"acc":75,"accS":1.2},"night":{"hue":240,"sat":0.12,"add":0,"lum":0.85,"lift":0,"acc":75,"accS":1.2}},
+ "fjord": {"day":{"hue":204,"sat":1.2,"add":0.22,"lum":1,"lift":0,"acc":198,"accS":1},"night":{"hue":206,"sat":1.5,"add":0.05,"lum":1,"lift":0,"acc":192,"accS":1}},
+ "skumring": {"day":{"hue":310,"sat":0.8,"add":0.22,"lum":1,"lift":0,"acc":338,"accS":1},"night":{"hue":282,"sat":1.15,"add":0.04,"lum":1,"lift":0,"acc":330,"accS":1}}
+}

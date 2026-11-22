@@ -1,0 +1,485 @@
+<!doctype html>
+<html lang="da">
+<head>
+<meta charset="utf-8">
+<title>__TITLE__</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@600;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap">
+<style>
+body{margin:0}
+.ev{position:relative;width:390px;height:844px;overflow:hidden;background:var(--page);color:var(--ink);font:500 14px/1.35 Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+.ev *{box-sizing:border-box}
+.ev button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer;text-align:inherit}
+.ev h1,.ev h2,.ev p{margin:0}
+.disp{font-family:"Schibsted Grotesk",Inter,sans-serif;font-weight:800;letter-spacing:-.025em}
+.lab{font:600 10.5px/1 "JetBrains Mono",ui-monospace,monospace;letter-spacing:.09em;text-transform:uppercase;color:var(--ink2)}
+.num{font-variant-numeric:tabular-nums}
+.soft{color:var(--ink2)}
+.acc{color:var(--accInk)}
+/* header: one component for every page */
+.hd{position:absolute;left:0;top:0;width:390px;overflow:hidden}
+.hd .layer{position:absolute;inset:0}
+.hd img{position:absolute;max-width:none;display:block}
+.hd .fade{position:absolute;left:0;right:0;bottom:0}
+.orb{position:absolute;right:34px;top:74px;width:34px;height:34px;border-radius:50%}
+.brand{position:absolute;left:16px;right:16px;top:14px;height:40px;display:flex;align-items:center;gap:9px;color:var(--title)}
+.brand b{font:700 15px/1 "Schibsted Grotesk",Inter,sans-serif;letter-spacing:-.01em;flex:1}
+.avatar{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;font:700 14px/1 Inter;background:var(--glass);border:1.5px solid var(--acc);color:var(--ink);backdrop-filter:blur(14px)}
+.ttl{position:absolute;left:20px;top:62px;right:20px;color:var(--title);display:flex;gap:10px;align-items:flex-start}
+.ttl h1{font-size:34px;line-height:1.02}
+.ttl.big h1{font-size:40px}
+.ttl .ln{margin-top:7px;font-size:13.5px;font-weight:500;opacity:.86;max-width:230px}
+.ttl .lab{color:var(--title);opacity:.72;display:block;margin-bottom:9px}
+.rnd{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;flex:none}
+.glass{background:var(--glass);border:1px solid var(--gline);backdrop-filter:blur(18px) saturate(1.5);-webkit-backdrop-filter:blur(18px) saturate(1.5)}
+/* body */
+.body{position:absolute;left:0;right:0;padding:0 16px;display:flex;flex-direction:column;gap:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:16px;box-shadow:var(--sh);display:flex;flex-direction:column;gap:12px}
+.row{display:flex;align-items:center;gap:10px}
+.grow{flex:1;min-width:0}
+.h{font:700 17px/1.2 "Schibsted Grotesk",Inter,sans-serif;letter-spacing:-.015em}
+.pill{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 11px;border-radius:999px;font-size:12px;font-weight:600;white-space:nowrap}
+.pill.auto{background:var(--accSoft);color:var(--accInk)}
+.pill.fill{background:var(--acc);color:var(--onAcc)}
+.dot{width:9px;height:9px;border-radius:50%;flex:none}
+.well{background:var(--well);border-radius:calc(var(--r) - 8px);padding:12px}
+.bar{position:relative;height:10px;border-radius:6px;background:var(--well);overflow:hidden}
+.bar i{position:absolute;top:0;bottom:0;left:0;border-radius:6px}
+.bar .plan{opacity:.35}
+.strip{display:flex;align-items:flex-end;gap:3px;height:54px}
+.strip i{flex:1;border-radius:3px 3px 1px 1px;min-height:4px}
+.ticks{display:flex;justify-content:space-between;font:500 10px/1 "JetBrains Mono",monospace;color:var(--ink2);margin-top:6px}
+.seg{display:flex;padding:4px;border-radius:16px;gap:2px}
+.seg span{flex:1;height:36px;display:grid;place-items:center;border-radius:12px;font-size:13px;font-weight:600;color:var(--ink2)}
+.seg span.on{background:var(--card);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.14)}
+.seg.in{background:var(--well)}
+.seg button{color:var(--ink2)}
+.seg button.on{background:var(--card);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.14)}
+.tile{flex:1;background:var(--well);border-radius:16px;padding:12px;display:flex;flex-direction:column;gap:6px;min-width:0}
+.tile b{font:700 17px/1 "Schibsted Grotesk",Inter,sans-serif}
+.ic{width:40px;height:40px;border-radius:13px;display:grid;place-items:center;background:var(--accSoft);color:var(--accInk);flex:none}
+.btn{height:48px;border-radius:15px;display:flex;align-items:center;justify-content:center;gap:8px;font-weight:700;font-size:14.5px;background:var(--acc);color:var(--onAcc)}
+.btn.ghost{background:var(--well);color:var(--ink)}
+.badge{position:absolute;height:30px;padding:0 11px 0 9px;border-radius:999px;display:flex;align-items:center;gap:7px;font-size:12.5px;font-weight:600;background:var(--card);color:var(--ink);border:1px solid var(--line);box-shadow:0 6px 16px rgba(0,0,0,.16);white-space:nowrap}
+/* dock + quick button */
+.dock{position:absolute;left:14px;right:14px;bottom:14px;height:64px;border-radius:24px;display:flex;padding:6px;box-shadow:0 12px 30px rgba(0,0,0,.22)}
+.dock button{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;border-radius:18px;font-size:10.5px;font-weight:600;color:var(--ink2)}
+.dock button.on{background:var(--accSoft);color:var(--accInk)}
+.fab{position:absolute;right:18px;bottom:92px;width:56px;height:56px;border-radius:20px;display:grid;place-items:center;background:var(--acc);color:var(--onAcc);box-shadow:0 10px 24px var(--accGlow)}
+/* sheets: one anatomy */
+.scrim{position:absolute;inset:0;background:rgba(4,6,12,.5)}
+.sheet{position:absolute;left:0;right:0;bottom:0;border-radius:28px 28px 0 0;background:var(--card);border-top:1px solid var(--line);padding:10px 18px 26px;display:flex;flex-direction:column;gap:14px;box-shadow:0 -18px 50px rgba(0,0,0,.3)}
+.grab{width:40px;height:5px;border-radius:3px;background:var(--line2);align-self:center}
+.done{height:34px;padding:0 14px;border-radius:999px;background:var(--well);font-size:13px;font-weight:700;display:grid;place-items:center}
+.lrow{display:flex;align-items:center;gap:12px;padding:10px;border-radius:16px;background:var(--well);width:100%}
+.sw{width:46px;height:28px;border-radius:999px;background:var(--line2);position:relative;flex:none}
+.sw i{position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3)}
+.sw.on{background:var(--acc)}
+.sw.on i{left:21px}
+.swatch{flex:1;min-width:0;border-radius:16px;padding:6px;display:flex;flex-direction:column;gap:6px;align-items:center;border:2px solid transparent;font-size:11px;font-weight:600}
+.swatch.on{border-color:var(--acc)}
+.swatch span{display:block;width:100%;height:54px;border-radius:11px;position:relative;overflow:hidden}
+.swatch span i{position:absolute;left:8px;bottom:8px;width:14px;height:14px;border-radius:50%}
+.slider{position:relative;height:46px;border-radius:15px;background:var(--well);overflow:hidden}
+.slider .now{position:absolute;left:0;top:0;bottom:0;background:var(--acc)}
+.slider .add{position:absolute;top:0;bottom:0;background:repeating-linear-gradient(135deg,var(--accSoft) 0 7px,transparent 7px 14px)}
+.slider .knob{position:absolute;top:5px;bottom:5px;width:5px;border-radius:3px;background:var(--ink)}
+.cell{flex:1;min-width:0;height:44px;border-radius:11px;background:var(--well);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:9.5px;color:var(--ink2)}
+.cell b{font-size:12.5px;color:var(--ink)}
+.cell.auto b{color:var(--accInk)}
+.plate{flex:1;height:52px;border-radius:12px;border:2px solid var(--ink);display:flex;align-items:center;overflow:hidden;background:var(--card)}
+.plate i{width:30px;align-self:stretch;background:#1d4ed8}
+.plate b{flex:1;text-align:center;font:600 22px/1 "JetBrains Mono",monospace;letter-spacing:.12em;color:var(--ink2)}
+</style>
+</helmet>
+<div class="ev" style="{{vars}}">
+
+<!-- ============ THE TOP: the same component on every page ============ -->
+<div class="hd" style="{{hd.box}}">
+  <div class="layer" style="{{hd.sky}}"></div>
+  <div class="layer" style="{{hd.glow}}"></div>
+  <div class="orb" style="{{hd.orb}}"></div>
+  <img src="{{hd.img}}" alt="" style="{{hd.crop}}">
+  <div class="layer" style="{{hd.veil}}"></div>
+  <div class="fade" style="{{hd.fade}}"></div>
+</div>
+<div class="brand">
+  <svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="11" fill="none" stroke="currentColor" stroke-opacity=".25" stroke-width="3.5"/><path d="M14 3A11 11 0 0 1 25 14" fill="none" style="stroke: var(--acc)" stroke-width="3.5" stroke-linecap="round"/><path d="M15 8l-5 7h4l-1 5 5-7h-4z" style="fill: var(--acc)"/></svg>
+  <b>EV Planner</b>
+  <button class="avatar" aria-label="Profil" onClick="{{go.profil}}">C</button>
+</div>
+<div class="{{hd.ttlClass}}">
+  <sc-if value="{{hd.back}}" hint-placeholder-val="{{false}}">
+    <button class="rnd glass" aria-label="Tilbage" onClick="{{go.biler}}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
+  </sc-if>
+  <div>
+    <sc-if value="{{hd.over}}" hint-placeholder-val="{{false}}"><span class="lab">{{hd.over}}</span></sc-if>
+    <h1 class="disp">{{hd.title}}</h1>
+    <p class="ln num">{{hd.line}}</p>
+  </div>
+</div>
+
+<!-- ============ FORSIDE ============ -->
+<sc-if value="{{is.forside}}" hint-placeholder-val="{{true}}">
+<div class="body" style="top: 470px">
+  <div class="card">
+    <div class="row"><span class="lab grow">I nat · søn 22/11</span><button class="pill auto" onClick="{{go.insight}}">✦ Insight styrer</button></div>
+    <h2 class="disp" style="font-size: 23px; line-height: 1.12">Tesla lader <span class="acc">02–05</span> til 80 %.</h2>
+    <p class="soft" style="font-size: 13px">Mercedes har nok til tirsdag.</p>
+    <sc-for list="{{cars}}" as="c" hint-placeholder-count="2">
+      <div class="row"><i class="dot" style="{{c.dot}}"></i><span style="width: 74px; font-weight: 600; font-size: 13px">{{c.short}}</span><div class="bar grow"><i class="plan" style="{{c.planBar}}"></i><i style="{{c.socBar}}"></i></div><b class="num" style="width: 40px; text-align: right; font-size: 13px">{{c.soc}} %</b></div>
+    </sc-for>
+    <div>
+      <div class="strip"><sc-for list="{{prices}}" as="p" hint-placeholder-count="24"><i style="{{p.s}}"></i></sc-for></div>
+      <div class="ticks"><span>nu</span><span>18</span><span>00</span><span>06</span><span>12</span></div>
+    </div>
+  </div>
+  <div class="card"><div class="row"><span class="h grow">Næste afgange</span><span class="soft" style="font-size: 12.5px">man 23/11</span></div></div>
+</div>
+</sc-if>
+
+<!-- ============ HUSET ============ -->
+<sc-if value="{{is.huset}}" hint-placeholder-val="{{false}}">
+<svg width="390" height="600" viewBox="0 0 390 600" style="position: absolute; left: 0; top: 0; pointer-events: none; stroke: var(--ink2)" aria-hidden="true" fill="none" stroke-width="1.2" stroke-linecap="round">
+  <path d="M150 330L135 377"/><path d="M308 326V352"/><path d="M70 452V404"/><path d="M186 468L130 430"/>
+  <circle cx="134" cy="380" r="3" style="fill: var(--acc)" stroke="none"/><circle cx="308" cy="355" r="3" style="fill: var(--mid)" stroke="none"/><circle cx="70" cy="401" r="3" style="fill: var(--b)" stroke="none"/><circle cx="129" cy="429" r="3" style="fill: var(--acc)" stroke="none"/>
+</svg>
+<span class="badge num" style="left: 96px; top: 300px"><i class="dot" style="background: var(--acc)"></i>Lader · 11 kW</span>
+<span class="badge num" style="left: 258px; top: 296px"><i class="dot" style="background: var(--mid)"></i>Hus · 1,1 kW</span>
+<span class="badge num" style="left: 16px; top: 250px"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" style="stroke: var(--accInk)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v15M6 13l6 6 6-6"/></svg>Net · 12,1 kW</span>
+<span class="badge num" style="left: 16px; top: 452px"><i class="dot" style="background: var(--b)"></i>Mercedes · 30 %</span>
+<span class="badge num" style="left: 150px; top: 468px"><i class="dot" style="background: var(--acc)"></i>Tesla · 50 % · lader</span>
+<button class="rnd glass" aria-label="Flyt ting i billedet" style="position: absolute; right: 16px; top: 120px; color: var(--ink)"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4zM13 7l4 4"/></svg></button>
+<div class="body" style="top: 516px">
+  <div class="card" style="flex-direction: row; gap: 8px; padding: 10px">
+    <div class="tile"><span class="lab">Net</span><b class="num">12,1 kW</b><span class="soft" style="font-size: 11.5px">køber</span></div>
+    <div class="tile"><span class="lab">Hus</span><b class="num">1,1 kW</b><span class="soft" style="font-size: 11.5px">som typisk</span></div>
+    <div class="tile"><span class="lab">Biler</span><b class="num acc">11 kW</b><span class="soft" style="font-size: 11.5px">Tesla</span></div>
+  </div>
+  <div class="card">
+    <div class="row"><span class="h grow">I dag</span><span class="num soft" style="font-size: 12.5px">18,4 kWh · 41,20 kr.</span></div>
+    <div class="strip" style="height: 64px"><sc-for list="{{today}}" as="p" hint-placeholder-count="24"><i style="{{p.s}}"></i></sc-for></div>
+    <div class="ticks"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div>
+    <div class="row" style="font-size: 12.5px"><i class="dot" style="background: var(--acc)"></i><span class="grow">Heraf bilerne</span><b class="num">9,6 kWh · 18,80 kr.</b></div>
+  </div>
+</div>
+</sc-if>
+
+<!-- ============ BILER ============ -->
+<sc-if value="{{is.biler}}" hint-placeholder-val="{{false}}">
+<div class="body" style="top: 236px">
+  <div class="row" style="gap: 10px; align-items: stretch">
+    <sc-for list="{{cars}}" as="c" hint-placeholder-count="2">
+      <button class="glass grow" style="border-radius: 20px; padding: 13px 14px; display: flex; flex-direction: column; gap: 7px" onClick="{{c.open}}">
+        <span class="row" style="gap: 7px"><i class="dot" style="{{c.dot}}"></i><span class="grow" style="font-weight: 600; font-size: 13px">{{c.name}}</span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></span>
+        <b class="disp num" style="font-size: 30px; line-height: 1">{{c.soc}} %</b>
+        <span class="bar"><i class="plan" style="{{c.planBar}}"></i><i style="{{c.socBar}}"></i></span>
+        <span class="num" style="{{c.noteStyle}}">{{c.note}}</span>
+      </button>
+    </sc-for>
+  </div>
+  <div class="card">
+    <div class="row"><span class="lab grow">I nat · søn 22/11</span><span class="pill auto num">1,96 kr. · nattens pris</span></div>
+    <h2 class="disp" style="font-size: 21px; line-height: 1.14">Tesla lader <span class="acc">02–05</span> til klar kl. 07.00.</h2>
+    <div>
+      <div class="strip"><sc-for list="{{prices}}" as="p" hint-placeholder-count="24"><i style="{{p.s}}"></i></sc-for></div>
+      <div class="ticks"><span>nu</span><span>18</span><span>00</span><span>06</span><span>12</span></div>
+    </div>
+    <div class="row well" style="padding: 10px 12px; font-size: 12.5px"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 7h11l-3-3M17 17H6l3 3"/></svg><span class="grow">Skift ikke bil 21–07 · Tesla har stikket</span><span class="rnd" style="width: 24px; height: 24px; background: var(--card); font-weight: 700">?</span></div>
+  </div>
+  <div class="card">
+    <div class="row"><span class="h grow">Bilernes uge</span><span class="pill auto">✦ Auto</span></div>
+    <sc-for list="{{week}}" as="w" hint-placeholder-count="2">
+      <div class="row" style="gap: 4px"><i class="dot" style="{{w.dot}}"></i><sc-for list="{{w.cells}}" as="d" hint-placeholder-count="7"><span class="{{d.cls}}"><span>{{d.t}}</span><b class="num">{{d.p}}</b></span></sc-for></div>
+    </sc-for>
+  </div>
+</div>
+</sc-if>
+
+<!-- ============ BILENS SIDE ============ -->
+<sc-if value="{{is.bil}}" hint-placeholder-val="{{false}}">
+<div class="body" style="top: 236px">
+  <div class="seg glass"><span class="on">Nu</span><span>Regler</span><span>Historik</span></div>
+  <div class="card">
+    <div class="row" style="align-items: flex-start"><div class="grow"><span class="lab">Næste afgang</span><h2 class="disp num" style="font-size: 27px; margin-top: 8px">man kl. 07.00</h2><p class="soft num" style="font-size: 13px; margin-top: 3px">80 % · lader 02–05 · 14,70 kr.</p></div><span class="pill auto">✦ Auto · 80 %</span></div>
+    <div class="slider" role="img" aria-label="Batteri 50 %, mål 80 %"><i class="now" style="width: 50%"></i><i class="add" style="left: 50%; width: 30%"></i><i class="knob" style="left: 79%"></i></div>
+    <div class="row num" style="font-size: 12.5px; justify-content: space-between"><span><b>50 %</b> nu</span><span class="acc">+18 kWh</span><span>mål <b>80 %</b></span></div>
+    <div class="seg in"><span class="on">Smart</span><span>Lad nu</span><span>Pause</span></div>
+  </div>
+  <div class="card">
+    <div class="row"><span class="h grow">Afgange</span><span class="soft" style="font-size: 12.5px">Ugeplan</span></div>
+    <sc-for list="{{deps}}" as="d" hint-placeholder-count="2">
+      <div class="lrow"><span class="ic num" style="flex-direction: column; font: 700 10px/1.1 Inter; display: flex; justify-content: center; align-items: center">{{d.wd}}<b style="font-size: 15px">{{d.day}}</b></span><span class="grow"><b class="num" style="display: block; font-size: 14px">kl. {{d.time}}</b><span class="soft" style="font-size: 12px">{{d.sub}}</span></span><span class="{{d.pill}}">{{d.pct}}</span></div>
+    </sc-for>
+  </div>
+</div>
+</sc-if>
+
+<!-- ============ LÆRING ============ -->
+<sc-if value="{{is.laering}}" hint-placeholder-val="{{false}}">
+<div class="body" style="top: 236px">
+  <div class="seg glass"><span class="on">Kørsel</span><span>Priser</span><span>Ladning</span><span>Lært</span></div>
+  <div class="card">
+    <div class="row"><span class="h grow">Hvornår bilerne sættes til</span><span class="rnd" style="width: 26px; height: 26px; background: var(--well); font-weight: 700; font-size: 12px">?</span></div>
+    <svg width="100%" height="92" viewBox="0 0 326 92" preserveAspectRatio="none" role="img" aria-label="Tesla sættes oftest til om natten, Mercedes om aftenen">
+      <path d="M0 62C14 60 20 14 34 16S52 40 70 42 96 50 112 74 150 78 170 78 250 80 270 74 296 30 326 28V92H0Z" style="fill: var(--acc)" fill-opacity=".16"/>
+      <path d="M0 62C14 60 20 14 34 16S52 40 70 42 96 50 112 74 150 78 170 78 250 80 270 74 296 30 326 28" fill="none" style="stroke: var(--acc)" stroke-width="2.4" vector-effect="non-scaling-stroke"/>
+      <path d="M0 72C30 72 40 82 60 82S110 84 130 70 170 84 200 82 250 60 270 62 300 80 326 70" fill="none" style="stroke: var(--b)" stroke-width="2.4" vector-effect="non-scaling-stroke"/>
+      <path d="M186 0V92" style="stroke: var(--ink2)" stroke-dasharray="3 4" vector-effect="non-scaling-stroke"/>
+    </svg>
+    <div class="ticks" style="margin-top: 0"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div>
+  </div>
+  <div class="card">
+    <div class="row"><span class="lab grow">90 dage · Tesla Model 3</span></div>
+    <div class="row" style="align-items: flex-end"><b class="disp num grow" style="font-size: 38px; line-height: .95">5.529 <span style="font-size: 15px" class="soft">km</span></b><span class="num" style="text-align: right; font-size: 12.5px"><b style="font-size: 17px">17,4</b> kWh/100 km</span></div>
+    <div class="strip" style="height: 46px; gap: 5px"><sc-for list="{{weeks}}" as="p" hint-placeholder-count="13"><i style="{{p.s}}"></i></sc-for></div>
+  </div>
+</div>
+</sc-if>
+
+<!-- ============ GÆST ============ -->
+<sc-if value="{{is.gaest}}" hint-placeholder-val="{{false}}">
+<div class="body" style="top: 236px">
+  <div class="card glass" style="gap: 14px">
+    <span class="lab">Gæstebil</span>
+    <div class="row"><div class="plate"><i></i><b>AB 12 345</b></div><span class="btn ghost" style="width: 92px; height: 52px">Slå op</span></div>
+    <div class="row"><span class="grow" style="font-weight: 600">Batteri</span><span class="rnd" style="background: var(--well); font-weight: 700">−</span><b class="num" style="width: 86px; text-align: center">70,5 kWh</b><span class="rnd" style="background: var(--well); font-weight: 700">+</span></div>
+  </div>
+  <div class="card">
+    <div class="row" style="align-items: flex-end"><div class="grow"><span class="lab">Forslag · klar kl. 07.00</span><b class="disp num" style="display: block; font-size: 36px; line-height: 1; margin-top: 9px">75,23 kr.</b></div><span class="pill auto num">sparer 15,23 kr.</span></div>
+    <div>
+      <div class="strip"><sc-for list="{{prices}}" as="p" hint-placeholder-count="24"><i style="{{p.s}}"></i></sc-for></div>
+      <div class="ticks"><span>nu</span><span>18</span><span>00</span><span>06</span><span>12</span></div>
+    </div>
+    <div class="row num soft" style="font-size: 12.5px; justify-content: space-between"><span>01.30–05.00</span><span>38,5 kWh</span><span>1,95 kr./kWh</span></div>
+    <span class="btn">Start gæstens plan</span>
+  </div>
+</div>
+</sc-if>
+
+<!-- ============ DOCK + QUICK BUTTON ============ -->
+<nav class="dock glass" aria-label="Sider">
+  <sc-for list="{{tabs}}" as="t" hint-placeholder-count="5">
+    <button class="{{t.cls}}" onClick="{{t.go}}"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{t.d}}"/></svg>{{t.label}}</button>
+  </sc-for>
+</nav>
+<button class="fab" aria-label="Hurtigt" onClick="{{go.quick}}"><svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8z"/></svg></button>
+
+<!-- ============ SHEETS: one anatomy (grab, title, Færdig) ============ -->
+<sc-if value="{{sheet.any}}" hint-placeholder-val="{{false}}"><button class="scrim" aria-label="Luk" onClick="{{go.close}}"></button></sc-if>
+
+<sc-if value="{{sheet.mere}}" hint-placeholder-val="{{false}}">
+<section class="sheet" aria-label="Mere">
+  <i class="grab"></i>
+  <div class="row"><h2 class="h grow" style="font-size: 20px">Mere</h2><button class="done" onClick="{{go.close}}">Færdig</button></div>
+  <button class="lrow" onClick="{{go.gaest}}"><span class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM3 20c1-4 4-6 7-6s6 2 7 6M19 8v6M16 11h6"/></svg></span><span class="grow"><b style="display: block">Gæst</b><span class="soft" style="font-size: 12.5px">Planlæg en gæsts opladning</span></span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+  <div class="lrow"><span class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7M3 4v4h4M12 7v5l3 2"/></svg></span><span class="grow"><b style="display: block">Historik</b><span class="soft num" style="font-size: 12.5px">November · 412 kWh · 806 kr.</span></span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></div>
+  <div class="lrow"><span class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4V2M12 22v-2M4 12H2M22 12h-2M5.6 5.6 4.2 4.2M19.8 19.8l-1.4-1.4M5.6 18.4l-1.4 1.4M19.8 4.2l-1.4 1.4M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0z"/></svg></span><span class="grow"><b style="display: block">Husets døgn</b><span class="soft" style="font-size: 12.5px">Et døgn i huset, time for time</span></span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></div>
+</section>
+</sc-if>
+
+<sc-if value="{{sheet.quick}}" hint-placeholder-val="{{false}}">
+<section class="sheet" aria-label="Hurtigt">
+  <i class="grab"></i>
+  <div class="row"><h2 class="h grow" style="font-size: 20px">Hurtigt</h2><button class="done" onClick="{{go.close}}">Færdig</button></div>
+  <div class="seg in"><span class="on">Tesla · 50 %</span><span>Mercedes · 30 %</span><span>Begge</span></div>
+  <div class="row" style="gap: 8px">
+    <div class="tile" style="background: var(--acc); color: var(--onAcc)"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8z"/></svg><b>Lad nu</b><span style="font-size: 11.5px">til 80 %</span></div>
+    <div class="tile"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M10 13.5V5a2 2 0 1 1 4 0v8.5a4 4 0 1 1-4 0z"/></svg><b>Klima</b><span class="soft" style="font-size: 11.5px">slukket</span></div>
+    <div class="tile"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 21a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM12 9v4l3 2M9 2h6"/></svg><b>Klar kl.</b><span class="soft num" style="font-size: 11.5px">man 07.00</span></div>
+  </div>
+  <div class="slider" role="img" aria-label="Lad nu til 80 %"><i class="now" style="width: 50%"></i><i class="add" style="left: 50%; width: 30%"></i><i class="knob" style="left: 79%"></i></div>
+  <div class="row num" style="font-size: 12.5px; justify-content: space-between"><span><b>50 %</b> nu</span><span class="soft">klar ca. 15.40 · 18 kWh</span><span>til <b>80 %</b></span></div>
+  <div class="seg in"><span class="on">Planens mål</span><span>100 %</span><span>+1 time</span></div>
+</section>
+</sc-if>
+
+<sc-if value="{{sheet.profil}}" hint-placeholder-val="{{false}}">
+<section class="sheet" aria-label="Profil">
+  <i class="grab"></i>
+  <div class="row"><span class="avatar" style="width: 46px; height: 46px; font-size: 17px">C</span><span class="grow"><b class="h" style="display: block">Christian</b><span class="soft" style="font-size: 12.5px">Administrator</span></span><button class="done" onClick="{{go.close}}">Færdig</button></div>
+  <button class="lrow" onClick="{{go.udseende}}"><span class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21a9 9 0 1 1 9-9c0 2-1.5 3-3 3h-2a2 2 0 0 0-1 3.7c.6.4.4 2.3-3 2.3zM7.5 11h.01M10.5 7h.01M15 7.5h.01"/></svg></span><span class="grow"><b style="display: block">Udseende</b><span class="soft" style="font-size: 12.5px">{{themeName}} · følger solen</span></span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+  <sc-for list="{{profRows}}" as="r" hint-placeholder-count="4">
+    <div class="lrow"><span class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{r.d}}"/></svg></span><span class="grow"><b style="display: block">{{r.t}}</b><span class="soft" style="font-size: 12.5px">{{r.s}}</span></span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></div>
+  </sc-for>
+</section>
+</sc-if>
+
+<sc-if value="{{sheet.udseende}}" hint-placeholder-val="{{false}}">
+<section class="sheet" aria-label="Udseende">
+  <i class="grab"></i>
+  <div class="row"><h2 class="h grow" style="font-size: 20px">Udseende</h2><button class="done" onClick="{{go.close}}">Færdig</button></div>
+  <span class="lab">Tema</span>
+  <div class="row" style="gap: 4px; align-items: stretch">
+    <sc-for list="{{themes}}" as="t" hint-placeholder-count="5">
+      <button class="{{t.cls}}" onClick="{{t.pick}}" aria-pressed="{{t.on}}"><span style="{{t.sw}}"><i style="{{t.dotS}}"></i></span>{{t.name}}</button>
+    </sc-for>
+  </div>
+  <span class="lab">Lys</span>
+  <div class="seg in"><sc-for list="{{lights}}" as="l" hint-placeholder-count="3"><button class="{{l.cls}}" style="flex: 1; height: 36px; border-radius: 12px; font-size: 13px; font-weight: 600; text-align: center" onClick="{{l.pick}}">{{l.name}}</button></sc-for></div>
+  <span class="lab">Layout</span>
+  <div class="seg in"><span class="on">Futuristic</span><span>Classic</span></div>
+  <div class="lrow"><span class="grow"><b style="display: block">Højtidspynt</b><span class="soft" style="font-size: 12.5px">Jul, påske, fødselsdage</span></span><span class="sw on"><i></i></span></div>
+</section>
+</sc-if>
+
+<sc-if value="{{sheet.insight}}" hint-placeholder-val="{{false}}">
+<section class="sheet" aria-label="Insight">
+  <i class="grab"></i>
+  <div class="row"><span class="ic" style="background: var(--acc); color: var(--onAcc)"><svg width="20" height="20" viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1 7.2 4.8 11 6 7.2 7.2 6 11 4.8 7.2 1 6 4.8 4.8Z" fill="currentColor"/></svg></span><span class="grow"><b class="h" style="display: block">Insight styrer</b><span class="soft" style="font-size: 12.5px">Lært af 34 opladninger</span></span><span class="sw on"><i></i></span><button class="done" onClick="{{go.close}}">Færdig</button></div>
+  <div class="row" style="gap: 8px">
+    <div class="tile"><span class="lab">Kender jer</span><b class="num">86 %</b></div>
+    <div class="tile"><span class="lab">Typisk dag</span><b class="num">11 kWh</b></div>
+    <div class="tile"><span class="lab">Sparet 30 d.</span><b class="num acc">212 kr.</b></div>
+  </div>
+  <div class="well">
+    <div class="row" style="margin-bottom: 10px"><b class="grow" style="font-size: 13px">Typisk kørsel pr. ugedag</b><span class="soft" style="font-size: 11.5px">højere = mere kørsel</span></div>
+    <div class="strip" style="height: 44px; gap: 8px"><sc-for list="{{wdays}}" as="p" hint-placeholder-count="7"><i style="{{p.s}}"></i></sc-for></div>
+    <div class="ticks"><span>M</span><span>T</span><span>O</span><span>T</span><span>F</span><span>L</span><span>S</span></div>
+  </div>
+  <sc-for list="{{cars}}" as="c" hint-placeholder-count="2">
+    <div class="lrow"><i class="dot" style="{{c.dot}}"></i><b style="width: 78px">{{c.short}}</b><span class="grow soft num" style="font-size: 12.5px">{{c.plan}}</span><span class="pill auto num">✦ {{c.target}} %</span></div>
+  </sc-for>
+</section>
+</sc-if>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["nordlys","sand","grafit","fjord","skumring"],"default":"__THEME__"},"light":{"editor":"enum","options":["day","night"],"default":"__LIGHT__"},"screen":{"editor":"enum","options":["forside","huset","biler","bil","laering","gaest","mere","quick","profil","udseende","insight"],"default":"__SCREEN__"},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const IMG = {
+      nordlys: { day: '/_blob/4c9c925553c16a7b5c7f2244e3910b6e', night: '/_blob/bd496912d037e7e72b19c40763175b77' },
+      sand: { day: '/_blob/b1a097d524c7cf8908e878eb5048823e', night: '/_blob/deaee230ff3ecaf748dd138577b4e0f3' },
+      grafit: { day: '/_blob/370f437850c9a0a5fe7b1a2fc3a06d0d', night: '/_blob/27be775813cf8a935c2d8fc10ed655a4' },
+      fjord: { day: '/_blob/69a0c0e2b836bf65f7002a4e55207999', night: '/_blob/1ee4a5932168a41c268c60d0ea531c0f' },
+      skumring: { day: '/_blob/f756a273dd49c1b3746ad7caf73c8b68', night: '/_blob/b304d279669b370848c2a071641ae7e7' },
+    };
+    // page, card, well, line, line2, ink, ink2, acc, accInk, onAcc, b, title, sky[3], glow, radius
+    const T = {
+      nordlys: { name: 'Nordlys', r: 24,
+        day: ['#eef2f6', '#ffffff', '#eef2f7', 'rgba(14,27,44,.10)', 'rgba(14,27,44,.22)', '#0e1b2c', '#4a5a6d', '#087f5b', '#087f5b', '#ffffff', '#5b4bd6', '#0e1b2c', ['#cbd9e8', '#dfe8f1', '#eaf0f5'], 'radial-gradient(70% 34% at 72% 10%, rgba(62,230,168,.30), transparent 70%), radial-gradient(60% 30% at 20% 4%, rgba(140,123,255,.18), transparent 70%)'],
+        night: ['#070d1a', '#0f1930', '#17233f', 'rgba(255,255,255,.09)', 'rgba(255,255,255,.22)', '#eef4ff', '#a3b1c9', '#3ee6a8', '#3ee6a8', '#04231a', '#a99bff', '#ffffff', ['#040817', '#0a1630', '#0b1428'], 'radial-gradient(80% 36% at 70% 8%, rgba(62,230,168,.34), transparent 70%), radial-gradient(60% 30% at 18% 14%, rgba(140,123,255,.26), transparent 70%)'] },
+      sand: { name: 'Sand', r: 28,
+        day: ['#f6efe4', '#fffaf1', '#f3e9d9', 'rgba(43,33,24,.12)', 'rgba(43,33,24,.26)', '#2b2118', '#665644', '#b8481f', '#a8401a', '#ffffff', '#5f6f2e', '#2b2118', ['#ead5b6', '#f1e3cd', '#f5ecdf'], 'radial-gradient(46% 26% at 78% 12%, rgba(255,176,96,.55), transparent 70%)'],
+        night: ['#15100b', '#221a12', '#2e2318', 'rgba(255,235,210,.10)', 'rgba(255,235,210,.24)', '#f6ecdf', '#bfae99', '#ff9a4d', '#ff9a4d', '#2b1403', '#c9d27a', '#fff3e3', ['#0f0a06', '#24170c', '#1b130c'], 'radial-gradient(90% 30% at 50% 58%, rgba(255,130,50,.26), transparent 70%)'] },
+      grafit: { name: 'Grafit', r: 16,
+        day: ['#f1f1f2', '#ffffff', '#efeff1', 'rgba(0,0,0,.12)', 'rgba(0,0,0,.28)', '#111113', '#55555c', '#c6f432', '#4a6100', '#141a00', '#e8502a', '#111113', ['#dcdce0', '#e9e9ec', '#f0f0f1'], 'none'],
+        night: ['#0a0a0b', '#151517', '#202024', 'rgba(255,255,255,.10)', 'rgba(255,255,255,.26)', '#f4f4f5', '#a8a8b0', '#c6f432', '#c6f432', '#141a00', '#ff7a59', '#ffffff', ['#050506', '#121215', '#0e0e10'], 'radial-gradient(70% 26% at 50% 60%, rgba(198,244,50,.10), transparent 70%)'] },
+      fjord: { name: 'Fjord', r: 22,
+        day: ['#e9f1f6', '#ffffff', '#ebf3f8', 'rgba(12,34,56,.10)', 'rgba(12,34,56,.24)', '#0c2238', '#45607a', '#0b6fb8', '#0a66aa', '#ffffff', '#0b8a8a', '#ffffff', ['#0f426b', '#2f78a8', '#bcd9ea'], 'radial-gradient(50% 24% at 76% 10%, rgba(255,255,255,.30), transparent 70%)'],
+        night: ['#051523', '#0b2136', '#123049', 'rgba(200,230,255,.10)', 'rgba(200,230,255,.26)', '#e9f5ff', '#9db6cc', '#38c6f4', '#38c6f4', '#03202c', '#5ee0c8', '#ffffff', ['#020c18', '#07223a', '#061b2e'], 'radial-gradient(70% 30% at 70% 10%, rgba(56,198,244,.22), transparent 70%)'] },
+      skumring: { name: 'Skumring', r: 26,
+        day: ['#f6eff4', '#fffafc', '#f2e7ef', 'rgba(42,23,48,.11)', 'rgba(42,23,48,.26)', '#2a1730', '#675270', '#c2255c', '#b01f52', '#ffffff', '#6f42c1', '#2a1730', ['#f2cdbf', '#e9cfe5', '#f3e7f1'], 'radial-gradient(44% 24% at 76% 14%, rgba(255,160,120,.6), transparent 70%)'],
+        night: ['#110a1b', '#1d122d', '#2a1a40', 'rgba(240,220,255,.10)', 'rgba(240,220,255,.26)', '#f6eaff', '#b9a5cc', '#ff5fa2', '#ff5fa2', '#2e0518', '#b79bff', '#ffffff', ['#0c0616', '#2b0f3f', '#1a0d29'], 'radial-gradient(90% 28% at 50% 56%, rgba(255,80,150,.26), transparent 70%)'] },
+    };
+    const S = this.state || {};
+    const theme = S.theme ?? this.props.theme ?? '__THEME__';
+    const light = S.light ?? this.props.light ?? '__LIGHT__';
+    const screen = S.screen ?? this.props.screen ?? '__SCREEN__';
+    const t = T[theme] || T.nordlys;
+    const night = light === 'night';
+    const [page, card, well, line, line2, ink, ink2, acc, accInk, onAcc, b, title, sky, glow] = night ? t.night : t.day;
+    const lo = night ? '#3ee08f' : '#0f8a5f', mid = night ? '#f5b94a' : '#b97509', hi = night ? '#ff7a6b' : '#c93838';
+    const vars = [
+      `--page:${page}`, `--card:${card}`, `--well:${well}`, `--line:${line}`, `--line2:${line2}`, `--ink:${ink}`, `--ink2:${ink2}`,
+      `--acc:${acc}`, `--accInk:${accInk}`, `--onAcc:${onAcc}`, `--b:${b}`, `--title:${title}`, `--lo:${lo}`, `--mid:${mid}`, `--hi:${hi}`,
+      `--accSoft:color-mix(in srgb, ${acc} ${night ? 20 : 16}%, transparent)`, `--accGlow:color-mix(in srgb, ${acc} 45%, transparent)`,
+      `--glass:color-mix(in srgb, ${card} ${night ? 62 : 70}%, transparent)`, `--gline:${night ? 'rgba(255,255,255,.14)' : 'rgba(255,255,255,.75)'}`,
+      `--r:${t.r}px`, `--sh:${night ? '0 10px 30px rgba(0,0,0,.35)' : '0 8px 24px rgba(20,30,50,.08)'}`,
+    ].join(';');
+
+    // which page lies under a sheet
+    const sheets = ['mere', 'quick', 'profil', 'udseende', 'insight'];
+    const base = sheets.includes(screen) ? (S.under || 'forside') : screen;
+    const big = base === 'forside' || base === 'huset';
+    const H = big ? 600 : 330;
+    const crop = { forside: [1, -135, 50], huset: [1.12, -141, 20], bil: [2.2, -262, -632] }[base] || [1.7, -90, -436];
+    const head = {
+      forside: ['Søndag 22. november · uge 47', night ? 'God aften' : 'God eftermiddag', night ? 'Tesla lader kl. 02. Mercedes har nok.' : 'Ingen lader lige nu. Næste: Tesla kl. 02.'],
+      huset: ['', 'Huset', 'Køber 12,1 kW · Tesla lader'],
+      biler: ['', 'Biler', 'Nu 2,20 kr. · billigst kl. 02'],
+      bil: ['', 'Tesla Model 3', 'Tilsluttet ved Garage'],
+      laering: ['', 'Læring', 'Lært af 34 opladninger'],
+      gaest: ['', 'Gæst', 'Nu 2,20 kr. · billigst kl. 02'],
+    }[base];
+    const hd = {
+      box: `height:${H}px`,
+      sky: `background:linear-gradient(180deg, ${sky[0]} 0px, ${sky[1]} ${Math.round(H * 0.4)}px, ${sky[2]} ${Math.round(H * 0.72)}px, ${page} ${H}px)`,
+      glow: `background:${glow}`,
+      orb: night
+        ? `background:transparent;box-shadow:inset -9px 4px 0 0 ${theme === 'grafit' ? '#e8e8ea' : '#ffe9b8'};opacity:.9`
+        : `background:radial-gradient(circle, #fff 0%, ${theme === 'fjord' ? '#fff6d8' : '#ffe2a8'} 55%, transparent 72%);opacity:${theme === 'grafit' ? 0 : 0.95}`,
+      img: (IMG[theme] || IMG.nordlys)[night ? 'night' : 'day'],
+      crop: `width:${620 * crop[0]}px;height:${600 * crop[0]}px;left:${crop[1]}px;top:${crop[2]}px`,
+      veil: big ? `background:linear-gradient(180deg, ${sky[0]} 0px, color-mix(in srgb, ${sky[0]} 82%, transparent) 110px, transparent 250px)` : `background:linear-gradient(90deg, color-mix(in srgb, ${sky[0]} 70%, transparent) 0px, transparent 190px)`,
+      fade: `height:${big ? 150 : 96}px;background:linear-gradient(180deg, transparent, ${page})`,
+      ttlClass: big ? 'ttl big' : 'ttl',
+      over: head[0], title: head[1], line: head[2], back: base === 'bil',
+    };
+
+    const set = (screenTo, under) => () => this.setState({ screen: screenTo, under: under ?? (sheets.includes(screenTo) ? base : undefined) });
+    const go = { profil: set('profil'), quick: set('quick'), udseende: set('udseende'), biler: set('biler'), gaest: set('gaest'), insight: set('insight'), close: set(base) };
+
+    const bar = (color, from, to) => `left:${from}%;width:${to - from}%;background:${color}`;
+    const cars = [
+      { id: 'tesla', name: 'Tesla Model 3', short: 'Tesla', soc: 50, target: 80, color: 'var(--acc)', note: 'lader 02–05 → 80 %', on: true, plan: '02–05 → 80 % · man 07.00' },
+      { id: 'merc', name: 'Mercedes EQB', short: 'Mercedes', soc: 30, target: 30, color: 'var(--b)', note: 'har nok til tirsdag', on: false, plan: 'venter · nok til tirsdag' },
+    ].map((c) => ({ ...c, dot: `background:${c.color}`, socBar: bar(c.color, 0, c.soc), planBar: bar(c.color, 0, c.target), noteStyle: `font-size:12px;font-weight:${c.on ? 600 : 500};color:${c.on ? 'var(--accInk)' : 'var(--ink2)'}`, open: set('bil') }));
+
+    const P = [2.2, 2.4, 2.7, 3.0, 2.9, 2.6, 2.3, 2.1, 1.9, 1.7, 1.5, 1.2, 1.0, 0.9, 1.1, 1.4, 1.8, 2.3, 2.6, 2.4, 2.1, 1.9, 2.0, 2.2];
+    const tier = (p) => (p < 1.45 ? 'var(--lo)' : p < 2.3 ? 'var(--mid)' : 'var(--hi)');
+    const prices = P.map((p, k) => ({ s: `height:${Math.round((p / 3) * 100)}%;background:${k >= 11 && k <= 13 ? 'var(--acc)' : tier(p)};opacity:${k >= 11 && k <= 13 ? 1 : 0.5}` }));
+    const U = [0.4, 0.3, 3.9, 3.8, 3.7, 0.4, 0.6, 1.1, 0.9, 0.5, 0.4, 0.5, 0.7, 0.6, 0.4, 0.5, 0.9, 1.6, 1.9, 1.4, 1.0, 0.8, 0.6, 0.4];
+    const today = U.map((u, k) => ({ s: `height:${Math.round((u / 4) * 100)}%;background:${k >= 2 && k <= 4 ? 'var(--acc)' : 'var(--ink2)'};opacity:${k > 13 ? 0.25 : k >= 2 && k <= 4 ? 1 : 0.55}` }));
+    const weeks = [52, 34, 6, 60, 74, 28, 40, 6, 30, 40, 68, 82, 48].map((v, k) => ({ s: `height:${v}%;border-radius:5px;background:var(--acc);opacity:${k === 12 ? 1 : 0.45}` }));
+    const wdays = [70, 55, 62, 58, 90, 30, 18].map((v) => ({ s: `height:${v}%;border-radius:5px;background:var(--acc);opacity:${0.35 + v / 140}` }));
+    const mk = (color, rows) => ({ dot: `background:${color}`, cells: rows.map(([tm, p, auto]) => ({ t: tm, p, cls: auto ? 'cell auto' : 'cell' })) });
+    const week = [
+      mk('var(--acc)', [['–', 'fri', 0], ['07.00', '✦80', 1], ['07.00', '✦72', 1], ['07.00', '✦70', 1], ['07.00', '✦76', 1], ['06.30', '90', 0], ['–', 'fri', 0]]),
+      mk('var(--b)', [['–', 'fri', 0], ['07.30', '✦30', 1], ['07.30', '✦64', 1], ['07.30', '✦58', 1], ['07.30', '✦60', 1], ['07.30', '✦62', 1], ['10.00', '80', 0]]),
+    ];
+    const deps = [
+      { wd: 'MAN', day: 23, time: '07.00', sub: 'hver mandag · lader 02–05', pct: '✦ ≈80 %', pill: 'pill auto num' },
+      { wd: 'TIR', day: 24, time: '07.00', sub: 'hver tirsdag · har nok', pct: '✦ ≈72 %', pill: 'pill auto num' },
+      { wd: 'FRE', day: 27, time: '06.30', sub: 'kun 27/11 · klima 21°', pct: 'Fast 90 %', pill: 'pill fill num' },
+    ];
+    const tabDefs = [
+      ['forside', 'Forside', 'M13 2 4 14h7l-1 8 9-12h-7l1-8z'],
+      ['huset', 'Huset', 'M3 11 12 4l9 7M5 10v10h14V10M10 20v-5h4v5'],
+      ['biler', 'Biler', 'M5 17h14v-5l-2-5H7l-2 5v5zM5 12h14M8 19v-2M16 19v-2'],
+      ['laering', 'Læring', 'M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 12 3z'],
+      ['mere', 'Mere', 'M5 12h.01M12 12h.01M19 12h.01'],
+    ];
+    const active = screen === 'mere' ? 'mere' : base === 'bil' ? 'biler' : base === 'gaest' ? 'mere' : base;
+    const tabs = tabDefs.map(([id, label, d]) => ({ label, d, cls: id === active ? 'on' : '', go: set(id) }));
+    const themes = Object.keys(T).map((id) => ({
+      name: T[id].name, on: id === theme, cls: id === theme ? 'swatch on' : 'swatch',
+      sw: `background:linear-gradient(135deg, ${T[id].day[12][1]} 0 50%, ${T[id].night[0]} 50% 100%);border:1px solid var(--line)`,
+      dotS: `background:${T[id].night[7]};box-shadow:22px 0 0 ${T[id].day[7]}`,
+      pick: () => this.setState({ theme: id }),
+    }));
+    const lights = [['sun', 'Følg solen', null], ['day', 'Dag', 'day'], ['night', 'Nat', 'night']].map(([id, name, val]) => {
+      const on = val === null ? S.light === undefined : S.light === val;
+      return { name, cls: on ? 'on' : '', pick: () => this.setState({ light: val === null ? undefined : val }) };
+    });
+    const profRows = [
+      { t: 'Beskeder', s: 'Aftenstatus kl. 20 · 2 slået til', d: 'M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10 21h4' },
+      { t: 'Højtider og mærkedage', s: 'Jul om 32 dage', d: 'M4 20l4-12 8 8-12 4zM14 4l1 3M19 9l-3 1M18 3l-2 3' },
+      { t: 'Indstillinger', s: 'Steder, priser, biler og ladere', d: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1' },
+      { t: 'Support', s: 'Hent supportfil', d: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01' },
+    ];
+    return {
+      vars, hd, go, cars, prices, today, weeks, wdays, week, deps, tabs, themes, lights, profRows, themeName: t.name,
+      is: { forside: base === 'forside', huset: base === 'huset', biler: base === 'biler', bil: base === 'bil', laering: base === 'laering', gaest: base === 'gaest' },
+      sheet: { any: sheets.includes(screen), mere: screen === 'mere', quick: screen === 'quick', profil: screen === 'profil', udseende: screen === 'udseende', insight: screen === 'insight' },
+    };
+  }
+}
+</script>
+</body>
+</html>
