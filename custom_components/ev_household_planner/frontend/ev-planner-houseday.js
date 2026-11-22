@@ -1091,14 +1091,15 @@ class EvPlannerHouseDay extends HTMLElement {
       this._paint();
       return;
     }
-    this._timer = setInterval(() => {
-      const t = Math.min(1, (Date.now() - start) / 1800);
+    // On the screen's own beat (2.5.0b59: a timer of its own made it stutter).
+    this._run((now) => {
+      const t = Math.min(1, (now - start) / 1800);
       const eased = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
       this._hour = target * eased;
       this._intro = t < 1;
       this._paint();
-      if (t >= 1) this._stopTimer();
-    }, 30);
+      return t < 1;
+    });
   }
 
   /* The flower is drawn at 360 px and made smaller where the page is narrower. */
@@ -1148,14 +1149,32 @@ class EvPlannerHouseDay extends HTMLElement {
       this._paint();
     };
     scrub.addEventListener("pointerdown", (ev) => { drag = true; this._stop(); scrub.setPointerCapture?.(ev.pointerId); move(ev); });
-    scrub.addEventListener("pointermove", (ev) => { if (drag) move(ev); });
+    // One picture per frame while the finger moves.
+    let pending = null;
+    scrub.addEventListener("pointermove", (ev) => {
+      if (!drag) return;
+      const first = !pending;
+      pending = ev;
+      if (first) requestAnimationFrame(() => { const e = pending; pending = null; if (e && drag) move(e); });
+    });
     const up = () => { drag = false; };
     scrub.addEventListener("pointerup", up);
     scrub.addEventListener("pointercancel", up);
   }
 
+  /* A step on every frame the screen draws, until it says it is done. */
+  _run(step) {
+    this._stopTimer();
+    const frame = () => {
+      if (!this.isConnected) { this._timer = null; return; }
+      if (step(Date.now())) this._timer = requestAnimationFrame(frame);
+      else this._timer = null;
+    };
+    this._timer = requestAnimationFrame(frame);
+  }
+
   _stopTimer() {
-    if (this._timer) clearInterval(this._timer);
+    if (this._timer) cancelAnimationFrame(this._timer);
     this._timer = null;
   }
 
@@ -1174,14 +1193,20 @@ class EvPlannerHouseDay extends HTMLElement {
     this._stop();
     this._playing = true;
     this._hour = 0;
-    this._timer = setInterval(() => {
-      const next = this._hour + 0.15;
+    const start = Date.now();
+    // The whole day in about eleven seconds, smoothly (it went in steps of 9 minutes).
+    this._run((now) => {
+      const next = ((now - start) / 11200) * 24;
       if (next >= 24) {
-        this._stop();
+        this._playing = false;
         this._hour = this._nowH;
-      } else this._hour = next;
+        this._paint();
+        return false;
+      }
+      this._hour = next;
       this._paint();
-    }, 70);
+      return true;
+    });
     this._paint();
   }
 

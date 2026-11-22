@@ -541,6 +541,7 @@ const TEXT = {
     all_ok: "Alt er klar", missing: "Noget mangler", is_charging: "{car} lader", is_plugged: "{car} er i kablet", none_charging: "Ingen lader",
     tier_lo: "billigt", tier_mid: "normalt", tier_hi: "dyrt", is_tier: "{price} er {tier}",
     st_charging: "lader", st_plugged: "i kablet", st_home: "hjemme", st_out: "ude",
+    n_charging: "lader nu → {pct} kl. {t}", n_charges: "lader {span} → {pct}", n_charges_plain: "lader {span}", n_ready: "klar {when} · {pct}", n_ready_plain: "klar {when}",
     d_charging: "lader nu", d_plugged: "i kablet, venter på billig strøm", d_home: "hjemme, ikke i kablet", d_out: "ude",
     ready: "Klar", short: "Mangler", trip_pct: "turen {pct}",
     s_charge: "Lader", s_charge_to: "Lader til {pct}", s_leaves: "Kører", s_with: "med {pct}", s_done: "færdig {t}",
@@ -566,6 +567,7 @@ const TEXT = {
     all_ok: "All ready", missing: "Something is short", is_charging: "{car} charges", is_plugged: "{car} is plugged in", none_charging: "Nothing charges",
     tier_lo: "cheap", tier_mid: "normal", tier_hi: "dear", is_tier: "{price} is {tier}",
     st_charging: "charging", st_plugged: "plugged in", st_home: "home", st_out: "out",
+    n_charging: "charging → {pct} at {t}", n_charges: "charges {span} → {pct}", n_charges_plain: "charges {span}", n_ready: "ready {when} · {pct}", n_ready_plain: "ready {when}",
     d_charging: "charging now", d_plugged: "plugged in, waiting for cheap power", d_home: "home, not plugged in", d_out: "out",
     ready: "Ready", short: "Short", trip_pct: "the trip {pct}",
     s_charge: "Charges", s_charge_to: "Charges to {pct}", s_leaves: "Leaves", s_with: "with {pct}", s_done: "done {t}",
@@ -589,6 +591,8 @@ const escH = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", 
 const WHEEL_CSS = `
   :host { display: block; position: relative; color: var(--x-ink, #f1f3ff); font-family: var(--x-text, Inter, system-ui, sans-serif); }
   canvas { display: block; width: 100%; touch-action: pan-y; cursor: grab; border-radius: 22px; -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 12%, #000 88%, transparent 100%); mask-image: linear-gradient(180deg, transparent 0, #000 12%, #000 88%, transparent 100%); }
+  /* Out to the card's edges (2.5.0b59: it was a card in the card): the panel says how far. */
+  :host([bleed]) canvas { width: calc(100% + 2 * var(--wheel-bleed, 0px)); margin: calc(-1 * var(--wheel-top, 0px)) calc(-1 * var(--wheel-bleed, 0px)) 4px; border-radius: var(--wheel-radius, 22px) var(--wheel-radius, 22px) 0 0; -webkit-mask-image: linear-gradient(180deg, #000 0, #000 80%, transparent 100%); mask-image: linear-gradient(180deg, #000 0, #000 80%, transparent 100%); }
   .scrub { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 10px; margin: 4px 2px 6px; }
   .scrub label { font: 600 10.5px/1 var(--x-mono, ui-monospace, monospace); letter-spacing: .1em; text-transform: uppercase; color: var(--x-soft, #9ba2c6); }
   .scrub input { width: 100%; accent-color: var(--x-acc, #ffb547); }
@@ -603,6 +607,20 @@ const WHEEL_CSS = `
   .pill b { font: 800 16px/1.1 var(--x-display, inherit); font-variant-numeric: tabular-nums; }
   .pill small { font-size: 11.5px; color: var(--x-soft, #9ba2c6); line-height: 1.25; }
   .pill[aria-pressed="true"] { border-color: var(--c); box-shadow: 0 0 0 1px var(--c); }
+  .pill.car { gap: 4px; padding: 12px 14px 12px; background: linear-gradient(160deg, color-mix(in srgb, var(--c) 14%, transparent), transparent 70%), var(--x-card2, rgba(255,255,255,.04)); }
+  .pill.car > i { display: none; }
+  .pill.car .pn { display: flex; align-items: center; gap: 6px; font: 700 12.5px/1.2 var(--x-text, Inter, system-ui, sans-serif); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pill.car .pn i { position: static; width: 8px; height: 8px; border-radius: 50%; background: var(--c); flex: none; }
+  .pill.car b { font-size: 24px; letter-spacing: -.02em; }
+  .pill.car .pbar { position: relative; height: 6px; border-radius: 3px; background: var(--x-well, rgba(255,255,255,.1)); margin: 2px 0 3px; }
+  .pill.car .pbar u { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; background: var(--c); }
+  .pill.car.on .pbar u { animation: pfill 2s ease-in-out infinite; }
+  @keyframes pfill { 0%, 100% { opacity: .75; } 50% { opacity: 1; } }
+  .pill.car .pbar s { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--x-ink, #fff); opacity: .8; }
+  .pill.car small { font-size: 12px; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .pill.car.on small { color: var(--c); }
+  .pill.car.out { border-style: dashed; }
+  .pill.car.out b, .pill.car.out .pbar { opacity: .55; }
   .box { margin-top: 12px; padding: 12px 14px; border-radius: 18px; background: var(--x-card2, rgba(255,255,255,.04)); border: 1px solid var(--x-line, rgba(214,222,255,.12)); }
   .box h3 { margin: 0 0 8px; font: 800 14px var(--x-display, inherit); }
   ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
@@ -775,8 +793,24 @@ class EvPlannerWheel extends HTMLElement {
     root.querySelector(".pills").innerHTML = pills.map((id) => this._pill(id, V)).join("");
     this._detail();
   }
+  /* What a car does next, in a few words: charging now, its next charge, its next departure. */
+  _next(c, V) {
+    if (!this._home(c, V)) return this._t("st_out");
+    const now = c.charges.find((x) => x.a <= V && x.b > V);
+    if (now) return this._t("n_charging", { pct: Number.isFinite(now.level) ? this._pct(now.level) : "–", t: this._tt(now.b) });
+    const next = c.charges.find((x) => x.a > V && x.a < V + 24);
+    if (next) return this._t(Number.isFinite(next.level) ? "n_charges" : "n_charges_plain", { span: this._span(next.a, next.b), pct: Number.isFinite(next.level) ? this._pct(next.level) : "" });
+    const d = c.deps.find((x) => x.h > V);
+    if (d) return this._t("n_ready", { when: this._when(d.h), pct: this._pct(this._level(c, d.h - .01)) });
+    return this._plugged(c, V) ? this._t("st_plugged") : this._t("st_home");
+  }
   _pill(id, V) {
     const m = this.m, c = m.cars.find((x) => x.id === id), now = V <= this.st.T + .05, H = m.house || {};
+    if (c && this.mode === "cars") {
+      // The car's own card under the disc (2.5.0b59): its name, its battery with the target, and what comes next.
+      const lv = clamp(this._level(c, V), 0, 100), tg = Number.isFinite(c.target) ? clamp(c.target, 0, 100) : null;
+      return `<button class="pill car${this._home(c, V) ? "" : " out"}${this._charging(c, V) ? " on" : ""}" type="button" data-id="${escH(id)}" style="--c:${this._colorOf(id)}" aria-pressed="${this.st.focus === id}"><span class="pn"><i></i>${escH(c.name)}</span><b>${escH(this._pct(lv))}</b><span class="pbar"><u style="width:${lv}%"></u>${tg !== null ? `<s style="left:${tg}%"></s>` : ""}</span><small>${escH(this._next(c, V))}</small></button>`;
+    }
     let val;
     if (c) val = [this._pct(this._level(c, V)), this._charging(c, V) ? this._t("st_charging") : !this._home(c, V) ? this._t("st_out") : this._plugged(c, V) ? this._t("st_plugged") : this._t("st_home")];
     else if (id === "sun") { const kw = now ? H.sun.kw ?? this._sunAt(V) : this._sunAt(V); val = [this._kw(kw || 0), (kw || 0) > .05 ? this._t("sun_on") : this._t("sun_off")]; }
@@ -1029,6 +1063,7 @@ class EvPlannerWheel extends HTMLElement {
       if (cableHere && !leaving && mine) W.cable([mine[0] + .1, mine[1] + .1, TOP + .7], r.port, this._charging(c, V) ? c.color : null, t, wx + wy + 3);
       st.hits.push([c.id, ...P(wx + dx, wy + dy, TOP + .7)]);
       c._top = P(wx + dx, wy + dy, TOP + 1.6);
+      c._base = P(wx + dx, wy + dy, TOP);
     });
     if (light.night) W.add(900, () => {
       for (const c of m.cars) {
@@ -1039,6 +1074,23 @@ class EvPlannerWheel extends HTMLElement {
       }
     });
     W.draw();
+    // Each car's battery over it, as a small gauge: the charge in the car's colour, a tick at its target (2.5.0b59).
+    m.cars.forEach((c) => {
+      if (!c._base) return;
+      // On the disc in front of the car, where nothing else is drawn.
+      const [x, y0] = c._base, y = y0 + 26, lv = clamp(this._level(c, V), 0, 100), R0 = 13;
+      const a0 = -Math.PI / 2, col = c.color, on = this._charging(c, V);
+      ctx.save();
+      ctx.globalAlpha = (this._home(c, V) ? 1 : .55) * dimOf(c.id) * fade(c.id);
+      ctx.fillStyle = "rgba(10,13,30,.88)"; ctx.beginPath(); ctx.arc(x, y, R0 + 5, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = "rgba(255,255,255,.14)"; ctx.lineWidth = 3.5; ctx.beginPath(); ctx.arc(x, y, R0, 0, Math.PI * 2); ctx.stroke();
+      ctx.strokeStyle = col; ctx.lineCap = "round"; if (on && !reduce) { ctx.shadowColor = col; ctx.shadowBlur = 8 + 4 * Math.sin(t * .006); }
+      ctx.beginPath(); ctx.arc(x, y, R0, a0, a0 + (Math.max(lv, 1) / 100) * Math.PI * 2); ctx.stroke(); ctx.shadowBlur = 0;
+      if (Number.isFinite(c.target)) { const a = a0 + (clamp(c.target, 0, 100) / 100) * Math.PI * 2; ctx.strokeStyle = "#fff"; ctx.lineWidth = 2; ctx.lineCap = "butt"; ctx.beginPath(); ctx.moveTo(x + Math.cos(a) * (R0 - 4), y + Math.sin(a) * (R0 - 4)); ctx.lineTo(x + Math.cos(a) * (R0 + 4), y + Math.sin(a) * (R0 + 4)); ctx.stroke(); }
+      ctx.fillStyle = "#fff"; ctx.font = "800 10px 'Schibsted Grotesk', Inter, sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.fillText(`${Math.round(lv)}`, x, y + .5);
+      ctx.restore();
+    });
     if (live && live._top && !reduce) {
       const [x, y] = live._top;
       for (let i = 0; i < 6; i++) { const k = (t * .0006 + i / 6) % 1; ctx.fillStyle = css(hexRgb(live.color), 1 - k); ctx.beginPath(); ctx.arc(x - 18 + i * 7, y - k * 26, 1.8, 0, Math.PI * 2); ctx.fill(); }

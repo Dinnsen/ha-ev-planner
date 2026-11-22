@@ -2,6 +2,25 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
+## [2.5.0b59] - 2026-11-22
+
+### Changed
+- **Biler's top: the cars are the picture's own.** Each car stands in the top with its name, its battery and a few words (charging, its next charge, out), and the whole car is a button to its page. The list of cars under the top is gone. A car that is out is drawn as an empty, dashed place with only a shadow of the car (it was a pale car in a white haze).
+- **Learning's top shows what EV Planner has learned:** when each car is usually plugged in, hour by hour, in the car's colour, with how many charges it has learned from. It showed the day's prices without saying so.
+- **Forside's wheel fills its card** (it was a card in the card). Each car has a small gauge on the disc in front of it with its battery and a tick at its target, and the cards under the wheel say the car's battery with a bar and its target, and what comes next: "lader 02–04 → 80 %", "klar i morgen 07.00 · 80 %", "ude".
+- **The clouds sail slowly across the sky**, behind the house, and are softer. They stand still for those who ask for less motion.
+- **The week plan's picker (Ugeplan, Morgen …) is under Smart, Lad nu and Pause** on a car's page.
+- **Quick menu, Klar kl.:** a picker under I dag and I morgen: an own time, the week plan, or one of the departures (Morgen, Middag …).
+- **Quick menu, Klima:** says "ude" when the car is out.
+
+### Fixed
+- **The quick menu jumped and seemed to load** at every tap and every update: it was built anew, its backdrop faded in again, and its three tiles had each their own height. It now stays, only what changed is drawn again, and it has one height.
+- **Huset jumped and its labels popped up again** at every update: the house was drawn anew. It is now kept, and only its labels are brought up to date.
+- **Huset's labels were behind the lamp posts and under the fade** at the bottom, so they could not be read. They are now over both, and the fade is drawn under them.
+- **The lamp posts stood in front of the cars**, and the road could be drawn off from the drive when Huset's picture changed its size after it was drawn. The lamps keep clear of the drive as it is seen, and the street is drawn again where the house's picture has settled. Huset's camera goes to the house's labelled things, so a house that lies to one side does not cut off its cars.
+- **A white haze on Biler and Learning by day** on a dark page: the white veil from the left and the white landscape. They now take the page's own colour.
+- **Husets døgn stuttered:** its play and its start ran on a timer of their own in steps. They now follow the screen's frames.
+
 ## [2.5.0b58] - 2026-11-22
 
 ### Added

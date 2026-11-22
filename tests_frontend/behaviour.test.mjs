@@ -196,18 +196,18 @@ test("with a preset as the next departure, the battery's handle sets that preset
   await withPanel(state, { size: PHONE }, async ({ page, tap, read, calls, waitForCall }) => {
     await tap('.tabs button[data-tab="cars"]');
     // The cars first on Biler, each row a button to its page (Frank, 2.5.0b57).
-    const first = await page.evaluate(() => [...window.harness.panel.shadowRoot.querySelectorAll(".x-cars > *")].filter((el) => !el.classList.contains("x-issue"))[0]?.className);
-    assert.match(first, /x-fcars/);
-    await tap('.x-fcars .x-frow[data-id="tesla_model_y"]');
+    // In the top's picture since 2.5.0b59.
+    assert.ok(await page.evaluate(() => window.harness.panel.shadowRoot.querySelector('.x-top .x-artcars .x-artcar[data-id="tesla_model_y"]')));
+    await tap('.x-artcars .x-artcar[data-id="tesla_model_y"]');
     await page.waitForFunction(() => window.harness.panel.shadowRoot.querySelector(".car-page.view-now .x-deps-body .x-wkstrip"));
-    // The selector over the week plan, and Afgange before the prices.
+    // The selector under Smart, Lad nu and Pause (2.5.0b59), and Afgange before the prices.
     const order = await page.evaluate(() => {
       const root = window.harness.panel.shadowRoot;
-      const card = [...root.querySelector(".x-deps").children].map((el) => el.className);
+      const hero = [...root.querySelector(".x-modes").parentNode.children].map((el) => el.className);
       const side = [...root.querySelector(".x-side").children].map((el) => el.className);
-      return { card, side };
+      return { hero, side };
     });
-    assert.ok(order.card.findIndex((c) => c.includes("x-gobox")) < order.card.findIndex((c) => c.includes("x-deps-body")), JSON.stringify(order.card));
+    assert.equal(order.hero.findIndex((c) => c.includes("x-gobox")), order.hero.findIndex((c) => c.includes("x-modes")) + 1, JSON.stringify(order.hero));
     assert.ok(order.side.findIndex((c) => c.includes("x-deps")) < order.side.findIndex((c) => c.includes("x-price")), JSON.stringify(order.side));
     assert.match(await read(".x-paused"), /off until/);
     assert.ok(await page.evaluate(() => window.harness.panel.shadowRoot.querySelectorAll(".x-wk.skip").length) >= 1, "the departures before it are off");
@@ -229,9 +229,9 @@ test("a car at home whose charger does not answer is shown at home, and says so"
   Object.assign(v, { home: true, connected: true, elsewhere: false, charger_down: true });
   await withPanel(state, { size: PHONE }, async ({ page, tap, read }) => {
     await tap('.tabs button[data-tab="cars"]');
-    assert.match(await read('.x-fcars .x-frow[data-id="tesla_model_y"] small'), /charger does not answer/);
+    assert.match(await read('.x-artcars .x-artcar[data-id="tesla_model_y"] small'), /charger does not answer/);
     assert.match(await read(".x-issue"), /does not answer/);
-    await tap('.x-fcars .x-frow[data-id="tesla_model_y"]');
+    await tap('.x-artcars .x-artcar[data-id="tesla_model_y"]');
     await page.waitForFunction(() => window.harness.panel.shadowRoot.querySelector(".car-notes")?.textContent.includes("does not answer"));
   });
 });
@@ -779,7 +779,10 @@ test("each page has its own picture in the top: the street, the cars, the price 
     assert.equal(await top(), "front+street");
     const seen = [];
     for (const tab of ["home", "cars", "history"]) { await page.evaluate((t) => window.harness.panel._setTab(t), tab); seen.push(await top()); }
-    assert.deepEqual(seen, ["front,house+street", "art-cars", "art-prices"], "Huset goes in to the house in Forside's street; the others have their own picture");
+    assert.deepEqual(seen, ["front,house+street", "art-cars", "art-learned"], "Huset goes in to the house in Forside's street; the others have their own picture");
+    assert.ok(await page.evaluate(() => window.harness.panel.shadowRoot.querySelectorAll(".x-art.learned .x-artlridge").length) >= 1, "Learning shows when the cars are plugged in (2.5.0b59)");
+    await page.evaluate(() => window.harness.panel._setTab("past"));
+    assert.equal(await top(), "art-prices");
     assert.equal(await page.evaluate(() => window.harness.panel.shadowRoot.querySelectorAll(".x-art.prices .x-artridge").length), 1, "the price landscape has its ridge");
   });
 });
@@ -1456,6 +1459,44 @@ test("the quick menu: Lad nu to a level for one car, the climate and the next de
     // The button closes it again.
     await tap(".qfab");
     assert.equal(await read(".x-quick"), null);
+  });
+});
+
+test("the quick menu stays put: the same window and one height whichever tile is open, also when new numbers come", async () => {
+  await withPanel("two-cars", { size: PHONE, lang: "da" }, async ({ page, tap, waitForCall, calls }) => {
+    await tap(".qfab");
+    const look = () => page.evaluate(() => { const el = window.harness.panel.shadowRoot.querySelector(".x-quick"); el._mark = el._mark || Math.random(); const b = el.getBoundingClientRect(); return [el._mark, Math.round(b.top), Math.round(b.bottom)]; });
+    const first = await look();
+    for (const tab of ["climate", "ready", "now"]) {
+      await tap(`.x-quick [data-tab-q="${tab}"]`);
+      assert.deepEqual(await look(), first, `${tab}: the same window, the same size`);
+    }
+    await page.evaluate(() => { const p = window.harness.panel; p._state = structuredClone(p._state); p._render(); });
+    assert.deepEqual(await look(), first, "an update does not build it anew");
+    // Klar kl. from the week plan or a departure (2.5.0b59).
+    await tap('.x-quick [data-q="pick"][data-id="tesla_model_y"]');
+    await tap('.x-quick [data-tab-q="ready"]');
+    await page.evaluate(() => { const sel = window.harness.panel.shadowRoot.querySelector('.x-quick select[data-q="src"]'); sel.value = "morning"; sel.dispatchEvent(new Event("change", { bubbles: true })); });
+    await tap('.x-quick [data-q="save-src"]');
+    await waitForCall("vehicle_trip");
+    assert.deepEqual((({ vehicle_id, kind }) => [vehicle_id, kind])((await calls("vehicle_trip")).at(-1)), ["tesla_model_y", "morning"]);
+    await page.evaluate(() => { const sel = window.harness.panel.shadowRoot.querySelector('.x-quick select[data-q="src"]'); sel.value = "week"; sel.dispatchEvent(new Event("change", { bubbles: true })); });
+    await tap('.x-quick [data-q="save-src"]');
+    await page.waitForFunction(() => window.harness.calls.filter((c) => c.type.endsWith("vehicle_trip")).length >= 2);
+    assert.equal((await calls("vehicle_trip")).at(-1).kind, null, "back to the week plan");
+  });
+});
+
+test("Huset keeps its picture when new numbers come: it neither jumps nor pops up again", async () => {
+  await withPanel("two-cars", { size: PHONE, lang: "da" }, async ({ page, tap }) => {
+    await tap('.tabs button[data-tab="home"]');
+    await page.waitForFunction(() => window.harness.panel.shadowRoot.querySelector(".x-street.zoom")?.shadowRoot?.querySelector(".cs-label"));
+    const mark = () => page.evaluate(() => { const el = window.harness.panel.shadowRoot.querySelector(".x-street.zoom"); el._mark = el._mark || Math.random(); return el._mark; });
+    const before = await mark();
+    await page.evaluate(() => { const p = window.harness.panel; const s = structuredClone(p._state); s.vehicles[0].soc = 55; p._state = s; p._render(); });
+    assert.equal(await mark(), before, "the same street");
+    // The labels over the lamp posts and the fade.
+    assert.ok(await page.evaluate(() => { const st = window.harness.panel.shadowRoot.querySelector(".x-street.zoom").shadowRoot; const l = st.querySelector(".cs-label"); const b = l.getBoundingClientRect(); return st.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2)?.closest(".cs-label") === l; }));
   });
 });
 
