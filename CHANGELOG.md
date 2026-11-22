@@ -7,6 +7,7 @@ All notable changes to EV Planner. The version is the one in `custom_components/
 ### Fixed
 - **The battery's handle could not go below the battery** (Frank): at 99 % the handle stayed at 100 %, so a departure set to 100 % could not be set back to 80 %. The target may now go below the battery; the car then simply does not charge.
 - **A departure's target above the car's own limit is reached** (Frank): Morgen at 100 % with the car's limit at 80 % stopped at 80 %. EV Planner raises the car's limit for the departure (when it is a number it can set), and puts it back when the departure is over or its target is lowered again.
+- **Setting the picture: the bar lay under the quick button.** The quick button steps aside while the picture is set, and the bar sits just over the tabs.
 - **"Lader 00–00"**: a charge within one hour is shown with its minutes ("lader 00.15–00.30"); longer charges keep whole hours.
 
 ## [2.5.0b64] - 2026-11-22

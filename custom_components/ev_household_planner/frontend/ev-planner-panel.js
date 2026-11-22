@@ -18312,7 +18312,9 @@ const THEME_STYLE = `
 /* Setting a page's camera by hand (2.5.0b63): the picture is dragged, the bar at the top's bottom. */
 .x-top.camedit { cursor: grab; touch-action: none; }
 .x-top.camedit .x-street { box-shadow: inset 0 0 0 2px var(--x-acc, #2fd3a3); }
-.x-cambar { position: fixed; z-index: 14; left: 50%; transform: translateX(-50%); bottom: calc(var(--evp-tabbar, calc(62px + var(--evp-safe-bottom))) + 88px); display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 999px; width: min(420px, calc(100% - 24px)); box-sizing: border-box; color: var(--x-ink); }
+/* While the picture is set, the quick button steps aside: the bar was under it (2.5.0b65). */
+.app:has(.x-cambar) > .qfab { display: none; }
+.x-cambar { position: fixed; z-index: 30; left: 50%; transform: translateX(-50%); bottom: calc(var(--evp-tabbar, calc(62px + var(--evp-safe-bottom))) + 30px); display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 999px; width: min(420px, calc(100% - 24px)); box-sizing: border-box; color: var(--x-ink); }
 .x-cambar .x-camzoom { flex: 1; min-width: 60px; accent-color: var(--x-acc); }
 .x-cambtn { flex: none; height: 34px; padding: 0 12px; border-radius: 999px; border: 0; font: 700 12.5px/1 var(--x-text, inherit); cursor: pointer; background: color-mix(in srgb, var(--x-ink) 8%, transparent); color: var(--x-ink); }
 .x-cambtn.on { background: var(--x-acc); color: var(--x-on-acc, #fff); }

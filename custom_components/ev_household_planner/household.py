@@ -3493,7 +3493,7 @@ class Household(DataUpdateCoordinator[None]):
                     sent is not None
                     and abs(sent - self.car_target_value(vehicle, wanted)) < 0.5
                     and vehicle.limit_sent_at is not None
-                    and elapsed(now, vehicle.limit_sent_at) < 600
+                    and elapsed(now, vehicle.limit_sent_at) < timedelta(minutes=10)
                 ):
                     return  # sent a moment ago, on its way to the car
                 if before is None:
