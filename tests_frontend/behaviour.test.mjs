@@ -246,6 +246,22 @@ test("the handle goes below the battery: at 99 % a preset at 100 % can be set ba
   });
 });
 
+test("the week's editor pops in once: a tap and new numbers keep it where it is, without popping in again (2.5.0b66)", async () => {
+  await withPanel("two-cars", { size: PHONE, lang: "en" }, async ({ page }) => {
+    await page.evaluate(() => window.harness.panel._setTab("cars"));
+    await page.evaluate(() => window.harness.panel.shadowRoot.querySelectorAll('[data-act="x-cell"]')[2].click());
+    const look = () => page.evaluate(() => { const ed = window.harness.panel.shadowRoot.querySelector(".x-week .x-ed"); ed._m = ed._m || Math.random(); return [ed._m, ed.classList.contains("x-pop-in"), Math.round(ed.getBoundingClientRect().top)]; });
+    const first = await look();
+    assert.equal(first[1], true, "it pops in when it is opened");
+    await page.evaluate(() => window.harness.panel.shadowRoot.querySelector('.x-ed [data-act="x-mode"][data-value="fast"]').click());
+    const fast = await look();
+    for (let i = 0; i < 3; i++) await page.evaluate(() => window.harness.panel.shadowRoot.querySelector('.x-ed [data-act="x-step"][data-d="5"]').click());
+    await page.evaluate(() => window.harness.push(structuredClone(window.harness.panel._state)));
+    const after = await look();
+    assert.deepEqual(after, [fast[0], false, fast[2]], "the same editor, in the same place, not popping in");
+  });
+});
+
 test("a car at home whose charger does not answer is shown at home, and says so", async () => {
   const state = fixture("two-cars");
   const v = state.vehicles.find((car) => car.id === "tesla_model_y");

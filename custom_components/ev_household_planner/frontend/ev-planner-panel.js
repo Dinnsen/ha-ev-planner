@@ -7409,7 +7409,11 @@ class EvPlannerPanel extends HTMLElement {
     else if (this._tab === "settings") this._xMorph(content, page(this._t("tab_settings"), this._settingsHtml()));
     else if (car) content.innerHTML = this._xCarHtml(car);
     else if (this._currentCharger) content.innerHTML = page(this._currentCharger.name, this._chargerPageHtml(this._currentCharger));
+    // Biler drawn again (a tap in the week's editor, new numbers from Home Assistant): only what changed is put in,
+    // so nothing pops in or grows again (2.5.0b66).
+    else if (view === this._lastMorphView && content.querySelector(":scope > .x-wrap.x-cars")) this._xMorph(content, this._xCarsHtml());
     else content.innerHTML = this._xCarsHtml();
+    this._lastMorphView = view;
     this._xDock();
     if (!classic) {
       this._xMountMini();
@@ -7513,14 +7517,15 @@ class EvPlannerPanel extends HTMLElement {
   }
 
   /* Replace a part of the page when its content changed, keeping the focus – but never while someone types in it. */
-  _patch(box, key, html) {
+  _patch(box, key, html, morph = false) {
     if (!box || box.dataset.key === key) return false;
     const active = this.shadowRoot.activeElement;
     if (active && box.contains(active) && active.matches("input, select, textarea")) return false;
     const focus = active && box.contains(active) ? active.dataset.f : null;
     box.dataset.key = key;
     const sheet = this._sheetState(box);
-    box.innerHTML = html;
+    const fresh = morph && box.firstElementChild ? Object.assign(document.createElement("div"), { innerHTML: html }) : null;
+    if (!fresh || !this._xMorphInto(box, fresh, 0)) box.innerHTML = html;
     this._sheetRestore(box, sheet);
     if (focus) box.querySelector(`[data-f="${cssId(focus)}"]`)?.focus({ preventScroll: true });
     return true;
@@ -9095,7 +9100,8 @@ class EvPlannerPanel extends HTMLElement {
     const planKey = shown.plan ? [shown.plan.end_soc, shown.plan.cost, (shown.plan.segments || []).map((g) => [g.start, g.end])] : null;
     this._patch(root.querySelector(".x-nexthead"), JSON.stringify([shown.deadline, planKey, v.mode, v.target, s.day_targets, s.day_fixed, s.target_soc, this._steered(v), this._xPop, this._vdraft, lang]), this._xNextHead(v, shown));
     this._patch(root.querySelector(".x-price-body"), JSON.stringify([planKey, shown.deadline, v.target, v.soc, (this._state.prices || []).length, this._state.prices?.[0]?.start, Math.floor(znow() / 3600e3), lang]), this._xPriceHtml(v, shown));
-    this._patch(root.querySelector(".x-deps-body"), JSON.stringify([s.schedule, s.ready_by, s.use_ready_by, s.day_targets, s.day_fixed, s.day_climate, s.climate_temperature, s.climate_minutes, s.target_soc, v.trip, v.deadline, v.target, Boolean(v.climate), this._steered(v), this._xDepOpen, Math.floor(znow() / 3600e3), lang]), this._xDepsHtml(v));
+    // Only what changed is put in (2.5.0b66): the open editor stays the same element at every tap.
+    this._patch(root.querySelector(".x-deps-body"), JSON.stringify([s.schedule, s.ready_by, s.use_ready_by, s.day_targets, s.day_fixed, s.day_climate, s.climate_temperature, s.climate_minutes, s.target_soc, v.trip, v.deadline, v.target, Boolean(v.climate), this._steered(v), this._xDepOpen, Math.floor(znow() / 3600e3), lang]), this._xDepsHtml(v), true);
     this._renderDial(shown.plan, { deadline: shown.deadline, flow: v.control === "charge", ceiling });
     const [kind, text] = this._carStatus(v, shown);
     this._renderStatusLine(kind, text);
@@ -19175,7 +19181,9 @@ button.x-card { font: inherit; text-align: left; cursor: pointer; width: 100%; }
 .x-bolt { width: 12px; height: 3px; border-radius: 2px; background: transparent; }
 
 /* The editor of a day (in Biler and under a departure) */
-.x-ed { display: flex; flex-direction: column; gap: 12px; padding: 16px; border-radius: 22px; background: color-mix(in srgb, var(--x-ink) 4%, var(--x-card)); border: 1px solid var(--x-line2); animation: x-pop .2s ease-out; }
+.x-ed { display: flex; flex-direction: column; gap: 12px; padding: 16px; border-radius: 22px; background: color-mix(in srgb, var(--x-ink) 4%, var(--x-card)); border: 1px solid var(--x-line2); }
+/* The editor pops in once, when it is opened (2.5.0b66): it popped in again at every tap, as the page was drawn anew. */
+.x-ed.x-pop-in { animation: x-pop .2s ease-out; }
 .x-ed.inline { padding: 12px; border-radius: 16px; background: color-mix(in srgb, var(--x-ink) 5%, transparent); border: 0; }
 .x-ed-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .x-ed-head > span { display: inline-flex; align-items: center; gap: 8px; font-family: var(--x-display); font-size: 17px; font-weight: 700; }

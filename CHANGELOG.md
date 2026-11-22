@@ -2,6 +2,11 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
+## [2.5.0b66] - 2026-11-22
+
+### Fixed
+- **The week's editor flashed at every tap** (+, −, Auto, Fast): it faded in again each time the page was drawn, and again when Home Assistant sent the new numbers. It fades in once, when it is opened; after that only what changed is put in, on Biler and in a car's Afgange, so it stays where it is.
+
 ## [2.5.0b65] - 2026-11-22
 
 ### Fixed
