@@ -147,6 +147,7 @@ from .const import (
     SET_TARGET_SOC,
     SET_TARGET_STEP,
     SET_TRIP,
+    SET_TRIP_LIMIT_FROM,
     SITE_HOME,
     STORAGE_KEY,
     STORAGE_VERSION,
@@ -1900,6 +1901,8 @@ class Household(DataUpdateCoordinator[None]):
             self.async_save()
         if (car := self.guest.yield_to_household(now, self.vehicles.values())) is not None:
             self.events.add(now, "guest_released", reason="household_car", vehicle=car)
+        for vehicle in self.vehicles.values():
+            await self._async_trip_limit(vehicle, now)
         taken: dict[str, list[Segment]] = {}
         for vehicle in self._vehicle_order(now):
             charger_id = vehicle.charger_id
@@ -3470,6 +3473,42 @@ class Household(DataUpdateCoordinator[None]):
         low, high, step = steps
         value = low + math.ceil(round((value - low) / step, 6)) * step
         return float(max(low, min(high, round(value, 6))))
+
+    async def _async_trip_limit(self, vehicle: Vehicle, now: datetime) -> None:
+        """A trip's target above the car's own limit raises the limit; when the trip is over it is put back.
+
+        Frank (2.5.0b65): Morgen at 100 % with the car's limit at 80 %: the car stopped at 80 % and the page said
+        so, but nothing raised it. Only a limit EV Planner can set (a number), and only for the trip's own target.
+        """
+        if not self.car_target_steps(vehicle):
+            return
+        trip = vehicle.trip
+        wanted = to_float(trip.get("target")) if trip is not None else None
+        before = to_float(vehicle.settings.get(SET_TRIP_LIMIT_FROM))
+        limit = vehicle.target_from_car
+        try:
+            if wanted is not None and limit is not None and self.car_target_value(vehicle, wanted) > limit + 0.5:
+                sent = vehicle.limit_sent
+                if (
+                    sent is not None
+                    and abs(sent - self.car_target_value(vehicle, wanted)) < 0.5
+                    and vehicle.limit_sent_at is not None
+                    and elapsed(now, vehicle.limit_sent_at) < 600
+                ):
+                    return  # sent a moment ago, on its way to the car
+                if before is None:
+                    vehicle.settings[SET_TRIP_LIMIT_FROM] = limit
+                await self._async_set_car_target(vehicle, wanted)
+                self.events.add(now, "car_limit", vehicle=vehicle.name, limit=vehicle.target_from_car, by="trip")
+                self.async_save()
+            elif before is not None and (wanted is None or self.car_target_value(vehicle, wanted) <= before + 0.5):
+                vehicle.settings[SET_TRIP_LIMIT_FROM] = None
+                if limit is None or abs(limit - before) > 0.5:
+                    await self._async_set_car_target(vehicle, before)
+                    self.events.add(now, "car_limit", vehicle=vehicle.name, limit=before, by="trip_over")
+                self.async_save()
+        except HomeAssistantError as err:
+            self.events.add(now, "car_limit", vehicle=vehicle.name, error=str(err))
 
     async def _async_set_car_target(self, vehicle: Vehicle, value: float) -> None:
         """Set the car's own charge limit, when it is a number entity."""

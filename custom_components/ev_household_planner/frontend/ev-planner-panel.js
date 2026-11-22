@@ -7733,10 +7733,13 @@ class EvPlannerPanel extends HTMLElement {
   // A charge's time as it is said: "fre 11–14", today's or tonight's as the hours alone.
   _whenSpan(c) {
     const a = ZD(c.start), b = ZD(c.end), now = ZD(znow());
-    const hh = (d) => String(d.getHours()).padStart(2, "0");
+    // Whole hours read best ("lader 02–05"); a charge within one hour needs its minutes (Frank, 2.5.0b65: a
+    // quarter 00.15–00.30 read "lader 00–00").
+    const exact = a.getHours() === b.getHours() || b - a < 3600e3;
+    const hh = (d, iso) => (exact ? this._time(iso) : String(d.getHours()).padStart(2, "0"));
     const same = a.toDateString() === now.toDateString() || (a - now < 12 * 3600e3 && a.getHours() < 7);
     const day = new Intl.DateTimeFormat(this._locale, { weekday: "short" }).format(a).replace(".", "");
-    return `${same ? "" : `${day} `}${hh(a)}–${hh(b)}`;
+    return `${same ? "" : `${day} `}${hh(a, c.start)}–${hh(b, c.end)}`;
   }
 
   _carCardHtml(v) {
@@ -8826,11 +8829,11 @@ class EvPlannerPanel extends HTMLElement {
       const rect = cells.getBoundingClientRect();
       return Math.round(clamp(((clientX - rect.left) / rect.width) * 100, 0, 100));
     };
-    // Keep Now below the target and the target above Now.
+    // Now stays below the target. The target may go below Now (2.5.0b65, Frank: at 99 % the handle could not leave
+    // 100 %, so Morgen could not be set back to 80 %): the car then simply does not charge.
     const bound = (model, key, v) => {
       if (key === model.nowKey) return clamp(Math.min(v, model.limit - 1), 0, 100);
-      const value = clamp(model.soc === null ? v : Math.max(v, model.soc + 1), 0, 100);
-      return snapTarget(model, value);
+      return snapTarget(model, clamp(v, 1, 100));
     };
     // The car's own limit takes steps (a Skoda: tens from 50 %): the target goes in the same steps.
     const snapTarget = (model, value) => {
@@ -8885,7 +8888,7 @@ class EvPlannerPanel extends HTMLElement {
       const v = valueAt(ev.clientX);
       const nearNow = model.soc !== null && Math.abs(v - model.soc) <= Math.abs(v - model.limit);
       if (nearNow && model.canNow && v < model.limit) model.set({ [model.nowKey]: v });
-      else if (model.canTarget && (model.soc === null || v > model.soc)) model.set({ [model.targetKey]: snapTarget(model, v) });
+      else if (model.canTarget) model.set({ [model.targetKey]: snapTarget(model, clamp(v, 1, 100)) });
     });
   }
 

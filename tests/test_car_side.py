@@ -159,3 +159,42 @@ async def test_with_own_steps_a_limit_the_car_had_already_is_followed(
     hass.states.async_set(LIMIT, "80", {"min": 50, "max": 100, "step": 10})
     await settle(hass, freezer)
     assert tesla.settings["target_soc"] == 80 and tesla.target == 80
+
+
+async def test_a_trips_target_above_the_cars_limit_raises_it_until_the_trip_is_over(
+    hass: HomeAssistant, now: datetime, freezer: FrozenDateTimeFactory, switches: SwitchCalls
+) -> None:
+    """Frank (2.5.0b65): Morgen at 100 % and the car's own limit at 80 %: the car stopped at 80 %. The limit is
+    raised for the trip, and put back once the trip is cleared."""
+    sent: list[float] = []
+
+    async def record(call: ServiceCall) -> None:
+        sent.append(call.data["value"])
+        hass.states.async_set(call.data["entity_id"], str(call.data["value"]), {"min": 50, "max": 100, "step": 10})
+
+    hass.services.async_register("input_number", "set_value", record)
+    set_prices(hass, now, NIGHT)
+    set_tesla(hass, soc=60)
+    hass.states.async_set(LIMIT, "80", {"min": 50, "max": 100, "step": 10})
+    entry = entry_with(charger_sub(), vehicle_sub(TESLA, "Tesla", tesla_data(target_entity=LIMIT)))
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    await settle(hass, freezer)
+    household = entry.runtime_data
+    tesla = household.vehicles[TESLA]
+    await household.async_set_trip(TESLA, "morning", target=100)
+    await settle(hass, freezer)
+    assert sent == [100] and tesla.target == 100
+    assert tesla.settings.get("trip_limit_from") == 80
+    # A lower target for the trip, at or under the limit it had: the limit goes back.
+    await household.async_trip_target(TESLA, 70)
+    await settle(hass, freezer)
+    assert sent == [100, 80]
+    assert tesla.settings.get("trip_limit_from") is None
+    # Raised again, then the trip is cleared: back to 80 %.
+    await household.async_trip_target(TESLA, 90)
+    await settle(hass, freezer)
+    await household.async_set_trip(TESLA, None)
+    await settle(hass, freezer)
+    assert sent == [100, 80, 90, 80]

@@ -327,6 +327,8 @@ SET_DAY_FIXED: Final = "day_fixed"
 SET_DAY_ONCE: Final = "day_once"
 # Lad nu to this level (2.5.0b47, the quick menu): only while the mode is Lad nu, then forgotten.
 SET_NOW_TARGET: Final = "now_target"
+# The car's own limit before a trip's higher target raised it (2.5.0b65): put back when the trip is over.
+SET_TRIP_LIMIT_FROM: Final = "trip_limit_from"
 # The week plan (2.5.0b35): the level the low-price hours charge to (0: the target), a full charge every so
 # many days (Tesla asks for 100 % once a week), and how much a charge takes: "cheapest" (what is needed, and
 # more in the week's cheapest hours) or "fill" (every stay to the target).
@@ -426,6 +428,7 @@ DEFAULT_VEHICLE_SETTINGS: Final[dict[str, object]] = {
     SET_DAY_FIXED: [],
     SET_DAY_ONCE: {},
     SET_NOW_TARGET: None,
+    SET_TRIP_LIMIT_FROM: None,
     SET_LOW_PRICE_SOC: 0.0,
     SET_FULL_ENABLED: False,
     SET_FULL_LEVEL: 100.0,

@@ -224,6 +224,28 @@ test("with a preset as the next departure, the battery's handle sets that preset
   });
 });
 
+test("the handle goes below the battery: at 99 % a preset at 100 % can be set back to 80 % (Frank, 2.5.0b65)", async () => {
+  const state = fixture("two-cars");
+  const v = state.vehicles.find((car) => car.id === "tesla_model_y");
+  Object.assign(v, { soc: 99, target_steps: [50, 100, 10] });
+  v.trip = { kind: "morning", at: "2026-11-12T06:00:00+01:00", target: 100, day: null };
+  v.deadline = "2026-11-12T06:00:00+01:00";
+  await withPanel(state, { size: PHONE }, async ({ page, tap, calls, waitForCall }) => {
+    await tap('.tabs button[data-tab="cars"]');
+    await tap('.x-artcars .x-artcar[data-id="tesla_model_y"]');
+    await page.waitForFunction(() => window.harness.panel.shadowRoot.querySelector(".handle.target"));
+    assert.equal(await page.evaluate(() => window.harness.panel._batteryModel().limit), 100);
+    const handle = page.locator("ev-planner-panel .handle.target").first();
+    await handle.focus();
+    await page.keyboard.press("ArrowLeft");
+    await page.keyboard.press("ArrowLeft");
+    assert.equal(await page.evaluate(() => window.harness.panel._batteryModel().limit), 80, "two steps of 10 down, under the battery's 99 %");
+    await page.evaluate(() => window.harness.panel._batteryModel().commit());
+    await waitForCall("vehicle_trip");
+    assert.equal((await calls("vehicle_trip")).at(-1).target, 80);
+  });
+});
+
 test("a car at home whose charger does not answer is shown at home, and says so", async () => {
   const state = fixture("two-cars");
   const v = state.vehicles.find((car) => car.id === "tesla_model_y");
