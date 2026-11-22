@@ -18319,7 +18319,9 @@ const THEME_STYLE = `
 /* ---------- The quick menu (2.5.0b64): its own height, the bottom fixed, never under the status bar ---------- */
 :host(ev-planner-panel) .x-quick { max-height: calc(100dvh - 174px - var(--evp-safe-bottom) - max(var(--evp-safe-top), env(safe-area-inset-top, 0px)) - 20px) !important; transition: height .25s ease; }
 .x-quick .x-qpanel { min-height: 0 !important; }
-@media (min-width: 701px) { :host(ev-planner-panel) .x-quick { max-height: calc(100dvh - 140px - var(--evp-safe-bottom)) !important; } }
+@media (min-width: 701px) {
+  :host(ev-planner-panel) .x-quick { max-height: calc(100dvh - 140px - var(--evp-safe-bottom)) !important; }
+}
 .x-qtile { min-height: 88px; }
 :host([xtheme]) .x-qtile.now.active { background: linear-gradient(150deg, color-mix(in srgb, var(--x-acc) 82%, #fff), var(--x-acc)); color: var(--x-on-acc); }
 :host([xtheme]) .x-qtile.now.active small { color: color-mix(in srgb, var(--x-on-acc) 75%, transparent); }
