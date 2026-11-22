@@ -19,6 +19,7 @@ const TEXT = {
     more_custom_sub: "Vælg fire faner til bunden. Resten ligger her i Mere.",
     more_custom_count: "{n} af 4 valgt",
     tab_home: "Huset",
+    tab_home_classic: "Hjem",
     greet_night: "God nat",
     greet_morning: "God morgen",
     greet_late_morning: "God formiddag",
@@ -198,6 +199,10 @@ const TEXT = {
     x_day: "Dag",
     x_night: "Nat",
     x_appearance: "Udseende",
+    layout_title: "Layout",
+    layout_futuristic: "Futuristic",
+    layout_classic: "Classic",
+    layout_note: "Classic er siderne, som de så ud før 2.5.0b44. EV Planner virker ens i begge. Gemmes kun for dig.",
     x_top_house: "Toppen · huset",
     x_top_cars: "Toppen · bilerne",
     x_own_picture: "Bilens eget billede",
@@ -931,6 +936,7 @@ const TEXT = {
     more_custom_sub: "Pick four tabs for the bar. The rest are here in More.",
     more_custom_count: "{n} of 4 chosen",
     tab_home: "House",
+    tab_home_classic: "Home",
     greet_night: "Good night",
     greet_morning: "Good morning",
     greet_late_morning: "Good morning",
@@ -1110,6 +1116,10 @@ const TEXT = {
     x_day: "Day",
     x_night: "Night",
     x_appearance: "Appearance",
+    layout_title: "Layout",
+    layout_futuristic: "Futuristic",
+    layout_classic: "Classic",
+    layout_note: "Classic is the pages as they looked before 2.5.0b44. EV Planner works the same in both. Kept for you only.",
     x_top_house: "The top · the house",
     x_top_cars: "The top · the cars",
     x_own_picture: "The car's own picture",
@@ -2112,6 +2122,10 @@ const MODES = ["smart", "charge_now", "pause", "off"];
 const WEEKDAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
 const OPPORTUNISTIC = ["off", "lower_ceiling", "follow_end_price"];
 const TABS = ["front", "home", "cars", "guest", "history", "past"];
+// Two layouts (2.5.0b58): Futuristic, the pages as drawn since 2.5.0b48, and Classic, the pages as they
+// were in 2.5.0b43. What EV Planner does is the same in both; only the pages differ.
+const LAYOUTS = ["futuristic", "classic"];
+const CLASSIC_TABS = ["home", "cars", "guest", "history", "past"];
 // The pages one can be on: the tabs, and the settings (opened from the profile menu).
 const PAGES = [...TABS, "settings"];
 // Holidays and special days: Hverdagsro's days and its dates, with days before and after (changed per day).
@@ -6174,8 +6188,17 @@ class EvPlannerPanel extends HTMLElement {
         .then((answer) => { if (X_THEMES.includes(answer?.value)) { this._theme = answer.value; this._applyTheme(); if (this._state) this._render(); } })
         .catch(() => {});
     }
+    if (this._layoutAsked === undefined && this._hass?.callWS) {
+      this._layoutAsked = true;
+      this._hass
+        .callWS({ type: "frontend/get_user_data", key: "ev_planner_layout" })
+        .then((answer) => { if (LAYOUTS.includes(answer?.value) && answer.value !== this._layout) { this._layout = answer.value; this._layoutChanged(); } })
+        .catch(() => {});
+    }
     // EV Planner's own look is the default (2.5.0b48); Frisk, Hverdag and Theme Studio can still be chosen.
-    const look = this._looks().includes(this._look) ? this._look : "evp";
+    // Classic has the looks it had (EV Planner's own look is the newer pages' own): Frisk is its default.
+    let look = this._looks().includes(this._look) ? this._look : "evp";
+    if (this._isClassic() && look === "evp") look = "frisk";
     if (this.getAttribute("look") !== look) this.setAttribute("look", look);
     // Light or dark: Auto follows Home Assistant, else the person's own choice.
     const dark = this._xDark();
@@ -6192,6 +6215,45 @@ class EvPlannerPanel extends HTMLElement {
     this.toggleAttribute("xlight", !dark);
     this.toggleAttribute("dark", dark);
     this.toggleAttribute("light", !dark);
+  }
+
+  /* Classic or Futuristic: kept for this person, like the look. */
+  _isClassic() {
+    return this._layout === "classic" && !this._embed && !this.hasAttribute("card");
+  }
+
+  _styleText() {
+    return this._isClassic() ? `${STYLE}${classicStyle()}${CLASSIC_STYLE}` : `${STYLE}${X_STYLE}${NEXT_STYLE}`;
+  }
+
+  _setLayout(layout) {
+    if (!LAYOUTS.includes(layout) || layout === (this._layout || "futuristic")) return;
+    this._layout = layout;
+    this._hass?.callWS?.({ type: "frontend/set_user_data", key: "ev_planner_layout", value: layout }).catch(() => {});
+    this._layoutChanged();
+  }
+
+  _layoutChanged() {
+    this.toggleAttribute("classic", this._isClassic());
+    const style = this.shadowRoot?.querySelector("style.evp-style");
+    if (style) style.textContent = this._styleText();
+    this._applyTheme();
+    if (this._tab === "front" && this._isClassic()) this._tab = this._homeShown ? "home" : "cars";
+    const nav = this.shadowRoot?.querySelector("nav.tabs");
+    if (nav) nav.dataset.key = "";
+    // The page is built anew in the other layout (Læring's page is otherwise kept as it is).
+    const root = this.shadowRoot;
+    const content = root?.querySelector(".content");
+    if (content && this._state) {
+      // The bar and the tabs may sit in the page's top: taken out first, or they would go with it.
+      const app = root.querySelector(".app");
+      const bar = root.querySelector("header.bar");
+      const tabs = root.querySelector("nav.tabs[role=tablist]");
+      if (bar && bar.parentNode !== app) app.insertBefore(bar, app.firstChild);
+      if (tabs && content.contains(tabs)) app.insertBefore(tabs, root.querySelector(".app > .qfab"));
+      content.innerHTML = "";
+    }
+    if (this._state) this._render();
   }
 
   _setLook(look) {
@@ -6877,7 +6939,7 @@ class EvPlannerPanel extends HTMLElement {
     // 2.5.0b48: the brand, the menu and the profile live in each page's own top (as in Middagsro and
     // Hverdagsro); _xDock moves them there. The tabs are pills at the bottom of the top on a PC, and a
     // bar floating at the bottom on a phone.
-    this.shadowRoot.innerHTML = `<style>${STYLE}${X_STYLE}${NEXT_STYLE}</style>
+    this.shadowRoot.innerHTML = `<style class="evp-style">${this._styleText()}</style>
       <div class="app">
         <header class="bar">
           <div class="menu"></div>
@@ -6919,11 +6981,11 @@ class EvPlannerPanel extends HTMLElement {
       prof.addEventListener("click", (ev) => {
         ev.stopPropagation();
         if (!profMenu.hidden) { close(); return; }
-        // Drops from the top as six tiles, under the name (2.5.0b48, as drawn).
-        profMenu.innerHTML = this._xProfHtml();
+        // Drops from the top as six tiles, under the name (2.5.0b48, as drawn); in Classic a list, as before.
+        profMenu.innerHTML = this._isClassic() ? this._classicProfHtml(items()) : this._xProfHtml();
         profMenu.hidden = false;
         prof.setAttribute("aria-expanded", "true");
-        profMenu.querySelector(".x-prof-tiles button")?.focus();
+        profMenu.querySelector(".x-prof-tiles button, button")?.focus();
       });
       profMenu.addEventListener("click", (ev) => {
         const item = ev.target.closest("[data-prof]");
@@ -7179,7 +7241,7 @@ class EvPlannerPanel extends HTMLElement {
   // The tab to the side of this one (a swipe); from a car's or a charger's page first back to its tab's front.
   _swipeTab(step) {
     // A swipe walks the tabs in the bar, in the order they are shown there.
-    const tabs = this._xBarTabs().filter((tab) => tab !== "home" || this._homeShown);
+    const tabs = (this._isClassic() ? CLASSIC_TABS : this._xBarTabs()).filter((tab) => tab !== "home" || this._homeShown);
     const at = tabs.indexOf(this._tab);
     const next = tabs[at + step];
     if (at < 0 || !next) return;
@@ -7213,7 +7275,10 @@ class EvPlannerPanel extends HTMLElement {
     // The brand, menu and profile (and on a PC the tabs) are taken back out of the old top first.
     this._xPark();
     const page = (title, html) => this._xPage(title, html);
-    if (this._tab === "front") content.innerHTML = this._xFrontHtml();
+    const classic = this._isClassic();
+    if (classic && this._tab === "front") this._tab = this._homeShown ? "home" : "cars";
+    if (classic) this._renderClassic(content, car);
+    else if (this._tab === "front") content.innerHTML = this._xFrontHtml();
     else if (this._tab === "guest") content.innerHTML = page(this._t("tab_guest"), this._guestHtml());
     else if (this._tab === "home" && this._currentCharger) content.innerHTML = page(this._currentCharger.name, this._chargerPageHtml(this._currentCharger));
     else if (this._tab === "home") content.innerHTML = this._xHomeHtml();
@@ -7228,11 +7293,13 @@ class EvPlannerPanel extends HTMLElement {
     else if (this._currentCharger) content.innerHTML = page(this._currentCharger.name, this._chargerPageHtml(this._currentCharger));
     else content.innerHTML = this._xCarsHtml();
     this._xDock();
-    this._xMountMini();
-    // The street is a picture: whatever goes wrong drawing it must not stop the page.
-    try { this._xStreetMount(); } catch (err) { console.error("EV Planner: the street", err); }
-    // Drejeskiven and Husets hjul keep their own element across renders: they turn on (2.5.0b55).
-    if (this._tab === "front" || this._tab === "home") { try { this._xWheelMount(); } catch (err) { console.error("EV Planner: the wheel", err); } }
+    if (!classic) {
+      this._xMountMini();
+      // The street is a picture: whatever goes wrong drawing it must not stop the page.
+      try { this._xStreetMount(); } catch (err) { console.error("EV Planner: the street", err); }
+      // Drejeskiven and Husets hjul keep their own element across renders: they turn on (2.5.0b55).
+      if (this._tab === "front" || this._tab === "home") { try { this._xWheelMount(); } catch (err) { console.error("EV Planner: the wheel", err); } }
+    }
     if ((this._tab === "cars" && !car) || this._tab === "home" || this._tab === "front") this._paintTonight();
     if (this._quick && !this.shadowRoot.activeElement?.matches?.('[data-q="to"]')) this._renderQuick();
     if (this._xInsight) this._xInsightRender();
@@ -7253,7 +7320,7 @@ class EvPlannerPanel extends HTMLElement {
     this._animatePlan = false;
     if (this._tab === "settings" && content.querySelector(".house-pic")) ClayScene.paintPreview(content);
     // Look's big picture after the small ones: painting those must not paint it in day colours.
-    if (this._tab === "settings" && this._sheet === "look") this._xMountLook();
+    if (this._tab === "settings" && this._sheet === "look" && !classic) this._xMountLook();
     this._sheetRestore(content, sheet);
     if (keepTop != null && Math.abs(content.scrollTop - keepTop) > 1) content.scrollTop = keepTop;
     this._scrubAgain?.();
@@ -7261,9 +7328,25 @@ class EvPlannerPanel extends HTMLElement {
     this._renderToast();
   }
 
+  /* Classic's pages, as in 2.5.0b43: Hjem, Biler (the overview and a car's page), Gæst, Læring, Historik
+     and the settings, each without the newer pages' top. */
+  _renderClassic(content, car) {
+    if (this._tab === "guest") content.innerHTML = this._guestHtml();
+    else if (this._tab === "home" && this._currentCharger) content.innerHTML = this._chargerPageHtml(this._currentCharger);
+    else if (this._tab === "home") content.innerHTML = this._homeHtml();
+    else if (this._tab === "history") {
+      const stays = this._state.settings?.insight && !this._histClassic && this._insEl && this._insEl.isConnected && content.querySelector(".insight-host") === this._insEl.parentNode;
+      if (!stays) content.innerHTML = this._historyHtml();
+    } else if (this._tab === "past") content.innerHTML = this._historyHtml();
+    else if (this._tab === "settings") content.innerHTML = this._settingsHtml();
+    else if (car) content.innerHTML = this._carPageHtml(car);
+    else if (this._currentCharger) content.innerHTML = this._chargerPageHtml(this._currentCharger);
+    else content.innerHTML = this._overviewHtml();
+  }
+
   _renderTabs() {
     const nav = this.shadowRoot.querySelector("nav.tabs");
-    const html = this._xTabsHtml();
+    const html = this._isClassic() ? this._classicTabsHtml() : this._xTabsHtml();
     if (nav.dataset.key === html) return;
     nav.dataset.key = html;
     nav.innerHTML = html;
@@ -8764,7 +8847,7 @@ class EvPlannerPanel extends HTMLElement {
           <div class="go-box"></div>
           <details class="more week-more"${this._openWeek ? " open" : ""}>
             <summary>${ICONS.calendar}<span>${this._t("schedule")}</span><small class="week-sum"></small></summary>
-            <div class="schedule-box"></div>
+            <div class="x-deps-body classic-deps"></div>
           </details>
           <details class="more info-more">
             <summary>${ICONS.info}<span>${this._t("details")}</span></summary>
@@ -12412,6 +12495,7 @@ class EvPlannerPanel extends HTMLElement {
     const now = this.getAttribute("look") || "frisk";
     const swatch = { evp: ["#0d1014", "#2fd3a3", "#6e4aff"], frisk: ["#F4F7F5", "#14B47C", "#1B2230"], hverdag: ["#F2F4F6", "#6E4AFF", "#11A39A"], studio: ["var(--primary-background-color, #F5F5F5)", "var(--primary-color, #03A9F4)", "var(--primary-text-color, #212121)"] };
     const cards = this._looks()
+      .filter((look) => !this._isClassic() || look !== "evp")
       .map((look) => {
         const [bg, a, b] = swatch[look];
         return `<button class="look-pick${now === look ? " on" : ""}" data-act="look" data-look="${look}" data-f="look-${look}" aria-pressed="${now === look}">
@@ -12425,6 +12509,9 @@ class EvPlannerPanel extends HTMLElement {
       summary: this._t(`look_${now}`),
       body: `<div class="inline-values"><span>${this._t("look_pick")}${this._helpButton("look", this._t("prof_look"))}</span></div>${this._helpBubble("look", this._t("look_hint"))}
         <div class="look-grid">${cards}</div>
+        <h3>${this._t("layout_title")}</h3>
+        <div class="segmented layout-pick" role="group" aria-label="${esc(this._t("layout_title"))}">${LAYOUTS.map((k) => `<button data-act="layout" data-value="${k}" data-f="layout-${k}" class="${(this._layout || "futuristic") === k ? "on" : ""}" aria-pressed="${(this._layout || "futuristic") === k}">${esc(this._t(`layout_${k}`))}</button>`).join("")}</div>
+        <p class="hint">${esc(this._t("layout_note"))}</p>
         ${this._homeShown ? `<h3>${this._t("look_top")}</h3>${this._ruleRow({ icon: "sun", title: this._t("look_top_house"), control: `<button class="btn ghost small" data-act="look-top" data-f="look-top">${esc(this._t("look_top_edit"))}</button>` })}` : ""}
         ${this._chargers.length ? `<h3>${this._t("charger_photos")}</h3>${this._chargers
           .map((c) => this._ruleRow({ icon: "charger", title: c.name, control: "", extra: `<div class="rule-under">${this._photoEditHtml(c.id, c.image, chargerArt(c.style), c.image_original)}</div>` }))
@@ -12906,6 +12993,9 @@ class EvPlannerPanel extends HTMLElement {
         break;
       case "look":
         this._setLook(button.dataset.look);
+        break;
+      case "layout":
+        this._setLayout(button.dataset.value);
         break;
       case "day-open":
         this._dayOpen = button.dataset.day || null;
@@ -13614,23 +13704,41 @@ Object.assign(EvPlannerPanel.prototype, {
   _xPark() {
     const root = this.shadowRoot;
     const app = root.querySelector(".app");
-    const bar = root.querySelector(".app .bar") || root.querySelector(".bar");
+    const bar = root.querySelector("header.bar");
     const nav = root.querySelector("nav.tabs");
     const fab = root.querySelector(".app > .qfab");
     if (bar && bar.parentNode !== app) app.insertBefore(bar, app.firstChild);
+    if (this._isClassic()) return;
     if (nav && nav.parentNode !== app) app.insertBefore(nav, fab || null);
   },
 
   _xDock() {
     const root = this.shadowRoot;
     const app = root.querySelector(".app");
-    const bar = root.querySelector(".bar");
-    const nav = root.querySelector("nav.tabs");
+    const bar = root.querySelector("header.bar");
+    const nav = root.querySelector("nav.tabs[role=tablist]");
     const fab = root.querySelector(".app > .qfab");
     if (!app || !bar || !nav) return;
-    const top = root.querySelector(".content .x-top");
+    const profMenu = root.querySelector(".prof-menu");
+    const profWrap = root.querySelector(".prof-wrap");
+    if (this._isClassic()) {
+      // Classic: the bar at the top with the tabs in it (at the bottom on a phone, by its styles), and the
+      // profile's menu under its button, as before 2.5.0b48.
+      if (bar.parentNode !== app) app.insertBefore(bar, app.firstChild);
+      bar.classList.remove("docked");
+      nav.classList.remove("docked");
+      if (nav.parentNode !== bar) bar.insertBefore(nav, profWrap && profWrap.parentNode === bar ? profWrap : null);
+      if (profMenu && profWrap && profMenu.parentNode !== profWrap) profWrap.appendChild(profMenu);
+      profMenu?.classList.remove("x-profmenu");
+    } else if (profMenu && profMenu.parentNode !== app) {
+      app.insertBefore(profMenu, root.querySelector(".app > .x-profscrim"));
+      profMenu.classList.add("x-profmenu");
+    }
+    const top = this._isClassic() ? null : root.querySelector(".content .x-top");
     const dock = top?.querySelector(".x-dock");
-    if (dock && !this._embed) {
+    if (this._isClassic()) {
+      // placed above
+    } else if (dock && !this._embed) {
       if (bar.parentNode !== dock) dock.appendChild(bar);
       bar.classList.add("docked");
     } else {
@@ -13639,7 +13747,9 @@ Object.assign(EvPlannerPanel.prototype, {
     }
     const wide = typeof matchMedia === "function" ? matchMedia("(min-width: 701px)").matches : true;
     const slot = top?.querySelector(".x-tabs");
-    if (wide && slot && !this._embed) {
+    if (this._isClassic()) {
+      // placed above
+    } else if (wide && slot && !this._embed) {
       if (nav.parentNode !== slot) slot.appendChild(nav);
       nav.classList.add("docked");
     } else {
@@ -14122,6 +14232,22 @@ Object.assign(EvPlannerPanel.prototype, {
       const badge = tab === "cars" && problems ? `<em class="bad" aria-label="${problems}">${problems}</em>` : "";
       return `<button role="tab" data-tab="${tab}" aria-selected="${on}" class="${on ? "on" : ""}">${xi(icons[tab], { w: 22 })}<span>${this._t(`tab_${tab}`)}</span>${badge}</button>`;
     }).join("") + `<button role="tab" data-tab="more" aria-selected="${inMore}" aria-haspopup="menu" class="${inMore ? "on" : ""}">${more}<span>${this._t("tab_more")}</span></button>`;
+  },
+
+  /* Classic's tabs, as before 2.5.0b48: Hjem, Biler, Gæst, Læring and Historik, with their old icons. */
+  _classicTabsHtml() {
+    const problems = this._cars.filter((v) => this._troubled(v)).length;
+    const icons = { cars: "car", home: "home", guest: "guest", history: "learn", past: "history" };
+    return CLASSIC_TABS.filter((tab) => tab !== "home" || this._homeShown).map((tab) => {
+      const on = this._tab === tab;
+      const badge = tab === "cars" && problems ? `<em class="bad" aria-label="${problems}">${problems}</em>` : "";
+      return `<button role="tab" data-tab="${tab}" aria-selected="${on}" class="${on ? "on" : ""}">${ICONS[icons[tab]]}<span>${this._t(tab === "home" ? "tab_home_classic" : `tab_${tab}`)}</span>${badge}</button>`;
+    }).join("");
+  },
+
+  /* Classic's profile menu: a list under the button, as before 2.5.0b48. */
+  _classicProfHtml(items) {
+    return items.map(([key, , icon]) => `<button role="menuitem" data-prof="${key}">${ICONS[icon] || ""}<span>${esc(this._t(`prof_${key}`))}</span>${key === "houseday" ? `<em class="prev">${esc(this._t("preview_tag"))}</em>` : ""}</button>`).join("");
   },
 
   // ------------------------------------------------------------------ Huset
@@ -15680,6 +15806,7 @@ Object.assign(EvPlannerPanel.prototype, {
     <div class="x-wrap x-lookpage">
       <section class="x-sec"><h2>${esc(this._t("x_appearance"))}</h2><div class="x-looks">${looks}</div>
         <div class="x-seg n4">${X_THEMES.map((t) => `<button data-act="x-theme" data-value="${t}" class="${theme === t ? "on" : ""}" aria-pressed="${theme === t}">${esc(this._t(`x_theme_${t}`))}</button>`).join("")}</div></section>
+      <section class="x-sec"><h2>${esc(this._t("layout_title"))}</h2><div class="x-seg n2 x-layouts">${LAYOUTS.map((k) => `<button data-act="layout" data-value="${k}" data-f="layout-${k}" class="${(this._layout || "futuristic") === k ? "on" : ""}" aria-pressed="${(this._layout || "futuristic") === k}">${esc(this._t(`layout_${k}`))}</button>`).join("")}</div><p class="x-soft x-layout-note">${esc(this._t("layout_note"))}</p></section>
       <section class="x-sec"><h2>${esc(this._t("x_top_house"))}</h2><div class="x-houses">${houses}</div></section>
       ${cars ? `<section class="x-sec"><h2>${esc(this._t("x_top_cars"))}</h2>${cars}</section>` : ""}
       ${photos ? `<section class="x-card x-hero-card x-photos"><div class="x-head"><div><h2>${esc(this._t("x_own_picture"))}</h2><small class="x-soft">${esc(this._t("x_own_picture_sub"))}</small></div><button class="x-q small" data-act="x-pop" data-pop="photo" aria-expanded="${this._xPop === "photo"}" aria-label="${esc(this._t("x_how"))}">?</button></div>
@@ -15700,6 +15827,65 @@ Object.assign(EvPlannerPanel.prototype, {
     this._lookScene.update({ ...this._sceneModel(), labels: [], canEdit: false, light: night ? 1 : 0 });
   },
 });
+
+/* Classic's styles: the old pages' own (STYLE), and of the newer styles only what the newer parts on them
+   need: the rules for x- elements (the quick menu, Afgange, the week's editor …) and the colour tokens.
+   Worked out once, in the browser, from the newer style sheets. */
+let CLASSIC_X = null;
+const splitSelectors = (text) => {
+  const out = [];
+  let depth = 0, cur = "";
+  for (const ch of text) {
+    if (ch === "(" || ch === "[") depth += 1;
+    else if (ch === ")" || ch === "]") depth -= 1;
+    if (ch === "," && depth === 0) { out.push(cur.trim()); cur = ""; } else cur += ch;
+  }
+  if (cur.trim()) out.push(cur.trim());
+  return out;
+};
+const keepClassicRules = (rules) => {
+  let out = "";
+  for (const rule of rules) {
+    if (typeof CSSStyleRule !== "undefined" && rule instanceof CSSStyleRule) {
+      const sels = splitSelectors(rule.selectorText);
+      if (sels.every((sel) => /^:host(\([^()]*\))*$/.test(sel))) {
+        // The host itself: only its tokens, not its type, background or layout.
+        const props = [...rule.style].filter((p) => p.startsWith("--")).map((p) => `${p}: ${rule.style.getPropertyValue(p)};`).join(" ");
+        if (props) out += `${rule.selectorText} { ${props} }\n`;
+        continue;
+      }
+      const kept = sels.filter((sel) => /\.x-|\.qfab/.test(sel));
+      if (kept.length) out += `${kept.join(", ")} { ${rule.style.cssText} }\n`;
+    } else if (rule.cssRules && typeof rule.conditionText === "string") {
+      const inner = keepClassicRules(rule.cssRules);
+      const at = typeof CSSMediaRule !== "undefined" && rule instanceof CSSMediaRule ? "media" : typeof CSSSupportsRule !== "undefined" && rule instanceof CSSSupportsRule ? "supports" : "container";
+      if (inner) out += `@${at} ${rule.conditionText} {\n${inner}}\n`;
+    } else if (/^@(keyframes|font-face|property)/.test(rule.cssText || "")) out += `${rule.cssText}\n`;
+  }
+  return out;
+};
+const classicStyle = () => {
+  if (CLASSIC_X === null) {
+    try {
+      const sheet = new CSSStyleSheet();
+      sheet.replaceSync(X_STYLE + NEXT_STYLE);
+      CLASSIC_X = keepClassicRules(sheet.cssRules);
+    } catch (_err) {
+      CLASSIC_X = ""; // no constructable sheets: the old pages alone
+    }
+  }
+  return CLASSIC_X;
+};
+
+/* Classic's own few rules: the shell as it was (the brand a plain name, no spacer). */
+const CLASSIC_STYLE = `
+.bar .x-spacer { display: none; }
+.app > .x-profscrim { display: none; }
+.layout-pick { margin: 6px 0 4px; }
+.classic-deps { padding: 4px 0 8px; }
+.bar .brand { border: 0; background: none; color: inherit; padding: 0; cursor: pointer; font: inherit; font-size: 20px; font-weight: 600; }
+.bar .brand .x-mark, .bar .brand svg { width: 28px; height: 28px; }
+`;
 
 const STYLE = `
 :host {

@@ -236,6 +236,41 @@ test("a car at home whose charger does not answer is shown at home, and says so"
   });
 });
 
+test("Classic: the pages as in 2.5.0b43, with what EV Planner does now, and back to Futuristic", async () => {
+  await withPanel("two-cars", { size: PHONE }, async ({ page, tap, read, calls, waitForCall }) => {
+    await page.evaluate(() => window.harness.panel._setLayout("classic"));
+    const tabs = await page.evaluate(() => [...window.harness.panel.shadowRoot.querySelectorAll("header.bar nav.tabs button")].map((b) => b.dataset.tab));
+    assert.deepEqual(tabs, ["home", "cars", "guest", "history", "past"], "the old tabs, in the bar");
+    assert.equal(await page.evaluate(() => window.harness.panel.hasAttribute("classic")), true);
+    assert.equal(await page.evaluate(() => window.harness.panel.getAttribute("look")), "frisk", "Classic's own default look");
+    for (const tab of ["home", "cars", "guest", "history", "past"]) {
+      await tap(`header.bar nav.tabs button[data-tab="${tab}"]`);
+      assert.equal(await page.evaluate(() => Boolean(window.harness.panel.shadowRoot.querySelector(".content .x-top"))), false, `${tab}: no newer top`);
+    }
+    assert.ok(await page.evaluate(() => window.harness.panel.shadowRoot.querySelector(".content .home-hero, .content .page")), "the old pages");
+    // A car's page as before, with the newer departures (once only, Auto or Fast …) in its week plan.
+    await tap('header.bar nav.tabs button[data-tab="cars"]');
+    await tap('[data-act="open-car"][data-id="tesla_model_y"]');
+    await page.waitForFunction(() => window.harness.panel.shadowRoot.querySelector(".car-page.view-now .dial-wrap .dial"));
+    assert.ok(await page.evaluate(() => window.harness.panel.shadowRoot.querySelector(".car-page .panel.charging .battery")), "the old battery");
+    await tap("details.week-more summary");
+    await page.waitForFunction(() => window.harness.panel.shadowRoot.querySelector("details.week-more .x-deps-body .x-wkstrip"));
+    // The same commands: a mode is stored as in Futuristic.
+    await tap('.car-page [data-act="mode"][data-mode="pause"]');
+    await waitForCall("vehicle_set");
+    assert.equal((await calls("vehicle_set")).at(-1).settings.mode, "pause");
+    // The quick menu is there too.
+    assert.equal(await page.evaluate(() => window.harness.panel.shadowRoot.querySelector(".qfab").hidden), false);
+    // Back to Futuristic from Classic's Look.
+    await tap(".prof");
+    await tap('[data-prof="look"]');
+    await tap('[data-act="layout"][data-value="futuristic"]');
+    await page.waitForFunction(() => !window.harness.panel.hasAttribute("classic") && window.harness.panel.shadowRoot.querySelector(".content .x-top"));
+    assert.equal(await page.evaluate(() => window.harness.userData.ev_planner_layout), "futuristic");
+    assert.ok(await page.evaluate(() => window.harness.panel.shadowRoot.querySelector('nav.tabs button[data-tab="more"]')), "the newer tabs");
+  });
+});
+
 test("changing a rule shows the plan it would give, then stores it", async () => {
   await withPanel("two-cars", { size: PHONE }, async ({ page, tap, read, calls, waitForCall, state }) => {
     await tap('.tabs button[data-tab="cars"]');

@@ -2,6 +2,11 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
+## [2.5.0b58] - 2026-11-22
+
+### Added
+- **Two layouts: Futuristic and Classic.** Futuristic is the pages as they are now. Classic is the pages as they were in 2.5.0b43: Hjem with the house, Biler with I aften and the cars' week, a car's page with the price clock, the battery and the week plan, Gæst, Læring and Historik, and the tabs in the bar at the top (at the bottom on a phone). What EV Planner does is the same in both: the plans, the rules, the control, Insight and the settings. The newer parts are on Classic's pages too: the quick menu, the departures with "only this time", Auto and Fast and the climate in the week plan, and the notes from 2.5.0b57. Chosen under Look (Layout), and kept for each person, like the look. Classic has the looks it had, Frisk, Hverdag and Theme Studio, with Frisk as its default.
+
 ## [2.5.0b57] - 2026-11-22
 
 ### Changed
