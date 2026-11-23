@@ -351,6 +351,10 @@ class SelfTest:
 
         self._timer = async_call_later(self.hass, AUTO_DELAY, later)
 
+    def stopping(self) -> bool:
+        """EV Planner is stopping (it can start to while a test runs)."""
+        return self._closed
+
     @callback
     def async_stop(self) -> None:
         self._closed = True
@@ -375,7 +379,7 @@ class SelfTest:
             checks = await async_run(self.household, live=live, now=now)
         finally:
             self.running = False
-        if self._closed:
+        if self.stopping():
             return self.last or {}
         result = {
             "at": dt_util.now().isoformat(),
@@ -386,7 +390,7 @@ class SelfTest:
         }
         self.last = result
         self.version = await self._async_version()
-        if self._closed:
+        if self.stopping():
             return result
         await self._store.async_save({"last": result, "version": self.version})
         self.household.events.add(
