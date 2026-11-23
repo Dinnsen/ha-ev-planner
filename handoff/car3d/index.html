@@ -54,7 +54,7 @@
     <div><div class="lbl">Lader</div><div class="row" id="plug"></div></div>
   </div>
   <div class="lbl">Sammenlign</div>
-  <div class="row" id="views"><button data-v="3d" class="on">3D</button><button data-v="pic">Nuværende billede</button></div>
+  <div class="row" id="views"><button data-v="3d" class="on">3D</button><button data-v="pic">Billede i appen</button></div>
 </main>
 <script type="module">
   import { Car3D } from "./car3d.js";
@@ -70,7 +70,7 @@
     box.innerHTML = Object.entries(map).map(([k, v]) => `<button data-k="${k}" class="${k === cur ? "on" : ""}">${v}</button>`).join("");
     box.addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; box.querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === b)); pick(b.dataset.k); });
   };
-  const show = () => { car.set(kind, paint); pic.src = `../../custom_components/ev_household_planner/frontend/cars/${kind}.webp`; pic.style.filter = paint === "black" ? "brightness(.42) contrast(1.15)" : ""; };
+  const show = () => { car.set(kind, paint); pic.src = `../../custom_components/ev_household_planner/frontend/cars/${kind}-${paint}.webp`; pic.style.filter = ""; };
   fill("kinds", names, kind, (k) => { kind = k; show(); });
   fill("paints", paints, paint, (k) => { paint = k; show(); });
   document.getElementById("views").addEventListener("click", (e) => {
