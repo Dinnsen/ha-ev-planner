@@ -496,10 +496,12 @@ function compile(gl, type, src) {
 }
 
 export class Car3D {
-  constructor(canvas, { kind = "sedan", paint = "white", onFail = null, touch = "none", view = null } = {}) {
+  constructor(canvas, { kind = "sedan", paint = "white", onFail = null, touch = "none", view = null, offscreen = false } = {}) {
     this.touch = touch;
+    // offscreen: a canvas that is never on the page, only drawn into by frame() and copied by its user (the wheels).
+    this.offscreen = offscreen;
     this.canvas = canvas;
-    const gl = canvas.getContext("webgl2", { premultipliedAlpha: true, alpha: true, antialias: false });
+    const gl = canvas.getContext("webgl2", { premultipliedAlpha: true, alpha: true, antialias: false, preserveDrawingBuffer: offscreen });
     if (!gl) { onFail?.(); this.failed = true; return; }
     this.gl = gl;
     const prog = gl.createProgram();
@@ -520,6 +522,7 @@ export class Car3D {
     this.home = { ...this.view };
     this.scale = Math.min(1.5, devicePixelRatio || 1);
     this.set(kind, paint);
+    if (offscreen) return;
     this._wire();
     this._ro = new ResizeObserver(() => this.draw());
     this._ro.observe(canvas);
@@ -595,11 +598,38 @@ export class Car3D {
      daylight. Returns the pixels, not premultiplied, top row first. */
   sprite({ kind = this.kind, paint = this.paint, phi = 0, w = 570, h = 480, ppm = 75, gx = 290.7, gy = 297.3 } = {}) {
     if (this.failed) return null;
+    const gl = this.gl;
+    this._ortho({ kind, paint, phi, w, h, ppm, gx, gy, night: 0, lights: 0, clim: 0, time: 0, climT: 0 });
+    const px = new Uint8Array(w * h * 4);
+    gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    gl.uniform1f(this.u.uOrtho, 0);
+    const out = new Uint8ClampedArray(w * h * 4);
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const i = ((h - 1 - y) * w + x) * 4, o = (y * w + x) * 4, a = px[i + 3];
+        out[o] = a ? Math.min(255, (px[i] * 255) / a) : 0;
+        out[o + 1] = a ? Math.min(255, (px[i + 1] * 255) / a) : 0;
+        out[o + 2] = a ? Math.min(255, (px[i + 2] * 255) / a) : 0;
+        out[o + 3] = a;
+      }
+    }
+    return out;
+  }
+
+  /* The car drawn live in the same view (2.5.0b74, the wheels): into this canvas, at exactly the way it faces, with
+     its night, lights and climate; the canvas is returned for the caller to copy before the next frame. */
+  frame({ kind = this.kind, paint = this.paint, phi = 0, w = 380, h = 320, ppm = 50, gx = 193.8, gy = 198.2, night = 0, lights = 0, clim = 0, time = 0, climT = 10 } = {}) {
+    if (this.failed) return null;
+    this._ortho({ kind, paint, phi, w, h, ppm, gx, gy, night, lights, clim, time, climT });
+    return this.canvas;
+  }
+
+  _ortho({ kind, paint, phi, w, h, ppm, gx, gy, night, lights, clim, time, climT }) {
     const gl = this.gl, u = this.u, cv = this.canvas;
-    this.set(kind, paint);
-    this.state({ night: 0, lights: 0, clim: 0, plug: 0 });
-    cv.width = w;
-    cv.height = h;
+    if (kind !== this.kind || paint !== this.paint) this.set(kind, paint);
+    const S = this.st || {};
+    if (S.night !== night || S.lights !== lights || S.clim !== clim || S.plug !== 0) this.state({ night, lights, clim, plug: 0 });
+    if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
     gl.viewport(0, 0, w, h);
     const C30 = Math.cos(Math.PI / 6), c = Math.cos(phi), sn = Math.sin(phi);
     // car (x from the front, y up, z across) -> the world (X, Y on the ground, Z up), turned by phi
@@ -625,29 +655,16 @@ export class Car3D {
     gl.uniform3fv(u.uOF, F);
     gl.uniform3fv(u.uKey, kc);
     gl.uniform2f(u.uRes, w, h);
-    gl.uniform1f(u.uTime, 0);
-    gl.uniform1f(u.uClimT, 0);
+    gl.uniform1f(u.uTime, time);
+    gl.uniform1f(u.uClimT, climT);
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
-    const px = new Uint8Array(w * h * 4);
-    gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
-    gl.uniform1f(u.uOrtho, 0);
-    const out = new Uint8ClampedArray(w * h * 4);
-    for (let y = 0; y < h; y++) {
-      for (let x = 0; x < w; x++) {
-        const i = ((h - 1 - y) * w + x) * 4, o = (y * w + x) * 4, a = px[i + 3];
-        out[o] = a ? Math.min(255, (px[i] * 255) / a) : 0;
-        out[o + 1] = a ? Math.min(255, (px[i + 1] * 255) / a) : 0;
-        out[o + 2] = a ? Math.min(255, (px[i + 2] * 255) / a) : 0;
-        out[o + 3] = a;
-      }
-    }
-    return out;
+    if (!this.offscreen) gl.uniform1f(u.uOrtho, 0);
   }
 
   draw() {
-    if (this.failed || this._raf) return;
+    if (this.failed || this._raf || this.offscreen) return;
     this._raf = requestAnimationFrame(() => { this._raf = 0; this._paint(); });
   }
 

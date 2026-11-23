@@ -137,6 +137,51 @@ function World(ctx, ox, oy, s, light, spin = 0) {
     const z0 = o.z || 0, T = (px, py, pz) => [rx + (px - Lc / 2) * cs - (py - Wc / 2) * sn, ry + (px - Lc / 2) * sn + (py - Wc / 2) * cs, pz + z0];
     const paint = hexRgb(c.paint), glassRgb = [38, 48, 72], d0 = o.depth ?? D(rx, ry);
     const cv2 = Math.cos(rot + spin), sv2 = Math.sin(rot + spin); // how the car faces the viewer, the turntable included
+    // The car drawn live by the 3D car (2.5.0b74): at exactly the way it faces as the disc turns, so it turns smoothly,
+    // with its night, lights and climate. Drawn again only when it has turned, its light changed or its climate moves;
+    // kept in a canvas of its own between. Without WebGL2, or on a device too slow for it: the 64 pictures below.
+    const live = c.body3d ? liveCar() : null;
+    if (live) {
+      const dpr = Math.min(1.5, devicePixelRatio || 1), k = s / 50, sc = k * dpr * LIVE.res;
+      const w = Math.max(16, Math.round(380 * sc)), h = Math.max(16, Math.round(320 * sc));
+      const phi = rot + spin - Math.PI / 2, now = performance.now();
+      const night = Math.round(clamp((.95 - light.amb) / .5, 0, 1) * 20) / 20;
+      // The headlights' cones are the wheel's own (below): the 3D car's would be cut at the edge of its canvas.
+      const want = { kind: c.body3d, paint: c.paint3d || "white", night, lights: 0, clim: c.clim || 0 };
+      let cache = LIVE.cache.get(c.id);
+      if (!cache) { const cv = document.createElement("canvas"); cache = { cv, ctx: cv.getContext("2d") }; LIVE.cache.set(c.id, cache); }
+      const turned = cache.phi == null || Math.abs(Math.atan2(Math.sin(phi - cache.phi), Math.cos(phi - cache.phi))) > .005;
+      const moving = want.clim !== 0 && now - (cache.at || 0) > 50;
+      if (turned || moving || cache.w !== w || JSON.stringify(cache.want) !== JSON.stringify(want)) {
+        const t0 = performance.now();
+        if (!cache.since && want.clim) cache.since = now;
+        if (!want.clim) cache.since = 0;
+        const src = live.frame({ ...want, phi, w, h, ppm: 50 * sc, gx: 193.8 * sc, gy: 198.2 * sc, time: now / 1000, climT: cache.since ? (now - cache.since) / 1000 : 0 });
+        if (src) {
+          if (cache.cv.width !== w || cache.cv.height !== h) { cache.cv.width = w; cache.cv.height = h; }
+          cache.ctx.clearRect(0, 0, w, h);
+          cache.ctx.drawImage(src, 0, 0);
+          Object.assign(cache, { phi, w, want, at: now });
+          liveTimed(performance.now() - t0);
+        }
+      }
+      if (cache.phi != null) {
+        add(d0, () => {
+          const [sx, sy] = P(rx, ry, z0);
+          ctx.save();
+          if (alpha != null) ctx.globalAlpha = alpha;
+          ctx.drawImage(cache.cv, sx - 193.8 * k, sy - 198.2 * k, 380 * k, 320 * k);
+          ctx.restore();
+        });
+        if (o.lights) add(d0 + .5, () => {
+          const P2 = (px, py) => P(...T(px, py, 0).slice(0, 2), z0);
+          const a1 = P2(Lc, .2), b1 = P2(Lc, Wc - .2), a2 = P2(Lc + 4, -.8), b2 = P2(Lc + 4, Wc + .8);
+          const g = ctx.createLinearGradient(...a1, ...a2); g.addColorStop(0, "rgba(255,236,180,.28)"); g.addColorStop(1, "rgba(255,236,180,0)");
+          ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(...a1); ctx.lineTo(...a2); ctx.lineTo(...b2); ctx.lineTo(...b1); ctx.fill();
+        });
+        return { port: T(.45, (-sv2 + cv2) >= 0 ? Wc : 0, .78), front: T(Lc, Wc / 2, 0) };
+      }
+    }
     // The car as on Husets billede, from the 3D car: 64 pictures of it from all round (2.5.0b72), and always the one
     // nearest the way it faces now, whole. Two blended (2.5.0b71) showed a pale car with a second outline. Frame 0
     // faces down to the left (+y), and each next one is the car turned a 64th further round, as the disc turns it.
@@ -277,6 +322,41 @@ function World(ctx, ox, oy, s, light, spin = 0) {
   }
   function draw() { items.sort((a, b) => a[0] - b[0]); for (const [, f] of items) f(); }
   return { P, D, R2, spin, box, shadow, flat, glow, house, charger, car, cable, tree, lamp, draw, add, poly, lit, ctx, s };
+}
+
+/* The live 3D car for the wheels (2.5.0b74): one offscreen WebGL canvas shared by every car on every wheel, loaded the
+   first time a wheel draws a car. A device where a car takes too long to draw gets it at a lower resolution, and then
+   the pictures. EVP_NO_3D (the tests' page) gives the pictures. */
+const LIVE = { car: null, loading: null, failed: false, res: 1, times: [], cache: new Map() };
+function liveCar() {
+  if (LIVE.car) return LIVE.car;
+  if (LIVE.failed || LIVE.loading) return null;
+  if (globalThis.EVP_NO_3D || typeof WebGL2RenderingContext === "undefined") { LIVE.failed = true; return null; }
+  let url = "/ev_household_planner_static/ev-planner-car3d.js";
+  try { url = new URL("./ev-planner-car3d.js", import.meta.url).href + new URL(import.meta.url).search; } catch (_err) { /* the static path */ }
+  LIVE.loading = import(url)
+    .then(({ Car3D }) => {
+      const car = new Car3D(document.createElement("canvas"), { offscreen: true });
+      if (car.failed) LIVE.failed = true;
+      else LIVE.car = car;
+    })
+    .catch(() => { LIVE.failed = true; })
+    .finally(() => { LIVE.loading = null; });
+  return null;
+}
+// How long drawing a car takes: over 14 ms on average (of 12), a lower resolution; still over, the pictures.
+function liveTimed(ms) {
+  const times = LIVE.times;
+  times.push(ms);
+  if (times.length < 12) return;
+  const avg = times.reduce((a, b) => a + b, 0) / times.length;
+  times.length = 0;
+  if (avg <= 14) return;
+  if (LIVE.res > .65) { LIVE.res = .65; LIVE.cache.clear(); return; }
+  LIVE.car?.destroy?.();
+  LIVE.car = null;
+  LIVE.failed = true;
+  LIVE.cache.clear();
 }
 
 /* The cars' pictures from Husets billede, loaded once; a car is drawn as boxes until its picture is there. */

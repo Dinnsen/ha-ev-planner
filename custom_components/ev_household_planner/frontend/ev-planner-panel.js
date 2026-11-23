@@ -15246,6 +15246,10 @@ Object.assign(EvPlannerPanel.prototype, {
         kind: ["suv", "van"].includes(settings.body) ? "suv" : "sedan", paint: settings.paint === "black" ? "#2a2f39" : "#eef1f5",
         pic: settings.body === "photo" ? null : ClayScene.carPicture(ClayScene.BODIES.includes(settings.body) ? settings.body : "sedan", settings.paint === "black" ? "black" : "white"),
         turns: settings.body === "photo" ? null : ClayScene.carTurns(ClayScene.BODIES.includes(settings.body) ? settings.body : "sedan", settings.paint === "black" ? "black" : "white"),
+        // The live 3D car on the wheels (2.5.0b74): its body, paint and climate (1 warming, -1 cooling).
+        body3d: settings.body === "photo" ? null : ClayScene.BODIES.includes(settings.body) ? settings.body : "sedan",
+        paint3d: settings.paint === "black" ? "black" : "white",
+        clim: v.climate?.on === true ? (this._climateModel(v).mode === "cool" ? -1 : 1) : 0,
         soc: isNum(v.soc) ? Number(v.soc) : 0, target: isNum(v.target) ? Number(v.target) : null, here: this._carIsHere(v), plugged: !v.elsewhere && (v.connected === true || (v.connected == null && !!v.charging)), charging: !!v.charging,
         kw: v.charging && isNum(v.charge_power) ? Number(v.charge_power) : null, power: isNum(v.power) ? Number(v.power) : 11,
         charger: charger < 0 ? 0 : charger, climate: !!v.climate, charges: ahead.filter((c) => c.b - c.a > 0.02), deps,

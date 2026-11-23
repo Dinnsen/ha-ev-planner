@@ -2,6 +2,11 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
+## [2.5.0b74] - 2026-11-23
+
+### Changed
+- **The cars on the wheels are the live 3D car**: drawn at exactly the way they face as the disc turns, so they turn smoothly, with no steps; by night in the 3D car's own night light, and warming or cooling as on the car's page. A car is drawn again only when it has turned a little, its light changed or its climate moves, and only while the wheel is on the screen. On a device where it takes too long, the cars are drawn at a lower resolution, and then as the 64 pictures again; without WebGL2 they are the pictures.
+
 ## [2.5.0b73] - 2026-11-23
 
 ### Added

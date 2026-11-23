@@ -36,6 +36,10 @@ This file is for the next Claude session. Reply to the user in Danish. Do not sp
   fix/undo; ws `check` {finding, action: fix|hide|undo}; panel state `checks`; yellow cards on Forside under the
   wheel, `_xCheckCards`; the toast takes an action). Cards on Forside go under the lifted wheel (`.x-lift` pulls up
   96 px on a phone and covers what is above it).
+- **b74 (2.5.0b74):** the wheels' cars are the live 3D car: `LIVE` in `ev-planner-wheel.js` (one offscreen `Car3D`
+  with `offscreen: true`, `frame()` = isometric render at the exact phi; a 2D cache canvas per car, redrawn when it
+  turned > .005 rad, its light changed or its climate moves; `liveTimed`: over 14 ms average -> res .65, then the
+  64-picture sheets). The model's cars carry `body3d`, `paint3d`, `clim`. The headlight cones stay the wheel's own.
 - **Next: see `handoff/NEXT.md`**: 6, 1, 2 and the 3D car are done; next 5 → 4 → 7.
 - **b64–b68 (2.5.0b64–b68):** b64 quick menu fixed at the bottom, climate panel, wheels in the theme with the picture
   cars, Husets hjul redesigned, house design only in Look. b65 Frank's fixes (handle below the battery, the car's
