@@ -177,7 +177,12 @@ tegner en blød clay-form ud fra `BODIES` med ray-marching, altså ingen mesh og
 Prøven har også `state({ night, lights, clim, plug, soc })`:
 - nat
 - forlygter med lyskegle på jorden og blænding, og stærkere baglygter
-- klima: varme med ravgult lys i kabinen og varm luft fra taget, eller køl med rim på ruderne, kold dis om bilen og glitrende frost
+- klima (gjort realistisk 2026-11-23, `climAge` = sekunder klimaet har kørt):
+  - varme (vinter): ruderne starter tilisede; forruden klarer nedefra (defrosteren), bagruden langs varmetrådene,
+    sideruderne forfra; våd smeltekant, vand der løber ned, rim på motorhjelm og tag der smelter langsommere, svag
+    damp og varmeflimmer over hjelm og tag. Isen er væk på ca. 20 s.
+  - køl (sommer): ruderne dugger udvendigt med dugperler (lys i toppen, lysbue i bunden) og dråber der løber ned;
+    kold luft falder fra sidebunden og lægger sig ved jorden; kondensvand drypper under bilen i en lille pyt med ringe.
 - lader: stander og kabel, lys der løber i kablet, ladebånd langs sidebunden fyldt til SoC, og portring
 - fuldt opladt: samme båndet, der ånder grønt
 
@@ -185,7 +190,7 @@ Brugeren er tilfreds med prøven (2026-11-23).
 
 Næste skridt: byg den ind på bilens side med billedet som reserve. Koblingen er:
 - `lights`: om natten, og når bilen kører
-- `clim`: fra `_climateModel(v).mode`
+- `clim`: fra `_climateModel(v).mode`, og `climAge` fra hvor længe klimaet har kørt
 - `plug`: fra `connected`/`charging`/`completed`
 - `soc`: fra `v.soc`
 - `night`: fra `_xDark()` Bygges den ind, bliver den en dynamisk indlæst fil på bilens side
