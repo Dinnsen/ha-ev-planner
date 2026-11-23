@@ -137,27 +137,21 @@ function World(ctx, ox, oy, s, light, spin = 0) {
     const z0 = o.z || 0, T = (px, py, pz) => [rx + (px - Lc / 2) * cs - (py - Wc / 2) * sn, ry + (px - Lc / 2) * sn + (py - Wc / 2) * cs, pz + z0];
     const paint = hexRgb(c.paint), glassRgb = [38, 48, 72], d0 = o.depth ?? D(rx, ry);
     const cv2 = Math.cos(rot + spin), sv2 = Math.sin(rot + spin); // how the car faces the viewer, the turntable included
-    // The car as on Husets billede, from the 3D car (2.5.0b71): 32 pictures of it from all round, the two nearest the
-    // way it faces now blended, so it turns smoothly with the disc. Frame 0 faces down to the left (+y), and each next
-    // one is the car turned a 32nd further round, as the disc turns it.
+    // The car as on Husets billede, from the 3D car: 64 pictures of it from all round (2.5.0b72), and always the one
+    // nearest the way it faces now, whole. Two blended (2.5.0b71) showed a pale car with a second outline. Frame 0
+    // faces down to the left (+y), and each next one is the car turned a 64th further round, as the disc turns it.
     const turns = c.turns ? carImage(c.turns) : null;
     if (turns) {
-      const N = 32, full = Math.PI * 2;
-      const f = ((((rot + spin - Math.PI / 2) % full) + full) % full) / full * N;
-      const i0 = Math.floor(f) % N, i1 = (i0 + 1) % N, mix2 = f - Math.floor(f);
+      const N = 64, full = Math.PI * 2;
+      const i0 = Math.round(((((rot + spin - Math.PI / 2) % full) + full) % full) / full * N) % N;
       add(d0, () => {
         const [sx, sy] = P(rx, ry, z0), k = s / 50;
         ctx.save();
+        if (alpha != null) ctx.globalAlpha = alpha;
         if (light.amb < .95 && "filter" in ctx) ctx.filter = `brightness(${(.52 + .48 * light.amb).toFixed(2)})`;
         ctx.translate(sx, sy);
-        // each frame is 380 x 320 at 50 px a metre, the footprint's middle at 193.8, 198.2; the sheet is 8 x 4
-        const frame = (i, a) => {
-          if (a <= 0.001) return;
-          ctx.globalAlpha = (alpha ?? 1) * a;
-          ctx.drawImage(turns, (i % 8) * 380, Math.floor(i / 8) * 320, 380, 320, -193.8 * k, -198.2 * k, 380 * k, 320 * k);
-        };
-        frame(i0, 1);
-        frame(i1, mix2);
+        // each frame is 380 x 320 at 50 px a metre, the footprint's middle at 193.8, 198.2; the sheet is 8 x 8
+        ctx.drawImage(turns, (i0 % 8) * 380, Math.floor(i0 / 8) * 320, 380, 320, -193.8 * k, -198.2 * k, 380 * k, 320 * k);
         ctx.restore();
       });
       if (o.lights) add(d0 + .5, () => {

@@ -2,6 +2,11 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
+## [2.5.0b72] - 2026-11-23
+
+### Fixed
+- **The cars on the wheels looked pale and doubled while the disc turned**: two of the car's pictures were blended, so each car had a second, see-through outline. A car is now always one whole picture, the nearest of 64 (it was 32), so it turns in small, quiet steps with the disc. The pictures for the wheel are about 600 KB a car, fetched only for the cars the household has.
+
 ## [2.5.0b71] - 2026-11-23
 
 ### Added

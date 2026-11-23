@@ -3341,7 +3341,7 @@ const ClayScene = (() => {
   const CAR_BOX = { x: -128, y: -58, w: 190, h: 160 };
   const CAR_PICTURES = { mini: CAR_BOX, sedan: CAR_BOX, suv: CAR_BOX, estate: CAR_BOX, van: CAR_BOX };
   // The cars' pictures are made from the 3D car (2.5.0b71), in its white or black paint; "-turn" is the same car
-  // from 32 sides, for the wheels that turn round.
+  // from 64 sides (2.5.0b72), for the wheels that turn round.
   const carPicture = (kind, paint = "white", what = "") => {
     const file = `${kind}-${paint === "black" ? "black" : "white"}${what}.webp`;
     try {
