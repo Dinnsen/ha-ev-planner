@@ -169,6 +169,7 @@ async def test_guest_commands(
         "payment_text": "MobilePay",
         "language": "auto",
         "house": "classic",
+        "house_includes_cars": "auto",
         "houses": {},
         "calendars": [],
         "notify_enabled": True,
