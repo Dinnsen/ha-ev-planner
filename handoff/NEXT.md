@@ -8,7 +8,7 @@ telefonnummer og brugerens e-mail bruges aldrig.
 
 ---
 
-## 6. Kompakt tidslinje i supportfilen (b69)
+## 6. Kompakt tidslinje i supportfilen (b69) — FÆRDIG (2.5.0b69)
 
 **Mål:** Øverst i supportfilen står de sidste 48 timer som én linje pr. hændelse, så en fejl kan følges på
 2 minutter. Franks "00–00"-sag og 100 %-sag er testcases.
@@ -47,7 +47,7 @@ telefonnummer og brugerens e-mail bruges aldrig.
    - Fletning af gentagelser.
    - Ingen entitets-id'er og ingen e-mail i output.
 
-## 1. Test din opsætning (b70)
+## 1. Test din opsætning (b70) — FÆRDIG (2.5.0b70)
 
 **Mål:** En knap "Test opsætning" i Admin, som kører 6–8 tjek på cirka 10 sekunder. Resultatet er en liste med
 ✓/⚠/✗ og én linje pr. tjek, og "?" forklarer hvert tjek. Testen kører også af sig selv efter første opsætning og
@@ -76,7 +76,7 @@ efter en opdatering.
 5. Test: `tests/test_selftest.py` med hvert tjek i ok, warn og fail, timeout på ét tjek, og at start/stop
    gendanner tilstanden. Frontend: en behaviour-test af listen.
 
-## 2. Indstillingstjek med rettelse i ét tryk (b71)
+## 2. Indstillingstjek med rettelse i ét tryk (b72)
 
 **Mål:** Planneren holder løbende øje med kendte fejlkombinationer. Hvert fund vises som et lille gult kort med
 én knap, og kortet kan skjules.
@@ -100,7 +100,7 @@ efter en opdatering.
 4. Test: hvert fund i `tests/test_checks.py`, at fix ændrer den rigtige indstilling, at skjul og gen-vis virker,
    og en frontend-test af kortet og knappen.
 
-## 5. Lær bilens batteristørrelse fra ladninger (b72)
+## 5. Lær bilens batteristørrelse fra ladninger (b73)
 
 **Mål:** Hver ladning giver to tal: kWh fra laderen og hvor mange procent SoC steg. Batteriet er så cirka
 kWh × virkningsgrad ÷ (ΔSoC/100). Planneren foreslår en rettelse; den retter aldrig i stilhed.
@@ -116,7 +116,7 @@ kWh × virkningsgrad ÷ (ΔSoC/100). Planneren foreslår en rettelse; den retter
 3. Vis estimatet på bilens side under Lært ("Batteri ca. 72 kWh, lært af 5 ladninger").
 4. Test med syntetiske ladninger: præcise tal, støj, for få ladninger og ladninger under 20 %.
 
-## 4. Bilen tælles med i husets forbrug (b73)
+## 4. Bilen tælles med i husets forbrug (b74)
 
 **Mål:** Mange husmålere måler også laderen, så huset ser ud til at bruge 11 kW, mens bilen lader. Planneren
 finder ud af det selv og trækker bilens effekt fra.
@@ -136,7 +136,7 @@ finder ud af det selv og trækker bilens effekt fra.
    et fund i `checks.py` til orientering.
 5. Test: detektion med syntetiske serier, fratrækning i flows, og at vagten er uændret.
 
-## 7. "Få hjælp" i appen (b74 og senere)
+## 7. "Få hjælp" i appen (b75 og senere)
 
 **Mål:** Fra profilmenuen kan man skrive en linje, vedhæfte et skærmbillede og sende. Der laves en supportpakke
 med tidslinjen fra punkt 6 og en referencekode (`EVP-7K3Q`). Brugeren ser præcis, hvad der sendes, og intet
@@ -160,7 +160,7 @@ sendes automatisk.
 - Udviklerens svar hentes på referencekoden og vises i appen som en besked.
 - Spørg brugeren om hosting og privatliv, før noget sendes ud af huset.
 
-## 0. 3D-bil på bilens side (separat, når brugeren beder om det)
+## 0. 3D-bil (b71) — FÆRDIG (2.5.0b71): alle bilbilleder fra 3D-modellen, uret drejer hele vejen rundt, levende 3D på bilens side
 
 **Status:** Den 3D-model, de nuværende billeder blev lavet fra, findes ikke længere; brugeren har heller ikke
 filen. Den skal laves igen. Det kan lade sig gøre, fordi bilerne allerede er beskrevet i 3D i koden:

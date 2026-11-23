@@ -22,8 +22,15 @@ This file is for the next Claude session. Reply to the user in Danish. Do not sp
 10. Check the logs with `ha_get_logs` (source `system` and source `error_log`, search `ev_household_planner`).
 
 ## Status
-- **Next: see `handoff/NEXT.md`** (the coming tasks with a plan and a prompt; the user's order 6 → 1 → 2 → 5 → 4 → 7,
-  the 3D car separately).
+- **b69–b71 (2026-11-23):** b69 the support file's timeline (`timeline.py`, first key of the diagnostics). b70 Test
+  opsætning (`selftest.py`, ws `selftest` admin-only, auto-run 2 min after a new version, repair issue
+  `selftest_failed`, card on Forside, Settings tile `selftest`). b71 the new 3D car everywhere: `cars/<kind>-<white|black>.webp`
+  (570x480, 75 px/m, the footprint's middle at 290.7, 297.3) and `cars/<kind>-<paint>-turn.webp` (8x4 sheet of
+  380x320 frames at 50 px/m, middle at 193.8, 198.2; frame i = the car turned i/32 round from facing +y), all rendered
+  from `handoff/car3d/car3d.js` `sprite()` (isometric, parallel rays) with `handoff/car3d/tools/sprites.mjs` + `topng.py` (then a sheet/WebP step)
+  headless Chromium; the wheels turn round again (2 min a turn); the car page has the live 3D card
+  (`ev-planner-car3d.js`, loaded on demand; `globalThis.EVP_NO_3D` gives the picture, set by the tests' harness).
+- **Next: see `handoff/NEXT.md`**: 6, 1 and the 3D car are done; next 2 → 5 → 4 → 7.
 - **b64–b68 (2.5.0b64–b68):** b64 quick menu fixed at the bottom, climate panel, wheels in the theme with the picture
   cars, Husets hjul redesigned, house design only in Look. b65 Frank's fixes (handle below the battery, the car's
   limit raised for a trip target: `SET_TRIP_LIMIT_FROM`, `_async_trip_limit`; "lader 00–00" → minutes) and the

@@ -5,6 +5,8 @@
 const PANEL_URL = "/frontend/ev-planner-panel.js?v=test";
 const CARDS_URL = "/frontend/ev-planner-cards.js?v=test";
 const DOMAIN = "ev_household_planner";
+// The car page's live 3D car is drawn by the graphics card; the test browser has none, so the tests see its picture.
+globalThis.EVP_NO_3D = true;
 
 /* Home Assistant's own colours, as the default theme sets them. */
 const THEMES = {

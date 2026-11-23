@@ -137,8 +137,39 @@ function World(ctx, ox, oy, s, light, spin = 0) {
     const z0 = o.z || 0, T = (px, py, pz) => [rx + (px - Lc / 2) * cs - (py - Wc / 2) * sn, ry + (px - Lc / 2) * sn + (py - Wc / 2) * cs, pz + z0];
     const paint = hexRgb(c.paint), glassRgb = [38, 48, 72], d0 = o.depth ?? D(rx, ry);
     const cv2 = Math.cos(rot + spin), sv2 = Math.sin(rot + spin); // how the car faces the viewer, the turntable included
-    // The car as on Husets billede (2.5.0b64): its picture, turned to the side it faces (the pictures face down to the
-    // left, so a car facing down to the right is the picture mirrored).
+    // The car as on Husets billede, from the 3D car (2.5.0b71): 32 pictures of it from all round, the two nearest the
+    // way it faces now blended, so it turns smoothly with the disc. Frame 0 faces down to the left (+y), and each next
+    // one is the car turned a 32nd further round, as the disc turns it.
+    const turns = c.turns ? carImage(c.turns) : null;
+    if (turns) {
+      const N = 32, full = Math.PI * 2;
+      const f = ((((rot + spin - Math.PI / 2) % full) + full) % full) / full * N;
+      const i0 = Math.floor(f) % N, i1 = (i0 + 1) % N, mix2 = f - Math.floor(f);
+      add(d0, () => {
+        const [sx, sy] = P(rx, ry, z0), k = s / 50;
+        ctx.save();
+        if (light.amb < .95 && "filter" in ctx) ctx.filter = `brightness(${(.52 + .48 * light.amb).toFixed(2)})`;
+        ctx.translate(sx, sy);
+        // each frame is 380 x 320 at 50 px a metre, the footprint's middle at 193.8, 198.2; the sheet is 8 x 4
+        const frame = (i, a) => {
+          if (a <= 0.001) return;
+          ctx.globalAlpha = (alpha ?? 1) * a;
+          ctx.drawImage(turns, (i % 8) * 380, Math.floor(i / 8) * 320, 380, 320, -193.8 * k, -198.2 * k, 380 * k, 320 * k);
+        };
+        frame(i0, 1);
+        frame(i1, mix2);
+        ctx.restore();
+      });
+      if (o.lights) add(d0 + .5, () => {
+        const P2 = (px, py) => P(...T(px, py, 0).slice(0, 2), z0);
+        const a1 = P2(Lc, .2), b1 = P2(Lc, Wc - .2), a2 = P2(Lc + 4, -.8), b2 = P2(Lc + 4, Wc + .8);
+        const g = ctx.createLinearGradient(...a1, ...a2); g.addColorStop(0, "rgba(255,236,180,.28)"); g.addColorStop(1, "rgba(255,236,180,0)");
+        ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(...a1); ctx.lineTo(...a2); ctx.lineTo(...b2); ctx.lineTo(...b1); ctx.fill();
+      });
+      return { port: T(.45, (-sv2 + cv2) >= 0 ? Wc : 0, .78), front: T(Lc, Wc / 2, 0) };
+    }
+    // Until the 32 pictures are loaded: the one picture, turned to the side it faces (it faces down to the left, so a
+    // car facing down to the right is the picture mirrored).
     const pic = c.pic ? carImage(c.pic) : null;
     if (pic) {
       const mirror = cv2 > sv2;
@@ -977,9 +1008,9 @@ class EvPlannerWheel extends HTMLElement {
       if (p) { const c = Math.cos(st.spin), s2 = Math.sin(st.spin); want = { z: house ? (this.m.cars.some((x) => x.id === st.focus) ? 1.9 : st.focus === "sun" ? 1.6 : 2.3) : 1.32, x: house ? p[0] * c - p[1] * s2 : p[0], y: house ? p[0] * s2 + p[1] * c : p[1] }; }
     }
     for (const k of ["z", "x", "y"]) st.cam[k] = lerp(st.cam[k], want[k], reduce ? 1 : Math.min(1, dt * 4));
-    // The disc sways a little (2.5.0b64): the cars are the pictures from Husets billede, which face one way.
-    st.sw = (st.sw || 0) + dt;
-    if (!reduce && !st.focus && !st.drag) st.spin = lerp(st.spin, Math.sin(st.sw * .22) * .12, Math.min(1, dt * 2));
+    // The disc turns all the way round again (2.5.0b71), a turn in two minutes: the cars are the 3D car from all
+    // round. It swayed only (2.5.0b64-b70) while they were one picture facing one way.
+    if (!reduce && !st.focus && !st.drag) st.spin = (st.spin + dt * (Math.PI * 2) / 120) % (Math.PI * 2);
     sky(ctx, w, h, light, t, true, pal);
     // The disc is held to the canvas' width and height, so it stays whole between the words (2.5.0b64: Husets hjul
     // was cut at its sides).

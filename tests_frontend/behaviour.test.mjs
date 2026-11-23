@@ -1920,7 +1920,7 @@ test("the car in 3D on its page, and its own photo instead when the car is shown
   const state = fixture("two-cars");
   const car = state.vehicles.find((v) => v.id === "tesla_model_y");
   car.settings = { ...car.settings, body: "photo" };
-  car.image = "/frontend/cars/sedan.webp";
+  car.image = "/frontend/cars/sedan-white.webp";
   await withPanel(state, { size: PHONE }, async ({ page, tap }) => {
     await tap('.tabs button[data-tab="cars"]');
     await tap('[data-act="open-car"][data-id="tesla_model_y"]');

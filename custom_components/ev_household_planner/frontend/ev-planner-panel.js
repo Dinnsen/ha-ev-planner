@@ -3340,13 +3340,16 @@ const ClayScene = (() => {
   // Each picture covers the same box, measured from the car's far rear corner on the ground.
   const CAR_BOX = { x: -128, y: -58, w: 190, h: 160 };
   const CAR_PICTURES = { mini: CAR_BOX, sedan: CAR_BOX, suv: CAR_BOX, estate: CAR_BOX, van: CAR_BOX };
-  const carPicture = (kind) => {
+  // The cars' pictures are made from the 3D car (2.5.0b71), in its white or black paint; "-turn" is the same car
+  // from 32 sides, for the wheels that turn round.
+  const carPicture = (kind, paint = "white", what = "") => {
+    const file = `${kind}-${paint === "black" ? "black" : "white"}${what}.webp`;
     try {
-      const url = new URL(`./cars/${kind}.webp`, import.meta.url);
+      const url = new URL(`./cars/${file}`, import.meta.url);
       url.search = new URL(import.meta.url).search;
       return url.href;
     } catch (_err) {
-      return `/ev_household_planner_static/cars/${kind}.webp`;
+      return `/ev_household_planner_static/cars/${file}`;
     }
   };
 
@@ -3356,21 +3359,22 @@ const ClayScene = (() => {
 
   // A car standing with its nose towards the viewer (+y), its right side (+x) showing. With ``image``
   // (the owner's own cut-out photo of the car), that photo stands there instead of a drawing.
-  /* A car's climate running (2.5.0b68): a warm or a cool glow on the ground round it and air rising off its roof,
-     amber while it heats, ice blue while it cools. Drawn for every car and shown by the scene while it runs. */
+  /* A car's climate running (2.5.0b71, as the 3D car): warming, a reddish steam rising off its roof; cooling, a cold
+     stream flowing over it from the front to the back. Nothing on the ground: the car's shadow stays as it is. Drawn
+     for every car and shown by the scene while it runs. */
   function climateFx(x0, y0, kind, part) {
     const body = BODIES[kind] || BODIES.sedan;
     const { L, Wd, pts } = body;
-    const cx = x0 + Wd / 2, cy = y0 + L / 2;
-    if (part === "halo") {
-      return ["heat", "cool"].map((m) => `<ellipse class="cs-clim-halo ${m}" transform="${onTop(cx, cy, 0)}" rx="${f1(Wd * 1.25)}" ry="${f1(L * 0.82)}" fill="url(#cs-${m}g)"/>`).join("");
-    }
+    const cx = x0 + Wd / 2;
+    if (part === "halo") return "";
+    // The cold stream: three lines over the bonnet, the glass and the roof, from the nose (+y) to the back.
+    const flow = (dx, k) => `<path class="cs-flow" style="--w:${k}" d="M${pts.slice(3, 17).map(([u, h]) => P(cx + dx, y0 + L - u, h + 0.1 + 0.05 * k).map(f1).join(" ")).join("L")}"/>`;
     const roof = Math.max(...pts.map((p) => p[1]));
     // Over the middle of the roof, a little towards the front (the pictures' roofs are a little forward).
     const [rx, ry] = P(cx, y0 + L * 0.53, roof + 0.05);
     const u = S / 25;
     const wisp = (dx, k) => `<path class="cs-wisp" style="--w:${k}" d="M${f1(rx + dx * u)} ${f1(ry)}c${f1(-4 * u)} ${f1(-5 * u)} ${f1(4 * u)} ${f1(-9 * u)} 0 ${f1(-14 * u)}s${f1(-4 * u)} ${f1(-9 * u)} 0 ${f1(-14 * u)}"/>`;
-    return wisp(-11, 0) + wisp(0, 1) + wisp(11, 2);
+    return wisp(-11, 0) + wisp(0, 1) + wisp(11, 2) + flow(-0.45, 0) + flow(0, 1) + flow(0.45, 2);
   }
 
   function car(x0, y0, kind, paintName, { charging = false, image = null } = {}) {
@@ -3392,7 +3396,7 @@ const ClayScene = (() => {
     const picture = (ELEV === 0.5 && CAR_PICTURES[kind]);
     if (picture) {
       const [ox, oy] = P(x0, y0, 0);
-      return s + `<image href="${carPicture(kind)}" x="${f1(ox + picture.x)}" y="${f1(oy + picture.y)}" width="${f1(picture.w)}" height="${f1(picture.h)}"/>`;
+      return s + `<image href="${carPicture(kind, paintName)}" x="${f1(ox + picture.x)}" y="${f1(oy + picture.y)}" width="${f1(picture.w)}" height="${f1(picture.h)}"/>`;
     }
     const glassTop = dark ? "#3E4756" : "#262B33";
     const glassSide = dark ? "#333B48" : "#2B3038";
@@ -5954,7 +5958,8 @@ const ClayScene = (() => {
 
   Scene.BODIES = Object.keys(BODIES);
   // The cars' pictures, for the wheels (2.5.0b64): the same cars as on Husets billede.
-  Scene.carPicture = (kind) => carPicture(CAR_PICTURES[kind] ? kind : "sedan");
+  Scene.carPicture = (kind, paint) => carPicture(CAR_PICTURES[kind] ? kind : "sedan", paint);
+  Scene.carTurns = (kind, paint) => carPicture(CAR_PICTURES[kind] ? kind : "sedan", paint, "-turn");
   Scene.PLANS = PLANS;
   Scene.seasonOf = seasonOf;
   Scene.easterSunday = easterSunday;
@@ -6005,11 +6010,15 @@ const CLAY_CSS = `
 .cscene .cs-clim.halo .cool, .cscene .cs-clim.halo.cool .heat { display: none; }
 .cscene .cs-clim.halo.cool .cool { display: inline; }
 .cscene .cs-clim-halo { transform-box: fill-box; transform-origin: center; animation: cs-climpulse 2.6s ease-in-out infinite; }
-.cscene .cs-wisp { fill: none; stroke: #ff9f52; stroke-width: 2.6; stroke-linecap: round; opacity: 0; animation: cs-wisp 2.4s ease-out infinite; animation-delay: calc(var(--w) * .8s); }
+.cscene .cs-flow { display: none; fill: none; stroke: #8fd3ff; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 7 16; opacity: .85; animation: cs-flow 1.6s linear infinite; animation-delay: calc(var(--w) * -.5s); }
+.cscene .cs-clim.cool .cs-flow { display: inline; }
+.cscene .cs-clim.cool .cs-wisp { display: none; }
+@keyframes cs-flow { to { stroke-dashoffset: -46; } }
+.cscene .cs-wisp { fill: none; stroke: #ff6a4d; stroke-width: 2.6; stroke-linecap: round; opacity: 0; animation: cs-wisp 2.4s ease-out infinite; animation-delay: calc(var(--w) * .8s); }
 .cscene .cs-clim.cool .cs-wisp { stroke: #6fcaff; }
 @keyframes cs-climpulse { 0%, 100% { opacity: .65; } 50% { opacity: 1; } }
 @keyframes cs-wisp { 0% { opacity: 0; transform: translateY(6px); } 30% { opacity: .9; } 100% { opacity: 0; transform: translateY(-14px); } }
-@media (prefers-reduced-motion: reduce) { .cscene .cs-clim-halo, .cscene .cs-wisp { animation: none; opacity: .8; } }
+@media (prefers-reduced-motion: reduce) { .cscene .cs-clim-halo, .cscene .cs-wisp, .cscene .cs-flow { animation: none; opacity: .8; } }
 .cscene .cs-snow { animation: cs-snow 9s linear infinite; animation-delay: calc(var(--d) * -1); }
 @keyframes cs-snow { from { transform: translate(0, -60px); } to { transform: translate(14px, 60px); } }
 .cscene .cs-fw { animation: cs-fw 3.2s ease-out infinite; animation-delay: var(--d); transform-box: view-box; }
@@ -15182,7 +15191,8 @@ Object.assign(EvPlannerPanel.prototype, {
       return {
         id: v.id, name: v.name, color: this._carColor(i),
         kind: ["suv", "van"].includes(settings.body) ? "suv" : "sedan", paint: settings.paint === "black" ? "#2a2f39" : "#eef1f5",
-        pic: settings.body === "photo" ? null : ClayScene.carPicture(ClayScene.BODIES.includes(settings.body) ? settings.body : "sedan"),
+        pic: settings.body === "photo" ? null : ClayScene.carPicture(ClayScene.BODIES.includes(settings.body) ? settings.body : "sedan", settings.paint === "black" ? "black" : "white"),
+        turns: settings.body === "photo" ? null : ClayScene.carTurns(ClayScene.BODIES.includes(settings.body) ? settings.body : "sedan", settings.paint === "black" ? "black" : "white"),
         soc: isNum(v.soc) ? Number(v.soc) : 0, target: isNum(v.target) ? Number(v.target) : null, here: this._carIsHere(v), plugged: !v.elsewhere && (v.connected === true || (v.connected == null && !!v.charging)), charging: !!v.charging,
         kw: v.charging && isNum(v.charge_power) ? Number(v.charge_power) : null, power: isNum(v.power) ? Number(v.power) : 11,
         charger: charger < 0 ? 0 : charger, climate: !!v.climate, charges: ahead.filter((c) => c.b - c.a > 0.02), deps,
@@ -16245,7 +16255,8 @@ Object.assign(EvPlannerPanel.prototype, {
       const html = s.body === "photo" && v.image ? `<img class="x-carimg photo" src="${esc(v.image)}" alt="">` : `<span class="x-carimg drawn">${ClayScene.preview(kind, paint).replace(/<rect[^>]*url\(#cs-bg\)[^>]*\/>/, "")}</span>`;
       if (slot.dataset.pic !== html) { slot.innerHTML = html; slot.dataset.pic = html; }
     };
-    if (s.body === "photo" || this._c3dFailed || typeof WebGL2RenderingContext === "undefined") { picture(); return; }
+    // EVP_NO_3D: a page that must not draw it (the tests' page, where a browser without a graphics card is slow).
+    if (s.body === "photo" || this._c3dFailed || typeof WebGL2RenderingContext === "undefined" || globalThis.EVP_NO_3D) { picture(); return; }
     let canvas = this._c3dCanvas;
     if (!canvas) {
       canvas = this._c3dCanvas = document.createElement("canvas");

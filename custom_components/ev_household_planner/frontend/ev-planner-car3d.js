@@ -37,6 +37,10 @@ uniform vec2 uLamps;    // the height of the front light strip and of the rear o
 uniform float uClad;
 uniform float uTime, uNight, uLights, uClim, uPlug, uSoc, uClimT;
 uniform vec3 uPort, uPost;
+// a picture for Husets billede and the wheels: an isometric camera (parallel rays), and the light that stays put in
+// the world while the car turns
+uniform float uOrtho;
+uniform vec3 uO0, uOX, uOY, uOF, uKey;
 uniform vec3 uCable[10];
 uniform vec3 uBoxLo, uBoxHi;
 
@@ -237,6 +241,12 @@ void main() {
   // the car's own space: from its front (x = 0) to its rear, the ground at y = 0, its middle at z = 0
   vec3 ro = uEye + vec3(uL * 0.5, 0.0, 0.0);
   vec3 key = normalize(vec3(-0.55, 0.85, 0.5));
+  if (uOrtho > 0.5) {
+    vec2 px = vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y);
+    ro = uO0 + uOX * px.x + uOY * px.y;
+    rd = uOF;
+    key = uKey;
+  }
   float T = uTime;
   // the climate fades in over a few seconds when it is turned on; it never touches the shadow on the ground
   float climIn = smoothstep(0.0, 4.0, uClimT);
@@ -577,6 +587,63 @@ export class Car3D {
     gl.uniform3fv(u.uBoxHi, hi);
     this.animated = !!(S.clim || (S.plug && S.plug !== 3));
     this.draw();
+  }
+
+  /* A still picture of the car as Husets billede and the wheels draw it (2.5.0b71): the isometric view of the clay
+     world, ppm pixels a metre, the middle of the car's footprint at (gx, gy), the car turned by phi in the world
+     (0: its front down to the left, as the pictures always were; a quarter turn more turns it to the left), in the
+     daylight. Returns the pixels, not premultiplied, top row first. */
+  sprite({ kind = this.kind, paint = this.paint, phi = 0, w = 570, h = 480, ppm = 75, gx = 290.7, gy = 297.3 } = {}) {
+    if (this.failed) return null;
+    const gl = this.gl, u = this.u, cv = this.canvas;
+    this.set(kind, paint);
+    this.state({ night: 0, lights: 0, clim: 0, plug: 0 });
+    cv.width = w;
+    cv.height = h;
+    gl.viewport(0, 0, w, h);
+    const C30 = Math.cos(Math.PI / 6), c = Math.cos(phi), sn = Math.sin(phi);
+    // car (x from the front, y up, z across) -> the world (X, Y on the ground, Z up), turned by phi
+    const world = ([x, y, z]) => { const X = z, Y = -x; return [X * c - Y * sn, X * sn + Y * c, y]; };
+    const screen = (v) => { const [X, Y, Z] = world(v); return [C30 * (X - Y), 0.5 * (X + Y) - Z]; };
+    const E = [[1, 0, 0], [0, 1, 0], [0, 0, 1]].map(screen);
+    const R = E.map((e) => e[0]), D = E.map((e) => e[1]);
+    const n2 = (v) => v[0] * v[0] + v[1] * v[1] + v[2] * v[2];
+    let F = norm(cross(R, D));
+    if (F[1] > 0) F = F.map((v) => -v);
+    const C = [this.B.L / 2, 0, 0];
+    const kx = R.map((v) => v / n2(R) / ppm), ky = D.map((v) => v / n2(D) / ppm);
+    const o0 = C.map((v, i) => v - gx * kx[i] - gy * ky[i] - F[i] * 30);
+    // the light as on the car's page at phi = 0, kept still in the world
+    const k0 = norm([-0.55, 0.85, 0.5]);
+    const W0 = [k0[2], -k0[0], k0[1]];
+    const Wk = [W0[0] * Math.cos(-phi) - W0[1] * Math.sin(-phi), W0[0] * Math.sin(-phi) + W0[1] * Math.cos(-phi), W0[2]];
+    const kc = [-Wk[1], Wk[2], Wk[0]];
+    gl.uniform1f(u.uOrtho, 1);
+    gl.uniform3fv(u.uO0, o0);
+    gl.uniform3fv(u.uOX, kx);
+    gl.uniform3fv(u.uOY, ky);
+    gl.uniform3fv(u.uOF, F);
+    gl.uniform3fv(u.uKey, kc);
+    gl.uniform2f(u.uRes, w, h);
+    gl.uniform1f(u.uTime, 0);
+    gl.uniform1f(u.uClimT, 0);
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    const px = new Uint8Array(w * h * 4);
+    gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    gl.uniform1f(u.uOrtho, 0);
+    const out = new Uint8ClampedArray(w * h * 4);
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const i = ((h - 1 - y) * w + x) * 4, o = (y * w + x) * 4, a = px[i + 3];
+        out[o] = a ? Math.min(255, (px[i] * 255) / a) : 0;
+        out[o + 1] = a ? Math.min(255, (px[i + 1] * 255) / a) : 0;
+        out[o + 2] = a ? Math.min(255, (px[i + 2] * 255) / a) : 0;
+        out[o + 3] = a;
+      }
+    }
+    return out;
   }
 
   draw() {

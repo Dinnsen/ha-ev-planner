@@ -5,7 +5,12 @@ All notable changes to EV Planner. The version is the one in `custom_components/
 ## [2.5.0b71] - 2026-11-23
 
 ### Added
-- **The car in 3D on its own page**: a card under the top with the car drawn from the same measures as its picture (mini, sedan, SUV, estate, van; white or black), turned with a finger sideways (the page still scrolls up and down), zoomed with two fingers or the mouse wheel, double-tap to start over, and a slow turn of its own when nothing moves. It shows what the car does: its lights by night, warming (a reddish steam rising and the windows warming up) or cooling (a cold stream flowing over the car), and when it is plugged in the charger, the cable and the battery along the sill: light running while it charges, a green breath when it is full, quiet while it waits. The shadow on the ground is never changed by the climate. The file is loaded the first time a car's page is opened; without WebGL2, or for a car shown by its own photo, the picture as before.
+- **The new 3D car everywhere there is a car.** Every car picture is now made from the new 3D car, in the car's own paint (white or black; a black car was drawn white before): the street at the top of Forside, Biler and a car's page, Husets billede, the cars side by side on Biler, the bodies to choose from under Look, and the wheels.
+- **The wheels turn all the way round again**, a turn in two minutes, as they did before 2.5.0b64: the cars on them are the 3D car from 32 sides, the two nearest blended, so they face the right way all the way round. They only swayed while the cars were one picture facing one way.
+- **The car in 3D on its own page**: a card under the top with the car turned with a finger sideways (the page still scrolls up and down), zoomed with two fingers or the mouse wheel, double-tap to start over, and a slow turn of its own when nothing moves. It shows what the car does: its lights by night, warming (a reddish steam rising and the windows warming up) or cooling (a cold stream flowing over the car), and when it is plugged in the charger, the cable and the battery along the sill: light running while it charges, a green breath when it is full, quiet while it waits. The file is loaded the first time a car's page is opened; without WebGL2, or for a car shown by its own photo, the picture.
+
+### Changed
+- **A car's climate in the pictures looks as on the 3D car**: warming, a reddish steam rising off the roof; cooling, a cold stream flowing over the car from the front to the back. The warm and cold glow on the ground is gone: the climate never changes the car's shadow.
 
 ## [2.5.0b70] - 2026-11-23
 
