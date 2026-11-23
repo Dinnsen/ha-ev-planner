@@ -167,6 +167,16 @@ filen. Den skal laves igen. Det kan lade sig gøre, fordi bilerne allerede er be
 `BODIES` i `ev-planner-panel.js` (mini, sedan, suv, estate, van) har længde, bredde, hjul og en
 længdeprofil `pts = [u, h, inset]`. Den tegnes i dag kun fra én vinkel (`car()` i ClayScene).
 
+**Prøve lavet 2026-11-23 (realtid):** `handoff/car3d/car3d.js` og `handoff/car3d/index.html`. Prøven bruger WebGL2 og
+tegner en blød clay-form ud fra `BODIES` med ray-marching, altså ingen mesh og intet bibliotek. Den har:
+- profilen glattet til 80 punkter
+- afrundede kanter, hjulkasser, fælge, spejle, lysbånd for og bag samt glas efter profilens zoner
+- blød skygge og ambient occlusion på en gennemsigtig jord
+- træk for at dreje, knib for at zoome, dobbelttryk for at nulstille og langsom egen drejning
+
+Brugeren skal vurdere prøven, før den bygges ind. Bygges den ind, bliver den en dynamisk indlæst fil på bilens side
+med billedet som fallback. Planen nedenfor var alternativet med mesh.
+
 **Plan**
 1. Lav en mesh-generator `carMesh(kind, paint)`, der bygger modellen ud fra `BODIES`:
    - profilen ekstruderes i bredden med insets, så taget bliver smallere

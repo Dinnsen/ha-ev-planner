@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="da">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>EV Planner – 3D-bil, prøve</title>
+<style>
+  :root { --bg: #f3ece2; --card: #fbf7f1; --ink: #2b2118; --soft: #7d6f62; --line: rgba(43,33,24,.14); --acc: #c2552e; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.4 -apple-system, "SF Pro Text", Inter, system-ui, sans-serif; }
+  main { max-width: 640px; margin: 0 auto; padding: max(18px, env(safe-area-inset-top)) 16px 28px; display: grid; gap: 14px; }
+  h1 { margin: 6px 0 0; font-size: 28px; letter-spacing: -.02em; }
+  .sub { margin: 0; color: var(--soft); font-size: 14px; }
+  .stage { position: relative; height: min(62vh, 420px); border-radius: 28px; background: radial-gradient(120% 90% at 50% 15%, #fffaf3, #efe6da); border: 1px solid var(--line); overflow: hidden; }
+  .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; }
+  .stage canvas:active { cursor: grabbing; }
+  .stage img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; display: none; }
+  .stage.pic img { display: block; }
+  .stage.pic canvas { visibility: hidden; }
+  .hint { position: absolute; left: 12px; right: 12px; top: 12px; text-align: center; font-size: 12.5px; color: var(--soft); pointer-events: none; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+  .row button { flex: 1 1 auto; min-width: 0; height: 40px; padding: 0 12px; border-radius: 14px; border: 1px solid var(--line); background: var(--card); color: var(--ink); font-family: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+  .row button.on { background: color-mix(in srgb, var(--acc) 16%, var(--card)); border-color: color-mix(in srgb, var(--acc) 45%, transparent); color: var(--acc); }
+  .lbl { font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--soft); margin: 4px 2px -6px; }
+  .fail { padding: 18px; color: var(--soft); }
+</style>
+</head>
+<body>
+<main>
+  <div>
+    <h1>3D-bil</h1>
+    <p class="sub">Prøve: bygget af de samme mål, som tegner bilerne i husets billede.</p>
+  </div>
+  <div class="stage" id="stage">
+    <canvas id="c" aria-label="Bilen i 3D"></canvas>
+    <img id="pic" alt="Det nuværende billede">
+    <div class="hint" id="hint">Træk for at dreje · knib for at zoome · dobbelttryk for at starte forfra</div>
+  </div>
+  <div class="lbl">Karrosseri</div>
+  <div class="row" id="kinds"></div>
+  <div class="lbl">Lak</div>
+  <div class="row" id="paints"></div>
+  <div class="lbl">Sammenlign</div>
+  <div class="row" id="views"><button data-v="3d" class="on">3D</button><button data-v="pic">Nuværende billede</button></div>
+</main>
+<script type="module">
+  import { Car3D } from "./car3d.js";
+  const names = { mini: "Lille", sedan: "Sedan", suv: "SUV", estate: "Stationcar", van: "Van" };
+  const paints = { white: "Hvid", black: "Sort" };
+  let kind = "sedan", paint = "white";
+  const stage = document.getElementById("stage"), pic = document.getElementById("pic");
+  const car = new Car3D(document.getElementById("c"), { kind, paint, onFail: () => { stage.innerHTML = '<p class="fail">Denne browser kan ikke vise 3D (WebGL2).</p>'; } });
+  car.spinning = !new URLSearchParams(location.search).has("still");
+  window.car = car;
+  const fill = (id, map, cur, pick) => {
+    const box = document.getElementById(id);
+    box.innerHTML = Object.entries(map).map(([k, v]) => `<button data-k="${k}" class="${k === cur ? "on" : ""}">${v}</button>`).join("");
+    box.addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; box.querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === b)); pick(b.dataset.k); });
+  };
+  const show = () => { car.set(kind, paint); pic.src = `../../custom_components/ev_household_planner/frontend/cars/${kind}.webp`; pic.style.filter = paint === "black" ? "brightness(.42) contrast(1.15)" : ""; };
+  fill("kinds", names, kind, (k) => { kind = k; show(); });
+  fill("paints", paints, paint, (k) => { paint = k; show(); });
+  document.getElementById("views").addEventListener("click", (e) => {
+    const b = e.target.closest("button"); if (!b) return;
+    document.querySelectorAll("#views button").forEach((x) => x.classList.toggle("on", x === b));
+    stage.classList.toggle("pic", b.dataset.v === "pic");
+    document.getElementById("hint").style.display = b.dataset.v === "pic" ? "none" : "";
+  });
+  show();
+</script>
+</body>
+</html>
