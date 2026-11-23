@@ -427,7 +427,7 @@ def line(
             return None
         parts = []
         for key, value in list(changes.items())[:4]:
-            shown = value if isinstance(value, str | int | float | bool) or value is None else "…"
+            shown = "-" if value is None else value if isinstance(value, str | int | float | bool) else "…"
             parts.append(f"{clean(key)}={clean(shown)}")
         if len(changes) > 4:
             parts.append(f"+{len(changes) - 4}")

@@ -129,3 +129,72 @@ def test_a_plan_error_and_a_removed_trip_are_said_in_words() -> None:
     assert line(plan, lang="da", tz=TZ) == "EQB plan: ingen (allerede ved målet)"
     trip = {"at": at(1), "kind": "trip", "vehicle": "EQB", "preset": None, "deadline": None}
     assert line(trip, lang="en", tz=TZ) == "EQB trip removed"
+
+
+EVERY_KIND = [
+    {"kind": "plugged_in", "vehicle": "Tesla"},
+    {"kind": "unplugged", "vehicle": "Tesla"},
+    {"kind": "plan", "vehicle": "Tesla", "segments": []},
+    {
+        "kind": "plan",
+        "vehicle": "Tesla",
+        "segments": [{"start": "x", "end": "y"}, "bad", ["2026-11-22T22:00:00+01:00"]],
+    },
+    {"kind": "decision", "vehicle": "Tesla", "control": "charge", "reason": "planned"},
+    {"kind": "decision", "vehicle": "Tesla", "control": "pause", "reason": "unplugged"},
+    {"kind": "decision", "vehicle": "Tesla", "control": "released"},
+    {"kind": "command", "vehicle": "guest", "on": True, "error": "timeout"},
+    {"kind": "car_limit", "vehicle": "Tesla", "by": "trip", "limit": 100},
+    {"kind": "car_limit", "vehicle": "Tesla", "limit": 90},
+    {"kind": "trip", "vehicle": "Tesla", "deadline": "2026-11-23T07:00:00+01:00", "target": 90},
+    {"kind": "trip_over", "vehicle": "Tesla"},
+    {"kind": "guard", "reading": None},
+    {"kind": "guard", "reading": 24.5, "limit": 25},
+    {"kind": "guard_pause", "vehicle": "Tesla"},
+    {"kind": "climate", "vehicle": "Tesla", "on": True},
+    {"kind": "climate", "vehicle": "Tesla", "on": False, "error": "unavailable"},
+    {"kind": "charger_plugged_in", "charger": "Carport"},
+    {"kind": "late", "vehicle": "Tesla", "soc": 60, "target": 90},
+    {"kind": "elsewhere", "vehicle": "Tesla"},
+    {"kind": "elsewhere_ended", "vehicle": "Tesla"},
+    {"kind": "charging_elsewhere", "vehicle": "Tesla"},
+    {"kind": "current", "vehicle": "Tesla", "amps": 10, "error": "no"},
+    {"kind": "current", "amps": None},
+    {"kind": "current_outside", "amps": 40},
+    {"kind": "current_unclamp", "amps": 16},
+    {"kind": "settings", "changes": {"a": 1, "b": [1], "c": None, "d": "x", "e": True}},
+    {"kind": "settings", "changes": {}},
+    {"kind": "notification", "title": "Tesla i aften"},
+    {"kind": "paired", "vehicle": "Tesla", "charger": "Carport"},
+    {"kind": "asked_car", "vehicle": "Tesla"},
+    {"kind": "week_plan", "vehicle": "Tesla", "target": 45},
+    {"kind": "calendar", "vehicle": "Tesla", "departure": "2026-11-23T07:00:00+01:00", "target": 80},
+    {"kind": "open_charger", "charger": "Carport"},
+    {"kind": "heat_pump_held"},
+    {"kind": "heat_pump_released"},
+    {"kind": "guest_released"},
+    {"kind": "guest_cleared"},
+    {"kind": "selftest", "result": "ok (6/6)"},
+    {"kind": "fix", "key": "car_limit"},
+    {"kind": "house_includes", "value": True},
+    {"kind": "house_includes", "value": False},
+    {"kind": "insight_prices"},
+    {"kind": "something_new", "vehicle": "Tesla"},
+    {"kind": "something_else"},
+    {"kind": "plugged_note", "vehicle": "Tesla"},
+]
+
+
+def test_every_kind_has_a_line_in_both_languages() -> None:
+    for lang in ("da", "en"):
+        events = [{"at": at(i), **item} for i, item in enumerate(EVERY_KIND)]
+        events.append({"at": "not a time", "kind": "unplugged"})
+        events.append({"kind": "unplugged"})
+        out = lines(events, lang=lang, tz=TZ)
+        text = "\n".join(out)
+        assert "{" not in text and "None" not in text
+        assert len(out) > 35
+    assert line({"at": at(0), "kind": "insight_backfill"}, lang="da") is None
+    assert line({"at": at(0), "kind": "settings", "changes": "x"}, lang="da") is None
+    assert line({"at": "2026-11-22T21:00:00", "kind": "unplugged", "vehicle": "T"}, lang="xx") == "T unplugged"
+    assert windows(None, TZ) == ""

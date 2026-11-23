@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from datetime import timedelta
+from typing import Any
 
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.core import HomeAssistant
@@ -122,3 +123,51 @@ async def test_the_result_is_kept_shown_and_a_fail_is_a_repair_issue(
     state = panel_state(hass, household)
     assert state["selftest"]["state"] == FAIL and state["selftest"]["running"] is False
     assert any(item["kind"] == "selftest" for item in household.events.since())
+
+
+async def test_the_test_from_the_panel_and_by_itself_after_an_update(
+    hass: HomeAssistant,
+    init_integration: MockConfigEntry,
+    hass_ws_client: Any,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    household = init_integration.runtime_data
+    client = await hass_ws_client(hass)
+    await client.send_json({"id": 1, "type": f"{DOMAIN}/selftest", "live": False})
+    msg = await client.receive_json()
+    assert msg["success"] and msg["result"]["state"] in (OK, WARN, FAIL)
+    assert household.selftest.version is not None
+    # The same version again: nothing runs by itself.
+    household.selftest.last = None
+    household.selftest.version = "0.0.0"
+    household.selftest.async_schedule_auto()
+    await hass.async_block_till_done()
+    assert household.selftest._timer is not None
+    await move(hass, freezer, dt_util.now() + timedelta(minutes=3))
+    await hass.async_block_till_done()
+    assert household.selftest.last is not None and household.selftest.last["auto"] is True
+    household.selftest.async_schedule_auto()
+    await hass.async_block_till_done()
+    assert household.selftest._timer is None  # this version is tested
+    # A fixed problem clears the issue.
+    issue_id = f"selftest_failed_{init_integration.entry_id}"
+    hass.states.async_remove(PRICE_ENTITY)
+    await household.selftest.async_run()
+    assert ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is not None
+    household.selftest.async_stop()
+
+
+async def test_the_fuse_and_the_house_meter(hass: HomeAssistant, init_integration: MockConfigEntry) -> None:
+    from custom_components.ev_household_planner.selftest import check_fuse, check_house
+
+    household = init_integration.runtime_data
+    site = household.supply.site
+    assert site is not None
+    site.data["supply_meter"] = ["sensor.house_amps"]
+    site.data["supply_limit"] = 25
+    hass.states.async_set("sensor.house_amps", "12")
+    assert check_house(household, dt_util.now())[0]["state"] == OK
+    hass.states.async_set("sensor.house_amps", "unavailable")
+    assert check_house(household, dt_util.now())[0]["state"] == FAIL
+    rows = check_fuse(household, dt_util.now())
+    assert rows and rows[0]["key"] == "fuse" and rows[0]["vars"]["fuse"] == 25
