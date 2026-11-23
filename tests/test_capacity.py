@@ -50,7 +50,7 @@ def test_only_the_newest_five_and_only_charges_that_count() -> None:
     assert capacity_estimate(ignored) is None  # type: ignore[arg-type]
 
 
-def car(learned: tuple[float, int] | None, capacity: float = 77.0, from_car: float | None = None) -> SimpleNamespace:
+def car(learned: tuple[float, int] | None, capacity: float = 80.0, from_car: float | None = None) -> SimpleNamespace:
     return SimpleNamespace(
         vehicle_id="tesla", name="Tesla", capacity=capacity, capacity_from_car=from_car, capacity_learned=learned
     )
@@ -59,9 +59,10 @@ def car(learned: tuple[float, int] | None, capacity: float = 77.0, from_car: flo
 def test_the_finding_suggests_and_never_sets() -> None:
     found = check_capacity(SimpleNamespace(), car((72.0, 5)), NOW)  # type: ignore[arg-type]
     assert found[0]["key"] == "capacity"
-    assert found[0]["vars"]["kwh"] == 72 and found[0]["vars"]["have"] == 77 and found[0]["vars"]["n"] == 5
+    assert found[0]["vars"]["kwh"] == 72 and found[0]["vars"]["have"] == 80 and found[0]["vars"]["n"] == 5
     assert found[0]["fix"] == {"kind": "vehicle", "changes": {"capacity": 72.0}}
-    # Too few charges, close enough, or the car says its own size: nothing.
+    # 72 against 77 is 6.5 % off: close enough. Too few charges, close enough, or the car says its own size: nothing.
+    assert check_capacity(SimpleNamespace(), car((72.0, 5), capacity=77.0), NOW) == []  # type: ignore[arg-type]
     assert check_capacity(SimpleNamespace(), car((72.0, 2)), NOW) == []  # type: ignore[arg-type]
     assert check_capacity(SimpleNamespace(), car((74.0, 5)), NOW) == []  # type: ignore[arg-type]
     assert check_capacity(SimpleNamespace(), car((72.0, 5), from_car=75.0), NOW) == []  # type: ignore[arg-type]
