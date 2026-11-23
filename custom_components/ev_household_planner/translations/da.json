@@ -1199,6 +1199,15 @@
     },
     "invalid_trip": {
       "message": "Turen kan ikke sættes: vælg den dag, I er hjemme igen."
+    },
+    "finding_not_found": {
+      "message": "Det tjek finder ikke længere noget."
+    },
+    "finding_no_fix": {
+      "message": "Det tjek har intet at rette af sig selv."
+    },
+    "finding_no_undo": {
+      "message": "Rettelsen kan ikke længere fortrydes."
     }
   },
   "issues": {

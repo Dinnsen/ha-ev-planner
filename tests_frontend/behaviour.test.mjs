@@ -1928,3 +1928,30 @@ test("the car in 3D on its page, and its own photo instead when the car is shown
     assert.equal(await page.evaluate(() => window.harness.panel.shadowRoot.querySelectorAll(".x-car3d canvas").length), 0);
   });
 });
+
+test("settings checks: yellow cards on Forside, two and +n, a fix in one tap with Fortryd, and Skjul (2.5.0b73)", async () => {
+  const state = fixture("two-cars");
+  state.checks = [
+    { id: "limit_low:tesla_model_y", key: "limit_low", subject: "tesla_model_y", vars: { car: "Tesla", limit: 80, target: 90, to: 90 }, fix: { kind: "car_limit", value: 90 } },
+    { id: "no_prices:", key: "no_prices", subject: null, vars: {}, fix: { kind: "open_setup" } },
+    { id: "soc_silent:renault", key: "soc_silent", subject: "renault", vars: { car: "Renault", hours: 30 }, fix: null },
+  ];
+  await withPanel(state, { size: PHONE }, async ({ page, tap, read, calls, waitForCall }) => {
+    await page.evaluate(() => window.harness.panel._setTab("front"));
+    await page.waitForFunction(() => window.harness.panel.shadowRoot.querySelectorAll(".x-check").length === 2);
+    assert.match(await read(".x-check .x-ck-line"), /Tesla: the car's limit is 80 %, the target is 90 %/);
+    assert.ok(await page.evaluate(() => window.harness.panel.shadowRoot.querySelector('.x-check a[href*="integrations"]')), "no prices: to the setup");
+    await tap('[data-act="ck-more"]');
+    await page.waitForFunction(() => window.harness.panel.shadowRoot.querySelectorAll(".x-check").length === 3);
+    await tap('[data-act="ck-fix"][data-id="limit_low:tesla_model_y"]');
+    await waitForCall("check");
+    assert.deepEqual((await calls("check"))[0], { type: "ev_household_planner/check", finding: "limit_low:tesla_model_y", action: "fix", entry_id: state.entry_id });
+    await page.waitForFunction(() => window.harness.panel.shadowRoot.querySelector(".toast .toast-act"));
+    await tap(".toast .toast-act");
+    await page.waitForFunction(() => window.harness.calls.filter((c) => c.type === "ev_household_planner/check").length === 2);
+    assert.equal((await calls("check"))[1].action, "undo");
+    await tap('[data-act="ck-hide"][data-id="soc_silent:renault"]');
+    await page.waitForFunction(() => window.harness.calls.filter((c) => c.type === "ev_household_planner/check").length === 3);
+    assert.equal((await calls("check"))[2].action, "hide");
+  });
+});

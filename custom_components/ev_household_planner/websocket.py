@@ -675,6 +675,8 @@ def panel_state(hass: HomeAssistant, household: Household) -> dict[str, Any]:
         "time_zone": str(hass.config.time_zone),
         # Test your setup: the last result (None before the first), and whether a test runs now.
         "selftest": household.selftest.state(),
+        # Settings checks (2.5.0b72): what is wrong now, each with its fix (or only explained), hidden ones left out.
+        "checks": household.checks.shown(now),
         # Tonight as Insight expects it (empty while it is off): which car gets the charger, or none.
         "insight": household.insight.tonight if household.insight.enabled else {},
         # The week plan in short (empty while Insight is off): each car's coming charges and its stay at home.
@@ -1153,6 +1155,30 @@ async def ws_selftest(hass: HomeAssistant, connection: websocket_api.ActiveConne
     connection.send_result(msg["id"], result)
 
 
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/check",
+        ENTRY: str,
+        vol.Required("finding"): vol.All(cv.string, vol.Length(max=120)),
+        vol.Required("action"): vol.In(["fix", "hide", "undo"]),
+    }
+)
+@websocket_api.async_response
+@_errors
+async def ws_check(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """A settings check's card: put it right (and say whether it can be undone), hide it, or undo the fix."""
+    checks = _household(hass, msg).checks
+    finding = msg["finding"]
+    if msg["action"] == "fix":
+        connection.send_result(msg["id"], {"undo": await checks.async_fix(finding)})
+        return
+    if msg["action"] == "hide":
+        await checks.async_hide(finding)
+    else:
+        await checks.async_undo(finding)
+    connection.send_result(msg["id"])
+
+
 @callback
 def async_register_websocket(hass: HomeAssistant) -> None:
     for command in (
@@ -1178,5 +1204,6 @@ def async_register_websocket(hass: HomeAssistant) -> None:
         ws_history,
         ws_layout,
         ws_selftest,
+        ws_check,
     ):
         websocket_api.async_register_command(hass, command)

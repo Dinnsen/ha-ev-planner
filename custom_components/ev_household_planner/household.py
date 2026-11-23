@@ -30,6 +30,7 @@ from homeassistant.helpers.translation import async_get_translations
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
 
+from .checks import Checks
 from .const import (
     ACTION_CHARGE_NOW,
     ACTION_FOLLOW_PLAN,
@@ -543,6 +544,8 @@ class Household(DataUpdateCoordinator[None]):
         self.insight = Insight(self)
         # Test your setup: the last result, and the test that runs by itself after an update.
         self.selftest = SelfTest(self)
+        # Settings checks: findings with a fix in one tap, and those the household hides.
+        self.checks = Checks(self)
         self.notifier = Notifier(
             hass,
             self.notify_services,
@@ -661,6 +664,7 @@ class Household(DataUpdateCoordinator[None]):
         await self._async_load()
         await self.insight.async_load()
         await self.selftest.async_load()
+        await self.checks.async_load()
         await self._async_load_status_texts()
         hass = self.hass
         start = dt_util.now()

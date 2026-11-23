@@ -1,0 +1,201 @@
+"""Settings checks: each finding, its fix, hiding it and undoing the fix."""
+
+from __future__ import annotations
+
+from datetime import datetime, time, timedelta
+from types import SimpleNamespace
+from typing import Any
+
+from freezegun.api import FrozenDateTimeFactory
+from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ServiceValidationError
+from homeassistant.util import dt as dt_util
+import pytest
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+from custom_components.ev_household_planner.checks import check_fuse, check_limit, check_window, finding, fingerprint
+from custom_components.ev_household_planner.const import DOMAIN
+
+from .conftest import PRICE_ENTITY, SOC, TESLA, move, settle
+
+NOW = datetime(2026, 11, 23, 20, 0)
+
+
+def car(**extra: Any) -> SimpleNamespace:
+    values = {
+        "vehicle_id": "tesla",
+        "name": "Tesla",
+        "mode": "smart",
+        "target": 90.0,
+        "target_from_car": 80.0,
+        "target_entity": "number.tesla_limit",
+        "plan": None,
+        "earliest_start": None,
+        "connected": True,
+    }
+    values.update(extra)
+    return SimpleNamespace(**values)
+
+
+def house(steps: bool = True) -> SimpleNamespace:
+    return SimpleNamespace(
+        car_target_steps=lambda _v: (50.0, 100.0, 10.0) if steps else None,
+        car_target_value=lambda _v, value: float(min(100, -(-value // 10) * 10)),
+    )
+
+
+def test_a_limit_below_the_target_is_found_with_its_fix() -> None:
+    found = check_limit(house(), car(target=85.0), NOW)
+    assert found == [
+        finding(
+            "limit_low",
+            "tesla",
+            {"car": "Tesla", "limit": 80, "target": 85, "to": 90},
+            {"kind": "car_limit", "value": 90.0},
+        )
+    ]
+    # A limit EV Planner cannot set: said, no button.
+    assert check_limit(house(), car(target_entity="sensor.tesla_limit"), NOW)[0]["fix"] is None
+    assert check_limit(house(steps=False), car(), NOW)[0]["fix"] is None
+    # Nothing wrong, or nothing to compare with, or the car is off.
+    assert check_limit(house(), car(target=80.0), NOW) == []
+    assert check_limit(house(), car(target_from_car=None), NOW) == []
+    assert check_limit(house(), car(mode="off"), NOW) == []
+
+
+def test_a_window_too_short_for_the_earliest_start() -> None:
+    short = SimpleNamespace(short=True)
+    found = check_window(house(), car(plan=short, earliest_start=time(6, 0)), NOW)
+    assert found[0]["vars"] == {"car": "Tesla", "time": "06:00"}
+    assert found[0]["fix"] == {"kind": "vehicle", "changes": {"use_earliest_start": False}}
+    assert check_window(house(), car(plan=SimpleNamespace(short=False), earliest_start=time(6, 0)), NOW) == []
+    assert check_window(house(), car(plan=short), NOW) == []
+    assert check_window(house(), car(plan=short, earliest_start=time(6, 0), connected=False), NOW) == []
+
+
+def test_a_charger_that_can_draw_more_than_the_fuse_without_the_guard() -> None:
+    tesla = car()
+    state = SimpleNamespace(attributes={"max": 32})
+    supply = SimpleNamespace(
+        active=True,
+        config={},
+        meters=["sensor.house_amps"],
+        cars=lambda: [tesla],
+        current_entity=lambda _v: "number.charger_current",
+        limit=25.0,
+        site=SimpleNamespace(name="Hjem"),
+    )
+    household = SimpleNamespace(
+        supplies={"home": supply}, hass=SimpleNamespace(states=SimpleNamespace(get=lambda _e: state))
+    )
+    found = check_fuse(household, NOW)  # type: ignore[arg-type]
+    assert found[0]["vars"] == {"place": "Hjem", "amps": 32, "fuse": 25}
+    assert found[0]["fix"] == {"kind": "place", "site": "home", "changes": {"supply_guard": True}}
+    supply.config = {"supply_guard": True}
+    assert check_fuse(household, NOW) == []  # type: ignore[arg-type]
+
+
+def test_a_hidden_finding_comes_back_when_its_figures_change() -> None:
+    one = finding("soc_silent", "tesla", {"car": "Tesla", "hours": 30})
+    assert fingerprint(one) == fingerprint(finding("soc_silent", "tesla", {"car": "Tesla", "hours": 30}))
+    assert fingerprint(one) != fingerprint(finding("soc_silent", "tesla", {"car": "Tesla", "hours": 31}))
+
+
+async def test_no_prices_points_to_the_setup(hass: HomeAssistant, init_integration: MockConfigEntry) -> None:
+    household = init_integration.runtime_data
+    hass.states.async_remove(PRICE_ENTITY)
+    shown = household.checks.shown()
+    assert [item["id"] for item in shown if item["key"] == "no_prices"] == ["no_prices:"]
+    with pytest.raises(ServiceValidationError):
+        await household.checks.async_fix("no_prices:")
+    with pytest.raises(ServiceValidationError):
+        await household.checks.async_fix("nothing:here")
+
+
+async def test_a_silent_battery_sensor(
+    hass: HomeAssistant, init_integration: MockConfigEntry, freezer: FrozenDateTimeFactory
+) -> None:
+    household = init_integration.runtime_data
+    await move(hass, freezer, hass.states.get(SOC).last_updated + timedelta(hours=25))
+    found = [item for item in household.checks.shown() if item["key"] == "soc_silent"]
+    assert found and found[0]["subject"] == TESLA and found[0]["fix"] is None
+
+
+async def test_fix_hide_and_undo_from_the_panel(
+    hass: HomeAssistant, init_integration: MockConfigEntry, hass_ws_client: Any, freezer: FrozenDateTimeFactory
+) -> None:
+    household = init_integration.runtime_data
+    tesla = household.vehicles[TESLA]
+    # Ready at 07:00, but it may not start before 06:30: an hour is not enough for 30 %.
+    await household.async_set_vehicle(
+        TESLA, {"use_earliest_start": True, "earliest_start": "06:30", "ready_by": "07:00", "use_ready_by": True}
+    )
+    await settle(hass, freezer)
+    finding_id = f"window_short:{TESLA}"
+    assert any(item["id"] == finding_id for item in household.checks.shown())
+
+    client = await hass_ws_client(hass)
+    await client.send_json({"id": 1, "type": f"{DOMAIN}/check", "finding": finding_id, "action": "fix"})
+    msg = await client.receive_json()
+    assert msg["success"] and msg["result"] == {"undo": True}
+    assert tesla.settings["use_earliest_start"] is False
+    await settle(hass, freezer)
+    assert not any(item["id"] == finding_id for item in household.checks.shown())
+
+    await client.send_json({"id": 2, "type": f"{DOMAIN}/check", "finding": finding_id, "action": "undo"})
+    assert (await client.receive_json())["success"]
+    assert tesla.settings["use_earliest_start"] is True
+    await settle(hass, freezer)
+    assert any(item["id"] == finding_id for item in household.checks.shown())
+    # Undone once: not again.
+    await client.send_json({"id": 3, "type": f"{DOMAIN}/check", "finding": finding_id, "action": "undo"})
+    assert not (await client.receive_json())["success"]
+
+    await client.send_json({"id": 4, "type": f"{DOMAIN}/check", "finding": finding_id, "action": "hide"})
+    assert (await client.receive_json())["success"]
+    assert not any(item["id"] == finding_id for item in household.checks.shown())
+    # Another earliest start: the finding is new, so it is shown again.
+    await household.async_set_vehicle(TESLA, {"earliest_start": "06:45"})
+    await settle(hass, freezer)
+    assert any(item["id"] == finding_id for item in household.checks.shown())
+    assert any(item["kind"] == "fix" for item in household.events.since(dt_util.now() - timedelta(hours=1)))
+
+
+async def test_the_place_fix_turns_the_guard_on_and_undo_puts_it_back(
+    hass: HomeAssistant, init_integration: MockConfigEntry
+) -> None:
+    household = init_integration.runtime_data
+    checks = household.checks
+    item = finding(
+        "fuse_over",
+        "home",
+        {"amps": 32, "fuse": 25},
+        {"kind": "place", "site": "home", "changes": {"supply_guard": True}},
+    )
+    checks.sources.append(lambda _now: [item])
+    assert await checks.async_fix("fuse_over:home") is True
+    assert household.settings["places"]["home"]["supply_guard"] is True
+    await checks.async_undo("fuse_over:home")
+    assert household.settings["places"].get("home", {}).get("supply_guard") is not True
+    # A source that fails costs nothing.
+    checks.sources.append(lambda _now: 1 / 0)  # type: ignore[arg-type,return-value]
+    assert any(i["id"] == "fuse_over:home" for i in checks.shown())
+
+
+async def test_the_car_limit_fix_sets_the_cars_limit(hass: HomeAssistant, init_integration: MockConfigEntry) -> None:
+    household = init_integration.runtime_data
+    checks = household.checks
+    calls: list[dict[str, Any]] = []
+
+    async def set_value(call: Any) -> None:
+        calls.append(dict(call.data))
+
+    hass.services.async_register("number", "set_value", set_value)
+    item = finding(
+        "limit_low", TESLA, {"car": "Tesla", "limit": 80, "target": 90, "to": 90}, {"kind": "car_limit", "value": 90.0}
+    )
+    checks.sources.append(lambda _now: [item])
+    assert await checks.async_fix(f"limit_low:{TESLA}") is True
+    assert calls[-1]["value"] == 90.0
+    await checks.async_undo(f"limit_low:{TESLA}")
+    assert calls[-1]["value"] == 80.0
