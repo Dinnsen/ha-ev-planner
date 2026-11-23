@@ -250,10 +250,14 @@ test("the handle goes below the battery: at 99 % a preset at 100 % can be set ba
 test("the week's editor pops in once: a tap and new numbers keep it where it is, without popping in again (2.5.0b66)", async () => {
   await withPanel("two-cars", { size: PHONE, lang: "en" }, async ({ page }) => {
     await page.evaluate(() => window.harness.panel._setTab("cars"));
-    await page.evaluate(() => window.harness.panel.shadowRoot.querySelectorAll('[data-act="x-cell"]')[2].click());
+    // Opened and looked at in one go: a redraw of the page a moment later (its clock, the wheel) may already have
+    // taken the pop-in off again, which is right and made this test fail now and then.
+    const first = await page.evaluate(() => {
+      window.harness.panel.shadowRoot.querySelectorAll('[data-act="x-cell"]')[2].click();
+      return window.harness.panel.shadowRoot.querySelector(".x-week .x-ed").classList.contains("x-pop-in");
+    });
     const look = () => page.evaluate(() => { const ed = window.harness.panel.shadowRoot.querySelector(".x-week .x-ed"); ed._m = ed._m || Math.random(); return [ed._m, ed.classList.contains("x-pop-in"), Math.round(ed.getBoundingClientRect().top)]; });
-    const first = await look();
-    assert.equal(first[1], true, "it pops in when it is opened");
+    assert.equal(first, true, "it pops in when it is opened");
     await page.evaluate(() => window.harness.panel.shadowRoot.querySelector('.x-ed [data-act="x-mode"][data-value="fast"]').click());
     const fast = await look();
     for (let i = 0; i < 3; i++) await page.evaluate(() => window.harness.panel.shadowRoot.querySelector('.x-ed [data-act="x-step"][data-d="5"]').click());
