@@ -23,13 +23,20 @@
   .row button.on { background: color-mix(in srgb, var(--acc) 16%, var(--card)); border-color: color-mix(in srgb, var(--acc) 45%, transparent); color: var(--acc); }
   .lbl { font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--soft); margin: 4px 2px -6px; }
   .fail { padding: 18px; color: var(--soft); }
+  .stage { transition: background .6s; }
+  .stage.night { background: radial-gradient(120% 90% at 50% 15%, #2a3150, #12151f); }
+  .stage.night .hint { color: #9aa3c0; }
+  .grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px 12px; }
+  .grid > div { display: grid; gap: 6px; }
+  .grid .lbl { margin: 4px 2px 0; }
+  @media (max-width: 330px) { .grid { grid-template-columns: minmax(0, 1fr); } }
 </style>
 </head>
 <body>
 <main>
   <div>
     <h1>3D-bil</h1>
-    <p class="sub">Prøve: bygget af de samme mål, som tegner bilerne i husets billede.</p>
+    <p class="sub">Prøve: lys, klima og lader på bilen i 3D.</p>
   </div>
   <div class="stage" id="stage">
     <canvas id="c" aria-label="Bilen i 3D"></canvas>
@@ -40,6 +47,12 @@
   <div class="row" id="kinds"></div>
   <div class="lbl">Lak</div>
   <div class="row" id="paints"></div>
+  <div class="grid">
+    <div><div class="lbl">Tid</div><div class="row" id="night"></div></div>
+    <div><div class="lbl">Lys</div><div class="row" id="lights"></div></div>
+    <div><div class="lbl">Klima</div><div class="row" id="clim"></div></div>
+    <div><div class="lbl">Lader</div><div class="row" id="plug"></div></div>
+  </div>
   <div class="lbl">Sammenlign</div>
   <div class="row" id="views"><button data-v="3d" class="on">3D</button><button data-v="pic">Nuværende billede</button></div>
 </main>
@@ -66,6 +79,10 @@
     stage.classList.toggle("pic", b.dataset.v === "pic");
     document.getElementById("hint").style.display = b.dataset.v === "pic" ? "none" : "";
   });
+  fill("night", { 0: "Dag", 1: "Nat" }, "0", (k) => { car.state({ night: Number(k) }); stage.classList.toggle("night", k === "1"); });
+  fill("lights", { 0: "Fra", 1: "Til" }, "0", (k) => car.state({ lights: Number(k) }));
+  fill("clim", { 0: "Fra", 1: "Varme", "-1": "Køl" }, "0", (k) => car.state({ clim: Number(k) }));
+  fill("plug", { 0: "Fra", 1: "Lader", 2: "Fuld" }, "0", (k) => car.state({ plug: Number(k), soc: 0.64 }));
   show();
 </script>
 </body>

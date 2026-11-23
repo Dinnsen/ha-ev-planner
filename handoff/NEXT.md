@@ -174,7 +174,21 @@ tegner en blød clay-form ud fra `BODIES` med ray-marching, altså ingen mesh og
 - blød skygge og ambient occlusion på en gennemsigtig jord
 - træk for at dreje, knib for at zoome, dobbelttryk for at nulstille og langsom egen drejning
 
-Brugeren skal vurdere prøven, før den bygges ind. Bygges den ind, bliver den en dynamisk indlæst fil på bilens side
+Prøven har også `state({ night, lights, clim, plug, soc })`:
+- nat
+- forlygter med lyskegle på jorden og blænding, og stærkere baglygter
+- klima: varme med ravgult lys i kabinen og varm luft fra taget, eller køl med rim på ruderne, kold dis om bilen og glitrende frost
+- lader: stander og kabel, lys der løber i kablet, ladebånd langs sidebunden fyldt til SoC, og portring
+- fuldt opladt: samme båndet, der ånder grønt
+
+Brugeren er tilfreds med prøven (2026-11-23).
+
+Næste skridt: byg den ind på bilens side med billedet som reserve. Koblingen er:
+- `lights`: om natten, og når bilen kører
+- `clim`: fra `_climateModel(v).mode`
+- `plug`: fra `connected`/`charging`/`completed`
+- `soc`: fra `v.soc`
+- `night`: fra `_xDark()` Bygges den ind, bliver den en dynamisk indlæst fil på bilens side
 med billedet som fallback. Planen nedenfor var alternativet med mesh.
 
 **Plan**
