@@ -54,7 +54,14 @@ This file is for the next Claude session. Reply to the user in Danish. Do not sp
   names → Bil/Lader/Sted/Person n, e-mails, phone numbers; `reference()`; `issue_url()` ≤ 7000 chars), ws
   `help_bundle` {message}; the profile menu's tile `help` (Supportfil is at the bottom of its sheet). Phase B (an
   endpoint/server) is NOT started: ask the user first.
-- **Next: see `handoff/NEXT.md`**: 6, 1, 2, 5, 4, 7A and the 3D car are done; 7B waits for the user.
+- **b79 (2.5.0b79):** Få hjælp phase B: `support-worker/` (Cloudflare Worker `evp-help`: POST /report files an issue
+  + `reports/<code>/` in the private repo `Dinnsen/ev-planner-support`; GET /reply with the package's key; KV `LIMITS`),
+  `help.Help` (store `.help`: the codes and keys sent; ws `help_send` {reference, message, full_log, image},
+  `help_replies`), `HELP_ENDPOINT` in const.py (empty = not set up: the app hides Send). Also: Insight settings from
+  the Insight popup, learned battery in Insight's Lært, car page title on one line (`--n` + container query), the 3D
+  car never swipes the page (`.x-car3d` in `busy`), the wheel's tag line in two lines.
+- **Next:** set `HELP_ENDPOINT` when the user has deployed the Worker; the car page on its own clock (three ideas in
+  the artifact "Bilen på sit ur", waiting for the user's choice).
 - **b64–b68 (2.5.0b64–b68):** b64 quick menu fixed at the bottom, climate panel, wheels in the theme with the picture
   cars, Husets hjul redesigned, house design only in Look. b65 Frank's fixes (handle below the battery, the car's
   limit raised for a trip target: `SET_TRIP_LIMIT_FROM`, `_async_trip_limit`; "lader 00–00" → minutes) and the
