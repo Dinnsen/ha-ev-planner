@@ -86,7 +86,7 @@ async def test_the_package_over_websocket(
     ]:
         assert name not in text, name
     bundle = result["bundle"]
-    assert bundle["message"].startswith("Person 1's ")
+    assert bundle["message"].startswith("Person 1's Car 1 ")
     assert {"versions", "timeline", "cars", "settings", "selftest", "checks", "log"} <= set(bundle)
     assert "phones" not in bundle["settings"] and "payment_text" not in bundle["settings"]
-    assert "warn: soc (Bil 1)" in parse_qs(urlparse(result["issue_url"]).query)["body"][0]
+    assert "warn: soc (Car 1)" in parse_qs(urlparse(result["issue_url"]).query)["body"][0]
