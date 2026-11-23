@@ -2,6 +2,14 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
+## [2.5.0b73] - 2026-11-23
+
+### Added
+- **Settings checks with a fix in one tap**: EV Planner keeps an eye on combinations it knows go wrong and shows each as a small yellow card on Forside, under the wheel: two at a time and "+n" for the rest, each with one line, a "?" and one button, and "Skjul". The car's own limit below EV Planner's target ("Sæt grænsen til 90 %"), an earliest start that leaves too little time before the ready-by time ("Start når det er billigst"), a charger that can draw more than the fuse while the guard is off ("Slå vagten til"), no price sensor (to the setup), and a battery sensor that has said nothing for a day (explained only). After a fix, "Rettet" with "Fortryd" for a few seconds. A hidden card comes back when its figures change.
+
+### Fixed
+- **The setup test's card on a phone** lay under the wheel on Forside and could not be tapped; it is under the wheel now.
+
 ## [2.5.0b71] - 2026-11-23
 
 ### Added

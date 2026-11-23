@@ -925,6 +925,24 @@ const TEXT = {
     support_failed: "Eksporten mislykkedes",
     support_also: "Den samme fil hentes også under Indstillinger → Enheder og tjenester → EV Planner → ⋮ → Hent diagnosticering.",
     x_c3d_label: "Bilen i 3D. Træk til siden for at dreje den.",
+    ck_limit_low: "{car}: bilens grænse er {limit} %, målet er {target} %",
+    ck_limit_low_fix: "Sæt grænsen til {to} %",
+    ck_window_short: "{car} når ikke målet, fordi den tidligst må starte {time}",
+    ck_window_short_fix: "Start når det er billigst",
+    ck_soc_silent: "{car}: batteriniveauet er ikke opdateret i {hours} t",
+    ck_no_prices: "Prissensoren mangler",
+    ck_no_prices_fix: "Åbn opsætningen",
+    ck_fuse_over: "En lader kan trække {amps} A, sikringen er {fuse} A, og vagten er slået fra",
+    ck_fuse_over_fix: "Slå vagten til",
+    ck_hide: "Skjul",
+    ck_more: "+{n} mere",
+    ck_fixed: "Rettet",
+    ck_undo: "Fortryd",
+    ck_h_limit_low: "Bilen stopper selv ved sin egen ladegrænse. Er den lavere end EV Planners mål, når bilen aldrig målet.",
+    ck_h_window_short: "Med 'tidligst start' slået til er der ikke tid nok til at lade op før klar-tiden. Uden den lader bilen i de billigste timer før klar-tiden.",
+    ck_h_soc_silent: "Bilens batterisensor har ikke meldt noget i et døgn. Planen regner så med et gammelt tal. Tjek bilens integration.",
+    ck_h_no_prices: "EV Planner kan ikke planlægge uden elpriser. Vælg en prissensor i opsætningen.",
+    ck_h_fuse_over: "Laderen kan trække mere end sikringen. Vagten holder øje med husets måler og skruer ned, før sikringen springer.",
     st_title: "Test opsætning",
     st_summary: "Tjek at ladere, biler og priser virker",
     st_hint: "Tjekker på ca. 10 sekunder om EV Planner kan læse og styre det, den skal.",
@@ -1914,6 +1932,24 @@ const TEXT = {
     support_failed: "The export failed",
     support_also: "The same file is also under Settings → Devices & services → EV Planner → ⋮ → Download diagnostics.",
     x_c3d_label: "The car in 3D. Drag sideways to turn it.",
+    ck_limit_low: "{car}: the car's limit is {limit} %, the target is {target} %",
+    ck_limit_low_fix: "Set the limit to {to} %",
+    ck_window_short: "{car} will not reach its target because it may not start before {time}",
+    ck_window_short_fix: "Start when it is cheapest",
+    ck_soc_silent: "{car}: the battery level has not been updated in {hours} h",
+    ck_no_prices: "The price sensor is missing",
+    ck_no_prices_fix: "Open the setup",
+    ck_fuse_over: "A charger can draw {amps} A, the fuse is {fuse} A, and the guard is off",
+    ck_fuse_over_fix: "Turn the guard on",
+    ck_hide: "Hide",
+    ck_more: "+{n} more",
+    ck_fixed: "Fixed",
+    ck_undo: "Undo",
+    ck_h_limit_low: "The car stops by itself at its own charge limit. If it is lower than EV Planner's target, the car never gets there.",
+    ck_h_window_short: "With 'earliest start' on there is not enough time to charge before the ready-by time. Without it the car charges in the cheapest hours before then.",
+    ck_h_soc_silent: "The car's battery sensor has said nothing for a day, so the plan uses an old number. Check the car's integration.",
+    ck_h_no_prices: "EV Planner cannot plan without electricity prices. Choose a price sensor in the setup.",
+    ck_h_fuse_over: "The charger can draw more than the fuse. The guard watches the house meter and turns down before the fuse blows.",
     st_title: "Test setup",
     st_summary: "Check that chargers, cars and prices work",
     st_hint: "Checks in about 10 seconds that EV Planner can read and control what it needs.",
@@ -7671,13 +7707,20 @@ class EvPlannerPanel extends HTMLElement {
       return;
     }
     toast.className = `toast show ${this._message.kind}`;
-    toast.innerHTML = `<span>${esc(this._message.text)}</span><button aria-label="${this._t("close")}">${ICONS.close}</button>`;
-    toast.querySelector("button").addEventListener("click", () => {
+    const action = this._message.action;
+    toast.innerHTML = `<span>${esc(this._message.text)}</span>${action ? `<button class="toast-act" data-f="toast-act">${esc(action.label)}</button>` : ""}<button class="toast-close" aria-label="${this._t("close")}">${ICONS.close}</button>`;
+    toast.querySelector(".toast-close").addEventListener("click", () => {
       this._message = null;
       this._renderToast();
     });
+    // An action on the toast (2.5.0b72: Fortryd after a fix): done once, and the toast goes.
+    toast.querySelector(".toast-act")?.addEventListener("click", () => {
+      this._message = null;
+      this._renderToast();
+      action.run();
+    });
     clearTimeout(this._toastTimer);
-    if (this._message.kind !== "error") this._toastTimer = setTimeout(() => ((this._message = null), this._renderToast()), 2500);
+    if (this._message.kind !== "error") this._toastTimer = setTimeout(() => ((this._message = null), this._renderToast()), this._message.ms || 2500);
   }
 
   /* Replace a part of the page when its content changed, keeping the focus – but never while someone types in it. */
@@ -13642,6 +13685,16 @@ class EvPlannerPanel extends HTMLElement {
       case "st-run":
         this._stRun(false);
         break;
+      case "ck-fix":
+        this._ckDo(button.dataset.id, "fix");
+        break;
+      case "ck-hide":
+        this._ckDo(button.dataset.id, "hide");
+        break;
+      case "ck-more":
+        this._ckAll = true;
+        this._render();
+        break;
       case "st-live":
         this._stConfirm = true;
         this._render();
@@ -15052,7 +15105,7 @@ Object.assign(EvPlannerPanel.prototype, {
       return `${this._xFrontTop()}<div class="x-wrap x-front">${setup || `<section class="x-card x-empty">${MARK}<h2>${this._t("no_cars_title")}</h2><p>${this._t("no_cars_text")}</p></section>`}</div>`;
     }
     const day = this._xWheelCard("cars");
-    return `${this._xFrontTop()}<div class="x-wrap x-front">${this._setupHtml()}${this._xIssueCard()}${this._xSelfTestCard()}${day ? `<div class="x-lift">${day}</div>` : ""}${this._xFrontDeps()}${this._xFrontTiles()}</div>`;
+    return `${this._xFrontTop()}<div class="x-wrap x-front">${this._setupHtml()}${this._xIssueCard()}${day ? `<div class="x-lift">${day}</div>` : ""}${this._xSelfTestCard()}${this._xCheckCards()}${this._xFrontDeps()}${this._xFrontTiles()}</div>`;
   },
 
   /* The next departures of all the cars, as tiles: day, time, car and the level it leaves with. */
@@ -15742,6 +15795,44 @@ Object.assign(EvPlannerPanel.prototype, {
       : setup ? "" : `<section class="x-card x-empty">${MARK}<h2>${this._t("no_cars_title")}</h2><p>${this._t("no_cars_text")}</p>
           <a class="x-btn primary" href="/config/integrations/integration/ev_household_planner" target="_top">${ICONS.plus}<span>${this._t("add_car")}</span></a></section>`;
     return `${this._xSmallTop({ title: this._t("tab_cars"), line: this._xLine().split("\n").slice(1).join("\n") })}<div class="x-wrap x-cars">${cars.length ? this._xArtCars(this._xNight()) : ""}${setup}${body}</div>`;
+  },
+
+  /* Settings checks (2.5.0b72): what EV Planner knows goes wrong, as small yellow cards under the top, two at a time
+     and "+n" for the rest; each with one line, a "?", its fix in one tap (or the setup) and "Skjul". */
+  _xCheckCards() {
+    const all = this._state?.checks || [];
+    if (!all.length) return "";
+    const shown = this._ckAll ? all : all.slice(0, 2);
+    const cards = shown.map((c) => {
+      const v = c.vars || {};
+      const line = this._t(`ck_${c.key}`, v);
+      const help = `ck-${c.id}`;
+      const fix = !c.fix ? "" : c.fix.kind === "open_setup"
+        ? `<a class="x-btn warn small" href="/config/integrations/integration/ev_household_planner" target="_top">${esc(this._t(`ck_${c.key}_fix`, v))}</a>`
+        : `<button class="x-btn warn small" data-act="ck-fix" data-id="${esc(c.id)}" data-f="ck-fix-${esc(c.id)}"${this._ckBusy === c.id ? " disabled" : ""}>${esc(this._t(`ck_${c.key}_fix`, v))}</button>`;
+      return `<div class="x-check" role="status" data-id="${esc(c.id)}">${xi(XD.warn, { w: 18, sw: 2.2 })}<div class="x-ck-body"><span class="x-ck-line">${esc(line)}${this._helpButton(help, line)}</span>${this._helpBubble(help, this._t(`ck_h_${c.key}`))}
+        <div class="x-btns">${fix}<button class="x-btn ghost small" data-act="ck-hide" data-id="${esc(c.id)}" data-f="ck-hide-${esc(c.id)}">${esc(this._t("ck_hide"))}</button></div></div></div>`;
+    }).join("");
+    const more = all.length > 2 && !this._ckAll ? `<button class="x-link x-ck-more" data-act="ck-more" data-f="ck-more">${esc(this._t("ck_more", { n: all.length - 2 }))}</button>` : "";
+    return `<div class="x-checks">${cards}${more}</div>`;
+  },
+
+  async _ckDo(id, action) {
+    if (this._ckBusy) return;
+    this._ckBusy = id;
+    this._render();
+    try {
+      const result = await this._ws("ev_household_planner/check", { finding: id, action });
+      if (action === "fix") {
+        this._message = { kind: "ok", text: this._t("ck_fixed"), ms: 5000, action: result?.undo ? { label: this._t("ck_undo"), run: () => this._ckDo(id, "undo") } : null };
+        this._renderToast();
+      }
+    } catch (err) {
+      this._showError(err);
+    } finally {
+      this._ckBusy = null;
+      this._render();
+    }
   },
 
   /* The setup test found something that does not work (administrators): one card, to the test. */
@@ -19585,6 +19676,14 @@ button.x-card { font: inherit; text-align: left; cursor: pointer; width: 100%; }
 .x-tile-ic { width: 40px; height: 40px; flex: none; border-radius: 13px; display: grid; place-items: center; background: color-mix(in srgb, var(--x-ink) 8%, transparent); color: var(--x-ink2); }
 
 /* Biler: the problem, I aften, Bilernes uge */
+.x-checks { display: grid; gap: 8px; }
+.x-check { display: flex; gap: 10px; align-items: flex-start; padding: 11px 14px; border-radius: 18px; background: color-mix(in srgb, var(--x-warn, #f5b94a) 10%, var(--x-card)); border: 1px solid color-mix(in srgb, var(--x-warn, #f5b94a) 30%, transparent); color: var(--x-ink); font-size: 14px; }
+.x-check > .xi { color: var(--x-warn, #f5b94a); flex: none; margin-top: 1px; }
+.x-ck-body { display: grid; gap: 8px; min-width: 0; flex: 1; }
+.x-ck-line { line-height: 1.35; }
+.x-check .x-btns { display: flex; gap: 6px; flex-wrap: wrap; }
+.x-ck-more { justify-self: start; }
+.toast .toast-act { background: none; border: 0; color: inherit; font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; padding: 0 6px; }
 .x-issue { display: flex; gap: 12px; align-items: flex-start; padding: 14px 16px; border-radius: 22px; background: color-mix(in srgb, var(--x-warn) 12%, var(--x-card)); border: 1px solid color-mix(in srgb, var(--x-warn) 35%, transparent); color: var(--x-ink); }
 .x-issue > .xi { color: var(--x-warn); margin-top: 1px; }
 .x-issue > div { display: flex; flex-direction: column; gap: 4px; min-width: 0; }

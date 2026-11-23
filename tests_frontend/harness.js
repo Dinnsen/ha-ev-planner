@@ -128,6 +128,8 @@ const harness = {
         return { unused: [] };
       case "layout":
         return { layout: message.layout };
+      case "check":
+        return message.action === "fix" ? { undo: true } : null;
       case "selftest":
         return this.selftest || {
           at: state.now,

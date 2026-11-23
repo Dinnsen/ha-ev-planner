@@ -1199,6 +1199,15 @@
     },
     "invalid_trip": {
       "message": "That trip cannot be set: give the day you are home again."
+    },
+    "finding_not_found": {
+      "message": "That check no longer finds anything."
+    },
+    "finding_no_fix": {
+      "message": "That check has nothing to put right by itself."
+    },
+    "finding_no_undo": {
+      "message": "The fix can no longer be undone."
     }
   },
   "issues": {
