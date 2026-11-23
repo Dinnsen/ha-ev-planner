@@ -104,8 +104,9 @@ async def test_sending_and_the_answers(
     household = init_integration.runtime_data
     client = await hass_ws_client(hass)
     # Not set up: says so.
-    await client.send_json({"id": 1, "type": f"{DOMAIN}/help_send", "message": "x"})
-    msg = await client.receive_json()
+    with patch("custom_components.ev_household_planner.help.HELP_ENDPOINT", ""):
+        await client.send_json({"id": 1, "type": f"{DOMAIN}/help_send", "message": "x"})
+        msg = await client.receive_json()
     assert not msg["success"] and msg["error"]["code"] == "help_not_set_up"
     with patch("custom_components.ev_household_planner.help.HELP_ENDPOINT", ENDPOINT):
         assert household.help.ready
@@ -189,4 +190,5 @@ async def test_sending_that_goes_wrong(
         # Older than 90 days: gone from the list.
         assert await household.help.async_replies(now + __import__("datetime").timedelta(days=91)) == []
     # Not set up: the packages sent are listed without answers.
-    assert (await household.help.async_replies(now))[0]["reference"] == "EVP-AAAA"
+    with patch("custom_components.ev_household_planner.help.HELP_ENDPOINT", ""):
+        assert (await household.help.async_replies(now))[0]["reference"] == "EVP-AAAA"

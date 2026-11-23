@@ -137,7 +137,7 @@ finder ud af det selv og trækker bilens effekt fra.
    et fund i `checks.py` til orientering.
 5. Test: detektion med syntetiske serier, fratrækning i flows, og at vagten er uændret.
 
-## 7. "Få hjælp" i appen — fase A FÆRDIG (2.5.0b78); fase B bygget (2.5.0b79), venter på Worker-URL
+## 7. "Få hjælp" i appen — fase A FÆRDIG (2.5.0b78); fase B FÆRDIG (2.5.0b79/b80, Worker evp-help)
 
 **Mål:** Fra profilmenuen kan man skrive en linje, vedhæfte et skærmbillede og sende. Der laves en supportpakke
 med tidslinjen fra punkt 6 og en referencekode (`EVP-7K3Q`). Brugeren ser præcis, hvad der sendes, og intet

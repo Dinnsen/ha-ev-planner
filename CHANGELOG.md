@@ -2,6 +2,11 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
+## [2.5.0b80] - 2026-11-23
+
+### Added
+- **Få hjælp → Send works**: EV Planner's help is set up (`HELP_ENDPOINT` is the Worker `evp-help`). A package sent is filed in the private support repo, and the answers show under "Dine henvendelser".
+
 ## [2.5.0b79] - 2026-11-23
 
 ### Added

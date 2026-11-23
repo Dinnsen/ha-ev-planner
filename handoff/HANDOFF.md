@@ -60,7 +60,8 @@ This file is for the next Claude session. Reply to the user in Danish. Do not sp
   `help_replies`), `HELP_ENDPOINT` in const.py (empty = not set up: the app hides Send). Also: Insight settings from
   the Insight popup, learned battery in Insight's Lært, car page title on one line (`--n` + container query), the 3D
   car never swipes the page (`.x-car3d` in `busy`), the wheel's tag line in two lines.
-- **Next:** set `HELP_ENDPOINT` when the user has deployed the Worker; the car page on its own clock (three ideas in
+- **b80 (2.5.0b80):** `HELP_ENDPOINT` = https://evp-help.c-dinnsen.workers.dev (the user's Worker, live).
+- **Next:** the car page on its own clock (three ideas in
   the artifact "Bilen på sit ur", waiting for the user's choice).
 - **b64–b68 (2.5.0b64–b68):** b64 quick menu fixed at the bottom, climate panel, wheels in the theme with the picture
   cars, Husets hjul redesigned, house design only in Look. b65 Frank's fixes (handle below the battery, the car's
