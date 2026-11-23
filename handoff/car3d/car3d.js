@@ -235,17 +235,8 @@ void main() {
   vec3 ro = uEye + vec3(uL * 0.5, 0.0, 0.0);
   vec3 key = normalize(vec3(-0.55, 0.85, 0.5));
   float T = uTime;
-  // the climate fades in over a few seconds when it is turned on
-  float climIn = smoothstep(0.0, 3.0, uClimT);
-  // warming: the warm air's shimmer over the bonnet and roof
-  if (uClim > 0.5) {
-    float a0, a1;
-    if (box(ro, rd, vec3(uGlassA.x - 1.1, uGlassA.y - 0.1, -uW * 0.5), vec3(uGlassA.z + 0.2, uTop + 0.8, uW * 0.5), a0, a1)) {
-      vec3 q = ro + rd * (0.5 * (max(a0, 0.0) + a1));
-      vec2 o = vec2(noise(q * 7.0 + vec3(0.0, -T * 2.4, 0.0)), noise(q * 7.0 + vec3(5.2, -T * 2.4, 1.3))) - 0.5;
-      rd = normalize(rd + (uRight * o.x + uUp * o.y) * 0.0045 * climIn);
-    }
-  }
+  // the climate fades in over a few seconds when it is turned on; it never touches the shadow on the ground
+  float climIn = smoothstep(0.0, 4.0, uClimT);
   vec3 green = vec3(0.12, 0.95, 0.6);
   float t0, t1;
   float t = -1.0;
@@ -275,11 +266,6 @@ void main() {
       res = vec4(vec3(0.0), clamp(a, 0.0, 1.0));
       // light thrown on the ground: the headlights, the climate's glow under the car, the charging port's glow
       vec3 add = vec3(1.0, 0.93, 0.8) * min(beam(p) * uLights * mix(0.8, 2.4, uNight), 0.7);
-      // the climate's soft glow on the ground under the car: warm or cold
-      float under = exp(-dot(c / vec2(uL * 0.55, uW * 0.62), c / vec2(uL * 0.55, uW * 0.62)));
-      float pulse = 0.85 + 0.15 * sin(T * 1.6);
-      if (uClim > 0.5) add += vec3(1.0, 0.55, 0.2) * under * 0.2 * pulse * climIn;
-      if (uClim < -0.5) add += vec3(0.35, 0.7, 1.0) * under * 0.2 * pulse * climIn;
       add *= ao * (0.6 + 0.4 * sh);
       res.rgb += add;
       res.a = clamp(res.a + max(add.r, max(add.g, add.b)) * 0.8, 0.0, 1.0);
@@ -342,20 +328,16 @@ void main() {
         gloss = uPaint.r < 0.3 ? 0.55 : 0.9;
         float rel = clamp((h - belt) / max(uTop - belt, 0.1), 0.0, 1.0);
         bool ends = abs(n.x) > 0.35 && abs(n.z) < 0.55;
-        // warm: the cabin glows a soft amber behind the glass, a little more low down where the warm air comes in
+        // warm: the windows warm up, a red-orange glow growing behind the glass, strongest low down
         if (uClim > 0.5) {
           gloss *= 1.0 - 0.5 * climIn;
-          glow = vec3(1.0, 0.52, 0.16);
-          emit = (0.42 + 0.12 * (1.0 - rel) + 0.05 * sin(T * 1.6 + x)) * climIn;
+          glow = vec3(1.0, 0.36, 0.16);
+          emit = (0.38 + 0.14 * (1.0 - rel) + 0.05 * sin(T * 1.6 + x)) * climIn;
         }
-        // cold: a cool blue behind the glass and a rim of frost round the pane's edges
+        // cold: the glass turns a cool blue
         if (uClim < -0.5) {
-          float edge = smoothstep(0.55, 1.0, abs(rel - 0.5) * 2.0 + 0.35 * frostPat(p));
-          base = mix(base, vec3(0.78, 0.87, 0.95) * (0.85 + 0.15 * frostPat(p * 1.7)), edge * 0.75 * climIn);
-          gloss = mix(gloss, 0.15, edge * climIn);
-          glint += step(0.995, hash(floor(p * 90.0))) * edge * 0.6 * climIn;
           glow = vec3(0.45, 0.75, 1.0);
-          emit = (1.0 - edge) * (0.14 + 0.03 * sin(T * 1.6 + x)) * climIn;
+          emit = (0.18 + 0.03 * sin(T * 1.6 + x)) * climIn;
         }
       }
       // the light strip at the front (brighter with the lights on), red at the rear, a dark grille, cladding on an SUV
@@ -419,43 +401,42 @@ void main() {
       fx += vec3(1.0, 0.1, 0.05) * halo(ro, rd, vec3(uL + 0.02, uLamps.y, zs * (uW * 0.5 - 0.35)), tEnd, 1400.0) * 0.6 * clamp(-rd.x * 2.0 + 0.3, 0.0, 1.0);
     }
   }
-  // warm: soft warm air rising off the roof and bonnet
+  // warm: a reddish steam rising off the roof and the windows
   if (uClim > 0.5) {
     float tb0, tb1;
-    if (box(ro, rd, vec3(uGlassA.x - 1.1, uGlassA.y - 0.15, -uW * 0.5 + 0.05), vec3(uGlassA.z + 0.25, uTop + 0.9, uW * 0.5 - 0.05), tb0, tb1)) {
+    if (box(ro, rd, vec3(uGlassA.x - 0.6, uGlassA.y - 0.1, -uW * 0.5 + 0.05), vec3(uGlassA.z + 0.25, uTop + 0.9, uW * 0.5 - 0.05), tb0, tb1)) {
       float a = max(tb0, 0.0), b = min(tb1, tEnd);
-      float dt = (b - a) / 14.0;
-      for (int i = 0; i < 14; i++) {
+      float dt = (b - a) / 16.0;
+      for (int i = 0; i < 16; i++) {
         if (a >= b) break;
         vec3 q = ro + rd * (a + dt * (float(i) + 0.5));
         float above = sdPoly(q.xy);
-        float n1 = fbm(vec3(q.x * 4.0 + sin(q.y * 5.0 - T * 0.8) * 0.35, q.y * 2.2 - T * 0.6, q.z * 4.0));
-        float dens = smoothstep(0.5, 0.85, n1) * smoothstep(0.0, 0.05, above) * (1.0 - smoothstep(0.05, 0.6, above));
-        dens *= smoothstep(0.0, 0.3, uW * 0.5 - 0.05 - abs(q.z)) * dt * 1.1 * climIn;
-        fx += mix(vec3(1.0, 0.62, 0.3), vec3(1.0, 0.85, 0.65), n1) * dens;
-        fa += dens * 0.15;
+        float n1 = fbm(vec3(q.x * 3.6 + sin(q.y * 4.0 - T * 0.9) * 0.4, q.y * 1.9 - T * 0.75, q.z * 3.6));
+        float dens = smoothstep(0.52, 0.86, n1) * smoothstep(0.0, 0.06, above) * (1.0 - smoothstep(0.1, 0.75, above));
+        dens *= smoothstep(0.0, 0.3, uW * 0.5 - 0.05 - abs(q.z)) * dt * 1.6 * climIn;
+        fx += mix(vec3(0.95, 0.26, 0.16), vec3(1.0, 0.5, 0.38), smoothstep(0.05, 0.6, above)) * dens;
+        fa += dens * 0.55;
       }
     }
   }
-  // cold: cold air is heavy. It spills from the sills, falls down the sides and pools on the ground round the car
+  // cold: a cold stream flowing over the car from the front to the rear, hugging the bonnet, the glass and the roof
   if (uClim < -0.5) {
-    float grow = climIn;
     float tb0, tb1;
-    if (box(ro, rd, vec3(-0.9, 0.0, -uW * 0.5 - 1.0), vec3(uL + 0.9, uGlassA.y, uW * 0.5 + 1.0), tb0, tb1)) {
+    if (box(ro, rd, vec3(-0.3, uGlassA.y - 0.2, -uW * 0.5 - 0.05), vec3(uL + 0.6, uTop + 0.45, uW * 0.5 + 0.05), tb0, tb1)) {
       float a = max(tb0, 0.0), b = min(tb1, tEnd);
       float dt = (b - a) / 18.0;
-      vec3 mc = mix(vec3(0.72, 0.86, 1.0), vec3(0.3, 0.42, 0.6), uNight);
+      vec3 mc = mix(vec3(0.62, 0.84, 1.0), vec3(0.35, 0.55, 0.85), uNight);
       for (int i = 0; i < 18; i++) {
         if (a >= b) break;
         vec3 q = ro + rd * (a + dt * (float(i) + 0.5));
-        float dx = max(abs(q.x - uL * 0.5) - uL * 0.5 + 0.2, 0.0), dz = max(abs(q.z) - uW * 0.5 + 0.12, 0.0);
-        float rr = length(vec2(dx, dz));
-        float pool = exp(-q.y / 0.06) * exp(-rr * rr / 0.45);
-        float curtain = exp(-dz * dz / 0.012) * step(dx, 0.05) * (1.0 - smoothstep(0.2, uGlassA.y - 0.05, q.y)) * step(0.001, dz + 0.001);
-        float n1 = fbm(vec3(q.x * 1.6, q.y * 4.0 + T * 0.3, q.z * 1.6) - rr * 1.3 + T * 0.11);
-        float dens = smoothstep(0.42, 0.85, n1) * (pool * 0.8 + curtain * 0.4) * dt * 1.5 * grow;
+        float above = sdPoly(q.xy);
+        // streaks drawn out along the car and carried backwards
+        float n1 = fbm(vec3((q.x - T * 0.9) * 1.4, above * 9.0 + sin(q.x * 2.0 - T) * 0.3, q.z * 5.0));
+        float band = smoothstep(0.0, 0.04, above) * (1.0 - smoothstep(0.08, 0.36, above));
+        float dens = smoothstep(0.48, 0.8, n1) * band * smoothstep(0.0, 0.25, uW * 0.5 + 0.05 - abs(q.z)) * smoothstep(uGlassA.y - 0.2, uGlassA.y, q.y);
+        dens *= smoothstep(-0.3, 0.4, q.x) * (1.0 - smoothstep(uL - 0.2, uL + 0.6, q.x)) * dt * 2.3 * climIn;
         fx += mc * dens;
-        fa += dens * 0.12;
+        fa += dens * 0.3;
       }
     }
   }
@@ -567,7 +548,7 @@ export class Car3D {
 
   /* What the car is doing: night or day, its lights, its climate (1 warming, -1 cooling, 0 off), plugged in and
      charging (1) or full (2), and its battery (0–1). climAge is how many seconds the climate has already run (it
-     fades in over the first 3 s).
+     fades in over the first 4 s).
      Animated while anything moves. */
   state(st) {
     if (this.failed) return;

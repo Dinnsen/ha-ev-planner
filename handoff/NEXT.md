@@ -177,12 +177,11 @@ tegner en blød clay-form ud fra `BODIES` med ray-marching, altså ingen mesh og
 Prøven har også `state({ night, lights, clim, plug, soc })`:
 - nat
 - forlygter med lyskegle på jorden og blænding, og stærkere baglygter
-- klima (enkel varme og kulde, valgt 2026-11-23 efter en for realistisk udgave med is, dug og drypvand):
-  - varme: rav glød i kabinen bag ruderne, varm luft der stiger op fra tag og hjelm, let varmeflimmer og en varm
-    glød på jorden
-  - kulde: kølig blå glød i kabinen, rim i rudernes kanter, kold luft der synker ned og lægger sig om bilen og en
-    kølig glød på jorden
-  - toner ind over 3 s (`climAge` = sekunder klimaet har kørt)
+- klima (brugerens valg 2026-11-23; ingen is, dug eller drypvand):
+  - varme: rødlig damp der stiger op fra tag og ruder, og ruderne der varmes op (rød-orange glød bag glasset)
+  - kulde: en kold, blå luftstrøm der flyder hen over bilen forfra og bagud, og blåligt glas
+  - skyggerne på jorden påvirkes ikke (ingen glød, dis eller flimmer ved jorden)
+  - toner ind over 4 s (`climAge` = sekunder klimaet har kørt)
 - lader: stander og kabel, lys der løber i kablet, ladebånd langs sidebunden fyldt til SoC, og portring
 - fuldt opladt: samme båndet, der ånder grønt
 
