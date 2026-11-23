@@ -202,7 +202,7 @@ async def run_place_night(hass: HomeAssistant, freezer: FrozenDateTimeFactory, n
             hass.states.async_set(entity, "on" if state else "off")
         hass.states.async_set(CABIN_CURRENT, str(cabin_amps["now"]), {"min": 6, "max": 16})
 
-    async def switch(_household: Any, entity_id: str, state: bool) -> str | None:
+    async def switch(_household: Any, entity_id: str, state: bool, **_whose: Any) -> str | None:
         nonlocal commands, refused
         commands += 1
         if entity_id in night.down:

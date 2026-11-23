@@ -317,7 +317,7 @@ async def run_supply_night(
     blocks: list[int] = []
     stops = 0
 
-    async def switch(_household: Any, entity_id: str, on: bool) -> str | None:
+    async def switch(_household: Any, entity_id: str, on: bool, **_whose: Any) -> str | None:
         nonlocal stops
         if entity_id == HEAT_PUMP_BLOCK:
             if on and blocked["since"] is None:

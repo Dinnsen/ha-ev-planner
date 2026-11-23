@@ -234,7 +234,7 @@ async def run_night(hass: HomeAssistant, freezer: FrozenDateTimeFactory, night: 
     entry = _entry(night)
     entry.add_to_hass(hass)
 
-    async def switch(household: Any, entity_id: str, on: bool) -> str | None:
+    async def switch(household: Any, entity_id: str, on: bool, **_whose: Any) -> str | None:
         return await run.switch(household, entity_id, on)
 
     results: list[Result] = []

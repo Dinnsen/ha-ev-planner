@@ -178,7 +178,7 @@ async def run_solar_day(hass: HomeAssistant, freezer: FrozenDateTimeFactory, day
             },
         )
 
-    async def switch(_household: Any, entity_id: str, on: bool) -> str | None:
+    async def switch(_household: Any, entity_id: str, on: bool, **_whose: Any) -> str | None:
         nonlocal starts
         if entity_id == CAR["switch"]:
             if on and not state["switch"]:

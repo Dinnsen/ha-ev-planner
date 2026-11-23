@@ -15,7 +15,7 @@ Pure functions, no Home Assistant: cars and chargers by their names, never an en
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Collection, Iterable, Mapping
 from datetime import datetime, timedelta, tzinfo
 import re
 from typing import Any
@@ -244,7 +244,7 @@ def _day_hm(value: Any, tz: tzinfo | None) -> str:
     return moment.strftime("%d/%m %H:%M") if moment else "?"
 
 
-def windows(segments: Iterable[Any], tz: tzinfo | None) -> str:
+def windows(segments: Collection[Any] | None, tz: tzinfo | None) -> str:
     """The plan's windows as clock times with minutes: "00:15-00:30, 02:00-02:40" (never "00-00"; written with an en dash)."""
     out = []
     for segment in segments or []:
