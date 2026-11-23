@@ -884,6 +884,10 @@ async def test_the_week_plan_hour_by_hour_and_what_it_hands_on(
         await insight._async_home_history(now)  # once a day
     share = insight.home_hours(TESLA, now)
     assert share is not None and share[0][18] == 1.0 and share[0][10] == 0.0
+    # Learning's chart of the cars' day has them too, the week's days together; the support file's summary does not.
+    home = insight.detail()["cars"][TESLA]["home"]
+    assert len(home) == 24 and home[18] == 1.0 and home[10] == 0.0
+    assert "home" not in insight.summary()["cars"][TESLA]
     # «Have enough for»: the week plan over the days gone by at every step, once a day in the background.
     await insight._async_runs(now)
     runs = insight.detail()["runs"]

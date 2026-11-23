@@ -816,6 +816,63 @@ test("on a phone Insight's row of pages sits above the floating tab bar", async 
   });
 });
 
+test("Learning with Insight: the cars' day has home, plugged in and the battery, its ? opens, room under it (2.5.0b68)", async () => {
+  const state = fixture("two-cars");
+  const [a, b] = state.vehicles.map((v) => v.id);
+  const detail = { week: Array.from({ length: 7 }, (_, i) => ({ p50: 5 + i, p90: 20 + i })) };
+  const home = Array.from({ length: 24 }, (_, h) => (h >= 7 && h < 16 ? 0.2 : 0.95));
+  const insight = { enabled: true, cars: { [a]: { name: "Renault", days: 34, home, sources: { soc: "sensor.soc_a" } }, [b]: { name: "Tesla", days: 20, home: null, sources: {} } }, detail: { [a]: detail, [b]: detail }, score: { scored: 4, rate: 0.86, saved: 214 } };
+  const now = Date.parse(state.now);
+  const statistics = { "sensor.soc_a": Array.from({ length: 24 * 10 }, (_, k) => ({ start: now - k * 3600e3, mean: 40 + (k % 24) })) };
+  await withPanel({ ...state, settings: { ...state.settings, insight: true } }, { size: { width: 390, height: 844 } }, async ({ page, tap }) => {
+    await page.evaluate(([data, rows]) => { window.harness.insight = data; window.harness.statistics = rows; }, [insight, statistics]);
+    await page.evaluate(() => window.harness.panel._setTab("history"));
+    await page.waitForFunction(() => window.harness.panel.shadowRoot.querySelector("ev-planner-insight")?.shadowRoot.querySelector("nav.tabs button"), null, { timeout: 8000 });
+    await page.waitForFunction(() => window.harness.panel.shadowRoot.querySelector(".x-learned-card .x-lanesoc"), null, { timeout: 8000 });
+    const card = await page.evaluate(() => {
+      const r = window.harness.panel.shadowRoot, c = r.querySelector(".x-learned-card");
+      return { home: c.querySelectorAll(".x-lanehome").length, soc: c.querySelectorAll(".x-lanesoc").length, key: [...c.querySelectorAll(".x-lanekey i")].map((i) => i.className), gap: r.querySelector(".insight-host").getBoundingClientRect().top - c.getBoundingClientRect().bottom };
+    });
+    assert.deepEqual([card.home, card.soc, card.key], [1, 1, ["home", "plug", "soc"]], "Renault has home and its battery, Tesla neither");
+    assert.ok(card.gap >= 14, `room under the card: ${card.gap}`);
+    // Learning's page stays while Insight is in it: the "?" still opens its words, and the charts are not drawn anew.
+    await page.evaluate(() => { window.harness.panel.shadowRoot.querySelector(".x-learned-card .x-lanesvg").kept = 1; });
+    await tap('.x-learned-card [data-pop="lanes"]');
+    await page.waitForFunction(() => window.harness.panel.shadowRoot.querySelector(".x-learned-card .x-popover"), null, { timeout: 3000 });
+    assert.equal(await page.evaluate(() => window.harness.panel.shadowRoot.querySelector(".x-learned-card .x-lanesvg").kept), 1);
+    await tap('.x-learned-card [data-pop="lanes"]');
+    await page.waitForFunction(() => !window.harness.panel.shadowRoot.querySelector(".x-learned-card .x-popover"), null, { timeout: 3000 });
+    // Insight's own row of pages: a dock as tall as the quick button, in line with it at its left.
+    const [row, fab] = await page.evaluate(() => {
+      const r = window.harness.panel.shadowRoot, b = (e) => e.getBoundingClientRect();
+      return [b(r.querySelector("ev-planner-insight").shadowRoot.querySelector("nav.tabs")), b(r.querySelector(".app > .qfab"))].map((x) => ({ bottom: x.bottom, height: x.height, left: x.left, right: x.right }));
+    });
+    assert.ok(Math.abs(row.bottom - fab.bottom) < 1 && Math.abs(row.height - fab.height) < 1 && row.right <= fab.left - 6, `${JSON.stringify(row)} ${JSON.stringify(fab)}`);
+  });
+});
+
+test("a theme following the sun: the house and the wheel in the page's own day at dawn; a car's climate shown in the picture (2.5.0b68)", async () => {
+  const state = fixture("two-cars");
+  state.vehicles[0].climate = { entity: "climate.renault", on: true, inside: 4, outside: 2 };
+  await withPanel(state, { size: { width: 390, height: 844 } }, async ({ page }) => {
+    // The sun just up (2°): the page is in its day, so is the house (not between day and night), and the wheel at now.
+    await page.evaluate(() => { const panel = window.harness.panel; panel._setTheme("sand"); panel.hass = { ...panel._hass, states: { ...panel._hass.states, "sun.sun": { entity_id: "sun.sun", state: "above_horizon", attributes: { elevation: 2 } } } }; });
+    await page.waitForFunction(() => window.harness.panel.shadowRoot.querySelector("ev-planner-wheel")?.style.getPropertyValue("--wheel-ink"), null, { timeout: 8000 });
+    await page.waitForTimeout(600);
+    const seen = await page.evaluate(() => {
+      const panel = window.harness.panel, r = panel.shadowRoot;
+      const all = [], walk = (root) => root.querySelectorAll("*").forEach((e) => { if (e.matches(".cs-clim")) all.push(e); if (e.shadowRoot) walk(e.shadowRoot); });
+      walk(r);
+      const clim = [...new Set(all)].map((g) => `${g.dataset.id}:${g.classList.contains("on")}:${g.classList.contains("cool")}`);
+      return { dark: panel.hasAttribute("dark"), light: panel._sceneLight(), ink: r.querySelector("ev-planner-wheel").style.getPropertyValue("--wheel-ink"), clim };
+    });
+    assert.deepEqual([seen.dark, seen.light], [false, 0]);
+    assert.notEqual(seen.ink, "#fff", "the wheel's words in the day's ink, not white on a dusk sky");
+    assert.ok(seen.clim.includes("renault_zoe:true:false"), seen.clim.join(" "));
+    assert.ok(seen.clim.includes("tesla_model_y:false:false"), seen.clim.join(" "));
+  });
+});
+
 test("one top for every sub page: Forside's street with the camera gone in to the drive (2.5.0b62)", async () => {
   await withPanel("shared-supply", { size: { width: 390, height: 844 }, lang: "da" }, async ({ page }) => {
     const top = () => page.evaluate(() => {
@@ -1280,10 +1337,16 @@ test("Insight's page shows the evening, the cars, the prices, the charging, the 
     await page.evaluate(() => window.harness.panel._setTab("history"));
     assert.equal(await read('.learn-views button[aria-selected="true"]', "data-value"), "learned");
     assert.equal(await page.evaluate(() => window.harness.panel.shadowRoot.querySelectorAll(".learn-views button.dim").length), 1);
-    // On a phone Learning's pages sit above the floating tab bar, not behind it, and the quick button above them.
+    // On a phone Learning's pages sit above the floating tab bar, not behind it: a small dock as tall as the quick
+    // button, in line with it at its left (2.5.0b68), the quick button where it is on every page.
     const box = await page.evaluate(() => { const r = window.harness.panel.shadowRoot; const b = (s) => r.querySelector(s).getBoundingClientRect(); return { views: b(".learn-views"), nav: b(".app > nav.tabs"), fab: b(".app > .qfab") }; });
     assert.ok(box.views.bottom <= box.nav.top, `${box.views.bottom} > ${box.nav.top}`);
-    assert.ok(box.fab.bottom <= box.views.top, `${box.fab.bottom} > ${box.views.top}`);
+    assert.ok(Math.abs(box.fab.bottom - box.views.bottom) < 1 && Math.abs(box.fab.height - box.views.height) < 1, `${JSON.stringify(box.fab)} ${JSON.stringify(box.views)}`);
+    assert.ok(box.views.right <= box.fab.left - 6, `${box.views.right} > ${box.fab.left}`);
+    await page.evaluate(() => window.harness.panel._setTab("front"));
+    const front = await page.evaluate(() => window.harness.panel.shadowRoot.querySelector(".app > .qfab").getBoundingClientRect().bottom);
+    assert.equal(front, box.fab.bottom, "the quick button stays where it is");
+    await page.evaluate(() => window.harness.panel._setTab("history"));
     await tap('[data-act="hist-view"][data-value="cars"]');
     assert.match(await read(".hist-page .hint"), /Insight/);
     assert.equal((await calls("insight")).length, 0);

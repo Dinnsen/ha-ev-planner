@@ -2,6 +2,21 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
+## [2.5.0b68] - 2026-11-23
+
+### Added
+- **A car's climate in the picture**: while it runs, a warm (heating) or ice-blue (cooling) glow on the ground round the car, and air rising off its roof, on Forside's street and in Huset.
+- **The cars' usual day (Learning)**: each car's chart now has how often it is home (grey, behind), how often it is plugged in (its colour) and its battery on average (a line), with a key under it. Home and the battery come from Learning, when it has them.
+
+### Fixed
+- **The house's colour at dawn and dusk**: in a theme following the sun the house and the street are in the page's own day or night, not grey between them.
+- **The wheel's words at dawn and dusk**: at now the wheel takes the page's own day or night (the card was a muddy brown with grey words); at another hour it is that hour's day or night, never between.
+- **The "?" on the cars' day did nothing when Learning had Insight's pages**; now it opens, and the charts are not drawn again.
+- **Room under the cars' day** on every Learning page.
+
+### Changed
+- **The sub-menus on a phone** (Learning's pages, a car's Nu / Regler / Historik) are a small dock like the tab bar, as tall as the quick button and in line with it at its left. The quick button stays in the same place on every page, and the quick menu no longer goes under it.
+
 ## [2.5.0b67] - 2026-11-22
 
 ### Changed

@@ -37,7 +37,7 @@ nav.tabs div { display: flex; gap: 6px; width: max-content; }
 nav.tabs button { font: 600 14px "Space Grotesk", Inter, sans-serif; border: 0; background: transparent; color: var(--soft); padding: 9px 15px; border-radius: 999px; cursor: pointer; white-space: nowrap; display: flex; gap: 7px; align-items: center; }
 nav.tabs button.on { background: var(--ink); color: var(--card); }
 /* On a phone the tabs sit just above the panel's tab bar, where a thumb is (--evp-tabbar comes from the panel). */
-@media (max-width: 860px) { nav.tabs { position: fixed; top: auto; left: 16px; right: 16px; bottom: var(--evp-subbar, calc(var(--evp-tabbar, 62px) + 8px)); z-index: 12; margin: 0; padding: 4px; background: var(--card); border: 1px solid var(--line); box-shadow: 0 6px 22px rgba(0, 0, 0, .14); backdrop-filter: none; -webkit-backdrop-filter: none; border-radius: 16px; } nav.tabs #tabs { display: flex; justify-content: space-between; gap: 2px; } nav.tabs button { flex: 1 1 auto; justify-content: center; padding: 8px 6px; font-size: 13px; } nav.tabs button i { display: none; } }
+@media (max-width: 860px) { nav.tabs { position: fixed; top: auto; left: 16px; right: var(--evp-subright, 16px); bottom: var(--evp-subbar, calc(var(--evp-tabbar, 62px) + 8px)); height: var(--evp-subh, auto); box-sizing: border-box; display: flex; align-items: stretch; z-index: 12; margin: 0; padding: 4px; background: var(--card); border: 1px solid var(--line); box-shadow: 0 6px 22px rgba(0, 0, 0, .14); backdrop-filter: none; -webkit-backdrop-filter: none; border-radius: 16px; } nav.tabs #tabs { display: flex; justify-content: space-between; align-items: stretch; flex: 1; gap: 2px; } nav.tabs button { flex: 1 1 auto; justify-content: center; padding: 8px 6px; font-size: 13px; } nav.tabs button i { display: none; } }
 nav.tabs button i { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); display: inline-block; }
 nav.tabs button.dim i { background: var(--faint); }
 @media (max-width: 860px) { nav.tabs button i { display: none; } }
@@ -341,6 +341,19 @@ table { border-collapse: collapse; width: 100%; font-size: 13px; } th, td { text
     box-shadow: inset 0 1px 0 var(--n-hi), 0 18px 36px -18px rgba(0, 0, 0, .7);
   }
   :host([evp]) nav.tabs button { border-radius: 15px; }
+  /* 2.5.0b68: a small dock like the panel's tab bar, as tall as the quick button and at its left. */
+  :host([evp]) nav.tabs {
+    right: var(--evp-subright, 12px); height: var(--evp-subh, auto); box-sizing: border-box; display: flex; align-items: stretch; border-radius: 22px;
+    box-shadow: inset 0 1px 0 var(--n-hi), 0 24px 48px -18px rgba(0, 0, 0, .75); scrollbar-width: none;
+  }
+  :host([evp]) nav.tabs::-webkit-scrollbar { display: none; }
+  :host([evp]) nav.tabs #tabs { flex: 1; width: auto; align-items: stretch; }
+  :host([evp]) nav.tabs button { flex: 1 1 0; min-width: 0; padding: 0 4px; border-radius: 17px; color: var(--x-faint); font-size: 12.5px; }
+  :host([evp]) nav.tabs button.on {
+    color: var(--n-amber-ink); font-weight: 700;
+    background: radial-gradient(80% 90% at 50% 100%, color-mix(in oklab, var(--n-amber) 30%, transparent), color-mix(in oklab, var(--n-amber) 9%, transparent));
+    box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--n-amber) 26%, transparent);
+  }
 }
 @media (min-width: 861px) {
   :host([evp]) nav.tabs { background: color-mix(in oklab, var(--x-bg) 80%, transparent); border: 1px solid var(--n-hair); padding: 5px; }

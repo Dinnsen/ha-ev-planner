@@ -1528,6 +1528,15 @@ class Insight:
         # A car whose map is hidden: no tracker to read positions from, and none of its trips.
         hidden = {vid for vid, vehicle in self.household.vehicles.items() if vehicle.hide_map}
         summary = self.summary()
+        # How often each car is home at each hour, the week's days together: Learning's chart of the cars' day. Only
+        # here, for the panel: the support file has the summary, without it.
+        for vid, car in summary["cars"].items():
+            share = self.home_hours(vid, now)
+            car["home"] = (
+                [round(sum(row[hour] for row in share) / len(share), 2) for hour in range(24)]
+                if share and vid not in hidden
+                else None
+            )
         for vid in hidden:
             car = summary["cars"].get(vid)
             if car is not None:

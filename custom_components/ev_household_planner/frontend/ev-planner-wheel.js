@@ -279,15 +279,18 @@ function roundRect(ctx, x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); 
 
 /* The theme's colours at an hour's light (2.5.0b64): its night and its day mixed by how much daylight there is,
    or the one the panel is held to. */
-function themed(light, TH) {
+function themed(light, TH, atNow = false, ease = null) {
   if (!TH) return null;
   const forced = TH.light === "day" ? 1 : TH.light === "night" ? 0 : null;
-  const d = forced ?? clamp((light.amb - .3) / .7, 0, 1);
+  // Never between the two (2.5.0b68): half day and half night was a muddy card with grey words. At now the page's own
+  // light, at another hour that hour's; a change glides over a moment (`ease`) and does not linger.
+  const want = forced ?? (atNow && TH.now != null ? TH.now : light.amb >= .62 ? 1 : 0);
+  const d = ease ? ease(want) : want;
   const mixc = (a, b) => { const A = hexRgb(a), B = hexRgb(b); return A.map((v, i) => lerp(v, B[i], d)); };
   const pal = { d };
   for (const k of ["page", "card", "well", "ink", "ink2", "acc", "title"]) pal[k] = mixc(TH.night[k], TH.day[k]);
   pal.sky = [0, 1, 2].map((i) => mixc(TH.night.sky[i], TH.day.sky[i]));
-  if (forced != null) { light.amb = .3 + .7 * d; light.night = d < .5; }
+  light.amb = .3 + .7 * d; light.night = d < .5;
   light.top = pal.sky[0]; light.bot = pal.sky[2];
   return pal;
 }
@@ -960,7 +963,8 @@ class EvPlannerWheel extends HTMLElement {
     if (!m || st.T == null) return;
     const { ctx, w, h } = S, dt = st.last ? Math.min(.05, (t - st.last) / 1000) : 0; st.last = t;
     const V = st.T, light = lightAt(V, m.rise ?? 8, m.set ?? 16), house = this.mode === "house";
-    const pal = themed(light, m.theme);
+    const atNow = Math.abs(V - (m.nowH ?? V)) < .75;
+    const pal = themed(light, m.theme, atNow, (want) => (st.pd = st.pd == null || reduce ? want : lerp(st.pd, want, Math.min(1, dt * 5))));
     this.pal = pal;
     // The words in the sky take the theme's ink by day, white by night.
     const ink = pal && pal.d > .5 ? css(pal.title) : "#fff";

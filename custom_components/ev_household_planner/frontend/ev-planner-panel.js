@@ -34,6 +34,10 @@ const TEXT = {
     x_theme_label: "Tema",
     x_lane_hours: "{h} t i døgnet",
     x_lanes_help: "Jo højere kurven er, jo oftere er bilen sat til på det tidspunkt. Pilen viser, hvornår den typisk bliver sat til og taget ud. Prikken er det mest almindelige tidspunkt.",
+    x_lanes_help2: "Det grå er, hvor ofte bilen er hjemme på det tidspunkt. Kurven i bilens farve er, hvor ofte den er sat i, og stregen er batteriet i gennemsnit (0–100 %). Pilen viser, hvornår den typisk bliver sat i og taget ud.",
+    x_lane_home: "Hjemme",
+    x_lane_plug: "Sat i",
+    x_lane_soc: "Batteri",
     x_cam_title: "Billedet i toppen",
     x_cam_adjust: "Juster billedet på denne side",
     x_cam_zoom: "Zoom",
@@ -244,7 +248,7 @@ const TEXT = {
     arc_aria: "Prisen det næste døgn. Billigst kl. {from}–{to}.",
     mini_now: "Nu {price}",
     mini_cheap: "billigst kl. {from}",
-    x_learned_line: "Hvornår bilerne plejer at være sat i\nLært fra {n} opladninger",
+    x_learned_line: "Bilernes typiske døgn\nLært fra {n} opladninger",
     home_title: "Hjemmet nu",
     home_grid: "Elnettet",
     home_house: "Huset",
@@ -974,6 +978,10 @@ const TEXT = {
     x_theme_label: "Theme",
     x_lane_hours: "{h} h a day",
     x_lanes_help: "The higher the curve, the more often the car is plugged in at that hour. The arrow shows when it is usually plugged in and unplugged. The dot is the most usual hour.",
+    x_lanes_help2: "The grey is how often the car is home at that hour. The curve in the car's colour is how often it is plugged in, and the line is its battery on average (0–100 %). The arrow shows when it is usually plugged in and unplugged.",
+    x_lane_home: "Home",
+    x_lane_plug: "Plugged in",
+    x_lane_soc: "Battery",
     x_cam_title: "The picture in the top",
     x_cam_adjust: "Adjust the picture on this page",
     x_cam_zoom: "Zoom",
@@ -1184,7 +1192,7 @@ const TEXT = {
     arc_aria: "The price the next day. Cheapest {from}–{to}.",
     mini_now: "Now {price}",
     mini_cheap: "cheapest at {from}",
-    x_learned_line: "When the cars are usually plugged in\nLearned from {n} charges",
+    x_learned_line: "The cars' usual day\nLearned from {n} charges",
     home_title: "The home now",
     home_grid: "Grid",
     home_house: "House",
@@ -3245,6 +3253,23 @@ const ClayScene = (() => {
 
   // A car standing with its nose towards the viewer (+y), its right side (+x) showing. With ``image``
   // (the owner's own cut-out photo of the car), that photo stands there instead of a drawing.
+  /* A car's climate running (2.5.0b68): a warm or a cool glow on the ground round it and air rising off its roof,
+     amber while it heats, ice blue while it cools. Drawn for every car and shown by the scene while it runs. */
+  function climateFx(x0, y0, kind, part) {
+    const body = BODIES[kind] || BODIES.sedan;
+    const { L, Wd, pts } = body;
+    const cx = x0 + Wd / 2, cy = y0 + L / 2;
+    if (part === "halo") {
+      return ["heat", "cool"].map((m) => `<ellipse class="cs-clim-halo ${m}" transform="${onTop(cx, cy, 0)}" rx="${f1(Wd * 1.25)}" ry="${f1(L * 0.82)}" fill="url(#cs-${m}g)"/>`).join("");
+    }
+    const roof = Math.max(...pts.map((p) => p[1]));
+    // Over the middle of the roof, a little towards the front (the pictures' roofs are a little forward).
+    const [rx, ry] = P(cx, y0 + L * 0.53, roof + 0.05);
+    const u = S / 25;
+    const wisp = (dx, k) => `<path class="cs-wisp" style="--w:${k}" d="M${f1(rx + dx * u)} ${f1(ry)}c${f1(-4 * u)} ${f1(-5 * u)} ${f1(4 * u)} ${f1(-9 * u)} 0 ${f1(-14 * u)}s${f1(-4 * u)} ${f1(-9 * u)} 0 ${f1(-14 * u)}"/>`;
+    return wisp(-11, 0) + wisp(0, 1) + wisp(11, 2);
+  }
+
   function car(x0, y0, kind, paintName, { charging = false, image = null } = {}) {
     const body = BODIES[kind] || BODIES.sedan;
     const { L, Wd, pts, cs, rs, re, ce } = body;
@@ -5061,6 +5086,8 @@ const ClayScene = (() => {
       <linearGradient id="cs-sheen" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".35"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
       <linearGradient id="cs-side" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".18"/><stop offset=".45" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".16"/></linearGradient>
       <radialGradient id="cs-glowg"><stop offset="0" stop-color="${STATUS.charging}" stop-opacity=".5"/><stop offset="1" stop-color="${STATUS.charging}" stop-opacity="0"/></radialGradient>
+      <radialGradient id="cs-heatg"><stop offset="0" stop-color="#ff9a3c" stop-opacity=".75"/><stop offset=".6" stop-color="#ff7a2e" stop-opacity=".26"/><stop offset="1" stop-color="#ff7a2e" stop-opacity="0"/></radialGradient>
+      <radialGradient id="cs-coolg"><stop offset="0" stop-color="#3fb0ff" stop-opacity=".8"/><stop offset=".6" stop-color="#2f9bff" stop-opacity=".3"/><stop offset="1" stop-color="#2f9bff" stop-opacity="0"/></radialGradient>
       <filter id="cs-shadow" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="14"/></filter>
       <filter id="cs-blur" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="3"/></filter>
       <filter id="cs-blur-s" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="1.6"/></filter>
@@ -5191,7 +5218,10 @@ const ClayScene = (() => {
       for (const p of [...this.placed].sort((a, b) => a.slot - b.slot)) {
         const slot = L.SLOTS[p.slot];
         const c = p.car;
-        s += `<g class="cs-car" data-id="${String(c.id || "").replace(/[^\w.-]/g, "")}">${car(slot.x, slot.y, c.body, c.paint, { charging: c.charging, image: c.image })}</g>`;
+        const cid = String(c.id || "").replace(/[^\w.-]/g, "");
+        s += `<g class="cs-clim halo" data-id="${cid}">${climateFx(slot.x, slot.y, c.body, "halo")}</g>`;
+        s += `<g class="cs-car" data-id="${cid}">${car(slot.x, slot.y, c.body, c.paint, { charging: c.charging, image: c.image })}</g>`;
+        s += `<g class="cs-clim air" data-id="${cid}">${climateFx(slot.x, slot.y, c.body, "air")}</g>`;
         if (c.plugged && p.box !== null) {
           const t = pos[`charger${p.box}`];
           const cable = plugCable(plugFrom(L.walls[t.w], t), portAt(slot.x, slot.y, c.body, c.image));
@@ -5271,6 +5301,13 @@ const ClayScene = (() => {
         for (const c of this.svg.querySelectorAll(".cs-car")) c.style.filter = look.car < 0.99 ? `brightness(${look.car.toFixed(2)})` : "";
         this.el.classList.toggle("is-dark", k > 0.5);
         if (first) requestAnimationFrame(() => requestAnimationFrame(() => this.el.classList.remove("cs-instant")));
+      }
+      // A car's climate: its glow and its air while it runs, warm or cool.
+      for (const g of this.svg.querySelectorAll(".cs-clim")) {
+        const c = (m.cars || []).find((x) => String(x.id || "").replace(/[^\w.-]/g, "") === g.dataset.id);
+        const mode = c?.climate === "heat" || c?.climate === "cool" ? c.climate : null;
+        g.classList.toggle("on", !!mode);
+        g.classList.toggle("cool", mode === "cool");
       }
       const sun = Math.max(0, Number(flows.sun) || 0);
       const bought = Math.max(0, -(Number(flows.grid) || 0));
@@ -5860,6 +5897,16 @@ const CLAY_CSS = `
 .cscene.cs-instant, .cscene.cs-instant * { transition: none !important; }
 .cscene .cs-stars circle { fill: #fff; }
 .cscene.is-dark .cs-dayonly, .cscene:not(.is-dark) .cs-nightonly { display: none; }
+.cscene .cs-clim { display: none; pointer-events: none; }
+.cscene .cs-clim.on { display: inline; }
+.cscene .cs-clim.halo .cool, .cscene .cs-clim.halo.cool .heat { display: none; }
+.cscene .cs-clim.halo.cool .cool { display: inline; }
+.cscene .cs-clim-halo { transform-box: fill-box; transform-origin: center; animation: cs-climpulse 2.6s ease-in-out infinite; }
+.cscene .cs-wisp { fill: none; stroke: #ff9f52; stroke-width: 2.6; stroke-linecap: round; opacity: 0; animation: cs-wisp 2.4s ease-out infinite; animation-delay: calc(var(--w) * .8s); }
+.cscene .cs-clim.cool .cs-wisp { stroke: #6fcaff; }
+@keyframes cs-climpulse { 0%, 100% { opacity: .65; } 50% { opacity: 1; } }
+@keyframes cs-wisp { 0% { opacity: 0; transform: translateY(6px); } 30% { opacity: .9; } 100% { opacity: 0; transform: translateY(-14px); } }
+@media (prefers-reduced-motion: reduce) { .cscene .cs-clim-halo, .cscene .cs-wisp { animation: none; opacity: .8; } }
 .cscene .cs-snow { animation: cs-snow 9s linear infinite; animation-delay: calc(var(--d) * -1); }
 @keyframes cs-snow { from { transform: translate(0, -60px); } to { transform: translate(14px, 60px); } }
 .cscene .cs-fw { animation: cs-fw 3.2s ease-out infinite; animation-delay: var(--d); transform-box: view-box; }
@@ -7403,6 +7450,7 @@ class EvPlannerPanel extends HTMLElement {
     else if (this._tab === "history") {
       const stays = this._state.settings?.insight && !this._histClassic && this._insEl && this._insEl.isConnected && content.querySelector(".insight-host") === this._insEl.parentNode;
       if (!stays) content.innerHTML = page(this._t("tab_history"), this._historyHtml());
+      else this._xLearnedPatch(content);
     }
     else if (this._tab === "past") content.innerHTML = page(this._t("tab_past"), this._historyHtml());
     else if (this._tab === "settings" && this._sheet === "look") content.innerHTML = this._xLookHtml();
@@ -11030,6 +11078,9 @@ class EvPlannerPanel extends HTMLElement {
   _sceneLight() {
     // The EV Planner look can be always day or always night (2.5.0b62): the house and its street with it.
     if (this._xThemed?.() && this._xLight() !== "sun") return this._xLight() === "night" ? 1 : 0;
+    // Following the sun in a theme, the house is in the theme's day or its night, as the page is (2.5.0b68): at dawn
+    // and dusk a house gliding between them stood grey in a day page.
+    if (this._xThemed?.() && this._hass?.states?.["sun.sun"]) return this._xDark() ? 1 : 0;
     return this._sunLight();
   }
 
@@ -11127,6 +11178,8 @@ class EvPlannerPanel extends HTMLElement {
         charging: kw > 0.05,
         status: v.status,
         charger: charger >= 0 ? charger : i,
+        // Its climate running: warming or cooling (2.5.0b68).
+        climate: v.climate?.on === true ? this._climateModel(v).mode : null,
       });
       flows[`car${i}`] = kw;
       // The car's label in the colour of its cable: grey, blue when plugged in, yellow when planned, green when charging or done.
@@ -14155,18 +14208,22 @@ Object.assign(EvPlannerPanel.prototype, {
     return `${this._xSmallTop({ title, line, back: opts.back || null, pic: opts.pic !== false })}<div class="x-wrap x-old">${card}${inner}</div>`;
   },
 
-  /* When the cars are usually plugged in (2.5.0b64): a lane for each car through the day, its hours filled as often as
-     it is plugged in then, drawn in as the card comes; when it usually comes home and leaves, how many hours a day it
-     is plugged in, and the hour now. */
+  /* A car's usual day (2.5.0b64, 2.5.0b68): a chart for each car through the day. Behind, how often it is home at
+     each hour; in its colour, how often it is plugged in; the line, its battery on average. When it usually comes
+     home and leaves, how many hours a day it is plugged in, and the hour now. Home and the battery come from
+     Learning, when it has them; without them the plugged-in curve is shown against its own most usual hour. */
   _xLearnedCard(learned) {
-    const W = 320, H = 56, base = 50, top = 6;
+    const W = 320, H = 78, base = 70, top = 6;
     const X = (h) => (h / 24) * W;
+    const Y = (f) => base - clamp(f, 0, 1) * (base - top);
     const smooth = (list) => list.map(([x, y], k) => {
       if (!k) return `M${x.toFixed(1)} ${y.toFixed(1)}`;
       const [px, py] = list[k - 1];
       const mx = (px + x) / 2;
       return `C${mx.toFixed(1)} ${py.toFixed(1)} ${mx.toFixed(1)} ${y.toFixed(1)} ${x.toFixed(1)} ${y.toFixed(1)}`;
     }).join("");
+    // An hour's value drawn at the hour's middle, from one edge of the day to the other.
+    const curve = (vals) => smooth([[0, Y((vals[0] + vals[23]) / 2)], ...vals.map((v, h) => [X(h + 0.5), Y(v)]), [W, Y((vals[0] + vals[23]) / 2)]]);
     // The hour of a list of times, as a clock's mean (23 and 01 average to 00, not 12).
     const meanHour = (dates) => {
       if (!dates.length) return null;
@@ -14177,34 +14234,46 @@ Object.assign(EvPlannerPanel.prototype, {
     };
     const hm = (h) => { const m = Math.round(h * 60) % 1440; return this._hhmm(`${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`); };
     const nowH = ZD().getHours() + ZD().getMinutes() / 60;
-    const lanes = learned.layers.map(({ v, i, occ, raw, rows }, k) => {
+    const has = { home: false, soc: false };
+    const lanes = learned.layers.map(({ v, i, occ, raw, rows, home, soc }, k) => {
       const col = this._carColor(i);
-      const pts = [...occ, occ[0]].map((o, h) => [X(h), base - o * (base - top)]);
-      const ridge = smooth(pts);
+      // Against home the plugged-in curve is the share of the days, as home is; alone, against its own most usual hour.
+      const plug = home ? raw : occ;
       const comes = meanHour(rows.map((r) => ZD(r.start)));
       const goes = meanHour(rows.map((r) => ZD(r.end)));
       const hours = raw.reduce((t, o) => t + o, 0);
-      // The most usual hours: where it is plugged in at least two days in three.
-      const peak = occ.indexOf(Math.max(...occ));
+      const peak = plug.indexOf(Math.max(...plug));
+      if (home) has.home = true;
+      if (soc) has.soc = true;
+      const socPts = soc ? soc.map((x, h) => (x === null ? null : [X(h + 0.5), Y(x / 100)])) : null;
+      // The battery's line in pieces where an hour is missing.
+      const socPath = socPts ? socPts.reduce((out, p, h) => (p ? out + `${h && socPts[h - 1] ? "L" : "M"}${p[0].toFixed(1)} ${p[1].toFixed(1)}` : out), "") : "";
       return `<div class="x-lane" style="--car:${col};--k:${k}">
         <div class="x-lanehead"><i></i><b>${esc(String(v.name).split(" ")[0])}</b><span class="x-num">${comes !== null && goes !== null ? `${xi(XD.plug || "M9 7V3M15 7V3M7 7h10v4a5 5 0 0 1-10 0zM12 16v5", { w: 13, sw: 2.2 })}${esc(hm(comes))} → ${esc(hm(goes))}` : ""}</span><em class="x-num">${esc(this._t("x_lane_hours", { h: this._num(hours, hours < 10 ? 1 : 0) }))}</em></div>
         <svg class="x-lanesvg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">
-          <defs><linearGradient id="xl-g${k}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${col}" stop-opacity=".55"/><stop offset="1" stop-color="${col}" stop-opacity=".04"/></linearGradient></defs>
+          <defs><linearGradient id="xl-g${k}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${col}" stop-opacity=".6"/><stop offset="1" stop-color="${col}" stop-opacity=".08"/></linearGradient></defs>
+          ${home ? `<path class="x-lanehome" d="${curve(home)}L${W} ${base}L0 ${base}Z"/>` : ""}
           ${[6, 12, 18].map((h) => `<line class="x-lanegrid" x1="${X(h)}" x2="${X(h)}" y1="${top}" y2="${base}"/>`).join("")}
           <line class="x-lanebase" x1="0" x2="${W}" y1="${base}" y2="${base}"/>
-          <path class="x-lanearea" d="${ridge}L${W} ${base}L0 ${base}Z" fill="url(#xl-g${k})"/>
-          <path class="x-laneridge" d="${ridge}" pathLength="1" style="stroke:${col}"/>
-          <circle class="x-lanepeak" cx="${X(peak + 0.5).toFixed(1)}" cy="${(base - occ[peak] * (base - top)).toFixed(1)}" r="3.2" style="fill:${col}"/>
+          <path class="x-lanearea" d="${curve(plug)}L${W} ${base}L0 ${base}Z" fill="url(#xl-g${k})"/>
+          <path class="x-laneridge" d="${curve(plug)}" pathLength="1" style="stroke:${col}"/>
+          <circle class="x-lanepeak" cx="${X(peak + 0.5).toFixed(1)}" cy="${Y(plug[peak]).toFixed(1)}" r="3.2" style="fill:${col}"/>
+          ${socPath ? `<path class="x-lanesoc" d="${socPath}" pathLength="1"/>` : ""}
           <line class="x-lanenow" x1="${X(nowH).toFixed(1)}" x2="${X(nowH).toFixed(1)}" y1="0" y2="${H}"/>
         </svg>
       </div>`;
     }).join("");
     const ticks = `<div class="x-lticks x-num" aria-hidden="true"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div>`;
-    return `<section class="x-card x-learned-card" aria-label="${esc(this._t("x_learned_line", { n: learned.n }).split("\n")[0])}">
-      <div class="x-head"><div><h2>${esc(this._t("x_learned_line", { n: learned.n }).split("\n")[0])}</h2><small class="x-soft x-num">${esc(this._t("x_learned_line", { n: learned.n }).split("\n")[1] || "")}</small></div>
+    const legend = has.home || has.soc
+      ? `<div class="x-lanekey" aria-hidden="true">${has.home ? `<span><i class="home"></i>${esc(this._t("x_lane_home"))}</span>` : ""}<span><i class="plug"></i>${esc(this._t("x_lane_plug"))}</span>${has.soc ? `<span><i class="soc"></i>${esc(this._t("x_lane_soc"))}</span>` : ""}</div>`
+      : "";
+    const [title, line] = this._t("x_learned_line", { n: learned.n }).split("\n");
+    // The pop-up has a place of its own, so opening it changes that place only and the charts are not drawn in again.
+    return `<section class="x-card x-learned-card" aria-label="${esc(title)}">
+      <div class="x-head"><div><h2>${esc(title)}</h2><small class="x-soft x-num">${esc(line || "")}</small></div>
         <button class="x-q small" data-act="x-pop" data-pop="lanes" aria-expanded="${this._xPop === "lanes"}" aria-label="${esc(this._t("x_how"))}">?</button></div>
-      ${this._xPop === "lanes" ? `<div class="x-popover right" role="note"><span>${esc(this._t("x_lanes_help"))}</span></div>` : ""}
-      <div class="x-lanes">${lanes}</div>${ticks}
+      <div class="x-popslot">${this._xPop === "lanes" ? `<div class="x-popover right" role="note"><span>${esc(this._t(has.home || has.soc ? "x_lanes_help2" : "x_lanes_help"))}</span></div>` : ""}</div>
+      <div class="x-lanes">${lanes}</div>${ticks}${legend}
     </section>`;
   },
 
@@ -14242,12 +14311,49 @@ Object.assign(EvPlannerPanel.prototype, {
         const a = ZD(r.start).getTime(), b = Math.min(ZD(r.end).getTime(), a + 3 * 86400e3);
         for (let t = a - (a % 3600e3); t < b; t += 3600e3) occ[ZD(t).getHours()] += 1;
       }
-      return { v, i, rows, occ: occ.map((c) => clamp(c / days, 0, 1)), raw: occ.map((c) => clamp(c / days, 0, 1)) };
+      return { v, i, rows, occ: occ.map((c) => clamp(c / days, 0, 1)), raw: occ.map((c) => clamp(c / days, 0, 1)), home: this._xHomeShare(v), soc: this._xSocDay(v) };
     }).filter(Boolean);
     // Shown against the most usual hour, so the shape of the day can be seen also from a few charges.
     const most = Math.max(0.2, ...layers.flatMap((l) => l.occ));
     layers.forEach((l) => { l.occ = l.occ.map((o) => o / most); });
     return layers.length ? { layers, n } : null;
+  },
+
+  /* Learning's page stays while Insight is in it: the cars' day is put in anew, only where it changed (its "?" too). */
+  _xLearnedPatch(content) {
+    const card = content.querySelector(".x-wrap.x-old > .x-learned-card");
+    const learned = this._xLearned();
+    if (!card || !learned) return;
+    const fresh = document.createElement("div");
+    fresh.innerHTML = this._xLearnedCard(learned);
+    const nu = fresh.firstElementChild;
+    if (card.isEqualNode(nu)) return;
+    const same = [...card.attributes].every((at) => nu.getAttribute(at.name) === at.value) && card.attributes.length === nu.attributes.length;
+    if (!same || !this._xMorphInto(card, nu, 0)) card.replaceWith(nu);
+  },
+
+  /* How often the car is home at each hour (Learning's own, from its trips or its tracker): 24 shares, or null. */
+  _xHomeShare(v) {
+    const home = this._insight?.cars?.[v.id]?.home;
+    return Array.isArray(home) && home.length === 24 && home.every(isNum) ? home.map((x) => clamp(Number(x), 0, 1)) : null;
+  },
+
+  /* The car's battery at each hour on average over its last 30 days, from Home Assistant's statistics: or null. */
+  _xSocDay(v) {
+    const id = this._insight?.cars?.[v.id]?.sources?.soc;
+    const rows = id ? this._insStats?.[id] : null;
+    if (!Array.isArray(rows) || !rows.length) return null;
+    const since = Date.now() - 30 * 86400e3;
+    const sum = Array(24).fill(0), count = Array(24).fill(0);
+    for (const r of rows) {
+      const t = typeof r.start === "number" ? r.start : Date.parse(r.start);
+      if (!Number.isFinite(t) || t < since || !isNum(r.mean)) continue;
+      const h = ZD(t).getHours();
+      sum[h] += clamp(Number(r.mean), 0, 100);
+      count[h] += 1;
+    }
+    if (count.filter(Boolean).length < 12) return null;
+    return sum.map((x, h) => (count[h] ? x / count[h] : null));
   },
 
   _xArtLearned(night) {
@@ -14878,7 +14984,8 @@ Object.assign(EvPlannerPanel.prototype, {
       // The theme's colours by day and by night (2.5.0b64): the wheel's sky and disc take them, by the hour shown.
       theme: this._xThemed() ? (() => {
         const pick = (night) => { const t = (X_PAL[this._xTheme()] || X_PAL.nordlys)[night ? "night" : "day"]; return { page: t[0], card: t[1], well: t[2], ink: t[5], ink2: t[6], acc: t[7], title: t[11], sky: t[12] }; };
-        return { day: pick(false), night: pick(true), light: this._xLight() };
+        // `now`: the page's own day (1) or night (0), for the hour of now (2.5.0b68).
+        return { day: pick(false), night: pick(true), light: this._xLight(), now: this._xDark() ? 0 : 1 };
       })() : null,
     };
     if (mode === "house") {
@@ -18428,6 +18535,22 @@ const THEME_STYLE = `
 .x-learned-card .x-lanesvg { width: calc(100% + 2 * var(--x-cardpad, 18px)); margin: 0 calc(-1 * var(--x-cardpad, 18px)); }
 .x-learned-card .x-lanes { overflow: hidden; margin: 0 calc(-1 * var(--x-cardpad, 18px)); padding: 0 var(--x-cardpad, 18px); }
 .x-learned-card .x-lticks { margin: 0 calc(8px - var(--x-cardpad, 18px)); }
+/* The cars' day (2.5.0b68): home behind, plugged in in the car's colour, the battery as a line; a key under it,
+   room under the card, and the "?" over the charts. */
+.x-learned-card .x-lanesvg { height: 78px; }
+.x-lanehome { fill: color-mix(in srgb, var(--x-ink) 9%, transparent); opacity: 0; animation: x-lanefade .8s ease-out forwards; animation-delay: calc(var(--k) * 220ms); }
+.x-lanesoc { fill: none; stroke: color-mix(in srgb, var(--x-ink) 72%, var(--car)); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; stroke-dasharray: 1; stroke-dashoffset: 1; animation: x-lanedraw 1.6s cubic-bezier(.3,.7,.2,1) forwards; animation-delay: calc(var(--k) * 220ms + 700ms); }
+@keyframes x-lanefade { to { opacity: 1; } }
+.x-lanekey { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 11.5px; font-weight: 600; color: var(--x-soft); }
+.x-lanekey span { display: inline-flex; align-items: center; gap: 6px; }
+.x-lanekey i { width: 14px; height: 10px; border-radius: 3px; flex: none; }
+.x-lanekey i.home { background: color-mix(in srgb, var(--x-ink) 14%, transparent); }
+.x-lanekey i.plug { background: linear-gradient(90deg, var(--x-coral), var(--x-good)); opacity: .7; }
+.x-lanekey i.soc { height: 2px; border-radius: 2px; background: var(--x-ink); opacity: .75; }
+.x-wrap.x-old > .x-learned-card { margin-bottom: 18px; }
+.x-learned-card .x-popslot { position: relative; height: 0; z-index: 6; margin-bottom: -12px; }
+.x-learned-card .x-popslot .x-popover.right { top: -2px; right: 0; }
+@media (prefers-reduced-motion: reduce) { .x-lanehome, .x-lanesoc { animation: none !important; opacity: 1; stroke-dashoffset: 0; } }
 
 /* Look: the five themes as swatches of their day and night, and the light. */
 .x-themes { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; margin-top: 12px; }
@@ -18438,6 +18561,31 @@ const THEME_STYLE = `
 .x-swatch.on { border-color: var(--x-acc); }
 .x-swatch:focus-visible { outline: 2px solid var(--x-acc); outline-offset: 2px; }
 .x-seg.x-lights { margin-top: 10px; }
+
+/* 2.5.0b68: on a phone the sub-menus (Learning's pages, a car's Nu / Regler / Historik) are a small dock of their own,
+   like the tab bar, as tall as the quick button and in line with it at its left; the quick button stays where it is
+   on every page. */
+@media (max-width: 860px) {
+  :host([look]) .app, .app { --evp-subbar: calc(98px + var(--evp-safe-bottom)); --evp-subright: calc(max(20px, env(safe-area-inset-right, 0px)) + 72px); --evp-subh: 62px; }
+  :host([look]) .app:has(.car-views, .hist-views, .insight-host) > .qfab, .app:has(.car-views, .hist-views, .insight-host) > .qfab { bottom: calc(98px + var(--evp-safe-bottom)); }
+  :host([look]) .app .car-views, :host([look]) .app .hist-views {
+    position: fixed; left: 12px; right: var(--evp-subright); bottom: var(--evp-subbar); height: var(--evp-subh); width: auto; margin: 0; box-sizing: border-box;
+    display: flex; align-items: stretch; gap: 2px; padding: 5px; overflow-x: auto; scrollbar-width: none; border-radius: 22px;
+    background: var(--n-dock, color-mix(in srgb, var(--x-card) 84%, transparent)); border: 1px solid var(--n-hair2, var(--x-line2));
+    -webkit-backdrop-filter: blur(28px) saturate(1.8); backdrop-filter: blur(28px) saturate(1.8);
+    box-shadow: inset 0 1px 0 var(--n-hi, transparent), 0 24px 48px -18px rgba(0, 0, 0, .75);
+  }
+  :host([look]) .app .car-views::-webkit-scrollbar, :host([look]) .app .hist-views::-webkit-scrollbar { display: none; }
+  :host([look]) .app .car-views button, :host([look]) .app .hist-views button {
+    flex: 1 1 0; min-width: 0; padding: 0 4px; margin: 0; border: 0; border-radius: 17px; background: transparent; box-shadow: none;
+    color: var(--x-faint); font: 600 12.5px/1.1 var(--x-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  :host([look]) .app .car-views button.on, :host([look]) .app .hist-views button.on {
+    color: var(--n-amber-ink, var(--x-acc-ink)); font-weight: 700;
+    background: radial-gradient(80% 90% at 50% 100%, color-mix(in oklab, var(--x-acc) 30%, transparent), color-mix(in oklab, var(--x-acc) 9%, transparent));
+    box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--x-acc) 26%, transparent);
+  }
+}
 `;
 
 /* The pages as drawn (2.5.0b48): only the panel uses these, not the dashboard cards. */
@@ -19883,6 +20031,7 @@ ev-planner-wheel { display: block; }
 .x-card { border-radius: 24px; }
 .x-wrap { gap: 14px; }
 .app > nav.tabs { border-radius: 26px; height: 68px; background: color-mix(in srgb, var(--x-card) 84%, transparent); -webkit-backdrop-filter: blur(20px) saturate(1.5); backdrop-filter: blur(20px) saturate(1.5); border-color: var(--x-line); }
+
 `;
 
 if (!customElements.get("ev-planner-panel")) customElements.define("ev-planner-panel", EvPlannerPanel);
