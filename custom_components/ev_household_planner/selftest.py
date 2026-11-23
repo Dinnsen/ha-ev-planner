@@ -317,6 +317,8 @@ class SelfTest:
         self.version: str | None = None
         self.running = False
         self._timer: CALLBACK_TYPE | None = None
+        # EV Planner is stopping: a test that is still running writes nothing.
+        self._closed = False
 
     async def async_load(self) -> None:
         try:
@@ -337,6 +339,8 @@ class SelfTest:
 
     async def _async_maybe_schedule(self) -> None:
         version = await self._async_version()
+        if self._closed:
+            return
         if version is not None and version == self.version and self.last is not None:
             return
 
@@ -349,6 +353,7 @@ class SelfTest:
 
     @callback
     def async_stop(self) -> None:
+        self._closed = True
         if self._timer is not None:
             self._timer()
             self._timer = None
@@ -361,7 +366,7 @@ class SelfTest:
 
     async def async_run(self, *, live: bool = False, auto: bool = False) -> dict[str, Any]:
         """Run the test, keep the result, and make (or clear) the repair issue."""
-        if self.running:
+        if self.running or self._closed:
             return self.last or {}
         self.running = True
         self.household.async_update_listeners()
@@ -370,6 +375,8 @@ class SelfTest:
             checks = await async_run(self.household, live=live, now=now)
         finally:
             self.running = False
+        if self._closed:
+            return self.last or {}
         result = {
             "at": dt_util.now().isoformat(),
             "live": live,
@@ -379,6 +386,8 @@ class SelfTest:
         }
         self.last = result
         self.version = await self._async_version()
+        if self._closed:
+            return result
         await self._store.async_save({"last": result, "version": self.version})
         self.household.events.add(
             now,
