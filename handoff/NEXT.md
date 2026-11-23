@@ -76,7 +76,7 @@ efter en opdatering.
 5. Test: `tests/test_selftest.py` med hvert tjek i ok, warn og fail, timeout på ét tjek, og at start/stop
    gendanner tilstanden. Frontend: en behaviour-test af listen.
 
-## 2. Indstillingstjek med rettelse i ét tryk (b72)
+## 2. Indstillingstjek med rettelse i ét tryk — FÆRDIG (2.5.0b73)
 
 **Mål:** Planneren holder løbende øje med kendte fejlkombinationer. Hvert fund vises som et lille gult kort med
 én knap, og kortet kan skjules.
@@ -91,7 +91,8 @@ efter en opdatering.
    - ingen prisentitet → fix: åbn opsætningen, intet automatisk
    - ladevinduet (tidligste start → klar kl.) er kortere end den tid, opladningen kræver → fix: "Start fra {tid}"
    - SoC-sensoren har været stille i over 24 t → ingen fix, kun forklaring
-   - fund fra punkt 5 (batteristørrelse) og punkt 4 (bil i husets måler) lander også her
+   - fund fra punkt 5 (batteristørrelse) og punkt 4 (bil i husets måler) lander også her: læg en kilde i
+     `household.checks.sources` (en funktion af now, der giver `Finding`s)
 2. Læg `checks` i panelets state. Tilføj ws `ev_household_planner/fix` (`{id}`), som anvender fix'et via de
    eksisterende settings-services, og ws `ev_household_planner/dismiss` (`{id}`). Et skjult fund gemmes med en
    hash af dets værdier, så det kommer igen, hvis værdierne ændrer sig.
@@ -100,7 +101,7 @@ efter en opdatering.
 4. Test: hvert fund i `tests/test_checks.py`, at fix ændrer den rigtige indstilling, at skjul og gen-vis virker,
    og en frontend-test af kortet og knappen.
 
-## 5. Lær bilens batteristørrelse fra ladninger (b73)
+## 5. Lær bilens batteristørrelse fra ladninger (b74)
 
 **Mål:** Hver ladning giver to tal: kWh fra laderen og hvor mange procent SoC steg. Batteriet er så cirka
 kWh × virkningsgrad ÷ (ΔSoC/100). Planneren foreslår en rettelse; den retter aldrig i stilhed.
@@ -116,7 +117,7 @@ kWh × virkningsgrad ÷ (ΔSoC/100). Planneren foreslår en rettelse; den retter
 3. Vis estimatet på bilens side under Lært ("Batteri ca. 72 kWh, lært af 5 ladninger").
 4. Test med syntetiske ladninger: præcise tal, støj, for få ladninger og ladninger under 20 %.
 
-## 4. Bilen tælles med i husets forbrug (b74)
+## 4. Bilen tælles med i husets forbrug (b75)
 
 **Mål:** Mange husmålere måler også laderen, så huset ser ud til at bruge 11 kW, mens bilen lader. Planneren
 finder ud af det selv og trækker bilens effekt fra.
@@ -136,7 +137,7 @@ finder ud af det selv og trækker bilens effekt fra.
    et fund i `checks.py` til orientering.
 5. Test: detektion med syntetiske serier, fratrækning i flows, og at vagten er uændret.
 
-## 7. "Få hjælp" i appen (b75 og senere)
+## 7. "Få hjælp" i appen (b76 og senere)
 
 **Mål:** Fra profilmenuen kan man skrive en linje, vedhæfte et skærmbillede og sende. Der laves en supportpakke
 med tidslinjen fra punkt 6 og en referencekode (`EVP-7K3Q`). Brugeren ser præcis, hvad der sendes, og intet

@@ -31,7 +31,12 @@ This file is for the next Claude session. Reply to the user in Danish. Do not sp
   from `handoff/car3d/car3d.js` `sprite()` (isometric, parallel rays) with `handoff/car3d/tools/sprites.mjs` + `topng.py` (then a sheet/WebP step)
   headless Chromium; the wheels turn round again (2 min a turn); the car page has the live 3D card
   (`ev-planner-car3d.js`, loaded on demand; `globalThis.EVP_NO_3D` gives the picture, set by the tests' harness).
-- **Next: see `handoff/NEXT.md`**: 6, 1 and the 3D car are done; next 2 → 5 → 4 → 7.
+- **b72 (2.5.0b72):** the wheels draw the nearest of 64 car pictures, whole (blending two looked pale and doubled).
+- **b73 (2.5.0b73):** settings checks (`checks.py`: `find`, `Checks` with hidden fingerprints in its own store,
+  fix/undo; ws `check` {finding, action: fix|hide|undo}; panel state `checks`; yellow cards on Forside under the
+  wheel, `_xCheckCards`; the toast takes an action). Cards on Forside go under the lifted wheel (`.x-lift` pulls up
+  96 px on a phone and covers what is above it).
+- **Next: see `handoff/NEXT.md`**: 6, 1, 2 and the 3D car are done; next 5 → 4 → 7.
 - **b64–b68 (2.5.0b64–b68):** b64 quick menu fixed at the bottom, climate panel, wheels in the theme with the picture
   cars, Husets hjul redesigned, house design only in Look. b65 Frank's fixes (handle below the battery, the car's
   limit raised for a trip target: `SET_TRIP_LIMIT_FROM`, `_async_trip_limit`; "lader 00–00" → minutes) and the
