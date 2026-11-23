@@ -924,6 +924,7 @@ const TEXT = {
     support_busy: "Samler …",
     support_failed: "Eksporten mislykkedes",
     support_also: "Den samme fil hentes også under Indstillinger → Enheder og tjenester → EV Planner → ⋮ → Hent diagnosticering.",
+    x_c3d_label: "Bilen i 3D. Træk til siden for at dreje den.",
     st_title: "Test opsætning",
     st_summary: "Tjek at ladere, biler og priser virker",
     st_hint: "Tjekker på ca. 10 sekunder om EV Planner kan læse og styre det, den skal.",
@@ -1912,6 +1913,7 @@ const TEXT = {
     support_busy: "Collecting …",
     support_failed: "The export failed",
     support_also: "The same file is also under Settings → Devices & services → EV Planner → ⋮ → Download diagnostics.",
+    x_c3d_label: "The car in 3D. Drag sideways to turn it.",
     st_title: "Test setup",
     st_summary: "Check that chargers, cars and prices work",
     st_hint: "Checks in about 10 seconds that EV Planner can read and control what it needs.",
@@ -6631,6 +6633,10 @@ class EvPlannerPanel extends HTMLElement {
 
   disconnectedCallback() {
     clearInterval(this._tick);
+    this._c3d?.destroy?.();
+    this._c3d = null;
+    this._c3dCanvas = null;
+    this._c3dState = null;
     if (this._onVisible) document.removeEventListener("visibilitychange", this._onVisible);
     this._dropDraft();
     this._unsubscribe();
@@ -9252,6 +9258,7 @@ class EvPlannerPanel extends HTMLElement {
     // Only what changed is put in (2.5.0b66): the open editor stays the same element at every tap.
     this._patch(root.querySelector(".x-deps-body"), JSON.stringify([s.schedule, s.ready_by, s.use_ready_by, s.day_targets, s.day_fixed, s.day_climate, s.climate_temperature, s.climate_minutes, s.target_soc, v.trip, v.deadline, v.target, Boolean(v.climate), this._steered(v), this._xDepOpen, Math.floor(znow() / 3600e3), lang]), this._xDepsHtml(v), true);
     this._renderDial(shown.plan, { deadline: shown.deadline, flow: v.control === "charge", ceiling });
+    this._xCar3d(v);
     const [kind, text] = this._carStatus(v, shown);
     this._renderStatusLine(kind, text);
     const extra = shown.plan && isNum(shown.plan.end_soc) ? [[this._t("target"), this._pct(shown.plan.end_soc)]] : [];
@@ -16225,6 +16232,78 @@ Object.assign(EvPlannerPanel.prototype, {
     return this._xSmallTop({ title: v.name, line: sub, back: this._embed ? null : "back", car: v.id, tools: `${climate}${photo}` });
   },
 
+  /* The car in 3D (2.5.0b71): drawn from the same measures as the pictures, turned with a finger, zoomed with two or
+     the wheel, with its lights by night, its climate (warm or cold) and its cable when it is plugged in. The file is
+     loaded the first time a car's page is opened; without WebGL2, or for a car shown by its own photo, the picture. */
+  _xCar3d(v) {
+    const slot = this.shadowRoot.querySelector(".x-car3d .x-c3d-stage");
+    if (!slot) return;
+    const s = v.settings || {};
+    const kind = ["mini", "sedan", "suv", "estate", "van"].includes(s.body) ? s.body : "sedan";
+    const paint = s.paint === "black" ? "black" : "white";
+    const picture = () => {
+      const html = s.body === "photo" && v.image ? `<img class="x-carimg photo" src="${esc(v.image)}" alt="">` : `<span class="x-carimg drawn">${ClayScene.preview(kind, paint).replace(/<rect[^>]*url\(#cs-bg\)[^>]*\/>/, "")}</span>`;
+      if (slot.dataset.pic !== html) { slot.innerHTML = html; slot.dataset.pic = html; }
+    };
+    if (s.body === "photo" || this._c3dFailed || typeof WebGL2RenderingContext === "undefined") { picture(); return; }
+    let canvas = this._c3dCanvas;
+    if (!canvas) {
+      canvas = this._c3dCanvas = document.createElement("canvas");
+      canvas.className = "x-c3d-canvas";
+      canvas.setAttribute("aria-label", this._t("x_c3d_label"));
+      canvas.setAttribute("role", "img");
+    }
+    if (canvas.parentNode !== slot) { slot.replaceChildren(canvas); delete slot.dataset.pic; }
+    const night = this._xDark() ? 1 : 0;
+    const plugged = !v.elsewhere && v.connected === true;
+    const full = plugged && !v.charging && isNum(v.soc) && isNum(v.target) && Number(v.soc) >= Number(v.target) - 0.5;
+    const on = v.climate?.on === true;
+    const st = {
+      night,
+      lights: night,
+      clim: on ? (this._climateModel(v).mode === "cool" ? -1 : 1) : 0,
+      plug: !plugged ? 0 : v.charging ? 1 : full ? 2 : 3,
+      soc: isNum(v.soc) ? Math.max(0, Math.min(1, Number(v.soc) / 100)) : 0.5,
+    };
+    const apply = () => {
+      const car = this._c3d;
+      if (!car || car.failed) return;
+      if (car.kind !== kind || car.paint !== paint) car.set(kind, paint);
+      const was = this._c3dState || {};
+      const next = { ...st };
+      // The climate starts over (fades in) only when it is turned on, not at every update.
+      if (was.clim === st.clim) delete next.clim;
+      if (JSON.stringify({ ...was, ...next }) !== JSON.stringify(was) || "clim" in next) car.state(next);
+      this._c3dState = st;
+    };
+    if (this._c3d) { apply(); return; }
+    if (this._c3dLoading) return;
+    const version = this._panel?.config?.version || "";
+    let url = "/ev_household_planner_static/ev-planner-car3d.js";
+    try {
+      url = new URL("./ev-planner-car3d.js", import.meta.url).href;
+    } catch (err) {
+      /* the static path */
+    }
+    this._c3dLoading = import(`${url}?v=${encodeURIComponent(version)}`)
+      .then(({ Car3D }) => {
+        const target = this._c3dCanvas;
+        const car = new Car3D(target, { kind, paint, touch: "pan-y", view: { dist: 7.2, pitch: 0.42 }, onFail: () => { this._c3dFailed = true; } });
+        if (car.failed) { this._c3dFailed = true; const now = this._currentCar; if (now) this._xCar3d(now); return; }
+        car.spinning = !(typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches);
+        this._c3d = car;
+        this._c3dState = {};
+        const now = this._currentCar;
+        if (now) this._xCar3d(now);
+      })
+      .catch(() => {
+        this._c3dFailed = true;
+        const now = this._currentCar;
+        if (now) this._xCar3d(now);
+      })
+      .finally(() => { this._c3dLoading = null; });
+  },
+
   _xCarHtml(v) {
     const view = this._embed ? "now" : CAR_VIEWS.includes(this._carView) ? this._carView : "now";
     const views = this._embed
@@ -16238,6 +16317,7 @@ Object.assign(EvPlannerPanel.prototype, {
       return `${top}<div class="x-wrap x-carpage car-page view-history" data-id="${esc(v.id)}">${views}${this._xHistCard(v)}<div class="x-old">${this._carHistoryHtml(v)}${this._learnedCarHtml(v)}</div></div>`;
     }
     return `${top}<div class="x-wrap x-carpage car-page view-now" data-id="${esc(v.id)}">${views}
+      <section class="x-card x-car3d" aria-label="${esc(v.name)}"><div class="x-c3d-stage"></div></section>
       <div class="x-cargrid">
         <section class="x-card x-hero-card x-next" aria-label="${esc(this._t("x_next_dep"))}">
           <div class="x-nexthead"></div>
@@ -19623,6 +19703,12 @@ button.x-card { font: inherit; text-align: left; cursor: pointer; width: 100%; }
 .x-views { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding: 4px; border-radius: 16px; background: var(--x-card); margin-top: -6px; max-width: 560px; width: 100%; justify-self: center; box-sizing: border-box; }
 .x-views button { height: 40px; border: 0; border-radius: 12px; background: transparent; color: var(--x-ink2); font: 600 14px/1 var(--x-text); cursor: pointer; }
 .x-views button.on { background: var(--x-on); color: var(--x-on-ink); font-weight: 700; }
+.x-car3d { position: relative; padding: 0; overflow: hidden; height: 230px; background: radial-gradient(120% 95% at 50% 18%, color-mix(in srgb, var(--x-ink, #eef2f5) 7%, var(--x-card, #161a21)), var(--x-card, #161a21)); }
+.x-c3d-stage { position: absolute; inset: 0; display: grid; place-items: center; }
+.x-c3d-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; }
+.x-c3d-canvas:active { cursor: grabbing; }
+.x-c3d-stage .x-carimg { width: min(340px, 84%); height: 82%; }
+@media (min-width: 701px) { .x-car3d { height: 300px; } }
 .x-cargrid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
 .x-side { display: grid; gap: 16px; min-width: 0; }
 .x-next { gap: 16px; }

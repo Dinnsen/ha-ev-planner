@@ -1903,3 +1903,28 @@ test("Test opsætning: an administrator runs the checks and sees each with its l
     assert.match(await page.evaluate(() => window.harness.panel.shadowRoot.querySelector('[data-act="st-open"]').closest(".x-issue").textContent), /setup has a problem/);
   });
 });
+
+test("the car in 3D on its page, and its own photo instead when the car is shown by its photo (2.5.0b71)", async () => {
+  await withPanel("two-cars", { size: PHONE }, async ({ page, tap }) => {
+    await tap('.tabs button[data-tab="cars"]');
+    await tap('[data-act="open-car"][data-id="tesla_model_y"]');
+    await page.waitForFunction(() => {
+      const p = window.harness.panel;
+      return p.shadowRoot.querySelector(".x-car3d .x-c3d-canvas") || p.shadowRoot.querySelector(".x-car3d .x-carimg");
+    });
+    // Drawn again with new figures: the same canvas, not a new one each time.
+    const first = await page.evaluate(() => window.harness.panel.shadowRoot.querySelector(".x-car3d canvas, .x-car3d .x-carimg").tagName);
+    await page.evaluate(() => window.harness.push({ ...window.harness.state }));
+    assert.equal(await page.evaluate(() => window.harness.panel.shadowRoot.querySelectorAll(".x-car3d canvas").length), first === "CANVAS" ? 1 : 0);
+  });
+  const state = fixture("two-cars");
+  const car = state.vehicles.find((v) => v.id === "tesla_model_y");
+  car.settings = { ...car.settings, body: "photo" };
+  car.image = "/frontend/cars/sedan.webp";
+  await withPanel(state, { size: PHONE }, async ({ page, tap }) => {
+    await tap('.tabs button[data-tab="cars"]');
+    await tap('[data-act="open-car"][data-id="tesla_model_y"]');
+    await page.waitForFunction(() => window.harness.panel.shadowRoot.querySelector(".x-car3d .x-carimg.photo"));
+    assert.equal(await page.evaluate(() => window.harness.panel.shadowRoot.querySelectorAll(".x-car3d canvas").length), 0);
+  });
+});

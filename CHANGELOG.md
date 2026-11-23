@@ -2,6 +2,11 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
+## [2.5.0b71] - 2026-11-23
+
+### Added
+- **The car in 3D on its own page**: a card under the top with the car drawn from the same measures as its picture (mini, sedan, SUV, estate, van; white or black), turned with a finger sideways (the page still scrolls up and down), zoomed with two fingers or the mouse wheel, double-tap to start over, and a slow turn of its own when nothing moves. It shows what the car does: its lights by night, warming (a reddish steam rising and the windows warming up) or cooling (a cold stream flowing over the car), and when it is plugged in the charger, the cable and the battery along the sill: light running while it charges, a green breath when it is full, quiet while it waits. The shadow on the ground is never changed by the climate. The file is loaded the first time a car's page is opened; without WebGL2, or for a car shown by its own photo, the picture as before.
+
 ## [2.5.0b70] - 2026-11-23
 
 ### Added

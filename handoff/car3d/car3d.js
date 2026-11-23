@@ -41,6 +41,9 @@ uniform vec3 uCable[10];
 uniform vec3 uBoxLo, uBoxHi;
 
 const float R = 0.075;
+// plugged in: charging (1), full (2), or waiting for its hours (3: the cable in, no light running)
+#define FULL (uPlug > 1.5 && uPlug < 2.5)
+#define WAIT (uPlug > 2.5)
 
 float sdPoly(vec2 p) {
   vec2 v0 = uP[0];
@@ -266,6 +269,12 @@ void main() {
       res = vec4(vec3(0.0), clamp(a, 0.0, 1.0));
       // light thrown on the ground: the headlights, the climate's glow under the car, the charging port's glow
       vec3 add = vec3(1.0, 0.93, 0.8) * min(beam(p) * uLights * mix(0.8, 2.4, uNight), 0.7);
+      // the charging port's glow on the ground
+      if (uPlug > 0.5 && !WAIT) {
+        vec2 pc = vec2(p.x - uPort.x, (p.z - uPort.z) * 1.3);
+        float g = exp(-dot(pc, pc) * 3.0) * (FULL ? 0.55 + 0.15 * sin(T * 1.5) : 0.45 + 0.3 * sin(T * 5.0));
+        add += green * g * 0.6;
+      }
       add *= ao * (0.6 + 0.4 * sh);
       res.rgb += add;
       res.a = clamp(res.a + max(add.r, max(add.g, add.b)) * 0.8, 0.0, 1.0);
@@ -299,14 +308,14 @@ void main() {
       base = vec3(0.16, 0.17, 0.19);
       gloss = 0.4;
       vec3 o = p - vec3(uPost.x, 1.0, uPost.z);
-      if (o.z > 0.05 && abs(length(o.xy) - 0.08) < 0.018) { glow = green; emit = uPlug > 1.5 ? 0.9 : 0.5 + 0.5 * sin(T * 5.0); }
+      if (o.z > 0.05 && abs(length(o.xy) - 0.08) < 0.018) { glow = green; emit = WAIT ? 0.3 : FULL ? 0.9 : 0.5 + 0.5 * sin(T * 5.0); }
     } else if (hit.y > 4.5) {
       // the cable: light running along it to the car while it charges, a slow breath when full
       float along;
       sdCable(p, along);
       base = vec3(0.06);
       gloss = 0.3;
-      float run = uPlug > 1.5 ? 0.35 + 0.15 * sin(T * 1.5) : smoothstep(0.65, 1.0, sin((along * 9.0 - T * 4.0) * 3.14159) * 0.5 + 0.5);
+      float run = WAIT ? 0.0 : FULL ? 0.35 + 0.15 * sin(T * 1.5) : smoothstep(0.65, 1.0, sin((along * 9.0 - T * 4.0) * 3.14159) * 0.5 + 0.5);
       glow = green;
       emit = run * 0.9;
     } else {
@@ -349,14 +358,14 @@ void main() {
       // front while it charges, the whole band breathes green when it is full
       if (uPlug > 0.5 && abs(n.z) > 0.6 && abs(h - 0.47) < 0.018 && x > 0.55 && x < uL - 0.55) {
         float f = 1.0 - (x - 0.55) / (uL - 1.1);
-        float lvl = uPlug > 1.5 ? 1.0 : uSoc;
+        float lvl = FULL ? 1.0 : uSoc;
         if (f < lvl) {
-          float wave = uPlug > 1.5 ? 0.75 + 0.25 * sin(T * 1.5) : 0.55 + 0.45 * smoothstep(0.7, 1.0, sin((f * 6.0 + T * 2.5) * 3.14159) * 0.5 + 0.5);
+          float wave = WAIT ? 0.45 : FULL ? 0.75 + 0.25 * sin(T * 1.5) : 0.55 + 0.45 * smoothstep(0.7, 1.0, sin((f * 6.0 + T * 2.5) * 3.14159) * 0.5 + 0.5);
           glow = green; emit = wave;
         } else { glow = vec3(0.3); emit = 0.25; }
       }
       // the port's ring
-      if (uPlug > 0.5 && length(p - uPort) < 0.09 && abs(n.z) > 0.5) { glow = green; emit = uPlug > 1.5 ? 0.95 : 0.5 + 0.5 * sin(T * 5.0); }
+      if (uPlug > 0.5 && length(p - uPort) < 0.09 && abs(n.z) > 0.5) { glow = green; emit = WAIT ? 0.35 : FULL ? 0.95 : 0.5 + 0.5 * sin(T * 5.0); }
     }
     float sh = shadow(p + n * 0.004, key);
     float ao = occlusion(p, n);
@@ -442,7 +451,7 @@ void main() {
   }
   // the port's and the charger's glow in the air
   if (uPlug > 0.5) {
-    float g = uPlug > 1.5 ? 0.5 + 0.1 * sin(T * 1.5) : 0.35 + 0.3 * sin(T * 5.0);
+    float g = WAIT ? 0.12 : FULL ? 0.5 + 0.1 * sin(T * 1.5) : 0.35 + 0.3 * sin(T * 5.0);
     fx += green * halo(ro, rd, uPort + vec3(0.0, 0.0, -0.02), tEnd, 700.0) * g;
     fx += green * halo(ro, rd, vec3(uPost.x, 1.0, uPost.z + 0.13), tEnd, 900.0) * g * 0.8;
   }
@@ -477,7 +486,8 @@ function compile(gl, type, src) {
 }
 
 export class Car3D {
-  constructor(canvas, { kind = "sedan", paint = "white", onFail = null } = {}) {
+  constructor(canvas, { kind = "sedan", paint = "white", onFail = null, touch = "none", view = null } = {}) {
+    this.touch = touch;
     this.canvas = canvas;
     const gl = canvas.getContext("webgl2", { premultipliedAlpha: true, alpha: true, antialias: false });
     if (!gl) { onFail?.(); this.failed = true; return; }
@@ -496,7 +506,7 @@ export class Car3D {
     gl.enableVertexAttribArray(loc);
     gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
     this.u = new Proxy({}, { get: (c, k) => (c[k] ??= gl.getUniformLocation(prog, k)) });
-    this.view = { yaw: -0.78, pitch: 0.5, dist: 9.5 };
+    this.view = { yaw: -0.78, pitch: 0.5, dist: 9.5, ...(view || {}) };
     this.home = { ...this.view };
     this.scale = Math.min(1.5, devicePixelRatio || 1);
     this.set(kind, paint);
@@ -547,7 +557,7 @@ export class Car3D {
   }
 
   /* What the car is doing: night or day, its lights, its climate (1 warming, -1 cooling, 0 off), plugged in and
-     charging (1) or full (2), and its battery (0–1). climAge is how many seconds the climate has already run (it
+     charging (1), full (2) or waiting for its hours (3), and its battery (0–1). climAge is how many seconds the climate has already run (it
      fades in over the first 4 s).
      Animated while anything moves. */
   state(st) {
@@ -565,7 +575,7 @@ export class Car3D {
     if (S.plug) { lo[2] = -(B.Wd / 2 + 0.85) - 0.3; hi[1] = Math.max(hi[1], 1.32); }
     gl.uniform3fv(u.uBoxLo, lo);
     gl.uniform3fv(u.uBoxHi, hi);
-    this.animated = !!(S.clim || S.plug);
+    this.animated = !!(S.clim || (S.plug && S.plug !== 3));
     this.draw();
   }
 
@@ -601,7 +611,8 @@ export class Car3D {
   _wire() {
     const cv = this.canvas, pts = new Map();
     let last = null, pinch = null, tap = 0;
-    cv.style.touchAction = "none";
+    // In a page that scrolls ("pan-y"), a finger up or down scrolls the page and sideways turns the car.
+    cv.style.touchAction = this.touch;
     cv.addEventListener("pointerdown", (e) => {
       cv.setPointerCapture(e.pointerId);
       pts.set(e.pointerId, [e.clientX, e.clientY]);
@@ -637,6 +648,8 @@ export class Car3D {
     const still = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
     this.idle = performance.now();
     const spin = (t) => {
+      // Not on the page (another page is shown): nothing is drawn until it is back.
+      if (!cv.isConnected) { this._spin = requestAnimationFrame(spin); return; }
       const turn = this.spinning && !this.moving && !still && t - this.idle > 2500;
       if (turn) this.view.yaw += 0.0035;
       if (turn || (this.animated && !still && !this.moving)) { this._spinFrame = true; this._paint(); this._spinFrame = false; }
@@ -648,6 +661,8 @@ export class Car3D {
   destroy() {
     cancelAnimationFrame(this._spin);
     this._ro?.disconnect();
+    this.gl?.getExtension("WEBGL_lose_context")?.loseContext();
+    this.failed = true;
   }
 }
 
