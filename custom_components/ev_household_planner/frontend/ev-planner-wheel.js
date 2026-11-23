@@ -146,8 +146,9 @@ function World(ctx, ox, oy, s, light, spin = 0) {
       const w = Math.max(16, Math.round(380 * sc)), h = Math.max(16, Math.round(320 * sc));
       const phi = rot + spin - Math.PI / 2, now = performance.now();
       const night = Math.round(clamp((.95 - light.amb) / .5, 0, 1) * 20) / 20;
-      // The headlights' cones are the wheel's own (below): the 3D car's would be cut at the edge of its canvas.
-      const want = { kind: c.body3d, paint: c.paint3d || "white", night, lights: 0, clim: c.clim || 0 };
+      // The 3D car's own lights (its light strip, the red lights and their glow); the cones on the ground are the
+      // wheel's own (below): the 3D car's would be cut at the edge of its canvas.
+      const want = { kind: c.body3d, paint: c.paint3d || "white", night, lights: o.lights ? 1 : 0, beams: 0, clim: c.clim || 0 };
       let cache = LIVE.cache.get(c.id);
       if (!cache) { const cv = document.createElement("canvas"); cache = { cv, ctx: cv.getContext("2d") }; LIVE.cache.set(c.id, cache); }
       const turned = cache.phi == null || Math.abs(Math.atan2(Math.sin(phi - cache.phi), Math.cos(phi - cache.phi))) > .005;
@@ -173,13 +174,15 @@ function World(ctx, ox, oy, s, light, spin = 0) {
           ctx.drawImage(cache.cv, sx - 193.8 * k, sy - 198.2 * k, 380 * k, 320 * k);
           ctx.restore();
         });
+        // The charging port is where the 3D car has it (2.5.0b75): its left side, near the rear. It went from side
+        // to side as the car turned, and the cable jumped with it.
         if (o.lights) add(d0 + .5, () => {
           const P2 = (px, py) => P(...T(px, py, 0).slice(0, 2), z0);
           const a1 = P2(Lc, .2), b1 = P2(Lc, Wc - .2), a2 = P2(Lc + 4, -.8), b2 = P2(Lc + 4, Wc + .8);
           const g = ctx.createLinearGradient(...a1, ...a2); g.addColorStop(0, "rgba(255,236,180,.28)"); g.addColorStop(1, "rgba(255,236,180,0)");
           ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(...a1); ctx.lineTo(...a2); ctx.lineTo(...b2); ctx.lineTo(...b1); ctx.fill();
         });
-        return { port: T(.45, (-sv2 + cv2) >= 0 ? Wc : 0, .78), front: T(Lc, Wc / 2, 0) };
+        return { port: T(.95, Wc, .72), front: T(Lc, Wc / 2, 0), d0 };
       }
     }
     // The car as on Husets billede, from the 3D car: 64 pictures of it from all round (2.5.0b72), and always the one
@@ -205,7 +208,7 @@ function World(ctx, ox, oy, s, light, spin = 0) {
         const g = ctx.createLinearGradient(...a1, ...a2); g.addColorStop(0, "rgba(255,236,180,.28)"); g.addColorStop(1, "rgba(255,236,180,0)");
         ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(...a1); ctx.lineTo(...a2); ctx.lineTo(...b2); ctx.lineTo(...b1); ctx.fill();
       });
-      return { port: T(.45, (-sv2 + cv2) >= 0 ? Wc : 0, .78), front: T(Lc, Wc / 2, 0) };
+      return { port: T(.95, Wc, .72), front: T(Lc, Wc / 2, 0), d0 };
     }
     // Until the 32 pictures are loaded: the one picture, turned to the side it faces (it faces down to the left, so a
     // car facing down to the right is the picture mirrored).
@@ -228,7 +231,7 @@ function World(ctx, ox, oy, s, light, spin = 0) {
         const g = ctx.createLinearGradient(...a1, ...a2); g.addColorStop(0, "rgba(255,236,180,.28)"); g.addColorStop(1, "rgba(255,236,180,0)");
         ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(...a1); ctx.lineTo(...a2); ctx.lineTo(...b2); ctx.lineTo(...b1); ctx.fill();
       });
-      return { port: T(.45, (-sv2 + cv2) >= 0 ? Wc : 0, .78), front: T(Lc, Wc / 2, 0) };
+      return { port: T(.45, (-sv2 + cv2) >= 0 ? Wc : 0, .78), front: T(Lc, Wc / 2, 0), d0 };
     }
     const V = [.62, .62, .48], LT = [-.42, .55, .72];
     const dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -293,15 +296,21 @@ function World(ctx, ox, oy, s, light, spin = 0) {
       const g = ctx.createLinearGradient(...a1, ...a2); g.addColorStop(0, "rgba(255,236,180,.32)"); g.addColorStop(1, "rgba(255,236,180,0)");
       ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(...a1); ctx.lineTo(...a2); ctx.lineTo(...b2); ctx.lineTo(...b1); ctx.fill();
     });
-    return { port: T(.45, (-sv2 + cv2) >= 0 ? Wc : 0, .78), front: T(Lc, Wc / 2, 0) };
+    return { port: T(.45, (-sv2 + cv2) >= 0 ? Wc : 0, .78), front: T(Lc, Wc / 2, 0), d0 };
   }
   /* A cable from the charger to a car: light running along it while it charges. */
-  function cable(from, to, col, t, depth) {
+  /* The charging cable as on the 3D car (2.5.0b75): dark, a green light running along it to the car while it charges,
+     a slow green breath when the car is full, dark while it waits. */
+  function cable(from, to, col, t, depth, full = false) {
     add(depth, () => {
       const [ax, ay] = P(...from), [bx, by] = P(...to), my = Math.max(ay, by) + 18;
       ctx.save(); ctx.strokeStyle = "#11141c"; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(ax, ay); ctx.bezierCurveTo(ax, my, bx, my, bx, by); ctx.stroke();
-      if (col) { ctx.strokeStyle = col; ctx.lineWidth = 2.2; ctx.setLineDash([3, 6]); ctx.lineDashOffset = -t * .04; ctx.shadowColor = col; ctx.shadowBlur = 10; ctx.stroke(); }
+      const green = "#1ff29a";
+      if (col) { ctx.strokeStyle = green; ctx.lineWidth = 2.2; ctx.setLineDash([3, 6]); ctx.lineDashOffset = -t * .04; ctx.shadowColor = green; ctx.shadowBlur = 10; ctx.stroke(); }
+      else if (full) { ctx.strokeStyle = green; ctx.globalAlpha = .35 + .15 * Math.sin(t * .0024); ctx.lineWidth = 2; ctx.shadowColor = green; ctx.shadowBlur = 8; ctx.stroke(); }
       ctx.restore();
+      // the port's ring
+      ctx.save(); ctx.fillStyle = col || full ? green : "#3b4152"; ctx.shadowColor = green; ctx.shadowBlur = col || full ? 8 : 0; ctx.beginPath(); ctx.arc(bx, by, 2.2, 0, Math.PI * 2); ctx.fill(); ctx.restore();
     });
   }
   function tree(x, y, hgt = 2.6) {
@@ -1307,7 +1316,8 @@ class EvPlannerWheel extends HTMLElement {
     const two = m.chargers >= 2 && m.cars.length > 1;
     const live = m.cars.find((c) => this._charging(c, V)), onCable = live || m.cars.find((c) => this._plugged(c, V));
     W.box(cxw - .17, cyw - .14, TOP, .34, .28, 1.35, "#1d2333", { rot: st.spin, depth: cxw + cyw + 1 });
-    W.glow(cxw, cyw, TOP + 1.15, live ? 1.1 + .25 * Math.sin(t * .006) : .5, live ? hexRgb(live.color) : onCable ? [140, 150, 180] : [70, 80, 104], live ? 1 : .4, cxw + cyw + 60);
+    // The charger's light ring, green as on the 3D car while it charges.
+    W.glow(cxw, cyw, TOP + 1.15, live ? 1.1 + .25 * Math.sin(t * .006) : .5, live ? [31, 242, 154] : onCable ? [140, 150, 180] : [70, 80, 104], live ? 1 : .4, cxw + cyw + 60);
     let chg2 = null;
     if (two) { chg2 = rotP([3.0, .05]); W.box(chg2[0] - .17, chg2[1] - .14, TOP, .34, .28, 1.35, "#1d2333", { rot: st.spin, depth: chg2[0] + chg2[1] + 1 }); }
     st.hits = [];
@@ -1324,7 +1334,9 @@ class EvPlannerWheel extends HTMLElement {
       const r = W.car(wx - pf[0] / 2 + dx, wy - pf[1] / 2 + dy, c, { rot: st.spin, z: drive > .45 ? TOP * (1 - (drive - .45) * 4) : TOP, alpha, lights: light.night || leaving });
       const mine = two ? (c.charger === 1 ? chg2 : [cxw, cyw]) : [cxw, cyw];
       const cableHere = two ? this._plugged(c, V) : onCable && onCable.id === c.id;
-      if (cableHere && !leaving && mine) W.cable([mine[0] + .1, mine[1] + .1, TOP + .7], r.port, this._charging(c, V) ? c.color : null, t, wx + wy + 3);
+      // Behind the car when its port faces away, in front when it faces this way (it was always in front).
+      const full = Number(c.soc) >= Number(c.target) - .5 && !this._charging(c, V);
+      if (cableHere && !leaving && mine) W.cable([mine[0] + .1, mine[1] + .1, TOP + .7], r.port, this._charging(c, V) ? c.color : null, t, r.d0 != null ? W.D(r.port[0], r.port[1]) + (W.D(r.port[0], r.port[1]) > r.d0 ? .2 : -.2) : wx + wy + 3, full);
       st.hits.push([c.id, ...P(wx + dx, wy + dy, TOP + .7)]);
       c._top = P(wx + dx, wy + dy, TOP + 1.6);
     });

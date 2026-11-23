@@ -226,7 +226,7 @@ const TEXT = {
     x_night: "Nat",
     x_appearance: "Udseende",
     layout_title: "Layout",
-    layout_futuristic: "Futuristic",
+    layout_futuristic: "EV Planner",
     layout_classic: "Classic",
     layout_note: "Classic er siderne, som de så ud før 2.5.0b44. EV Planner virker ens i begge. Gemmes kun for dig.",
     x_top_house: "Toppen · huset",
@@ -307,6 +307,7 @@ const TEXT = {
     body_estate: "Stationcar",
     body_van: "Minivan",
     body_photo: "Mit billede",
+    x_paint: "Lak",
     paint_white: "Hvid",
     paint_black: "Sort",
     home_guard: "Vagten holder øje med måleren og skruer bilerne ned med det samme, hvis huset pludselig skal bruge mere.",
@@ -1239,7 +1240,7 @@ const TEXT = {
     x_night: "Night",
     x_appearance: "Appearance",
     layout_title: "Layout",
-    layout_futuristic: "Futuristic",
+    layout_futuristic: "EV Planner",
     layout_classic: "Classic",
     layout_note: "Classic is the pages as they looked before 2.5.0b44. EV Planner works the same in both. Kept for you only.",
     x_top_house: "The top · the house",
@@ -1320,6 +1321,7 @@ const TEXT = {
     body_estate: "Estate",
     body_van: "Van",
     body_photo: "My photo",
+    x_paint: "Paint",
     paint_white: "White",
     paint_black: "Black",
     home_guard: "The guard watches the meter and turns the cars down at once if the house suddenly needs more.",
@@ -6030,7 +6032,9 @@ const ClayScene = (() => {
     const cy = (y0 + y1) / 2;
     return `<svg viewBox="${[cx - w / 2, cy - h / 2, w, h].map((v) => Math.round(v)).join(" ")}" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">${defs()}${body}</svg>`;
   };
-  Scene.paintPreview = (root) => paint([...root.querySelectorAll("[data-r]")], modeAt(0));
+  // Only the small pictures to choose from (2.5.0b75): the Look sheet's big house is a scene of its own, in its own
+  // light and the theme's tint, and was painted white by day with them.
+  Scene.paintPreview = (root) => paint([...root.querySelectorAll("[data-r]")].filter((el) => !el.closest(".cscene")), modeAt(0));
   return Scene;
 })();
 
@@ -6533,6 +6537,8 @@ class EvPlannerPanel extends HTMLElement {
     if (!LAYOUTS.includes(layout) || layout === (this._layout || "futuristic")) return;
     this._layout = layout;
     this._hass?.callWS?.({ type: "frontend/set_user_data", key: "ev_planner_layout", value: layout }).catch(() => {});
+    // The EV Planner layout has the EV Planner look and its colours (Frisk and Hverdag are Classic's).
+    if (layout === "futuristic" && (this._look || "evp") !== "evp" && this._looks().includes("evp")) this._setLook("evp");
     this._layoutChanged();
   }
 
@@ -8157,7 +8163,7 @@ class EvPlannerPanel extends HTMLElement {
     const label = this._t(image ? "photo_change" : "photo_add");
     return `<span class="photo ${small ? "small" : ""} ${wide ? "wide" : ""} ${image ? "has" : ""} ${busy ? "busy" : ""}">
       <button class="photo-pick" data-act="photo-look" data-kind="${kind}" data-id="${esc(id)}" data-f="photo-${esc(id)}" aria-label="${label}" title="${label}">
-        ${image ? `<img src="${esc(image)}" alt="" loading="lazy">` : fallback}
+        ${image ? `<img src="${esc(image)}" alt="">` : fallback}
       </button>
     </span>`;
   }
@@ -8170,7 +8176,7 @@ class EvPlannerPanel extends HTMLElement {
     const button = (act, icon, text, extra = "") =>
       `<button class="btn ghost small${extra}" data-act="${act}" data-id="${esc(id)}" data-f="${act}-${esc(id)}"${off}>${icon}<span>${esc(text)}</span></button>`;
     return `<div class="photo-edit${busy ? " busy" : ""}" data-photo="${esc(id)}">
-      <span class="photo-thumb${image ? " has" : ""}">${image ? `<img src="${esc(image)}" alt="" loading="lazy">` : fallback}</span>
+      <span class="photo-thumb${image ? " has" : ""}">${image ? `<img src="${esc(image)}" alt="">` : fallback}</span>
       <div class="photo-btns">
         ${button("photo", ICONS.camera, this._t(image ? "photo_change" : "photo_add"))}
         ${image && !original ? button("photo-cut", ICONS.wand, this._t("photo_cut")) : ""}
@@ -10408,7 +10414,8 @@ class EvPlannerPanel extends HTMLElement {
       const seg = (act, values, current, label) => `<div class="segmented opp" role="radiogroup" aria-label="${label}">${values.map(
         (value) => `<button role="radio" data-act="${act}" data-value="${value}" data-f="${act}-${value}" aria-checked="${value === current}" class="${value === current ? "on" : ""}">${this._t(`${act}_${value}`)}</button>`,
       ).join("")}</div>`;
-      if (v) groups.look.push(
+      // The car's look is gathered in Settings → Look in the new layout (2.5.0b75); Classic keeps it here.
+      if (v && this._isClassic()) groups.look.push(
         this._ruleRow({
           icon: "camera",
           title: this._t("photo_title"),
@@ -10416,7 +10423,7 @@ class EvPlannerPanel extends HTMLElement {
           extra: `<div class="rule-under">${this._photoEditHtml(v.id, v.image, ICONS.car, v.image_original)}</div>`,
         }),
       );
-      groups.look.push(
+      if (this._isClassic()) groups.look.push(
         this._ruleRow({
           icon: "car",
           title: this._t("rule_look"),
@@ -11348,6 +11355,13 @@ class EvPlannerPanel extends HTMLElement {
       const colour = !plugged ? "#9AA6B4" : kw > 0.05 || v.status === "completed" ? "#22C981" : start ? "#F5A524" : "#3B8BFF";
       labels.push({ key: `car${i}`, title: v.name, value: [soc, doing].filter(Boolean).join(" · "), short: soc || doing, on: kw > 0.05, colour, bar: isNum(v.soc) ? Number(v.soc) : undefined });
     });
+    // The theme's tint is part of the house itself (2.5.0b75): every redraw has it, also the one when the app wakes
+    // up again or the light changes. Without it those drew the house untinted (blue-grey in Sand) until another page.
+    if (this._xThemed?.()) {
+      const night = this._xNight(), map = this._xTintMap(night);
+      model.tint = xTinter(map);
+      model.tintKey = map ? `${this._xTheme()}/${night ? "n" : "d"}` : "";
+    }
     return model;
   }
 
@@ -13400,6 +13414,12 @@ class EvPlannerPanel extends HTMLElement {
       case "x-body":
         this._xSet(this._car(id), { body: button.dataset.value });
         break;
+      case "x-paint":
+        this._xSet(this._car(id), { paint: button.dataset.value === "black" ? "black" : "white" });
+        break;
+      case "x-spot":
+        this._xSet(this._car(id), { spot: ["left", "right"].includes(button.dataset.value) ? button.dataset.value : "auto" });
+        break;
       case "x-theme":
         this._setTheme(button.dataset.value);
         break;
@@ -13897,7 +13917,8 @@ class EvPlannerPanel extends HTMLElement {
         this._openTripDate();
         break;
       case "photo-look":
-        if (button.dataset.kind === "charger" && !this._isClassic()) {
+        if (!this._isClassic()) {
+          // A car's or a charger's picture is in Settings → Look (2.5.0b75): opened there, at its row.
           this._xSetOpen("look", button);
           requestAnimationFrame(() => [...this.shadowRoot.querySelectorAll(".x-setlayer [data-photo]")].find((el) => el.dataset.photo === id)?.scrollIntoView?.({ block: "center" }));
         } else if (button.dataset.kind === "charger") {
@@ -14332,6 +14353,8 @@ Object.assign(EvPlannerPanel.prototype, {
     if (old) return this._setLight(old);
     if (!X_THEMES.includes(theme)) return;
     this._theme = theme;
+    // A colour belongs to the EV Planner look (2.5.0b75): choosing one puts that look on.
+    if ((this._look || "evp") !== "evp" && this._looks().includes("evp")) this._setLook("evp");
     this._applyTheme(true);
     this._hass?.callWS?.({ type: "frontend/set_user_data", key: "ev_planner_theme", value: theme }).catch(() => {});
     this._xStreetReset();
@@ -17239,12 +17262,8 @@ Object.assign(EvPlannerPanel.prototype, {
   },
 
   _xLookSections() {
-    const now = this.getAttribute("look") || "evp";
     const theme = this._xTheme();
-    const looks = this._looks().map((look) => {
-      const sw = { evp: "linear-gradient(135deg, #0d1014 50%, #2fd3a3 50%)", frisk: "linear-gradient(135deg, #f4f7f5 50%, #19b6a5 50%)", hverdag: "linear-gradient(135deg, #f2f4f6 50%, #6e4aff 50%)", studio: "linear-gradient(135deg, #1b1530 50%, #6e4aff 50%)" }[look];
-      return `<button class="x-look${now === look ? " on" : ""}" data-act="look" data-look="${look}" data-f="look-${look}" aria-pressed="${now === look}"><span style="background:${sw}"></span><b>${esc(this._t(`look_${look}`))}</b></button>`;
-    }).join("");
+    // EV Planner (the layout) has the colours; Frisk and Hverdag are Classic's looks only (2.5.0b75).
     // Each place's house (2.5.0b64: only here; Settings → Places had it too). With more places, one row for each.
     const sites = this._state.sites?.length > 1 ? this._state.sites : [this._placeNow()];
     const houses = sites.map((site) => {
@@ -17257,14 +17276,18 @@ Object.assign(EvPlannerPanel.prototype, {
       const body = ClayScene.BODIES.includes(v.settings?.body) ? v.settings.body : "sedan";
       const paint = v.settings?.paint === "black" ? "black" : "white";
       return `<div class="x-card x-lookcar"><span class="x-key"><i style="background:${this._carColor(i)}"></i><b>${esc(v.name)}</b></span>
-        <div class="x-bodies">${ClayScene.BODIES.map((b) => `<button class="${b === body ? "on" : ""}" data-act="x-body" data-id="${esc(v.id)}" data-value="${b}" aria-pressed="${b === body}" aria-label="${esc(this._t(`body_${b}`))}" style="--car:${this._carColor(i)}"><span class="x-bodypic">${ClayScene.preview(b, paint).replace(/<rect[^>]*url\(#cs-bg\)[^>]*\/>/, "")}</span><small>${esc(this._t(`body_${b}`))}</small></button>`).join("")}</div></div>`;
+        <div class="x-bodies">${ClayScene.BODIES.map((b) => `<button class="${b === body ? "on" : ""}" data-act="x-body" data-id="${esc(v.id)}" data-value="${b}" aria-pressed="${b === body}" aria-label="${esc(this._t(`body_${b}`))}" style="--car:${this._carColor(i)}"><span class="x-bodypic">${ClayScene.preview(b, paint).replace(/<rect[^>]*url\(#cs-bg\)[^>]*\/>/, "")}</span><small>${esc(this._t(`body_${b}`))}</small></button>`).join("")}</div>
+        <div class="x-lookopts">
+          <div class="x-seg n2" role="group" aria-label="${esc(this._t("x_paint"))}">${["white", "black"].map((p) => `<button data-act="x-paint" data-id="${esc(v.id)}" data-value="${p}" data-f="xp-${esc(v.id)}-${p}" class="${paint === p ? "on" : ""}" aria-pressed="${paint === p}">${esc(this._t(`paint_${p}`))}</button>`).join("")}</div>
+          <div class="x-seg n3" role="group" aria-label="${esc(this._t("rule_spot"))}">${["auto", "left", "right"].map((p) => { const spot = ["left", "right"].includes(v.settings?.spot) ? v.settings.spot : "auto"; return `<button data-act="x-spot" data-id="${esc(v.id)}" data-value="${p}" data-f="xs-${esc(v.id)}-${p}" class="${spot === p ? "on" : ""}" aria-pressed="${spot === p}">${esc(this._t(`spot_${p}`))}</button>`; }).join("")}</div>
+        </div></div>`;
     }).join("");
     const photos = this._cars.map((v) => `<div class="x-photorow"><b>${esc(v.name)}</b>${this._photoEditHtml(v.id, v.image, ICONS.car, v.image_original)}</div>`).join("");
     return `
-      <section class="x-sec"><h2>${esc(this._t("x_appearance"))}</h2><div class="x-looks">${looks}</div>
-        ${now === "evp" ? this._xThemePicker(theme) : ""}</section>
+      <section class="x-sec"><h2>${esc(this._t("x_appearance"))}</h2>
+        <div class="x-seg n2 x-layouts" role="group" aria-label="${esc(this._t("layout_title"))}">${LAYOUTS.map((k) => `<button data-act="layout" data-value="${k}" data-f="layout-${k}" class="${(this._layout || "futuristic") === k ? "on" : ""}" aria-pressed="${(this._layout || "futuristic") === k}">${esc(this._t(`layout_${k}`))}</button>`).join("")}</div>
+        ${this._xThemePicker(theme)}</section>
       ${this._hass?.user?.is_admin && this._homeShown && this._world ? `<section class="x-sec"><h2>${esc(this._t("x_cam_title"))}</h2><button class="x-btn x-cam-start" data-act="x-cam-edit" data-f="x-cam-edit">${xi("M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M12 9v6M9 12h6", { w: 18 })}<span>${esc(this._t("x_cam_adjust"))}</span></button></section>` : ""}
-      <section class="x-sec"><h2>${esc(this._t("layout_title"))}</h2><div class="x-seg n2 x-layouts">${LAYOUTS.map((k) => `<button data-act="layout" data-value="${k}" data-f="layout-${k}" class="${(this._layout || "futuristic") === k ? "on" : ""}" aria-pressed="${(this._layout || "futuristic") === k}">${esc(this._t(`layout_${k}`))}</button>`).join("")}</div><p class="x-soft x-layout-note">${esc(this._t("layout_note"))}</p></section>
       <section class="x-sec"><h2>${esc(this._t("x_top_house"))}</h2>${houses}</section>
       ${cars ? `<section class="x-sec"><h2>${esc(this._t("x_top_cars"))}</h2>${cars}</section>` : ""}
       ${photos ? `<section class="x-card x-hero-card x-photos"><div class="x-head"><div><h2>${esc(this._t("x_own_picture"))}</h2><small class="x-soft">${esc(this._t("x_own_picture_sub"))}</small></div><button class="x-q small" data-act="x-pop" data-pop="photo" aria-expanded="${this._xPop === "photo"}" aria-label="${esc(this._t("x_how"))}">?</button></div>
@@ -19823,6 +19846,7 @@ button.x-card { font: inherit; text-align: left; cursor: pointer; width: 100%; }
 .x-c3d-canvas:active { cursor: grabbing; }
 .x-c3d-stage .x-carimg { width: min(340px, 84%); height: 82%; }
 @media (min-width: 701px) { .x-car3d { height: 300px; } }
+.x-lookopts { display: grid; gap: 8px; margin-top: 10px; }
 .x-cargrid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
 .x-side { display: grid; gap: 16px; min-width: 0; }
 .x-next { gap: 16px; }
@@ -19898,6 +19922,11 @@ button.x-card { font: inherit; text-align: left; cursor: pointer; width: 100%; }
 .x-pctpill { flex: none; white-space: nowrap; padding: 6px 12px; border-radius: 999px; font: 700 13px/1 var(--x-text); background: var(--x-on); color: var(--x-on-ink); }
 .x-pctpill.auto { background: color-mix(in srgb, #8c6eff 20%, transparent); color: var(--x-vio); }
 .x-pctpill.plain { background: color-mix(in srgb, var(--x-ink) 10%, transparent); color: var(--x-ink); }
+/* In a departure's row the pill keeps its own colours and size (2.5.0b75): Biler's ".x-dep span" (another card of the
+   same name) made its text light grey on the light pill, unreadable on Frank's PC. */
+.x-dep .x-deprow .x-pctpill { font-size: 13px; color: var(--x-on-ink); }
+.x-dep .x-deprow .x-pctpill.auto { color: var(--x-vio); }
+.x-dep .x-deprow .x-pctpill.plain { color: var(--x-ink); }
 .x-pctpill.small { padding: 3px 8px; font-size: 11.5px; }
 .x-climbtn { width: 46px; height: 46px; flex: none; border-radius: 14px; border: 0; display: grid; place-items: center; cursor: pointer; background: color-mix(in srgb, var(--x-blue) 14%, transparent); color: var(--x-blue-ink); }
 .x-climbtn.on { background: var(--x-blue); color: #fff; }

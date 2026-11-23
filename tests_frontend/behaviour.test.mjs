@@ -163,11 +163,12 @@ test("a picture has nothing on it, and tapping it opens where it is changed", as
     const onPicture = await page.evaluate(() => window.harness.panel.shadowRoot.querySelectorAll(".x-carphoto button").length);
     assert.equal(onPicture, 0, "only the button itself");
     await tap('.x-top .x-carphoto[data-act="photo-look"]');
-    // The car's Rules, with Look open and the picture's buttons in it.
-    assert.equal(await read('[data-act="car-view"][data-view="rules"]', "aria-selected"), "true");
-    assert.ok(await read('.sheet [data-photo="tesla_model_y"] [data-act="photo"]'), "the picture is changed in the sheet");
+    // Settings → Look over the car's page, with the car's picture and its buttons in it (2.5.0b75: the car's look is
+    // gathered there; its page has no Look of its own any more).
+    assert.ok(await read('.x-setlayer [data-photo="tesla_model_y"] [data-act="photo"]'), "the picture is changed in Look");
+    assert.equal(await page.evaluate(() => [...window.harness.panel.shadowRoot.querySelectorAll('[data-act="tile"]')].some((b) => b.dataset.tile === "look" && b.closest(".car-page"))), false, "no Look on the car's page");
 
-    await touch('header [data-act="sheet-close"]');
+    await touch('.x-setlayer header [data-act="sheet-close"]');
     await touch('[data-act="back"]');
     assert.equal(await page.evaluate(() => window.harness.panel._carId), null, "back on Biler");
   });
@@ -1709,7 +1710,10 @@ test("Look: the look, light or dark, the house and each car's body, in a sheet o
     await tap('[data-prof="look"]');
     assert.ok(await read(".x-setlayer .sheet .x-lookbox"), "Look is a sheet with the house in it");
     assert.equal(await page.evaluate(() => window.harness.panel._tab), "cars", "over the page it was opened on");
-    assert.equal(await read('[data-act="look"][data-look="evp"]', "aria-pressed"), "true", "EV Planner's own look is the default");
+    // The EV Planner layout and its colours; Frisk and Hverdag are Classic's looks only (2.5.0b75).
+    assert.equal(await read('.x-setlayer [data-act="layout"][data-value="futuristic"]', "aria-pressed"), "true", "EV Planner is the default");
+    assert.match(await read('.x-setlayer [data-act="layout"][data-value="futuristic"]'), /EV Planner/);
+    assert.equal(await page.evaluate(() => window.harness.panel.shadowRoot.querySelectorAll('.x-setlayer [data-act="look"]').length), 0, "no Frisk or Hverdag here");
     assert.equal(await page.evaluate(() => window.harness.panel.shadowRoot.querySelectorAll('.x-themes [data-act="x-theme"]').length), 5, "the five themes");
     await tap('[data-act="x-theme"][data-value="fjord"]');
     assert.equal(await page.evaluate(() => window.harness.panel.getAttribute("xtheme")), "fjord");
@@ -1723,6 +1727,11 @@ test("Look: the look, light or dark, the house and each car's body, in a sheet o
     await tap('[data-act="x-body"][data-id="tesla_model_y"][data-value="sedan"]');
     await waitForCall("vehicle_set");
     assert.deepEqual((await calls("vehicle_set")).at(-1).settings, { body: "sedan" });
+    // The paint and the place in the drive are here too (2.5.0b75).
+    await tap('[data-act="x-paint"][data-id="tesla_model_y"][data-value="black"]');
+    await page.waitForFunction(() => window.harness.calls.filter((c) => c.type === "ev_household_planner/vehicle_set").length >= 2);
+    assert.deepEqual((await calls("vehicle_set")).at(-1).settings, { paint: "black" });
+    assert.ok(await read('[data-act="x-spot"][data-id="tesla_model_y"][data-value="left"]'));
     await tap('.x-setlayer [data-act="sheet-close"][data-f]');
     assert.equal(await page.evaluate(() => window.harness.panel._tab), "cars", "still where it was opened");
     await page.waitForFunction(() => !window.harness.panel.shadowRoot.querySelector(".x-setlayer"));

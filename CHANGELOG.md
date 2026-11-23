@@ -2,6 +2,20 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
+## [2.5.0b75] - 2026-11-23
+
+### Fixed
+- **The house had the wrong colour when the app opened or woke up** (blue-grey in Sand) until another page was opened: three of the house's redraws (waking up, the light changing, Huset) had no theme tint. The tint is now part of the house itself.
+- **The house in Look stood white by day in every theme**: the small houses to choose from were painted in daylight with a search that caught the big one too.
+- **The cars' own photos in Look did not show** until one went back and forth: they waited to load lazily in a sheet that is built off the page.
+- **Frank: the target in a departure's row could not be read on a PC**: Biler's ".x-dep span" (another card of the same name) gave it light grey text on its light pill. It keeps its own colours now, in every theme.
+- **The charging cable on the wheels jumped in front of the car**: the port went from side to side as the car turned, and the cable was always drawn in front. The port is where the 3D car has it (its left side, near the rear), and the cable goes behind the car when the port faces away.
+
+### Changed
+- **The cars on the wheels have the 3D car's own lights** by night (the light strip, the red lights and their glow), and the cable and the charger's ring are green as on the 3D car: a light running to the car while it charges, a slow breath when it is full.
+- **Look**: the layout is called EV Planner (it was Futuristic) and has the colours; Frisk and Hverdag are Classic's looks only. Each car has its paint (white or black) and its place in the drive here, beside its body.
+- **A car's page has no Look of its own**: its round picture button opens Look in Settings, at the car. Classic keeps it on the car's page.
+
 ## [2.5.0b74] - 2026-11-23
 
 ### Changed

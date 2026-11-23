@@ -39,7 +39,7 @@ uniform float uTime, uNight, uLights, uClim, uPlug, uSoc, uClimT;
 uniform vec3 uPort, uPost;
 // a picture for Husets billede and the wheels: an isometric camera (parallel rays), and the light that stays put in
 // the world while the car turns
-uniform float uOrtho;
+uniform float uOrtho, uBeams;
 uniform vec3 uO0, uOX, uOY, uOF, uKey;
 uniform vec3 uCable[10];
 uniform vec3 uBoxLo, uBoxHi;
@@ -278,7 +278,7 @@ void main() {
       float a = ((1.0 - sh) * 0.42 * (1.0 - 0.6 * uNight) + (1.0 - ao) * 0.6 + near * 0.07) ;
       res = vec4(vec3(0.0), clamp(a, 0.0, 1.0));
       // light thrown on the ground: the headlights, the climate's glow under the car, the charging port's glow
-      vec3 add = vec3(1.0, 0.93, 0.8) * min(beam(p) * uLights * mix(0.8, 2.4, uNight), 0.7);
+      vec3 add = vec3(1.0, 0.93, 0.8) * min(beam(p) * uLights * uBeams * mix(0.8, 2.4, uNight), 0.7);
       // the charging port's glow on the ground
       if (uPlug > 0.5 && !WAIT) {
         vec2 pc = vec2(p.x - uPort.x, (p.z - uPort.z) * 1.3);
@@ -402,7 +402,7 @@ void main() {
   // the headlights' beams in the air and their glare
   if (uLights > 0.5) {
     float tb0, tb1;
-    if (box(ro, rd, vec3(-7.0, 0.0, -3.0), vec3(0.2, 1.4, 3.0), tb0, tb1)) {
+    if (uBeams > 0.5 && box(ro, rd, vec3(-7.0, 0.0, -3.0), vec3(0.2, 1.4, 3.0), tb0, tb1)) {
       float a = max(tb0, 0.0), b = min(tb1, tEnd);
       float dt = (b - a) / 14.0;
       for (int i = 0; i < 14; i++) {
@@ -578,6 +578,7 @@ export class Car3D {
     const gl = this.gl, u = this.u, B = this.B;
     if ("clim" in st || "climAge" in st) this.climStart = performance.now() - (st.climAge || 0) * 1000;
     this.st = { night: 0, lights: 0, clim: 0, plug: 0, soc: 0.6, ...this.st, ...st };
+    if (this._beamsSet !== true) { gl.uniform1f(u.uBeams, 1); this._beamsSet = true; }
     const S = this.st;
     gl.uniform1f(u.uNight, S.night);
     gl.uniform1f(u.uLights, S.lights);
@@ -618,8 +619,10 @@ export class Car3D {
 
   /* The car drawn live in the same view (2.5.0b74, the wheels): into this canvas, at exactly the way it faces, with
      its night, lights and climate; the canvas is returned for the caller to copy before the next frame. */
-  frame({ kind = this.kind, paint = this.paint, phi = 0, w = 380, h = 320, ppm = 50, gx = 193.8, gy = 198.2, night = 0, lights = 0, clim = 0, time = 0, climT = 10 } = {}) {
+  frame({ kind = this.kind, paint = this.paint, phi = 0, w = 380, h = 320, ppm = 50, gx = 193.8, gy = 198.2, night = 0, lights = 0, beams = 1, clim = 0, time = 0, climT = 10 } = {}) {
     if (this.failed) return null;
+    // beams 0: the lights without their cones on the ground (they would be cut at the canvas' edge)
+    this.gl.uniform1f(this.u.uBeams, beams);
     this._ortho({ kind, paint, phi, w, h, ppm, gx, gy, night, lights, clim, time, climT });
     return this.canvas;
   }
