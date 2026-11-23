@@ -213,6 +213,8 @@ SET_READY_BY: Final = "ready_by"
 SET_USE_READY_BY: Final = "use_ready_by"
 SET_SCHEDULE: Final = "schedule"
 SET_EARLIEST_START: Final = "earliest_start"
+# The battery size the household took from what the charges show (kWh), over the setup's.
+SET_CAPACITY: Final = "capacity"
 SET_USE_EARLIEST_START: Final = "use_earliest_start"
 SET_CONTINUOUS: Final = "continuous"
 # Split plans: one period instead, when that costs at most this much more per kWh.

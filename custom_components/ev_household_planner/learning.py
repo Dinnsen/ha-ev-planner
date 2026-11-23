@@ -375,3 +375,37 @@ def _curve(value: Any) -> dict[str, float]:
         if key in known and speed is not None and SPEED_RANGE[0] <= speed <= SPEED_RANGE[1]:
             result[str(key)] = speed
     return result
+
+
+# The battery's size learned from charges (2.5.0b76): the charges that count, and how many are used.
+CAPACITY_MIN_RISE = 20.0
+CAPACITY_LAST = 5
+# Energy counted by a meter or by the car's or the charger's power; not by the battery level itself (that is what is
+# measured) nor by the time charged at an assumed power.
+CAPACITY_SOURCES = ("meter", "power", "charger")
+
+
+def capacity_estimate(
+    history: list[dict[str, Any]], efficiency: float = 0.9, last: int = CAPACITY_LAST
+) -> tuple[float, int] | None:
+    """The usable battery (kWh) from the newest charges: the energy into the battery over what the level rose.
+
+    Each charge with its levels at start and end, a rise of 20 % or more and measured energy gives energy x
+    efficiency / rise; the median of the newest five is the estimate. None without any such charge.
+    """
+    found: list[float] = []
+    for entry in history:
+        if not isinstance(entry, dict) or entry.get("elsewhere") or entry.get("source") not in CAPACITY_SOURCES:
+            continue
+        start, end, energy = _float(entry.get("start_soc")), _float(entry.get("end_soc")), _float(entry.get("energy"))
+        if start is None or end is None or energy is None or energy <= 0 or end - start < CAPACITY_MIN_RISE:
+            continue
+        found.append(energy * efficiency / ((end - start) / 100))
+        if len(found) >= last:
+            break
+    if not found:
+        return None
+    found.sort()
+    mid = len(found) // 2
+    median = found[mid] if len(found) % 2 else (found[mid - 1] + found[mid]) / 2
+    return round(median, 1), len(found)

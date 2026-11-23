@@ -2,6 +2,12 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
+## [2.5.0b76] - 2026-11-23
+
+### Added
+- **The battery's size, learned from the charges.** Each charge at home with the battery level at start and end, a rise of 20 % or more and energy counted by a meter or by power gives the battery's size (the energy into the battery over the rise); the median of the newest five is the estimate. It shows on the car's page under Lært ("Batteri ca. 72 kWh, lært af 5 opladninger").
+- **A suggestion when it is off**: from three such charges and more than 8 % from the size the car is planned with, a card on Forside says "Tesla ser ud til at have 72 kWh, ikke 77 kWh" with "Brug 72 kWh" (and Fortryd) and Skjul. EV Planner never changes the size by itself; a hidden suggestion comes back only when the estimate moves on by more than 5 %. Cars that report their own battery size are left alone.
+
 ## [2.5.0b75] - 2026-11-23
 
 ### Fixed

@@ -58,6 +58,7 @@ from .const import (
     PERIOD_JOIN,
     SCHEDULE_NONE,
     SET_CALENDAR_KEYWORD,
+    SET_CAPACITY,
     SET_CEILING,
     SET_CEILING_ABOVE,
     SET_CEILING_ENABLED,
@@ -114,7 +115,15 @@ from .const import (
     TARGET_STEPS,
     WEEKDAYS,
 )
-from .learning import SOURCE_ESTIMATED, SOURCE_IMPORTED, SOURCE_LEARNED, SOURCE_MEASURING, ChargeMeter, Learned
+from .learning import (
+    SOURCE_ESTIMATED,
+    SOURCE_IMPORTED,
+    SOURCE_LEARNED,
+    SOURCE_MEASURING,
+    ChargeMeter,
+    Learned,
+    capacity_estimate,
+)
 from .planner import estimated_speed
 from .rules import Decision, Rules, VehiclePlan, next_deadline, parse_hhmm
 
@@ -463,10 +472,19 @@ class Vehicle:
 
     @property
     def capacity(self) -> float:
-        """Usable battery in kWh: the car's own figure when it has one."""
+        """Usable battery in kWh: the car's own figure when it has one, else the one the household took from what was
+        learned (a settings check, 2.5.0b76), else the setup's."""
         if self.capacity_from_car is not None and self.capacity_from_car > 0:
             return self.capacity_from_car
+        chosen = to_float(self.settings.get(SET_CAPACITY))
+        if chosen is not None and chosen > 0:
+            return chosen
         return to_float(self.config.get(CONF_BATTERY_CAPACITY)) or DEFAULT_BATTERY_CAPACITY
+
+    @property
+    def capacity_learned(self) -> tuple[float, int] | None:
+        """The battery's size as the charges show it: (kWh, how many charges), or None."""
+        return capacity_estimate(self.history, CHARGE_EFFICIENCY)
 
     @property
     def notify_to(self) -> list[str]:

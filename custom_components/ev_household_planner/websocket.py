@@ -501,6 +501,8 @@ def vehicle_state(household: Household, vehicle: Vehicle) -> dict[str, Any]:
         "car_limit": _r(vehicle.target_from_car, 1) if target_entity else None,
         "day_target": vehicle.day_target,
         "capacity": vehicle.capacity,
+        # What the charges show the battery to be (2.5.0b76): kWh and from how many charges, or None.
+        "capacity_learned": _capacity_learned(vehicle),
         "power": household.vehicle_power(vehicle),
         **household.charging_figures(vehicle),
         "resumes": vehicle.learned.resumes,
@@ -629,6 +631,11 @@ def _notify_name(hass: HomeAssistant, service: str) -> str:
                 return entry.title or device_name
         name = name.removeprefix("mobile_app_")
     return name.replace("_", " ").strip().capitalize()
+
+
+def _capacity_learned(vehicle: Vehicle) -> dict[str, Any] | None:
+    found = vehicle.capacity_learned
+    return {"kwh": found[0], "n": found[1]} if found else None
 
 
 def panel_state(hass: HomeAssistant, household: Household) -> dict[str, Any]:

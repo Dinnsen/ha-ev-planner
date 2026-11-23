@@ -15,6 +15,7 @@ from datetime import datetime, timedelta
 import hashlib
 import json
 import logging
+import math
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
@@ -23,7 +24,7 @@ from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
-from .const import CONF_SUPPLY_GUARD, DOMAIN, MODE_OFF, SET_USE_EARLIEST_START
+from .const import CONF_SUPPLY_GUARD, DOMAIN, MODE_OFF, SET_CAPACITY, SET_USE_EARLIEST_START
 
 if TYPE_CHECKING:
     from .household import Household
@@ -33,6 +34,9 @@ _LOGGER = logging.getLogger(__name__)
 
 STORAGE_KEY = f"{DOMAIN}.{{entry_id}}.checks"
 SOC_SILENT = timedelta(hours=24)
+# The battery's size: from how many charges, and how far off before it is suggested.
+CAPACITY_MIN_COUNT = 3
+CAPACITY_OFF = 0.08
 # How long a fix can be undone.
 UNDO_FOR = timedelta(minutes=2)
 
@@ -51,8 +55,12 @@ def finding(key: str, subject: str | None, values: dict[str, Any], fix: dict[str
 
 
 def fingerprint(item: Finding) -> str:
-    """The finding's figures as a short hash: a hidden finding comes back when they change."""
-    text = json.dumps([item["vars"], item["fix"]], sort_keys=True, default=str)
+    """The finding's figures as a short hash: a hidden finding comes back when they change.
+
+    A finding whose figures drift a little all the time (a learned battery size) says what counts in "same".
+    """
+    same = item.get("same")
+    text = json.dumps(same if same is not None else [item["vars"], item["fix"]], sort_keys=True, default=str)
     return hashlib.sha1(text.encode()).hexdigest()[:12]
 
 
@@ -143,7 +151,38 @@ def check_fuse(household: Household, now: datetime) -> list[Finding]:
     return out
 
 
-CAR_CHECKS: tuple[Callable[[Household, Vehicle, datetime], list[Finding]], ...] = (check_limit, check_window, check_soc)
+def check_capacity(household: Household, vehicle: Vehicle, now: datetime) -> list[Finding]:
+    """The charges show another battery size than the car is planned with (2.5.0b76): suggested, never set by itself.
+
+    From three charges on, and more than 8 % off. A hidden finding comes back only when the estimate moves on by more
+    than 5 %.
+    """
+    if vehicle.capacity_from_car is not None and vehicle.capacity_from_car > 0:
+        return []  # the car says its own size
+    learned = vehicle.capacity_learned
+    if learned is None:
+        return []
+    kwh, count = learned
+    have = vehicle.capacity
+    if count < CAPACITY_MIN_COUNT or have <= 0 or abs(kwh - have) / have <= CAPACITY_OFF:
+        return []
+    item = finding(
+        "capacity",
+        vehicle.vehicle_id,
+        {"car": vehicle.name, "kwh": round(kwh), "have": round(have), "n": count},
+        {"kind": "vehicle", "changes": {SET_CAPACITY: kwh}},
+    )
+    # Hidden, it stays hidden until the estimate has moved on by more than 5 % (or the car's size is changed).
+    item["same"] = ["capacity", round(math.log(kwh) / math.log(1.05)), round(have)]
+    return [item]
+
+
+CAR_CHECKS: tuple[Callable[[Household, Vehicle, datetime], list[Finding]], ...] = (
+    check_limit,
+    check_window,
+    check_soc,
+    check_capacity,
+)
 HOUSE_CHECKS: tuple[Callable[[Household, datetime], list[Finding]], ...] = (check_prices, check_fuse)
 
 

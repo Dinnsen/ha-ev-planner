@@ -935,6 +935,11 @@ const TEXT = {
     ck_no_prices_fix: "Åbn opsætningen",
     ck_fuse_over: "En lader kan trække {amps} A, sikringen er {fuse} A, og vagten er slået fra",
     ck_fuse_over_fix: "Slå vagten til",
+    ck_capacity: "{car} ser ud til at have {kwh} kWh, ikke {have} kWh",
+    ck_capacity_fix: "Brug {kwh} kWh",
+    ck_h_capacity: "Lært af de sidste {n} ladninger: energien ind i batteriet delt med hvor meget batteriniveauet steg. EV Planner retter det aldrig selv.",
+    learn_capacity: "Batteri",
+    learn_capacity_text: "ca. {kwh} kWh",
     ck_hide: "Skjul",
     ck_more: "+{n} mere",
     ck_fixed: "Rettet",
@@ -1943,6 +1948,11 @@ const TEXT = {
     ck_no_prices_fix: "Open the setup",
     ck_fuse_over: "A charger can draw {amps} A, the fuse is {fuse} A, and the guard is off",
     ck_fuse_over_fix: "Turn the guard on",
+    ck_capacity: "{car} looks to have {kwh} kWh, not {have} kWh",
+    ck_capacity_fix: "Use {kwh} kWh",
+    ck_h_capacity: "Learned from the last {n} charges: the energy into the battery over how much the battery level rose. EV Planner never changes it by itself.",
+    learn_capacity: "Battery",
+    learn_capacity_text: "about {kwh} kWh",
     ck_hide: "Hide",
     ck_more: "+{n} more",
     ck_fixed: "Fixed",
@@ -12192,6 +12202,13 @@ class EvPlannerPanel extends HTMLElement {
         <div><small>${esc(this._t("learn_speed"))}</small><b>${esc(this._t("learn_speed_text", { speed: this._num(v.charge_speed), kw: this._num(v.charge_power ?? v.power) }))}</b>
         <span class="soft">${esc(from)}</span>${learned ? this._sureHtml(count, 1) : ""}</div></div>`);
     }
+    // The battery's size as the charges show it (2.5.0b76).
+    if (v.capacity_learned && isNum(v.capacity_learned.kwh)) {
+      const c = v.capacity_learned;
+      cards.push(`<div class="learn-card learn-capacity"><svg class="gauge" viewBox="0 0 120 70" aria-hidden="true"><rect x="22" y="22" width="70" height="32" rx="7" class="g-track"/><rect x="94" y="31" width="6" height="14" rx="2" class="g-track"/><rect x="27" y="27" width="${(60 * clamp(Number(c.kwh) / Math.max(1, Number(v.capacity) || Number(c.kwh)), 0.1, 1)).toFixed(0)}" height="22" rx="4" class="g-fill"/></svg>
+        <div><small>${esc(this._t("learn_capacity"))}</small><b>${esc(this._t("learn_capacity_text", { kwh: this._num(c.kwh, 0) }))}</b>
+        <span class="soft">${esc(Number(c.n) === 1 ? this._t("learn_from_one") : this._t("learn_from", { n: c.n }))}</span></div></div>`);
+    }
     // Slower at the end: the speed in each band.
     const curve = v.curve || {};
     const bands = ["80-90", "90-100"].filter((k) => isNum(curve[k]));
@@ -15837,7 +15854,7 @@ Object.assign(EvPlannerPanel.prototype, {
       const fix = !c.fix ? "" : c.fix.kind === "open_setup"
         ? `<a class="x-btn warn small" href="/config/integrations/integration/ev_household_planner" target="_top">${esc(this._t(`ck_${c.key}_fix`, v))}</a>`
         : `<button class="x-btn warn small" data-act="ck-fix" data-id="${esc(c.id)}" data-f="ck-fix-${esc(c.id)}"${this._ckBusy === c.id ? " disabled" : ""}>${esc(this._t(`ck_${c.key}_fix`, v))}</button>`;
-      return `<div class="x-check" role="status" data-id="${esc(c.id)}">${xi(XD.warn, { w: 18, sw: 2.2 })}<div class="x-ck-body"><span class="x-ck-line">${esc(line)}${this._helpButton(help, line)}</span>${this._helpBubble(help, this._t(`ck_h_${c.key}`))}
+      return `<div class="x-check" role="status" data-id="${esc(c.id)}">${xi(XD.warn, { w: 18, sw: 2.2 })}<div class="x-ck-body"><span class="x-ck-line">${esc(line)}${this._helpButton(help, line)}</span>${this._helpBubble(help, this._t(`ck_h_${c.key}`, v))}
         <div class="x-btns">${fix}<button class="x-btn ghost small" data-act="ck-hide" data-id="${esc(c.id)}" data-f="ck-hide-${esc(c.id)}">${esc(this._t("ck_hide"))}</button></div></div></div>`;
     }).join("");
     const more = all.length > 2 && !this._ckAll ? `<button class="x-link x-ck-more" data-act="ck-more" data-f="ck-more">${esc(this._t("ck_more", { n: all.length - 2 }))}</button>` : "";

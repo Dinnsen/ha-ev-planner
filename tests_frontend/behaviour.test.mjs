@@ -1964,3 +1964,28 @@ test("settings checks: yellow cards on Forside, two and +n, a fix in one tap wit
     assert.equal((await calls("check"))[2].action, "hide");
   });
 });
+
+test("the battery's size learned from charges: a card under Lært and a suggestion that is only made with a tap (2.5.0b76)", async () => {
+  const state = fixture("two-cars");
+  const car = state.vehicles.find((v) => v.id === "tesla_model_y");
+  car.capacity_learned = { kwh: 72.1, n: 5 };
+  state.checks = [
+    { id: "capacity:tesla_model_y", key: "capacity", subject: "tesla_model_y", vars: { car: "Tesla", kwh: 72, have: 77, n: 5 }, fix: { kind: "vehicle", changes: { capacity: 72.1 } } },
+  ];
+  await withPanel(state, { size: PHONE }, async ({ page, tap, read, calls, waitForCall }) => {
+    await page.evaluate(() => window.harness.panel._setTab("front"));
+    await page.waitForFunction(() => window.harness.panel.shadowRoot.querySelector(".x-check"));
+    assert.match(await read(".x-check .x-ck-line"), /Tesla looks to have 72 kWh, not 77 kWh/);
+    assert.match(await read('[data-act="ck-fix"][data-id="capacity:tesla_model_y"]'), /Use 72 kWh/);
+    const learned = await page.evaluate(() => {
+      const p = window.harness.panel;
+      return p._learnedCarHtml(p._state.vehicles.find((v) => v.id === "tesla_model_y"));
+    });
+    assert.match(learned, /learn-capacity/);
+    assert.match(learned, /about 72 kWh/);
+    assert.match(learned, /learned from 5 charges/);
+    await tap('[data-act="ck-fix"][data-id="capacity:tesla_model_y"]');
+    await waitForCall("check");
+    assert.equal((await calls("check"))[0].action, "fix");
+  });
+});
