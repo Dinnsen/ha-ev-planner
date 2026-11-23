@@ -2,6 +2,12 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
+## [2.5.0b78] - 2026-11-23
+
+### Added
+- **Få hjælp** in the profile menu (in place of Supportfil, which is now at the bottom of the same sheet): a line about what is wrong, a screenshot, and "Lav pakken". The package has the last 48 hours, the versions, the cars' figures, the last setup test and the log, with no names (cars, chargers, places, people), no e-mail addresses, no phone numbers and no location; entity ids are short codes. It gets a reference code (EVP-7K3Q, without 0/O/1/I).
+- "Se hvad der sendes" shows the package as it is. "Del" sends it with the phone's share menu (the file and the screenshot), or downloads it; "Opret sag på GitHub" opens a new issue with the code, the line, the versions, the setup test's problems and the last lines of the timeline filled in, to read and send. Nothing is sent by itself; "?" says that an issue on GitHub is public.
+
 ## [2.5.0b77] - 2026-11-23
 
 ### Added

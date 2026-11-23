@@ -320,6 +320,22 @@ const TEXT = {
     prof_look: "Look",
     prof_days: "Højtider og mærkedage",
     prof_support: "Supportfil",
+    prof_help: "Få hjælp",
+    hp_title: "Få hjælp",
+    hp_summary: "Skriv hvad der er galt, og send en pakke til udvikleren",
+    hp_what: "Hvad er der galt?",
+    hp_help: "Der laves en lille pakke med de sidste 48 timer og versionerne. Navne på biler, ladere, steder og personer, e-mails, telefonnumre og placering er taget ud, og entiteter er erstattet af korte koder. Intet sendes af sig selv: du ser pakken og vælger selv at dele den eller oprette en sag på GitHub. En sag på GitHub er offentlig.",
+    hp_attach: "Vedhæft skærmbillede",
+    hp_make: "Lav pakken",
+    hp_busy: "Laver pakken …",
+    hp_code: "Kode",
+    hp_code_help: "Skriv koden til udvikleren, så pakken, sagen og skærmbilledet kan findes sammen.",
+    hp_share: "Del",
+    hp_download: "Hent fil",
+    hp_github: "Opret sag på GitHub",
+    hp_see: "Se hvad der sendes",
+    hp_hide: "Skjul pakken",
+    hp_full: "Hent den fulde supportfil",
     prof_houseday: "Husets døgn",
     tn_title: "I aften",
     q_open: "Hurtigt",
@@ -1347,6 +1363,22 @@ const TEXT = {
     prof_look: "Look",
     prof_days: "Holidays and special days",
     prof_support: "Support file",
+    prof_help: "Get help",
+    hp_title: "Get help",
+    hp_summary: "Say what is wrong, and send a package to the developer",
+    hp_what: "What is wrong?",
+    hp_help: "A small package is made with the last 48 hours and the versions. Names of cars, chargers, places and people, e-mails, phone numbers and location are taken out, and entities are replaced by short codes. Nothing is sent by itself: you see the package and choose to share it or open an issue on GitHub. An issue on GitHub is public.",
+    hp_attach: "Attach a screenshot",
+    hp_make: "Make the package",
+    hp_busy: "Making the package …",
+    hp_code: "Code",
+    hp_code_help: "Give the developer the code, so the package, the issue and the screenshot can be found together.",
+    hp_share: "Share",
+    hp_download: "Download file",
+    hp_github: "Open an issue on GitHub",
+    hp_see: "See what is sent",
+    hp_hide: "Hide the package",
+    hp_full: "Download the full support file",
     prof_houseday: "The house's day",
     tn_title: "Tonight",
     q_open: "Quick",
@@ -7318,7 +7350,7 @@ class EvPlannerPanel extends HTMLElement {
     // The profile menu: the settings, the messages, the look and the holidays.
     const prof = this.shadowRoot.querySelector(".prof"), profMenu = this.shadowRoot.querySelector(".prof-menu");
     if (prof && profMenu) {
-      const items = () => [["houseday", null, "sun"], ["look", "look", "car"], ["settings", null, "settings"], ["notifications", "notifications", "bell"], ["days", "days", "calendar"], ["support", "support", "download"]];
+      const items = () => [["houseday", null, "sun"], ["look", "look", "car"], ["settings", null, "settings"], ["notifications", "notifications", "bell"], ["days", "days", "calendar"], ["help", "help", "info"]];
       const close = () => { profMenu.hidden = true; prof.setAttribute("aria-expanded", "false"); };
       prof.addEventListener("click", (ev) => {
         ev.stopPropagation();
@@ -12805,6 +12837,66 @@ class EvPlannerPanel extends HTMLElement {
   }
 
   /* Test opsætning (administrators): EV Planner's checks of its own setup, each ✓, ⚠ or ✗ with one line and a "?". */
+  /* Få hjælp (2.5.0b78): a line, a screenshot, the package to see, and then the person shares it or opens a GitHub
+     issue with the summary filled in. Nothing is sent by itself. */
+  _helpTile() {
+    const h = this._help || {};
+    const r = h.result;
+    const shot = h.shot ? `<span class="hp-shot">${ICONS.camera}<span>${esc(h.shot.name)}</span><button class="btn ghost small" data-act="help-shot-off" aria-label="${esc(this._t("close"))}">${ICONS.close}</button></span>` : "";
+    const done = r
+      ? `<div class="hp-code"><small>${esc(this._t("hp_code"))}</small><b>${esc(r.reference)}</b>${this._helpButton("hp-code", this._t("hp_code"))}</div>${this._helpBubble("hp-code", this._t("hp_code_help"))}
+        <div class="hp-acts">
+          <button class="btn" data-act="help-share" data-f="help-share">${ICONS.share}<span>${esc(this._t(navigator.share ? "hp_share" : "hp_download"))}</span></button>
+          <a class="btn ghost" data-act="help-github" href="${esc(r.issue_url)}" target="_blank" rel="noopener">${ICONS.post}<span>${esc(this._t("hp_github"))}</span></a>
+        </div>
+        <button class="link-btn" data-act="help-show" aria-expanded="${!!h.show}">${esc(this._t(h.show ? "hp_hide" : "hp_see"))}</button>
+        ${h.show ? `<pre class="hp-pre">${esc(JSON.stringify(r.bundle, null, 2))}</pre>` : ""}`
+      : `<button class="btn" data-act="help-make" data-f="help-make"${h.busy ? " disabled" : ""}>${esc(this._t(h.busy ? "hp_busy" : "hp_make"))}</button>`;
+    return {
+      icon: "info",
+      title: this._t("hp_title"),
+      summary: this._t("hp_summary"),
+      body: `<label class="field col"><span>${esc(this._t("hp_what"))}${this._helpButton("hp-what", this._t("hp_title"))}</span>
+          <textarea id="help-text" rows="4" maxlength="2000" data-f="help-text">${esc(h.message || "")}</textarea></label>
+        ${this._helpBubble("hp-what", this._t("hp_help"))}
+        <label class="btn ghost small hp-attach">${ICONS.camera}<span>${esc(this._t("hp_attach"))}</span><input id="help-shot" type="file" accept="image/*" hidden></label>${shot}
+        ${done}
+        <p class="hint"><button class="link-btn" data-act="support-export"${this._exporting ? " disabled" : ""}>${esc(this._t("hp_full"))}</button></p>`,
+    };
+  }
+
+  async _helpMake() {
+    const h = (this._help = this._help || {});
+    if (h.busy || !this._state?.entry_id) return;
+    h.busy = true;
+    this._render();
+    try {
+      h.result = await this._hass.callWS({ type: "ev_household_planner/help_bundle", entry_id: this._state.entry_id, message: h.message || "" });
+      h.show = false;
+    } catch (err) {
+      this._showError(err);
+    } finally {
+      h.busy = false;
+      this._render();
+    }
+  }
+
+  async _helpShare() {
+    const r = this._help?.result;
+    if (!r) return;
+    const file = new File([JSON.stringify(r.bundle, null, 2)], `${r.reference}.json`, { type: "application/json" });
+    const files = [file, ...(this._help.shot ? [this._help.shot] : [])];
+    try {
+      if (navigator.share && navigator.canShare?.({ files })) {
+        await navigator.share({ files, title: r.reference, text: r.reference });
+        return;
+      }
+    } catch (err) {
+      if (err?.name === "AbortError") return; // the person closed the share menu
+    }
+    this._download(file, file.name);
+  }
+
   _selftestTile() {
     const st = this._state?.selftest || null;
     const running = !!(this._stBusy || st?.running);
@@ -12981,6 +13073,7 @@ class EvPlannerPanel extends HTMLElement {
       },
       insight: this._insightTile(settings),
       ...(this._hass?.user?.is_admin ? { selftest: this._selftestTile() } : {}),
+      help: this._helpTile(),
       support: {
         icon: "download",
         title: this._t("support_title"),
@@ -13667,6 +13760,20 @@ class EvPlannerPanel extends HTMLElement {
         this._saveSettings({ insight_style: Number(button.dataset.style) });
         this._insightAt = 0;
         break;
+      case "help-make":
+        this._helpMake();
+        break;
+      case "help-share":
+        this._helpShare();
+        break;
+      case "help-show":
+        if (this._help) this._help.show = !this._help.show;
+        this._render();
+        break;
+      case "help-shot-off":
+        if (this._help) this._help.shot = null;
+        this._render();
+        break;
       case "hh-set":
         this._saveSettings({ [button.dataset.key]: button.dataset.value });
         break;
@@ -14086,6 +14193,11 @@ class EvPlannerPanel extends HTMLElement {
 
   _onChange(ev) {
     const el = ev.target;
+    if (el.id === "help-shot") {
+      (this._help = this._help || {}).shot = el.files?.[0] || null;
+      this._render();
+      return;
+    }
     this._ncar = this._tab === "settings" || this._xSetKey ? el.closest("[data-ncar]")?.dataset.ncar || null : null;
     if (el.dataset.xTime) {
       this._xEditorTime(el);
@@ -14167,6 +14279,13 @@ class EvPlannerPanel extends HTMLElement {
 
   _onInput(ev) {
     const el = ev.target;
+    if (el.id === "help-text") {
+      // A new line makes a new package: the one made is for the line it was made with.
+      const h = (this._help = this._help || {});
+      h.message = el.value;
+      if (h.result) { h.result = null; this._render(); }
+      return;
+    }
     this._ncar = this._tab === "settings" || this._xSetKey ? el.closest("[data-ncar]")?.dataset.ncar || null : null;
     if (el.id === "plate") {
       el.value = el.value.toUpperCase();
@@ -16739,7 +16858,7 @@ Object.assign(EvPlannerPanel.prototype, {
       ["settings", XD.gear, "rgba(255,255,255,.08)", "var(--x-ink2)", ""],
       ["notifications", XD.bell, "rgba(140,110,255,.18)", "var(--x-vio)", ""],
       ["days", XD.party, "rgba(255,122,107,.16)", "var(--x-coral)", ""],
-      ["support", XD.help, "rgba(59,139,255,.16)", "var(--x-blue-ink)", ""],
+      ["help", XD.help, "rgba(59,139,255,.16)", "var(--x-blue-ink)", ""],
     ];
     return `<div class="x-prof-head"><span class="x-avatar">${esc(initial)}</span><div class="x-grow"><b class="x-disp">${esc(name || this._t("prof_open"))}</b><small>${esc(this._t(this._hass?.user?.is_admin ? "x_admin" : "x_user"))}</small></div><button class="x-round small" data-prof="close" aria-label="${esc(this._t("close"))}">${xi(XD.close, { w: 16, sw: 2.4 })}</button></div>
       <div class="prof-tiles x-prof-tiles">${tiles.map(([key, d, bg, fg, tag]) => `<button role="menuitem" data-prof="${key}"><span class="x-tile-ic" style="background:${bg};color:${fg}">${xi(d)}</span><span>${esc(this._t(`prof_${key}`))}</span>${tag ? `<em class="prev">${esc(tag)}</em>` : ""}</button>`).join("")}</div>
@@ -19056,6 +19175,14 @@ const THEME_STYLE = `
 .x-swatch.on { border-color: var(--x-acc); }
 .x-swatch:focus-visible { outline: 2px solid var(--x-acc); outline-offset: 2px; }
 .x-seg.x-lights { margin-top: 10px; }
+.hp-attach { margin: 6px 0; cursor: pointer; }
+.link-btn { background: none; border: 0; padding: 4px 0; color: var(--x-acc-ink, var(--evp-accent, inherit)); font: inherit; font-size: 13px; text-decoration: underline; cursor: pointer; }
+.hp-shot { display: inline-flex; align-items: center; gap: 6px; margin-left: 8px; font-size: 13px; }
+.hp-shot svg { width: 16px; height: 16px; }
+.hp-code { display: flex; align-items: baseline; gap: 8px; margin: 12px 0 4px; }
+.hp-code b { font-size: 22px; letter-spacing: .08em; font-variant-numeric: tabular-nums; }
+.hp-acts { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+.hp-pre { max-height: 320px; overflow: auto; font-size: 11px; line-height: 1.35; padding: 10px; border-radius: 10px; background: var(--x-well, rgba(127,127,127,.12)); white-space: pre-wrap; word-break: break-word; }
 
 /* 2.5.0b68: on a phone the sub-menus (Learning's pages, a car's Nu / Regler / Historik) are a small dock of their own,
    like the tab bar, as tall as the quick button and in line with it at its left; the quick button stays where it is

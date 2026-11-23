@@ -1779,7 +1779,7 @@ test("the profile menu drops from the top as six tiles, and a tap beside it only
   await withPanel("two-cars", { size: PHONE, lang: "da" }, async ({ page, tap }) => {
     await tap(".prof");
     const tiles = await page.evaluate(() => [...window.harness.panel.shadowRoot.querySelectorAll(".prof-tiles [data-prof]")].map((b) => b.dataset.prof));
-    assert.deepEqual(tiles, ["houseday", "look", "settings", "notifications", "days", "support"]);
+    assert.deepEqual(tiles, ["houseday", "look", "settings", "notifications", "days", "help"]);
     const tab = await page.evaluate(() => window.harness.panel._tab);
     // A tap low on the page, where a tab lies under the menu's shade.
     await page.mouse.click(195, 800);
@@ -2010,5 +2010,26 @@ test("Steder: the car in the house meter, Auto with what was learned, Ja and Nej
     await tap('[data-act="hh-set"][data-value="yes"]');
     await waitForCall("settings");
     assert.deepEqual((await calls("settings"))[0].settings, { house_includes_cars: "yes" });
+  });
+});
+
+test("Få hjælp from the profile menu: a line, the package with its code, what is sent, and GitHub (2.5.0b78)", async () => {
+  await withPanel("two-cars", { size: PHONE }, async ({ page, tap, read, calls, waitForCall }) => {
+    await page.evaluate(() => window.harness.panel._xSetOpen("help"));
+    await page.waitForFunction(() => window.harness.panel.shadowRoot.querySelector("#help-text"));
+    await page.evaluate(() => {
+      const el = window.harness.panel.shadowRoot.querySelector("#help-text");
+      el.value = "It does not charge";
+      el.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
+    });
+    await tap('[data-act="help-make"]');
+    await waitForCall("help_bundle");
+    assert.equal((await calls("help_bundle"))[0].message, "It does not charge");
+    await page.waitForFunction(() => window.harness.panel.shadowRoot.querySelector(".hp-code b"));
+    assert.equal(await read(".hp-code b"), "EVP-7K3Q");
+    assert.match(await page.evaluate(() => window.harness.panel.shadowRoot.querySelector('[data-act="help-github"]').href), /github\.com\/Dinnsen\/ha-ev-planner\/issues\/new/);
+    await tap('[data-act="help-show"]');
+    await page.waitForFunction(() => window.harness.panel.shadowRoot.querySelector(".hp-pre"));
+    assert.match(await read(".hp-pre"), /It does not charge/);
   });
 });

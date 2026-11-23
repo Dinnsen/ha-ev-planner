@@ -125,6 +125,7 @@ from .const import (
 )
 from .departures import DAYS as DEPARTURE_DAYS, PRICES as DEPARTURE_PRICES, departures as household_departures
 from .guest import GuestSession, serialize_segments
+from .help import async_help_bundle
 from .house_meter import INCLUDES_OPTIONS
 from .household import EVPlannerConfigEntry, Household
 from .layout import HOUSES
@@ -1188,6 +1189,22 @@ async def ws_check(hass: HomeAssistant, connection: websocket_api.ActiveConnecti
     connection.send_result(msg["id"])
 
 
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/help_bundle",
+        ENTRY: str,
+        vol.Optional("message", default=""): vol.All(cv.string, vol.Length(max=2000)),
+    }
+)
+@websocket_api.async_response
+@_errors
+async def ws_help_bundle(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """Få hjælp (2.5.0b78): the help package, cleaned, its reference code and a GitHub issue filled in. Nothing is
+    sent: the app shows it, and the person shares it or opens the issue."""
+    household = _household(hass, msg)
+    connection.send_result(msg["id"], await async_help_bundle(hass, household, msg["message"], dt_util.now()))
+
+
 @callback
 def async_register_websocket(hass: HomeAssistant) -> None:
     for command in (
@@ -1214,5 +1231,6 @@ def async_register_websocket(hass: HomeAssistant) -> None:
         ws_layout,
         ws_selftest,
         ws_check,
+        ws_help_bundle,
     ):
         websocket_api.async_register_command(hass, command)
