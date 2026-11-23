@@ -101,7 +101,7 @@ efter en opdatering.
 4. Test: hvert fund i `tests/test_checks.py`, at fix ændrer den rigtige indstilling, at skjul og gen-vis virker,
    og en frontend-test af kortet og knappen.
 
-## 5. Lær bilens batteristørrelse fra ladninger (b75)
+## 5. Lær bilens batteristørrelse fra ladninger — FÆRDIG (2.5.0b76)
 
 **Mål:** Hver ladning giver to tal: kWh fra laderen og hvor mange procent SoC steg. Batteriet er så cirka
 kWh × virkningsgrad ÷ (ΔSoC/100). Planneren foreslår en rettelse; den retter aldrig i stilhed.
@@ -117,7 +117,7 @@ kWh × virkningsgrad ÷ (ΔSoC/100). Planneren foreslår en rettelse; den retter
 3. Vis estimatet på bilens side under Lært ("Batteri ca. 72 kWh, lært af 5 ladninger").
 4. Test med syntetiske ladninger: præcise tal, støj, for få ladninger og ladninger under 20 %.
 
-## 4. Bilen tælles med i husets forbrug (b76)
+## 4. Bilen tælles med i husets forbrug — FÆRDIG (2.5.0b77)
 
 **Mål:** Mange husmålere måler også laderen, så huset ser ud til at bruge 11 kW, mens bilen lader. Planneren
 finder ud af det selv og trækker bilens effekt fra.
@@ -137,7 +137,7 @@ finder ud af det selv og trækker bilens effekt fra.
    et fund i `checks.py` til orientering.
 5. Test: detektion med syntetiske serier, fratrækning i flows, og at vagten er uændret.
 
-## 7. "Få hjælp" i appen (b77 og senere)
+## 7. "Få hjælp" i appen — fase A FÆRDIG (2.5.0b78); fase B venter på brugeren
 
 **Mål:** Fra profilmenuen kan man skrive en linje, vedhæfte et skærmbillede og sende. Der laves en supportpakke
 med tidslinjen fra punkt 6 og en referencekode (`EVP-7K3Q`). Brugeren ser præcis, hvad der sendes, og intet

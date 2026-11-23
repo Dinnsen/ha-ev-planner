@@ -40,7 +40,21 @@ This file is for the next Claude session. Reply to the user in Danish. Do not sp
   with `offscreen: true`, `frame()` = isometric render at the exact phi; a 2D cache canvas per car, redrawn when it
   turned > .005 rad, its light changed or its climate moves; `liveTimed`: over 14 ms average -> res .65, then the
   64-picture sheets). The model's cars carry `body3d`, `paint3d`, `clim`. The headlight cones stay the wheel's own.
-- **Next: see `handoff/NEXT.md`**: 6, 1, 2 and the 3D car are done; next 5 → 4 → 7.
+- **b75 (2.5.0b75):** the house's theme tint is part of `_sceneModel()` (it was missing on open/wake); Look:
+  layout segment (Classic / EV Planner) + theme picker, paint and spot per car; Frank's departure pill readable on PC.
+- **b76 (2.5.0b76):** battery size learned: `learning.capacity_estimate()` (charges with start/end SoC, rise ≥ 20 %,
+  energy from meter/power/charger, median of the newest 5), `Vehicle.capacity_learned`, setting `capacity` (over the
+  setup's, under the car's own); finding `capacity` in `checks.CAR_CHECKS` (≥ 3 charges, > 8 % off; `same` in a
+  finding = what counts for a hidden one coming back: 5 % steps). Shown under Lært.
+- **b77 (2.5.0b77):** `house_meter.py` `MeterWatch` (chargers' steps ≥ 1.5 kW vs the house's reading 2-4 min after;
+  3 votes decide), kept in the store as `house_meter`, fed in `_async_tick`; setting `house_includes_cars`
+  auto/yes/no (Settings → Steder, admin, with a grid sensor); only `HomeInfo.state()` uses it (house_kw), the guard and
+  the sun are unchanged; finding `house_meter` (info, no fix) on auto + learned False; event `house_includes`.
+- **b78 (2.5.0b78):** Få hjælp phase A: `help.py` (`Scrubber`: entity ids → `domain.#hash` salted with the entry id,
+  names → Bil/Lader/Sted/Person n, e-mails, phone numbers; `reference()`; `issue_url()` ≤ 7000 chars), ws
+  `help_bundle` {message}; the profile menu's tile `help` (Supportfil is at the bottom of its sheet). Phase B (an
+  endpoint/server) is NOT started: ask the user first.
+- **Next: see `handoff/NEXT.md`**: 6, 1, 2, 5, 4, 7A and the 3D car are done; 7B waits for the user.
 - **b64–b68 (2.5.0b64–b68):** b64 quick menu fixed at the bottom, climate panel, wheels in the theme with the picture
   cars, Husets hjul redesigned, house design only in Look. b65 Frank's fixes (handle below the battery, the car's
   limit raised for a trip target: `SET_TRIP_LIMIT_FROM`, `_async_trip_limit`; "lader 00–00" → minutes) and the
