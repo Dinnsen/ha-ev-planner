@@ -317,6 +317,10 @@ async def test_diagnostics(hass: HomeAssistant, init_integration: MockConfigEntr
     assert diagnostics["vehicles"][TESLA]["site"] == "home"
     assert all(c["site"] == "home" for c in diagnostics["chargers"].values())
     # The support export: what is used, what was learned, what happened.
+    # First in the file: the last 48 hours, one line per event, without entity ids.
+    assert next(iter(diagnostics)) == "timeline"
+    assert isinstance(diagnostics["timeline"], list)
+    assert not any("switch." in text or "sensor." in text for text in diagnostics["timeline"])
     for key in ("about", "config", "panel", "stored", "learning", "events", "log", "entities", "history"):
         assert key in diagnostics
     assert diagnostics["entities"]["used"], "the entities EV Planner reads are in the export"

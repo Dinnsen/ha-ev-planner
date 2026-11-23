@@ -216,7 +216,7 @@ class NotifyCalls:
 def switches(hass: HomeAssistant) -> Generator[SwitchCalls]:
     calls = SwitchCalls(hass)
 
-    async def fake(household: Any, entity_id: str, on: bool) -> str | None:
+    async def fake(household: Any, entity_id: str, on: bool, **_whose: Any) -> str | None:
         return await calls.switch(household, entity_id, on)
 
     with patch("custom_components.ev_household_planner.household.Household._async_switch", fake):

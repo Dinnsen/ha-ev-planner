@@ -1333,7 +1333,11 @@ class Household(DataUpdateCoordinator[None]):
                 self.hass, self._async_clear_reminder(vehicle), f"{DOMAIN} clear reminder"
             )
             self.events.add(
-                now, "plugged_in", vehicle=vehicle.name, by="charger" if vehicle.plugged_by_charger else "car"
+                now,
+                "plugged_in",
+                vehicle=vehicle.name,
+                by="charger" if vehicle.plugged_by_charger else "car",
+                soc=vehicle.current_soc,
             )
         elif vehicle.connected is False:
             vehicle.connected_since = None
@@ -2295,7 +2299,7 @@ class Household(DataUpdateCoordinator[None]):
                 sources = sources[::-1]
             error: str | None = "no_control_entity"
             for kind, entity in sources:
-                error = await self._async_switch(entity, False)
+                error = await self._async_switch(entity, False, name=vehicle.name, soc=vehicle.current_soc)
                 if error is None:
                     vehicle.paused_by = kind
                     return None
@@ -2308,7 +2312,7 @@ class Household(DataUpdateCoordinator[None]):
             if not holds and done and not (force and vehicle.verify_attempts >= 2):
                 # It does not hold the car back: left alone, so a car is not woken for nothing.
                 continue
-            error = await self._async_switch(entity, True)
+            error = await self._async_switch(entity, True, name=vehicle.name, soc=vehicle.current_soc)
             if error is None:
                 done = True
             else:
@@ -2321,8 +2325,10 @@ class Household(DataUpdateCoordinator[None]):
         vehicle.paused_by = None
         return None
 
-    async def _async_switch(self, entity_id: str, on: bool) -> str | None:
-        """Turn a switch on or off; returns an error text, or None."""
+    async def _async_switch(
+        self, entity_id: str, on: bool, *, name: str | None = None, soc: float | None = None
+    ) -> str | None:
+        """Turn a switch on or off; returns an error text, or None. ``name`` is whose it is, for the timeline."""
         domain = entity_id.split(".", 1)[0]
         service_domain = domain if domain in TOGGLE_DOMAINS else "homeassistant"
         try:
@@ -2332,13 +2338,21 @@ class Household(DataUpdateCoordinator[None]):
                 )
         except TimeoutError:
             _LOGGER.warning("No answer when turning %s %s", "on" if on else "off", entity_id)
-            self.events.add(dt_util.now(), "command", entity=entity_id, on=on, error="timeout")
+            self.events.add(dt_util.now(), "command", entity=entity_id, on=on, name=name, soc=soc, error="timeout")
             return "timeout"
         except Exception as err:  # whatever the car's or charger's integration raises
             _LOGGER.warning("Could not turn %s %s: %s", "on" if on else "off", entity_id, err)
-            self.events.add(dt_util.now(), "command", entity=entity_id, on=on, error=str(err) or type(err).__name__)
+            self.events.add(
+                dt_util.now(),
+                "command",
+                entity=entity_id,
+                on=on,
+                name=name,
+                soc=soc,
+                error=str(err) or type(err).__name__,
+            )
             return str(err) or type(err).__name__
-        self.events.add(dt_util.now(), "command", entity=entity_id, on=on)
+        self.events.add(dt_util.now(), "command", entity=entity_id, on=on, name=name, soc=soc)
         return None
 
     async def _async_apply(self, vehicle: Vehicle, *, force: bool, urgent: bool = False) -> bool:
@@ -2439,7 +2453,7 @@ class Household(DataUpdateCoordinator[None]):
             if charger.guest_last_sent is None:
                 return
             # Hand the charger back: let it charge again, as before the guest.
-            if await self._async_switch(charger.switch_entity, True) is None:
+            if await self._async_switch(charger.switch_entity, True, name=charger.name) is None:
                 charger.guest_last_sent = None
                 self.async_save()
             return
@@ -2450,7 +2464,7 @@ class Household(DataUpdateCoordinator[None]):
             return
         if desired == CONTROL_CHARGE:
             await supply.async_before_guest_start(charger, now)
-        if await self._async_switch(charger.switch_entity, desired == CONTROL_CHARGE) is None:
+        if await self._async_switch(charger.switch_entity, desired == CONTROL_CHARGE, name=charger.name) is None:
             charger.guest_last_sent = desired
             self.async_save()
 
@@ -3499,7 +3513,9 @@ class Household(DataUpdateCoordinator[None]):
                 if before is None:
                     vehicle.settings[SET_TRIP_LIMIT_FROM] = limit
                 await self._async_set_car_target(vehicle, wanted)
-                self.events.add(now, "car_limit", vehicle=vehicle.name, limit=vehicle.target_from_car, by="trip")
+                self.events.add(
+                    now, "car_limit", vehicle=vehicle.name, limit=vehicle.target_from_car, before=limit, by="trip"
+                )
                 self.async_save()
             elif before is not None and (wanted is None or self.car_target_value(vehicle, wanted) <= before + 0.5):
                 vehicle.settings[SET_TRIP_LIMIT_FROM] = None

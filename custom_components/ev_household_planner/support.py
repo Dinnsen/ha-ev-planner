@@ -22,6 +22,7 @@ from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN, REDACT_KEYS
 from .events import LOG_CAPTURE, PACKAGE_LOGGER
+from .timeline import TIMELINE_HOURS, lines as timeline_lines
 
 if TYPE_CHECKING:
     from .household import Household
@@ -326,6 +327,34 @@ def _system_log(hass: HomeAssistant) -> list[dict[str, Any]]:
     return cleaned
 
 
+def switch_names(household: Household) -> dict[str, str]:
+    """Each switch EV Planner starts and stops with, by the name of the car or charger it belongs to."""
+    names: dict[str, str] = {}
+    for charger in household.chargers.values():
+        if charger.switch_entity:
+            names[charger.switch_entity] = charger.name
+    for vehicle in household.vehicles.values():
+        for _kind, entity in household.control_sources(vehicle):
+            names.setdefault(entity, vehicle.name)
+    return names
+
+
+def timeline(hass: HomeAssistant, household: Household, now: datetime) -> list[str]:
+    """The last 48 hours as one short line per event (timeline.py), in Home Assistant's language."""
+    lang = "da" if str(hass.config.language or "").lower().startswith("da") else "en"
+    try:
+        return timeline_lines(
+            household.events.since(now - timedelta(hours=TIMELINE_HOURS + 24)),
+            lang=lang,
+            tz=dt_util.get_default_time_zone(),
+            names=switch_names(household),
+            now=now,
+        )
+    except Exception as err:  # the timeline must never cost the rest of the file
+        _LOGGER.debug("No timeline for the support export: %s", err)
+        return [f"no timeline: {type(err).__name__}"]
+
+
 async def async_bundle(hass: HomeAssistant, household: Household, hours: int = HISTORY_HOURS) -> dict[str, Any]:
     """Everything, for the support export and the diagnostics."""
     from .diagnostics import household_diagnostics
@@ -343,6 +372,8 @@ async def async_bundle(hass: HomeAssistant, household: Household, hours: int = H
     history = await async_history(hass, sorted({*used, *own}), start, now)
     stored = household.stored_data()
     return {
+        # First: the last 48 hours as one line per event, so a problem can be followed in two minutes.
+        "timeline": timeline(hass, household, now),
         # The household as EV Planner sees it now (as the diagnostics always had it) ...
         **redact(household_diagnostics(household, now)),
         # ... and everything else.

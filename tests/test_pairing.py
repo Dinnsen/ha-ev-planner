@@ -404,7 +404,7 @@ async def test_the_car_pauses_itself_when_the_charger_does_not_answer_and_then_s
 
     calls: list[tuple[str, bool]] = []
 
-    async def switch(_household: Any, entity_id: str, on: bool) -> str | None:
+    async def switch(_household: Any, entity_id: str, on: bool, **_whose: Any) -> str | None:
         calls.append((entity_id, on))
         if entity_id == "switch.garage":
             return "cloud down"

@@ -2,6 +2,12 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
+## [2.5.0b69] - 2026-11-23
+
+### Added
+- **A timeline at the top of the support file**: the last 48 hours as one short line per event, in Home Assistant's language, so a problem can be followed in two minutes ("21:14 Tesla sat i · SoC 42 %", "21:15 Tesla plan: 00:15–02:40 → 90 % (pris 0,82) · sat i", "00:15 Tesla start", "02:40 Tesla grænse 80→100 % (tur)", "06:55 Tesla stop · 100 %"). The plan says why it was made again (plugged in, a new target, a new ready-by time), a pause says what it waits for, and the same event many times in a row is one line with "×20". Cars and chargers by their names: no entity ids and no e-mail.
+- The event log now has the battery when a car is plugged in and when it is started or stopped, whose switch a start or stop was, and the car's limit before a trip raised it.
+
 ## [2.5.0b68] - 2026-11-23
 
 ### Added
