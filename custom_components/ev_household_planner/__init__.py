@@ -16,6 +16,7 @@ from .events import EVENTS_STORAGE_KEY, async_capture_logs
 from .household import EVPlannerConfigEntry, Household
 from .insight import INSIGHT_STORAGE_KEY
 from .panel import async_register_panel, async_unregister_panel
+from .selftest import STORAGE_KEY as SELFTEST_STORAGE_KEY
 from .services import async_setup_services
 from .websocket import async_register_websocket
 
@@ -78,6 +79,7 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
     await store.async_remove()
     await Store(hass, 1, EVENTS_STORAGE_KEY.format(entry_id=entry.entry_id)).async_remove()
     await Store(hass, 1, INSIGHT_STORAGE_KEY.format(entry_id=entry.entry_id)).async_remove()
+    await Store(hass, 1, SELFTEST_STORAGE_KEY.format(entry_id=entry.entry_id)).async_remove()
 
 
 async def async_remove_config_entry_device(

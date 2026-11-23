@@ -673,6 +673,8 @@ def panel_state(hass: HomeAssistant, household: Household) -> dict[str, Any]:
         "currency": household.currency,
         # Home Assistant's time zone: the panel shows every time on the household's clock.
         "time_zone": str(hass.config.time_zone),
+        # Test your setup: the last result (None before the first), and whether a test runs now.
+        "selftest": household.selftest.state(),
         # Tonight as Insight expects it (empty while it is off): which car gets the charger, or none.
         "insight": household.insight.tonight if household.insight.enabled else {},
         # The week plan in short (empty while Insight is off): each car's coming charges and its stay at home.
@@ -1139,6 +1141,18 @@ async def ws_vehicle_climate(
     connection.send_result(msg["id"])
 
 
+@websocket_api.websocket_command(
+    {vol.Required("type"): f"{DOMAIN}/selftest", ENTRY: str, vol.Optional("live", default=False): cv.boolean}
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+@_errors
+async def ws_selftest(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """Test the setup now (Admin): the checks, and with ``live`` a start and stop of a car that is plugged in."""
+    result = await _household(hass, msg).selftest.async_run(live=msg["live"])
+    connection.send_result(msg["id"], result)
+
+
 @callback
 def async_register_websocket(hass: HomeAssistant) -> None:
     for command in (
@@ -1163,5 +1177,6 @@ def async_register_websocket(hass: HomeAssistant) -> None:
         ws_insight,
         ws_history,
         ws_layout,
+        ws_selftest,
     ):
         websocket_api.async_register_command(hass, command)

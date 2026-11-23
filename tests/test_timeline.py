@@ -122,3 +122,10 @@ def test_only_the_last_48_hours() -> None:
     new = {"at": at(0), "kind": "unplugged", "vehicle": "Tesla", "soc": 80}
     out = lines([old, new], lang="en", tz=TZ, now=EVENING + timedelta(minutes=5))
     assert out == ["— Sun 22/11 —", "21:14 Tesla unplugged · 80 %"]
+
+
+def test_a_plan_error_and_a_removed_trip_are_said_in_words() -> None:
+    plan = {"at": at(0), "kind": "plan", "vehicle": "EQB", "error": "limit_not_above_soc", "target": 65}
+    assert line(plan, lang="da", tz=TZ) == "EQB plan: ingen (allerede ved målet)"
+    trip = {"at": at(1), "kind": "trip", "vehicle": "EQB", "preset": None, "deadline": None}
+    assert line(trip, lang="en", tz=TZ) == "EQB trip removed"

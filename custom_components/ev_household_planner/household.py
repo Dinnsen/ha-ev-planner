@@ -197,6 +197,7 @@ from .rules import (
     plan_vehicle,
     trip_deadline,
 )
+from .selftest import SelfTest
 from .solar_control import SolarControl
 from .supply_control import SupplyControl
 from .vehicle import Vehicle, elapsed, is_charging_state, to_float
@@ -540,6 +541,8 @@ class Household(DataUpdateCoordinator[None]):
         self.events = EventLog(hass, entry.entry_id)
         # The log of the cars' days, trips and prices, and what is expected from it (off until turned on).
         self.insight = Insight(self)
+        # Test your setup: the last result, and the test that runs by itself after an update.
+        self.selftest = SelfTest(self)
         self.notifier = Notifier(
             hass,
             self.notify_services,
@@ -657,6 +660,7 @@ class Household(DataUpdateCoordinator[None]):
         await self.events.async_load()
         await self._async_load()
         await self.insight.async_load()
+        await self.selftest.async_load()
         await self._async_load_status_texts()
         hass = self.hass
         start = dt_util.now()
@@ -712,6 +716,7 @@ class Household(DataUpdateCoordinator[None]):
         finally:
             self._started = True
         await self.async_recalculate()
+        self.selftest.async_schedule_auto()
 
     async def async_shutdown(self) -> None:
         while self._unsub:
@@ -733,6 +738,7 @@ class Household(DataUpdateCoordinator[None]):
             cancel()
         self._verify_timers.clear()
         self.guest.async_stop()
+        self.selftest.async_stop()
         await self._store.async_save(self._data_to_store())
         await self.events.async_save()
         await self.insight.async_save()

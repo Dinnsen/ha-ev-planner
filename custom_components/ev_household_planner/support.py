@@ -340,8 +340,8 @@ def switch_names(household: Household) -> dict[str, str]:
 
 
 def timeline(hass: HomeAssistant, household: Household, now: datetime) -> list[str]:
-    """The last 48 hours as one short line per event (timeline.py), in Home Assistant's language."""
-    lang = "da" if str(hass.config.language or "").lower().startswith("da") else "en"
+    """The last 48 hours as one short line per event (timeline.py), in the language of its notifications."""
+    lang = "da" if household._danish else "en"  # the language of its notifications
     try:
         return timeline_lines(
             household.events.since(now - timedelta(hours=TIMELINE_HOURS + 24)),
@@ -412,6 +412,8 @@ async def async_bundle(hass: HomeAssistant, household: Household, hours: int = H
         "insight": household.insight.summary(),
         # What the map has to draw from, per car, the last ten days: counts, never a place or a position.
         "map": await async_map_counts(hass, household, now),
+        # The last "Test opsætning" and when it ran.
+        "selftest": redact(household.selftest.last),
         "events": _events(household.events.since(start)),
         "log": list(LOG_CAPTURE.lines),
         "system_log": _system_log(hass),

@@ -1221,6 +1221,10 @@
     "soc_shared": {
       "title": "EV Planner: to biler deler batterisensor",
       "description": "{names} læser alle deres ladeniveau fra `{entity_id}`, så de planlægges som én bil. Giv hver bil sin egen batterisensor under bilen → Omkonfigurer."
+    },
+    "selftest_failed": {
+      "title": "EV Planner: opsætningstesten fandt et problem",
+      "description": "Opsætningstesten kunne ikke få disse til at virke: {checks}. Åbn EV Planner → Admin → Test opsætning for at se hvert tjek og hvad du kan gøre."
     }
   }
 }

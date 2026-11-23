@@ -1874,3 +1874,32 @@ test("with a one-off departure, tonight follows the car's own plan, not the week
     assert.doesNotMatch(text, /09–15/, "not the week plan's charge after the departure");
   });
 });
+
+test("Test opsætning: an administrator runs the checks and sees each with its line and a ? (2.5.0b70)", async () => {
+  await withPanel("two-cars", { size: PHONE }, async ({ page, tap, read, calls, waitForCall, push, state }) => {
+    await page.evaluate(() => window.harness.panel._setTab("settings"));
+    await tap('[data-act="tile"][data-tile="selftest"]');
+    await tap('[data-act="st-run"]');
+    await waitForCall("selftest");
+    assert.equal((await calls("selftest"))[0].live, false);
+    await page.waitForFunction(() => window.harness.panel.shadowRoot.querySelectorAll(".st-list .st-row").length === 3);
+    const lines = await page.evaluate(() => [...window.harness.panel.shadowRoot.querySelectorAll(".st-list .st-text")].map((el) => el.textContent));
+    assert.deepEqual(lines, ["Carport: answers", "Tesla Model Y: SoC is 13 h old", "No prices for today"]);
+    assert.equal(await page.evaluate(() => window.harness.panel.shadowRoot.querySelectorAll(".st-list .st-fail").length), 1);
+    // "?" explains the check.
+    await tap('.st-list .st-fail [data-act="help"]');
+    assert.match(await read(".st-list .help-pop"), /prices for today/);
+    // The live test asks first.
+    await tap('[data-act="st-live"]');
+    assert.ok(await read(".st-confirm"));
+    await tap('[data-act="st-live-yes"]');
+    await page.waitForFunction(() => window.harness.calls.filter((c) => c.type === "ev_household_planner/selftest").length === 2);
+    assert.equal((await calls("selftest"))[1].live, true);
+    await page.waitForFunction(() => window.harness.panel.shadowRoot.querySelectorAll(".st-list .st-row").length === 4);
+    // A failed test is a card on Forside, to the test.
+    await push({ ...state, selftest: { at: state.now, state: "fail", running: false, checks: [{ key: "prices", state: "fail", vars: { why: "no_today" } }] } });
+    await page.evaluate(() => window.harness.panel._setTab("front"));
+    await page.waitForFunction(() => window.harness.panel.shadowRoot.querySelector('[data-act="st-open"]'));
+    assert.match(await page.evaluate(() => window.harness.panel.shadowRoot.querySelector('[data-act="st-open"]').closest(".x-issue").textContent), /setup has a problem/);
+  });
+});

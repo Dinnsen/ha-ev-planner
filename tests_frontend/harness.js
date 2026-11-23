@@ -126,6 +126,19 @@ const harness = {
         return { unused: [] };
       case "layout":
         return { layout: message.layout };
+      case "selftest":
+        return this.selftest || {
+          at: state.now,
+          live: !!message.live,
+          auto: false,
+          state: "fail",
+          checks: [
+            { key: "charger", state: "ok", name: "Carport", vars: { hours: 0 } },
+            { key: "soc", state: "warn", name: "Tesla Model Y", vars: { soc: 54, hours: 13 } },
+            { key: "prices", state: "fail", name: null, vars: { why: "no_today" } },
+            ...(message.live ? [{ key: "startstop", state: "ok", name: "Tesla Model Y", vars: { seconds: 30 } }] : []),
+          ],
+        };
       case "insight":
         return this.insight || {};
       case "recorder/statistics_during_period":

@@ -60,6 +60,7 @@ TEXTS: dict[str, dict[str, str]] = {
         "limit_error": "{car} grænse kunne ikke sættes: {error}",
         "trip": "{car} tur: klar {when} → {target}",
         "trip_over": "{car} tur slut",
+        "trip_removed": "{car} tur fjernet",
         "start_waits": "{car} venter på plads på forsyningen",
         "guard": "vagt: {reading} A, grænse {limit} A",
         "guard_blind": "vagt: ingen måling",
@@ -117,6 +118,7 @@ TEXTS: dict[str, dict[str, str]] = {
         "limit_error": "{car} limit could not be set: {error}",
         "trip": "{car} trip: ready {when} → {target}",
         "trip_over": "{car} trip over",
+        "trip_removed": "{car} trip removed",
         "start_waits": "{car} waits for room on the supply",
         "guard": "guard: {reading} A, limit {limit} A",
         "guard_blind": "guard: no reading",
@@ -151,6 +153,26 @@ TEXTS: dict[str, dict[str, str]] = {
         "times": TIMES + "{n}",
         "switch": "switch",
         "guest": "guest",
+    },
+}
+
+# Why there is no plan, from the planner's error keys.
+PLAN_ERRORS: dict[str, dict[str, str]] = {
+    "da": {
+        "limit_not_above_soc": "allerede ved målet",
+        "no_price_data": "ingen priser",
+        "not_enough_prices": "for få priser",
+        "no_window": "intet vindue før klar-tiden",
+        "ceiling_too_low": "prisloftet er for lavt",
+        "invalid_input": "ugyldige tal",
+    },
+    "en": {
+        "limit_not_above_soc": "already at the target",
+        "no_price_data": "no prices",
+        "not_enough_prices": "too few prices",
+        "no_window": "no window before the ready-by time",
+        "ceiling_too_low": "the price ceiling is too low",
+        "invalid_input": "invalid figures",
     },
 }
 
@@ -309,7 +331,8 @@ def line(
         before = ctx.plans.get(vid)
         ctx.plans[vid] = dict(item)
         if item.get("error"):
-            text = t["plan_error"].format(car=car, error=clean(item["error"]))
+            error = PLAN_ERRORS.get(lang, PLAN_ERRORS["en"]).get(str(item["error"]), clean(item["error"]))
+            text = t["plan_error"].format(car=car, error=error)
         elif not item.get("segments"):
             text = t["plan_none"].format(car=car)
         else:
@@ -358,6 +381,8 @@ def line(
             return t["limit_back"].format(car=car, limit=_pct(item.get("limit")))
         return t["limit_set"].format(car=car, limit=_pct(item.get("limit")))
     if kind == "trip":
+        if not item.get("deadline"):
+            return t["trip_removed"].format(car=car)
         return t["trip"].format(car=car, when=_day_hm(item.get("deadline"), tz), target=_pct(item.get("target")))
     if kind == "trip_over":
         return t["trip_over"].format(car=car)

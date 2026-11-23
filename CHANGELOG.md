@@ -2,6 +2,15 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
+## [2.5.0b70] - 2026-11-23
+
+### Added
+- **Test opsætning** (Settings → Test opsætning, for administrators): checks in about ten seconds that EV Planner can do its job, each check ✓, ! or ✕ with one line and a "?" that explains it: the chargers answer and have been heard from, each car's battery level is a number and not old, the car's limit can be set, there are prices for today (and after 13:30 for tomorrow), the house's meter gives a number, and no charger can draw more than the fuse. **Test start/stop** (after an extra yes) starts a car that is plugged in and not charging, waits up to 30 s for it to charge, and stops it again; the plan is always sent again afterwards.
+- The test runs by itself, without the start and stop, two minutes after Home Assistant starts with a new version of EV Planner (or the first time). A failed check is a repair issue and a card on Forside for administrators; the last result is in the support file and in the timeline.
+
+### Changed
+- **The support file's timeline** is in the language of EV Planner's notifications, says why there is no plan in words ("allerede ved målet", not `limit_not_above_soc`), and a removed trip is "tur fjernet".
+
 ## [2.5.0b69] - 2026-11-23
 
 ### Added

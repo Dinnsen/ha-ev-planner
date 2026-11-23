@@ -1221,6 +1221,10 @@
     "soc_shared": {
       "title": "EV Planner: two cars share a battery sensor",
       "description": "{names} all read their charge level from `{entity_id}`, so they are planned as one car. Give each car its own battery sensor under the car → Reconfigure."
+    },
+    "selftest_failed": {
+      "title": "EV Planner: the setup test found a problem",
+      "description": "The setup test could not get these to work: {checks}. Open EV Planner → Admin → Test opsætning to see each check and what to do."
     }
   }
 }

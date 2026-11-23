@@ -924,6 +924,56 @@ const TEXT = {
     support_busy: "Samler …",
     support_failed: "Eksporten mislykkedes",
     support_also: "Den samme fil hentes også under Indstillinger → Enheder og tjenester → EV Planner → ⋮ → Hent diagnosticering.",
+    st_title: "Test opsætning",
+    st_summary: "Tjek at ladere, biler og priser virker",
+    st_hint: "Tjekker på ca. 10 sekunder om EV Planner kan læse og styre det, den skal.",
+    st_run: "Test opsætning",
+    st_live: "Test start/stop",
+    st_live_ask: "En bil, der er sat i og ikke lader, startes og stoppes igen. Fortsæt?",
+    st_yes: "Ja, test",
+    st_no: "Nej",
+    st_last: "Sidst testet {when}",
+    st_auto: "efter opdatering",
+    st_sum_ok: "Alt virker",
+    st_sum_warn: "Virker, med bemærkninger",
+    st_sum_fail: "Noget virker ikke",
+    st_card_title: "Opsætningen har et problem",
+    st_card_text: "{n} tjek fejlede i opsætningstesten.",
+    st_card_open: "Se testen",
+    st_running: "Tester …",
+    st_charger_ok: "{name}: svarer",
+    st_charger_none: "{name}: intet at læse eller styre",
+    st_charger_old: "{name}: ikke hørt fra i {hours} t",
+    st_charger_fail: "{name}: {missing} mangler, {silent} svarer ikke",
+    st_soc_ok: "{name}: SoC {soc} %",
+    st_soc_manual: "{name}: ingen SoC-sensor (manuel)",
+    st_soc_old: "{name}: SoC er {hours} t gammel",
+    st_soc_fail: "{name}: SoC mangler eller er ikke et tal",
+    st_limit_ok: "{name}: grænsen kan sættes",
+    st_limit_ro: "{name}: grænsen kan kun læses",
+    st_limit_fail: "{name}: grænsen mangler",
+    st_prices_ok: "Priser for i dag",
+    st_prices_ok2: "Priser for i dag og i morgen",
+    st_prices_tomorrow: "Ingen priser for i morgen endnu",
+    st_prices_today: "Ingen priser for i dag",
+    st_prices_missing: "Prissensoren mangler",
+    st_house_ok: "Husets måler giver tal",
+    st_house_fail: "{count} af {of} målere giver ikke tal",
+    st_fuse_ok: "Sikring {fuse} A, {phases} faser",
+    st_fuse_over: "En lader kan trække {amps} A – sikringen er {fuse} A",
+    st_startstop_ok: "{name}: startede og stoppede",
+    st_startstop_cmd: "{name}: kunne ikke startes",
+    st_startstop_none: "{name}: begyndte ikke at lade",
+    st_startstop_nocar: "Ingen bil er sat i uden at lade",
+    st_timeout: "Svarede ikke i tide",
+    st_error: "Fejl under tjekket",
+    st_h_charger: "Laderens entiteter findes og svarer. Svarer de ikke, kan EV Planner ikke se eller styre opladningen.",
+    st_h_soc: "Bilens batteriniveau er et tal og under 12 timer gammelt. Et gammelt tal giver en forkert plan.",
+    st_h_limit: "Bilens ladegrænse er et tal, EV Planner kan sætte, så en tur kan få mere end hverdagens grænse.",
+    st_h_prices: "Der er priser for i dag. Efter kl. 13:30 bør morgendagens priser også være kommet.",
+    st_h_house: "Husets måler giver et tal, så vagten og husets kort kan regne med det.",
+    st_h_fuse: "Sikring og faser er sat, og laderen kan ikke trække mere end sikringen.",
+    st_h_startstop: "Starter en bil, der er sat i, venter op til 30 s på at den lader, og stopper den igen. Planen sendes derefter igen.",
     widgets_title: "Widgets",
     widgets_text: "iOS: Tilføj et Home Assistant-widget (Brugerdefineret, Gauge eller Sensorer) og vælg fx sensor.<bil>_summary, sensor.<bil>_status og din bils batteri.",
     saved: "Gemt",
@@ -1862,6 +1912,56 @@ const TEXT = {
     support_busy: "Collecting …",
     support_failed: "The export failed",
     support_also: "The same file is also under Settings → Devices & services → EV Planner → ⋮ → Download diagnostics.",
+    st_title: "Test setup",
+    st_summary: "Check that chargers, cars and prices work",
+    st_hint: "Checks in about 10 seconds that EV Planner can read and control what it needs.",
+    st_run: "Test setup",
+    st_live: "Test start/stop",
+    st_live_ask: "A car that is plugged in and not charging is started and stopped again. Go on?",
+    st_yes: "Yes, test",
+    st_no: "No",
+    st_last: "Last tested {when}",
+    st_auto: "after an update",
+    st_sum_ok: "Everything works",
+    st_sum_warn: "Works, with remarks",
+    st_sum_fail: "Something does not work",
+    st_card_title: "The setup has a problem",
+    st_card_text: "{n} checks failed in the setup test.",
+    st_card_open: "See the test",
+    st_running: "Testing …",
+    st_charger_ok: "{name}: answers",
+    st_charger_none: "{name}: nothing to read or control",
+    st_charger_old: "{name}: not heard from in {hours} h",
+    st_charger_fail: "{name}: {missing} missing, {silent} not answering",
+    st_soc_ok: "{name}: SoC {soc} %",
+    st_soc_manual: "{name}: no SoC sensor (manual)",
+    st_soc_old: "{name}: SoC is {hours} h old",
+    st_soc_fail: "{name}: SoC missing or not a number",
+    st_limit_ok: "{name}: the limit can be set",
+    st_limit_ro: "{name}: the limit can only be read",
+    st_limit_fail: "{name}: the limit is missing",
+    st_prices_ok: "Prices for today",
+    st_prices_ok2: "Prices for today and tomorrow",
+    st_prices_tomorrow: "No prices for tomorrow yet",
+    st_prices_today: "No prices for today",
+    st_prices_missing: "The price sensor is missing",
+    st_house_ok: "The house meter gives numbers",
+    st_house_fail: "{count} of {of} meters give no number",
+    st_fuse_ok: "Fuse {fuse} A, {phases} phases",
+    st_fuse_over: "A charger can draw {amps} A – the fuse is {fuse} A",
+    st_startstop_ok: "{name}: started and stopped",
+    st_startstop_cmd: "{name}: could not be started",
+    st_startstop_none: "{name}: did not start charging",
+    st_startstop_nocar: "No car is plugged in without charging",
+    st_timeout: "Did not answer in time",
+    st_error: "Error during the check",
+    st_h_charger: "The charger's entities exist and answer. If they do not, EV Planner cannot see or control charging.",
+    st_h_soc: "The car's battery level is a number and less than 12 hours old. An old number gives a wrong plan.",
+    st_h_limit: "The car's charge limit is a number EV Planner can set, so a trip can get more than the everyday limit.",
+    st_h_prices: "There are prices for today. After 13:30 tomorrow's prices should be out too.",
+    st_h_house: "The house meter gives a number, so the guard and the house card can count on it.",
+    st_h_fuse: "The fuse and phases are set, and the charger cannot draw more than the fuse.",
+    st_h_startstop: "Starts a car that is plugged in, waits up to 30 s for it to charge, and stops it again. The plan is then sent again.",
     widgets_title: "Widgets",
     widgets_text: "iOS: Add a Home Assistant widget (Custom, Gauge or Sensors) and pick e.g. sensor.<car>_summary, sensor.<car>_status and your car's battery.",
     saved: "Saved",
@@ -2821,6 +2921,7 @@ const ICONS = {
   copy: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="11" height="12" rx="2"/><path d="M5 15V5a1 1 0 0 1 1-1h9"/></svg>',
   share: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M8 8l4-4 4 4M5 13v6h14v-6"/></svg>',
   download: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M8 11l4 4 4-4M5 13v6h14v-6"/></svg>',
+  check: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>',
   close: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>',
   grid: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 8 21M12 3l4 18M7 8h10M6 13h12M9.5 21h5"/></svg>',
   home: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11 12 4.5 20 11"/><path d="M6.5 9.5V19h11V9.5"/><path d="M12.6 11.5 10.5 15h3l-2.1 3.5"/></svg>',
@@ -12597,6 +12698,92 @@ class EvPlannerPanel extends HTMLElement {
     };
   }
 
+  /* Test opsætning (administrators): EV Planner's checks of its own setup, each ✓, ⚠ or ✗ with one line and a "?". */
+  _selftestTile() {
+    const st = this._state?.selftest || null;
+    const running = !!(this._stBusy || st?.running);
+    const keys = ["charger", "soc", "limit", "prices", "house", "fuse", ...(this._stLive ? ["startstop"] : [])];
+    const rows = running ? keys.map((key) => ({ key, state: "run", vars: {} })) : st?.checks || [];
+    const when = st?.at ? this._stWhen(st.at) : "";
+    const summary = running ? this._t("st_running") : st?.state ? `${this._t(`st_sum_${st.state}`)} · ${when}` : this._t("st_summary");
+    const list = rows.map((row, i) => this._stRow(row, i)).join("");
+    return {
+      icon: "check",
+      title: this._t("st_title"),
+      summary,
+      body: `<p class="hint">${esc(this._t("st_hint"))}</p>
+        <div class="st-btns"><button class="btn" data-act="st-run" data-f="st-run"${running ? " disabled" : ""}>${ICONS.check || ""}<span>${esc(this._t(running ? "st_running" : "st_run"))}</span></button>
+        <button class="btn ghost" data-act="st-live" data-f="st-live"${running ? " disabled" : ""}><span>${esc(this._t("st_live"))}</span></button></div>
+        ${this._stConfirm && !running ? `<div class="st-confirm" role="alertdialog"><span>${esc(this._t("st_live_ask"))}</span><div class="st-btns"><button class="btn small" data-act="st-live-yes" data-f="st-live-yes">${esc(this._t("st_yes"))}</button><button class="btn ghost small" data-act="st-live-no" data-f="st-live-no">${esc(this._t("st_no"))}</button></div></div>` : ""}
+        ${list ? `<ul class="st-list">${list}</ul>` : ""}
+        ${st?.at && !running ? `<p class="hint">${esc(this._t("st_last", { when }))}${st.auto ? ` · ${esc(this._t("st_auto"))}` : ""}</p>` : ""}`,
+    };
+  }
+
+  _stWhen(iso) {
+    const at = ZD(iso);
+    if (Number.isNaN(at.getTime())) return "";
+    const pad = (n) => String(n).padStart(2, "0");
+    const today = ZD().toDateString() === at.toDateString();
+    return `${today ? "" : `${at.getDate()}/${at.getMonth() + 1} `}${pad(at.getHours())}:${pad(at.getMinutes())}`;
+  }
+
+  /* One check's line, from its key, how it went and its figures. */
+  _stLine(row) {
+    const v = { ...(row.vars || {}), name: row.name || "" };
+    const t = (key) => this._t(key, v);
+    if (v.why === "timeout") return `${row.name ? `${row.name}: ` : ""}${this._t("st_timeout")}`;
+    if (v.why === "error") return `${row.name ? `${row.name}: ` : ""}${this._t("st_error")}`;
+    switch (row.key) {
+      case "charger":
+        return row.state === "fail" ? t("st_charger_fail") : v.why === "none" ? t("st_charger_none") : row.state === "warn" ? t("st_charger_old") : t("st_charger_ok");
+      case "soc":
+        return row.state === "fail" ? t("st_soc_fail") : v.why === "manual" ? t("st_soc_manual") : row.state === "warn" ? t("st_soc_old") : t("st_soc_ok");
+      case "limit":
+        return row.state === "fail" ? t("st_limit_fail") : row.state === "warn" ? t("st_limit_ro") : t("st_limit_ok");
+      case "prices":
+        if (v.why === "missing") return t("st_prices_missing");
+        if (v.why === "no_today") return t("st_prices_today");
+        if (v.why === "no_tomorrow") return t("st_prices_tomorrow");
+        return t(v.tomorrow ? "st_prices_ok2" : "st_prices_ok");
+      case "house":
+        return row.state === "fail" ? t("st_house_fail") : t("st_house_ok");
+      case "fuse":
+        return row.state === "warn" ? t("st_fuse_over") : t("st_fuse_ok");
+      case "startstop":
+        if (v.why === "no_car") return t("st_startstop_nocar");
+        if (v.why === "command") return t("st_startstop_cmd");
+        return row.state === "fail" ? t("st_startstop_none") : t("st_startstop_ok");
+      default:
+        return row.key;
+    }
+  }
+
+  _stRow(row, i) {
+    const mark = { ok: "✓", warn: "!", fail: "✕", run: "" }[row.state] ?? "";
+    const label = row.state === "run" ? this._t(`st_h_${row.key}`).split(".")[0] : this._stLine(row);
+    const help = `st-${i}`;
+    return `<li class="st-row st-${esc(row.state)}"><span class="st-mark" aria-hidden="true">${mark}</span><span class="st-text">${esc(row.state === "run" ? this._t("st_running") : label)}</span>${row.state === "run" ? "" : this._helpButton(help, label)}${row.state === "run" ? "" : this._helpBubble(help, this._t(`st_h_${row.key}`))}</li>`;
+  }
+
+  async _stRun(live) {
+    if (this._stBusy || !this._state?.entry_id) return;
+    this._stBusy = true;
+    this._stLive = live;
+    this._stConfirm = false;
+    this._render();
+    try {
+      // Not sent twice on a lost connection: the live test starts and stops a car.
+      const result = await this._hass.callWS({ type: "ev_household_planner/selftest", entry_id: this._state.entry_id, live });
+      if (result && this._state) this._state.selftest = { ...result, running: false };
+    } catch (err) {
+      this._showError(err);
+    } finally {
+      this._stBusy = false;
+      this._render();
+    }
+  }
+
   _insightHome() {
     const zone = this._hass?.states?.["zone.home"]?.attributes, config = this._hass?.config || {};
     const lat = Number(zone?.latitude ?? config.latitude), lon = Number(zone?.longitude ?? config.longitude);
@@ -12687,6 +12874,7 @@ class EvPlannerPanel extends HTMLElement {
         ${this._ruleRow({ icon: "history", title: this._t("widgets_refresh"), hint: this._t("widgets_refresh_hint"), off: !settings.update_widgets, control: `<button class="switch" role="switch" data-act="hh-toggle" data-key="update_widgets" data-f="hh-update_widgets" aria-checked="${Boolean(settings.update_widgets)}" aria-label="${esc(this._t("widgets_refresh"))}"><i></i></button>` })}`,
       },
       insight: this._insightTile(settings),
+      ...(this._hass?.user?.is_admin ? { selftest: this._selftestTile() } : {}),
       support: {
         icon: "download",
         title: this._t("support_title"),
@@ -13434,6 +13622,24 @@ class EvPlannerPanel extends HTMLElement {
       }
       case "support-export":
         this._exportSupport();
+        break;
+      case "st-run":
+        this._stRun(false);
+        break;
+      case "st-live":
+        this._stConfirm = true;
+        this._render();
+        break;
+      case "st-live-yes":
+        this._stRun(true);
+        break;
+      case "st-live-no":
+        this._stConfirm = false;
+        this._render();
+        break;
+      case "st-open":
+        if (this._isClassic()) { this._sheet = "selftest"; this._setTab("settings"); }
+        else this._xSetOpen("selftest", button);
         break;
       case "x-scene-edit": {
         this._xSceneEdit = !this._xSceneEdit;
@@ -14830,7 +15036,7 @@ Object.assign(EvPlannerPanel.prototype, {
       return `${this._xFrontTop()}<div class="x-wrap x-front">${setup || `<section class="x-card x-empty">${MARK}<h2>${this._t("no_cars_title")}</h2><p>${this._t("no_cars_text")}</p></section>`}</div>`;
     }
     const day = this._xWheelCard("cars");
-    return `${this._xFrontTop()}<div class="x-wrap x-front">${this._setupHtml()}${this._xIssueCard()}${day ? `<div class="x-lift">${day}</div>` : ""}${this._xFrontDeps()}${this._xFrontTiles()}</div>`;
+    return `${this._xFrontTop()}<div class="x-wrap x-front">${this._setupHtml()}${this._xIssueCard()}${this._xSelfTestCard()}${day ? `<div class="x-lift">${day}</div>` : ""}${this._xFrontDeps()}${this._xFrontTiles()}</div>`;
   },
 
   /* The next departures of all the cars, as tiles: day, time, car and the level it leaves with. */
@@ -15519,6 +15725,15 @@ Object.assign(EvPlannerPanel.prototype, {
       : setup ? "" : `<section class="x-card x-empty">${MARK}<h2>${this._t("no_cars_title")}</h2><p>${this._t("no_cars_text")}</p>
           <a class="x-btn primary" href="/config/integrations/integration/ev_household_planner" target="_top">${ICONS.plus}<span>${this._t("add_car")}</span></a></section>`;
     return `${this._xSmallTop({ title: this._t("tab_cars"), line: this._xLine().split("\n").slice(1).join("\n") })}<div class="x-wrap x-cars">${cars.length ? this._xArtCars(this._xNight()) : ""}${setup}${body}</div>`;
+  },
+
+  /* The setup test found something that does not work (administrators): one card, to the test. */
+  _xSelfTestCard() {
+    const st = this._state?.selftest;
+    if (!this._hass?.user?.is_admin || !st || st.running || st.state !== "fail") return "";
+    const n = (st.checks || []).filter((row) => row.state === "fail").length;
+    return `<div class="x-issue" role="status">${xi(XD.warn, { sw: 2.2 })}<div><b>${esc(this._t("st_card_title"))}</b><span>${esc(this._t("st_card_text", { n }))}</span>
+      <div class="x-btns"><button class="x-btn warn" data-act="st-open" data-f="st-open">${esc(this._t("st_card_open"))}</button></div></div></div>`;
   },
 
   /* A problem at the top: a charger that does not answer, or a plan that cannot reach its target. */
@@ -17495,6 +17710,21 @@ code { font-size: 13px; background: color-mix(in srgb, var(--evp-ink) 6%, transp
 .help-q { display: inline-grid; place-items: center; width: 20px; height: 20px; margin-left: 6px; border-radius: 50%; border: 1px solid var(--evp-line); background: none; color: var(--evp-soft); font: 700 12px/1 inherit; cursor: pointer; vertical-align: 1px; padding: 0; }
 .help-q.on, .help-q:hover { background: color-mix(in srgb, var(--evp-a) 16%, transparent); color: var(--evp-ink); border-color: transparent; }
 .help-q:focus-visible { outline: 2px solid var(--evp-accent); outline-offset: 2px; }
+.st-btns { display: flex; gap: 8px; flex-wrap: wrap; }
+.st-confirm { display: grid; gap: 8px; margin-top: 10px; padding: 12px 14px; border-radius: 14px; background: color-mix(in srgb, var(--evp-accent) 9%, transparent); font-size: 13.5px; }
+.st-list { list-style: none; margin: 14px 0 4px; padding: 0; display: grid; gap: 2px; }
+.st-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 8px 2px; border-top: 1px solid var(--evp-line); font-size: 14px; }
+.st-row:first-child { border-top: 0; }
+.st-row .st-text { flex: 1 1 0; min-width: 0; }
+.st-row .help-pop { flex-basis: 100%; margin: 0 0 0 32px; }
+.st-mark { display: inline-grid; place-items: center; flex: none; width: 22px; height: 22px; border-radius: 50%; font: 800 12px/1 inherit; color: #fff; }
+.st-ok .st-mark { background: var(--evp-good); }
+.st-warn .st-mark { background: #E0A030; }
+.st-fail .st-mark { background: var(--evp-bad); }
+.st-run .st-mark { border: 2.5px solid var(--evp-line); border-top-color: var(--evp-accent); animation: st-spin .8s linear infinite; }
+.st-run .st-text { color: var(--evp-soft); }
+@keyframes st-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .st-run .st-mark { animation: none; } }
 .help-pop { display: block; margin-top: 6px; padding: 9px 12px; border-radius: 12px; background: color-mix(in srgb, var(--evp-a) 9%, transparent); color: var(--evp-ink); font-size: 13px; line-height: 1.45; animation: fade .15s; }
 .place-card > .help-pop { margin: -4px 0 0; }
 .house-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }

@@ -1,0 +1,415 @@
+"""Test your setup: a handful of checks that say in ten seconds whether EV Planner can do its job.
+
+Each check reads what EV Planner reads (the chargers, the cars' battery and limit, the prices, the
+house's meter, the fuse) and says ok, warn or fail with one line. The live check starts and stops a
+car that is plugged in and not charging, to see that it answers, and always puts it back.
+
+The test runs from Admin, and by itself (without the live part) two minutes after Home Assistant
+starts with a new version of EV Planner, or the first time. A failed check makes a repair issue; the
+result is kept, shown in the app and put in the support file.
+"""
+
+from __future__ import annotations
+
+import asyncio
+from collections.abc import Awaitable, Callable
+from datetime import datetime, timedelta
+import logging
+from typing import TYPE_CHECKING, Any
+
+from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
+from homeassistant.core import CALLBACK_TYPE, HomeAssistant, State, callback
+from homeassistant.helpers import issue_registry as ir
+from homeassistant.helpers.event import async_call_later
+from homeassistant.helpers.storage import Store
+from homeassistant.loader import async_get_integration
+from homeassistant.util import dt as dt_util
+
+from .const import CONF_CURRENT_ENTITY, DOMAIN
+
+if TYPE_CHECKING:
+    from .household import Household
+
+_LOGGER = logging.getLogger(__name__)
+
+OK = "ok"
+WARN = "warn"
+FAIL = "fail"
+
+STORAGE_KEY = f"{DOMAIN}.{{entry_id}}.selftest"
+ISSUE_SELFTEST = "selftest_failed"
+CHECK_TIMEOUT = 3.0
+LIVE_WAIT = 30.0
+AUTO_DELAY = 120.0
+SOC_OLD = timedelta(hours=12)
+CHARGER_SILENT = timedelta(hours=24)
+# After this the next day's prices should be out (Nord Pool publishes about 13:00).
+TOMORROW_AFTER = (13, 30)
+CHECK_KEYS = ("charger", "soc", "limit", "prices", "house", "fuse", "startstop")
+
+Check = dict[str, Any]
+
+
+def check(key: str, state: str, name: str | None = None, **values: Any) -> Check:
+    """One row of the result: what was checked (and for which car or charger), how it went, and its figures."""
+    return {"key": key, "state": state, "name": name, "vars": {k: v for k, v in values.items() if v is not None}}
+
+
+def _seen(state: State) -> datetime:
+    """When the entity was last heard from: a report of the same value counts too."""
+    reported = getattr(state, "last_reported", None)
+    return max(state.last_updated, reported) if isinstance(reported, datetime) else state.last_updated
+
+
+def _number(state: State | None) -> float | None:
+    if state is None or state.state in (STATE_UNKNOWN, STATE_UNAVAILABLE):
+        return None
+    try:
+        return float(state.state)
+    except (TypeError, ValueError):
+        return None
+
+
+def check_chargers(household: Household, now: datetime) -> list[Check]:
+    """Every charger: the entities it was set up with exist, answer, and have been heard from lately."""
+    hass = household.hass
+    out = []
+    for charger in household.chargers.values():
+        entities = [
+            entity
+            for entity in (
+                charger.switch_entity,
+                charger.connected_entity,
+                charger.power_entity,
+                charger.energy_entity,
+                charger.config.get(CONF_CURRENT_ENTITY),
+            )
+            if entity
+        ]
+        if not entities:
+            out.append(check("charger", WARN, charger.name, missing=0, why="none"))
+            continue
+        states = [hass.states.get(entity) for entity in entities]
+        missing = sum(1 for state in states if state is None)
+        silent = sum(1 for state in states if state is not None and state.state == STATE_UNAVAILABLE)
+        if missing or silent:
+            out.append(check("charger", FAIL, charger.name, missing=missing, silent=silent, count=len(entities)))
+            continue
+        newest = max(_seen(state) for state in states if state is not None)
+        hours = (now - newest).total_seconds() / 3600
+        out.append(
+            check(
+                "charger",
+                WARN if hours > CHARGER_SILENT.total_seconds() / 3600 else OK,
+                charger.name,
+                hours=round(hours),
+            )
+        )
+    return out
+
+
+def check_soc(household: Household, now: datetime) -> list[Check]:
+    """Every car: its battery level is a number, and not old."""
+    out = []
+    for vehicle in household.vehicles.values():
+        if not vehicle.soc_entity:
+            out.append(check("soc", WARN, vehicle.name, why="manual"))
+            continue
+        state = household.hass.states.get(vehicle.soc_entity)
+        value = _number(state)
+        if state is None or value is None:
+            out.append(check("soc", FAIL, vehicle.name, why="missing" if state is None else "not_number"))
+            continue
+        hours = (now - _seen(state)).total_seconds() / 3600
+        out.append(
+            check(
+                "soc",
+                WARN if hours > SOC_OLD.total_seconds() / 3600 else OK,
+                vehicle.name,
+                soc=round(value),
+                hours=round(hours),
+            )
+        )
+    return out
+
+
+def check_limit(household: Household, now: datetime) -> list[Check]:
+    """Every car with a charge limit: EV Planner can set it (a number), or only read it."""
+    out = []
+    for vehicle in household.vehicles.values():
+        entity = vehicle.target_entity
+        if not entity:
+            continue
+        state = household.hass.states.get(entity)
+        if state is None or state.state == STATE_UNAVAILABLE:
+            out.append(check("limit", FAIL, vehicle.name, why="missing" if state is None else "unavailable"))
+        elif entity.split(".", 1)[0] in ("number", "input_number"):
+            out.append(check("limit", OK, vehicle.name, limit=_number(state)))
+        else:
+            out.append(check("limit", WARN, vehicle.name, why="read_only"))
+    return out
+
+
+def check_prices(household: Household, now: datetime) -> list[Check]:
+    """There are prices for today, and after 13:30 for tomorrow too."""
+    local = dt_util.as_local(now)
+    slots = household.price_slots(now)
+    today = [slot for slot in slots if dt_util.as_local(slot.start).date() == local.date() and not slot.forecast]
+    tomorrow = local.date() + timedelta(days=1)
+    has_tomorrow = any(dt_util.as_local(slot.start).date() == tomorrow and not slot.forecast for slot in slots)
+    if household.hass.states.get(household.price_entity) is None:
+        return [check("prices", FAIL, why="missing")]
+    if not today:
+        return [check("prices", FAIL, why="no_today")]
+    if (local.hour, local.minute) >= TOMORROW_AFTER and not has_tomorrow:
+        return [check("prices", WARN, why="no_tomorrow", hours=len(today))]
+    return [check("prices", OK, hours=len(today) + (24 if has_tomorrow else 0), tomorrow=has_tomorrow)]
+
+
+def check_house(household: Household, now: datetime) -> list[Check]:
+    """The house's meter gives a number (only when one is set up: the supply's meters, the Energy dashboard's grid)."""
+    entities: list[str] = []
+    for supply in household.supplies.values():
+        entities.extend(supply.meters)
+    grid = household.home.grid_power_entity
+    if grid:
+        entities.append(grid)
+    entities = list(dict.fromkeys(entities))
+    if not entities:
+        return []
+    bad = [entity for entity in entities if _number(household.hass.states.get(entity)) is None]
+    if bad:
+        return [check("house", FAIL, count=len(bad), of=len(entities))]
+    return [check("house", OK, count=len(entities))]
+
+
+def check_fuse(household: Household, now: datetime) -> list[Check]:
+    """A place with a fuse set: its phases are set, and no charger can draw more than the fuse."""
+    out = []
+    for supply in household.supplies.values():
+        if not supply.active:
+            continue
+        name = supply.site.name if supply.site is not None else None
+        over = []
+        for vehicle in supply.cars():
+            entity = supply.current_entity(vehicle)
+            state = household.hass.states.get(entity) if entity else None
+            top = state.attributes.get("max") if state is not None else None
+            if isinstance(top, int | float) and top > supply.limit:
+                over.append(round(float(top)))
+        if over:
+            out.append(check("fuse", WARN, name, fuse=round(supply.limit), amps=max(over)))
+        else:
+            out.append(check("fuse", OK, name, fuse=round(supply.limit), phases=supply.phases))
+    return out
+
+
+CHECKS: tuple[Callable[[Household, datetime], list[Check]], ...] = (
+    check_chargers,
+    check_soc,
+    check_limit,
+    check_prices,
+    check_house,
+    check_fuse,
+)
+
+
+async def _async_one(run: Callable[[], Awaitable[list[Check]]], key: str, timeout: float) -> list[Check]:
+    try:
+        async with asyncio.timeout(timeout):
+            return await run()
+    except TimeoutError:
+        return [check(key, FAIL, why="timeout")]
+    except Exception as err:  # a check must never stop the others
+        _LOGGER.debug("Self-test %s failed: %s", key, err, exc_info=True)
+        return [check(key, FAIL, why="error", error=type(err).__name__)]
+
+
+def _drawing(household: Household, vehicle: Any) -> bool:
+    """The car's charger shows power: the car charges, whatever the car itself says yet."""
+    charger = household.chargers.get(vehicle.charger_id) if vehicle.charger_id else None
+    entity = charger.power_entity if charger is not None else None
+    value = _number(household.hass.states.get(entity)) if entity else None
+    return value is not None and value > 0.2
+
+
+async def async_start_stop(
+    household: Household,
+    now: datetime,
+    wait: float = LIVE_WAIT,
+    sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+) -> list[Check]:
+    """A car that is plugged in and not charging: started, watched until it charges, and stopped again.
+
+    What EV Planner decided for the car is always sent again afterwards, also when the test fails.
+    """
+    out = []
+    for vehicle in household.vehicles.values():
+        if vehicle.connected is not True or vehicle.charging:
+            continue
+        sources = household.control_sources(vehicle)
+        if not sources:
+            continue
+        _kind, entity = sources[0]
+        household.events.add(now, "selftest", vehicle=vehicle.name, result="start/stop")
+        try:
+            error = await household._async_switch(entity, True, name=vehicle.name, soc=vehicle.current_soc)
+            if error is not None:
+                out.append(check("startstop", FAIL, vehicle.name, why="command", error=error))
+                continue
+            started = False
+            for _second in range(max(1, round(wait))):
+                await sleep(1)
+                if vehicle.charging or _drawing(household, vehicle):
+                    started = True
+                    break
+            out.append(
+                check(
+                    "startstop",
+                    OK if started else FAIL,
+                    vehicle.name,
+                    why=None if started else "no_charge",
+                    seconds=round(wait),
+                )
+            )
+        finally:
+            await household._async_switch(entity, False, name=vehicle.name, soc=vehicle.current_soc)
+            await household.async_recalculate(force=True)
+        break  # one car is enough
+    if not out:
+        out.append(check("startstop", WARN, why="no_car"))
+    return out
+
+
+async def async_run(household: Household, *, live: bool = False, now: datetime | None = None) -> list[Check]:
+    """All checks at once, each with its own time limit; the live start/stop only with ``live``."""
+    now = now or dt_util.now()
+
+    def plain(fn: Callable[[Household, datetime], list[Check]]) -> Callable[[], Awaitable[list[Check]]]:
+        async def run() -> list[Check]:
+            return fn(household, now)
+
+        return run
+
+    keys = ("charger", "soc", "limit", "prices", "house", "fuse")
+    jobs = [_async_one(plain(fn), key, CHECK_TIMEOUT) for fn, key in zip(CHECKS, keys, strict=True)]
+    if live:
+        jobs.append(_async_one(lambda: async_start_stop(household, now), "startstop", LIVE_WAIT + 15))
+    results = await asyncio.gather(*jobs)
+    return [row for rows in results for row in rows]
+
+
+def summary(checks: list[Check]) -> str:
+    """The worst of the result: fail, warn or ok."""
+    states = {row["state"] for row in checks}
+    return FAIL if FAIL in states else WARN if WARN in states else OK
+
+
+class SelfTest:
+    """The last result, kept on disk, and the test that runs by itself after an update."""
+
+    def __init__(self, household: Household) -> None:
+        self.household = household
+        self.hass: HomeAssistant = household.hass
+        entry_id = household.config_entry.entry_id
+        self._store: Store[dict[str, Any]] = Store(self.hass, 1, STORAGE_KEY.format(entry_id=entry_id))
+        self.last: dict[str, Any] | None = None
+        self.version: str | None = None
+        self.running = False
+        self._timer: CALLBACK_TYPE | None = None
+
+    async def async_load(self) -> None:
+        try:
+            stored = await self._store.async_load()
+        except Exception:
+            stored = None
+        if isinstance(stored, dict):
+            self.last = stored.get("last") if isinstance(stored.get("last"), dict) else None
+            self.version = stored.get("version")
+
+    async def async_remove(self) -> None:
+        await self._store.async_remove()
+
+    @callback
+    def async_schedule_auto(self) -> None:
+        """After an update (or the first time): the test without its live part, two minutes after the start."""
+        self.hass.async_create_task(self._async_maybe_schedule(), f"{DOMAIN} self-test")
+
+    async def _async_maybe_schedule(self) -> None:
+        version = await self._async_version()
+        if version is not None and version == self.version and self.last is not None:
+            return
+
+        @callback
+        def later(_now: datetime) -> None:
+            self._timer = None
+            self.hass.async_create_task(self.async_run(live=False, auto=True), f"{DOMAIN} self-test")
+
+        self._timer = async_call_later(self.hass, AUTO_DELAY, later)
+
+    @callback
+    def async_stop(self) -> None:
+        if self._timer is not None:
+            self._timer()
+            self._timer = None
+
+    async def _async_version(self) -> str | None:
+        try:
+            return str((await async_get_integration(self.hass, DOMAIN)).version)
+        except Exception:
+            return None
+
+    async def async_run(self, *, live: bool = False, auto: bool = False) -> dict[str, Any]:
+        """Run the test, keep the result, and make (or clear) the repair issue."""
+        if self.running:
+            return self.last or {}
+        self.running = True
+        self.household.async_update_listeners()
+        try:
+            now = dt_util.now()
+            checks = await async_run(self.household, live=live, now=now)
+        finally:
+            self.running = False
+        result = {
+            "at": dt_util.now().isoformat(),
+            "live": live,
+            "auto": auto,
+            "state": summary(checks),
+            "checks": checks,
+        }
+        self.last = result
+        self.version = await self._async_version()
+        await self._store.async_save({"last": result, "version": self.version})
+        self.household.events.add(
+            now,
+            "selftest",
+            result=f"{result['state']} ({sum(1 for row in checks if row['state'] == OK)}/{len(checks)})",
+        )
+        self._issue(checks)
+        self.household.async_update_listeners()
+        return result
+
+    def _issue(self, checks: list[Check]) -> None:
+        issue_id = f"{ISSUE_SELFTEST}_{self.household.config_entry.entry_id}"
+        failed = [row for row in checks if row["state"] == FAIL]
+        if failed:
+            names = ", ".join(
+                sorted({f"{row['key']}{f' ({row["name"]})' if row.get('name') else ''}" for row in failed})
+            )
+            ir.async_create_issue(
+                self.hass,
+                DOMAIN,
+                issue_id,
+                is_fixable=False,
+                severity=ir.IssueSeverity.WARNING,
+                translation_key=ISSUE_SELFTEST,
+                translation_placeholders={"checks": names},
+            )
+        else:
+            ir.async_delete_issue(self.hass, DOMAIN, issue_id)
+
+    def state(self) -> dict[str, Any] | None:
+        """What the panel shows: the last result, and whether a test runs now."""
+        if self.last is None and not self.running:
+            return None
+        return {**(self.last or {}), "running": self.running}
