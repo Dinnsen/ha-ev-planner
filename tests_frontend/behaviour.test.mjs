@@ -2033,3 +2033,46 @@ test("Få hjælp from the profile menu: a line, the package with its code, what 
     assert.match(await read(".hp-pre"), /It does not charge/);
   });
 });
+
+test("Få hjælp sends by itself when it is set up, with the full log when ticked, and shows the answers (2.5.0b79)", async () => {
+  const state = fixture("two-cars");
+  state.config = { ...state.config, help_send: true };
+  await withPanel(state, { size: PHONE }, async ({ page, tap, read, calls, waitForCall }) => {
+    await page.evaluate(() => {
+      window.harness.helpSent = [{ reference: "EVP-AAAA", at: "2026-11-20T10:00:00Z", state: "open", replies: [{ at: "2026-11-21T08:00:00Z", text: "Try a new cable" }], new: 1 }];
+      window.harness.panel._xSetOpen("help");
+    });
+    await waitForCall("help_replies");
+    await page.waitForFunction(() => window.harness.panel.shadowRoot.querySelector(".hp-item.new .hp-reply"));
+    assert.match(await read(".hp-item .hp-reply"), /Try a new cable/);
+    await tap("#help-full");
+    await tap('[data-act="help-make"]');
+    await waitForCall("help_bundle");
+    assert.equal((await calls("help_bundle"))[0].full_log, true);
+    await page.waitForFunction(() => window.harness.panel.shadowRoot.querySelector('[data-act="help-send"]'));
+    await tap('[data-act="help-send"]');
+    await waitForCall("help_send");
+    const sent = (await calls("help_send"))[0];
+    assert.equal(sent.reference, "EVP-7K3Q");
+    assert.equal(sent.full_log, true);
+    await page.waitForFunction(() => window.harness.panel.shadowRoot.querySelector(".hp-done"));
+    assert.match(await read(".hp-done"), /EVP-7K3Q/);
+  });
+});
+
+test("the 3D car turns without going to the next page; the name is on one line (2.5.0b79)", async () => {
+  await withPanel("two-cars", { size: PHONE }, async ({ page, tap }) => {
+    await tap('.tabs button[data-tab="cars"]');
+    await tap('[data-act="open-car"][data-id="tesla_model_y"]');
+    await page.waitForFunction(() => window.harness.panel.shadowRoot.querySelector(".x-car3d"));
+    const h1 = await page.evaluate(() => { const el = window.harness.panel.shadowRoot.querySelector(".x-top.small.sub .x-title h1"); return [el.scrollWidth <= el.clientWidth + 1, getComputedStyle(el).whiteSpace]; });
+    assert.deepEqual(h1, [true, "nowrap"]);
+    const box = await page.evaluate(() => { const r = window.harness.panel.shadowRoot.querySelector(".x-car3d").getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
+    await page.mouse.move(box.x + 80, box.y);
+    await page.mouse.down();
+    await page.mouse.move(box.x - 120, box.y, { steps: 8 });
+    await page.mouse.up();
+    await page.waitForTimeout(400);
+    assert.equal(await page.evaluate(() => window.harness.panel._carId), "tesla_model_y");
+  });
+});

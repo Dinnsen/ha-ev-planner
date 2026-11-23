@@ -1208,6 +1208,15 @@
     },
     "finding_no_undo": {
       "message": "The fix can no longer be undone."
+    },
+    "help_not_set_up": {
+      "message": "Sending is not set up yet. Share the package or open an issue on GitHub instead."
+    },
+    "help_too_many": {
+      "message": "Too many packages this hour. Try again later."
+    },
+    "help_send_failed": {
+      "message": "The package could not be sent: {error}"
     }
   },
   "issues": {

@@ -322,6 +322,7 @@ const TEXT = {
     prof_support: "Supportfil",
     prof_help: "Få hjælp",
     hp_title: "Få hjælp",
+    x_ins_settings: "Insight-indstillinger",
     hp_summary: "Skriv hvad der er galt, og send en pakke til udvikleren",
     hp_what: "Hvad er der galt?",
     hp_help: "Der laves en lille pakke med de sidste 48 timer og versionerne. Navne på biler, ladere, steder og personer, e-mails, telefonnumre og placering er taget ud, og entiteter er erstattet af korte koder. Intet sendes af sig selv: du ser pakken og vælger selv at dele den eller oprette en sag på GitHub. En sag på GitHub er offentlig.",
@@ -336,6 +337,18 @@ const TEXT = {
     hp_see: "Se hvad der sendes",
     hp_hide: "Skjul pakken",
     hp_full: "Hent den fulde supportfil",
+    hp_full_log: "Fuld log med",
+    hp_full_log_help: "Hele loggen og en uges hændelser kommer med (beslutninger, kommandoer, vagten, beskeder). Stadig uden navne, e-mails, numre og placering.",
+    hp_send: "Send",
+    hp_sending: "Sender …",
+    hp_sent_ok: "Sendt",
+    hp_sent_hint: "Svaret kommer her, når udvikleren har skrevet.",
+    hp_again: "Skriv en ny",
+    hp_sent: "Dine henvendelser",
+    hp_open: "Åben",
+    hp_closed: "Løst",
+    hp_unknown: "…",
+    hp_no_reply: "Intet svar endnu.",
     prof_houseday: "Husets døgn",
     tn_title: "I aften",
     q_open: "Hurtigt",
@@ -1365,6 +1378,7 @@ const TEXT = {
     prof_support: "Support file",
     prof_help: "Get help",
     hp_title: "Get help",
+    x_ins_settings: "Insight settings",
     hp_summary: "Say what is wrong, and send a package to the developer",
     hp_what: "What is wrong?",
     hp_help: "A small package is made with the last 48 hours and the versions. Names of cars, chargers, places and people, e-mails, phone numbers and location are taken out, and entities are replaced by short codes. Nothing is sent by itself: you see the package and choose to share it or open an issue on GitHub. An issue on GitHub is public.",
@@ -1379,6 +1393,18 @@ const TEXT = {
     hp_see: "See what is sent",
     hp_hide: "Hide the package",
     hp_full: "Download the full support file",
+    hp_full_log: "Include the full log",
+    hp_full_log_help: "The whole log and a week of events go with it (decisions, commands, the guard, messages). Still without names, e-mails, numbers and location.",
+    hp_send: "Send",
+    hp_sending: "Sending …",
+    hp_sent_ok: "Sent",
+    hp_sent_hint: "The answer comes here when the developer has written.",
+    hp_again: "Write a new one",
+    hp_sent: "Your questions",
+    hp_open: "Open",
+    hp_closed: "Solved",
+    hp_unknown: "…",
+    hp_no_reply: "No answer yet.",
     prof_houseday: "The house's day",
     tn_title: "Tonight",
     q_open: "Quick",
@@ -7453,11 +7479,12 @@ class EvPlannerPanel extends HTMLElement {
     const app = this.shadowRoot.querySelector(".app");
     const content = this.shadowRoot.querySelector(".content");
     let g = null;
-    // What takes a finger itself: the dial, the battery's handles, the price curve, sliders, the house while it is edited.
+    // What takes a finger itself: the dial, the battery's handles, the price curve, sliders, the house while it is edited,
+    // and the car in 3D (2.5.0b79: turning it went on to the next car's page).
     const busy = (el) => {
       for (let node = el; node && node !== app; node = node.parentNode || node.host) {
         if (node.nodeType !== 1) continue;
-        if (node.onpointerdown || node.matches("input, select, textarea, [role=slider], .handle, .battery .cells, .cabin-temp, .cscene.editing, [data-noswipe]")) return true;
+        if (node.onpointerdown || node.matches("input, select, textarea, [role=slider], .handle, .battery .cells, .cabin-temp, .cscene.editing, .x-car3d, [data-noswipe]")) return true;
       }
       return false;
     };
@@ -12842,11 +12869,27 @@ class EvPlannerPanel extends HTMLElement {
   _helpTile() {
     const h = this._help || {};
     const r = h.result;
+    const canSend = !!this._state?.config?.help_send;
+    // The packages sent and the answers to them, fetched once each time the sheet is opened (2.5.0b79).
+    if (canSend && !h.repliesAsked && (this._xSetKey || this._sheet) === "help") this._helpReplies();
+    const sentList = (h.sent || []).length
+      ? `<h3 class="sheet-sub">${esc(this._t("hp_sent"))}</h3><div class="hp-sent">${h.sent.map((x) => `<div class="hp-item${x.new ? " new" : ""}"><div class="hp-ihead"><b class="x-num">${esc(x.reference)}</b><small>${esc(new Date(x.at).toLocaleDateString(this._locale, { day: "numeric", month: "short" }))}</small><span class="hp-state ${x.state === "closed" ? "done" : ""}">${esc(this._t(x.state === "closed" ? "hp_closed" : x.state === "open" ? "hp_open" : "hp_unknown"))}</span></div>${(x.replies || []).map((rp) => `<p class="hp-reply">${esc(rp.text)}</p>`).join("") || `<p class="hint">${esc(this._t("hp_no_reply"))}</p>`}</div>`).join("")}</div>`
+      : "";
+    if (h.done) {
+      return {
+        icon: "info",
+        title: this._t("hp_title"),
+        summary: this._t("hp_summary"),
+        body: `<div class="hp-done">${ICONS.check}<b>${esc(this._t("hp_sent_ok"))}</b><span class="x-num">${esc(h.done)}</span><p class="hint">${esc(this._t("hp_sent_hint"))}</p>
+          <button class="btn ghost" data-act="help-again" data-f="help-again">${esc(this._t("hp_again"))}</button></div>${sentList}`,
+      };
+    }
     const shot = h.shot ? `<span class="hp-shot">${ICONS.camera}<span>${esc(h.shot.name)}</span><button class="btn ghost small" data-act="help-shot-off" aria-label="${esc(this._t("close"))}">${ICONS.close}</button></span>` : "";
     const done = r
       ? `<div class="hp-code"><small>${esc(this._t("hp_code"))}</small><b>${esc(r.reference)}</b>${this._helpButton("hp-code", this._t("hp_code"))}</div>${this._helpBubble("hp-code", this._t("hp_code_help"))}
         <div class="hp-acts">
-          <button class="btn" data-act="help-share" data-f="help-share">${ICONS.share}<span>${esc(this._t(navigator.share ? "hp_share" : "hp_download"))}</span></button>
+          ${canSend ? `<button class="btn" data-act="help-send" data-f="help-send"${h.sending ? " disabled" : ""}>${ICONS.post}<span>${esc(this._t(h.sending ? "hp_sending" : "hp_send"))}</span></button>` : ""}
+          <button class="btn${canSend ? " ghost" : ""}" data-act="help-share" data-f="help-share">${ICONS.share}<span>${esc(this._t(navigator.share ? "hp_share" : "hp_download"))}</span></button>
           <a class="btn ghost" data-act="help-github" href="${esc(r.issue_url)}" target="_blank" rel="noopener">${ICONS.post}<span>${esc(this._t("hp_github"))}</span></a>
         </div>
         <button class="link-btn" data-act="help-show" aria-expanded="${!!h.show}">${esc(this._t(h.show ? "hp_hide" : "hp_see"))}</button>
@@ -12860,7 +12903,10 @@ class EvPlannerPanel extends HTMLElement {
           <textarea id="help-text" rows="4" maxlength="2000" data-f="help-text">${esc(h.message || "")}</textarea></label>
         ${this._helpBubble("hp-what", this._t("hp_help"))}
         <label class="btn ghost small hp-attach">${ICONS.camera}<span>${esc(this._t("hp_attach"))}</span><input id="help-shot" type="file" accept="image/*" hidden></label>${shot}
+        <label class="hp-full"><input id="help-full" type="checkbox"${h.full ? " checked" : ""}><span>${esc(this._t("hp_full_log"))}</span>${this._helpButton("hp-full", this._t("hp_full_log"))}</label>
+        ${this._helpBubble("hp-full", this._t("hp_full_log_help"))}
         ${done}
+        ${sentList}
         <p class="hint"><button class="link-btn" data-act="support-export"${this._exporting ? " disabled" : ""}>${esc(this._t("hp_full"))}</button></p>`,
     };
   }
@@ -12871,13 +12917,61 @@ class EvPlannerPanel extends HTMLElement {
     h.busy = true;
     this._render();
     try {
-      h.result = await this._hass.callWS({ type: "ev_household_planner/help_bundle", entry_id: this._state.entry_id, message: h.message || "" });
+      h.result = await this._hass.callWS({ type: "ev_household_planner/help_bundle", entry_id: this._state.entry_id, message: h.message || "", full_log: !!h.full });
       h.show = false;
     } catch (err) {
       this._showError(err);
     } finally {
       h.busy = false;
       this._render();
+    }
+  }
+
+  /* Send it (phase B): the package the person has seen, with its code, and the screenshot made small. */
+  async _helpSend() {
+    const h = this._help;
+    if (!h?.result || h.sending || !this._state?.entry_id) return;
+    h.sending = true;
+    this._render();
+    try {
+      const image = h.shot ? await this._helpImage(h.shot) : null;
+      const sent = await this._hass.callWS({ type: "ev_household_planner/help_send", entry_id: this._state.entry_id, reference: h.result.reference, message: h.message || "", full_log: !!h.full, ...(image ? { image } : {}) });
+      this._help = { done: sent.reference, sent: h.sent };
+      this._helpReplies(true);
+    } catch (err) {
+      this._showError(err);
+    } finally {
+      if (this._help === h) h.sending = false;
+      this._render();
+    }
+  }
+
+  /* A screenshot at most 1600 px on its longest side, as JPEG: small enough to send. */
+  async _helpImage(file) {
+    try {
+      const bitmap = await createImageBitmap(file);
+      const k = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.round(bitmap.width * k);
+      canvas.height = Math.round(bitmap.height * k);
+      canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      const url = canvas.toDataURL("image/jpeg", 0.8);
+      return { type: "image/jpeg", data: url.slice(url.indexOf(",") + 1) };
+    } catch (_err) {
+      return null; // a picture that cannot be read: the package goes without it
+    }
+  }
+
+  async _helpReplies(again = false) {
+    const h = (this._help = this._help || {});
+    if (!this._state?.entry_id || (h.repliesAsked && !again)) return;
+    h.repliesAsked = true;
+    try {
+      const got = await this._hass.callWS({ type: "ev_household_planner/help_replies", entry_id: this._state.entry_id });
+      (this._help || h).sent = got?.sent || [];
+      this._render();
+    } catch (_err) {
+      /* the answers are a bonus */
     }
   }
 
@@ -13763,6 +13857,13 @@ class EvPlannerPanel extends HTMLElement {
       case "help-make":
         this._helpMake();
         break;
+      case "help-send":
+        this._helpSend();
+        break;
+      case "help-again":
+        this._help = { sent: this._help?.sent, repliesAsked: true };
+        this._render();
+        break;
       case "help-share":
         this._helpShare();
         break;
@@ -14193,6 +14294,13 @@ class EvPlannerPanel extends HTMLElement {
 
   _onChange(ev) {
     const el = ev.target;
+    if (el.id === "help-full") {
+      const h = (this._help = this._help || {});
+      h.full = el.checked;
+      h.result = null; // another package
+      this._render();
+      return;
+    }
     if (el.id === "help-shot") {
       (this._help = this._help || {}).shot = el.files?.[0] || null;
       this._render();
@@ -14655,7 +14763,7 @@ Object.assign(EvPlannerPanel.prototype, {
       ${picture}<div class="x-wash" aria-hidden="true"></div>
       <div class="x-in">
         <div class="x-dock"></div>
-        <div class="x-title">${backBtn}<div class="x-grow"><h1>${esc(title)}</h1>${lines}</div>${tools ? `<div class="x-tools">${tools}</div>` : ""}</div>
+        <div class="x-title">${backBtn}<div class="x-grow"><h1 style="--n:${Math.max(4, String(title).length)}">${esc(title)}</h1>${lines}</div>${tools ? `<div class="x-tools">${tools}</div>` : ""}</div>
       </div>
       <div class="x-tabs x-in"></div>
     </header>`;
@@ -16881,6 +16989,7 @@ Object.assign(EvPlannerPanel.prototype, {
   },
 
   _xSetClose() {
+    if (this._help) this._help.repliesAsked = false;
     const was = this._xSetKey, el = this._xSetEl;
     this._xSetKey = null;
     this._xSetEl = null;
@@ -17344,6 +17453,11 @@ Object.assign(EvPlannerPanel.prototype, {
       const el = ev.target.closest("[data-ins]");
       if (!el) return;
       if (el.dataset.ins === "close") this._xInsightClose();
+      else if (el.dataset.ins === "settings") {
+        // Insight's own settings (when, how careful, the message), as a sheet over the page (2.5.0b79).
+        this._xInsightClose();
+        this._xSetOpen("insight");
+      }
       else if (el.dataset.ins === "toggle") {
         const on = !this._state.settings?.insight_use;
         this._state = { ...this._state, settings: { ...this._state.settings, insight_use: on } };
@@ -17414,6 +17528,7 @@ Object.assign(EvPlannerPanel.prototype, {
           <button class="x-round small" data-ins="close" aria-label="${esc(this._t("close"))}">${xi(XD.close, { w: 16, sw: 2.6 })}</button></div>
         <div class="x-insbody${on ? "" : " dim"}">${body}</div>
         <div class="x-insfoot">${xi("M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v6M12 7.5h.01", { w: 16, sw: 2.2 })}<span>${esc(this._t(on ? "x_ins_foot_on" : "x_ins_foot_off"))}</span></div>
+        <button class="x-btn ghost x-ins-set" data-ins="settings" data-f="ins-settings">${xi(XD.gear, { w: 16, sw: 2.2 })}<span>${esc(this._t("x_ins_settings"))}</span></button>
       </section>`;
   },
 
@@ -18990,7 +19105,13 @@ const THEME_STYLE = `
 .x-top.small.sub .x-title { width: auto; padding: 8px 0 0; gap: 10px; align-items: flex-start; }
 .x-top.small.sub .x-title .x-grow { flex: 1; min-width: 0; max-width: 300px; }
 .x-top.small.sub .x-title h1, :host([look="evp"]) .x-top.small.sub .x-title h1 { font-size: 34px; line-height: 1.02; letter-spacing: -.03em; margin: 0; overflow: hidden; text-overflow: ellipsis; }
-.x-top.small.sub .x-title .x-line { margin-top: 7px; font-size: 13.5px; font-weight: 500; opacity: .86; max-width: 240px; }
+.x-top.small.sub .x-title .x-line { margin-top: 7px; font-size: 13.5px; font-weight: 500; max-width: 300px; }
+/* 2.5.0b79: the name on one line (smaller for a long name), and the line under it on a glass pill, whole, over the car. */
+.x-top.small.sub .x-title .x-grow { container-type: inline-size; }
+.x-top.small.sub .x-title h1, :host([look="evp"]) .x-top.small.sub .x-title h1 { white-space: nowrap; font-size: min(34px, max(18px, calc(100cqw / (var(--n, 10) * .56)))) !important; }
+.x-top.small.sub .x-title .x-line span { display: inline; white-space: normal; overflow: visible; padding: 3px 9px; border-radius: 10px; line-height: 1.7; -webkit-box-decoration-break: clone; box-decoration-break: clone;
+  background: color-mix(in srgb, var(--x-sky0, var(--x-bg)) 62%, transparent); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+.x-top.small.sub .x-title .x-line span:not(:last-child)::after { content: "\A"; white-space: pre; }
 .x-top.small.sub .x-title > .x-round { margin-top: 2px; }
 .x-top.small.sub .x-tools { display: flex; gap: 8px; margin-left: auto; flex: none; }
 .x-top.small.sub .x-tools .x-carphoto { overflow: hidden; padding: 0; }
@@ -19005,7 +19126,7 @@ const THEME_STYLE = `
 @media (min-width: 701px) {
   .x-top.small.sub { height: 380px !important; }
   .x-top.small.sub .x-title { padding-top: 18px; }
-  .x-top.small.sub .x-title h1, :host([look="evp"]) .x-top.small.sub .x-title h1 { font-size: 48px; }
+  .x-top.small.sub .x-title h1, :host([look="evp"]) .x-top.small.sub .x-title h1 { font-size: min(48px, max(20px, calc(100cqw / (var(--n, 10) * .56)))) !important; }
   .x-top.small.sub .x-title .x-line { font-size: 15px; max-width: 380px; }
   .x-top.small.sub .x-title .x-grow { max-width: 560px; }
   .x-top.small.sub .x-wash { background: linear-gradient(180deg, color-mix(in srgb, var(--x-sky0, var(--x-bg)) 80%, transparent) 0, transparent 150px), linear-gradient(90deg, color-mix(in srgb, var(--x-sky0, var(--x-bg)) 72%, transparent) 0, transparent 46%),
@@ -19176,6 +19297,20 @@ const THEME_STYLE = `
 .x-swatch:focus-visible { outline: 2px solid var(--x-acc); outline-offset: 2px; }
 .x-seg.x-lights { margin-top: 10px; }
 .hp-attach { margin: 6px 0; cursor: pointer; }
+.hp-full { display: flex; align-items: center; gap: 8px; margin: 6px 0; font-size: 14px; }
+.hp-full input { width: 18px; height: 18px; accent-color: var(--x-acc, var(--evp-accent)); }
+.hp-done { display: grid; justify-items: center; gap: 6px; text-align: center; padding: 10px 0 4px; }
+.hp-done svg { width: 34px; height: 34px; color: var(--x-acc-ink, var(--evp-accent)); }
+.hp-done .x-num { font-size: 22px; letter-spacing: .08em; font-weight: 800; }
+.hp-sent { display: grid; gap: 8px; }
+.hp-item { padding: 10px 12px; border-radius: 12px; background: var(--x-well, rgba(127,127,127,.1)); }
+.hp-item.new { box-shadow: 0 0 0 1.5px var(--x-acc, var(--evp-accent)); }
+.hp-ihead { display: flex; align-items: baseline; gap: 8px; }
+.hp-ihead small { opacity: .7; }
+.hp-state { margin-left: auto; font-size: 12px; font-weight: 700; opacity: .8; }
+.hp-state.done { color: var(--x-acc-ink, var(--evp-accent)); }
+.hp-reply { margin: 6px 0 0; white-space: pre-wrap; font-size: 14px; }
+.x-insight .x-ins-set { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; margin-top: 12px; }
 .link-btn { background: none; border: 0; padding: 4px 0; color: var(--x-acc-ink, var(--evp-accent, inherit)); font: inherit; font-size: 13px; text-decoration: underline; cursor: pointer; }
 .hp-shot { display: inline-flex; align-items: center; gap: 6px; margin-left: 8px; font-size: 13px; }
 .hp-shot svg { width: 16px; height: 16px; }
@@ -20079,7 +20214,7 @@ button.x-card { font: inherit; text-align: left; cursor: pointer; width: 100%; }
 .x-pfoot b { color: var(--x-ink); }
 .x-pfoot b.hi { color: #ff9a7a; }
 .x-pfoot b.good { color: var(--x-good); }
-.x-wkstrip { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.x-wkstrip { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; margin-bottom: 12px; }
 .x-wk { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; padding: 7px 0; border-radius: 12px; border: 1px solid var(--x-line); background: color-mix(in srgb, var(--x-ink) 3%, transparent); color: var(--x-ink); font: inherit; cursor: pointer; }
 .x-wk small:first-child { font-size: 10.5px; font-weight: 700; color: var(--x-soft); }
 .x-wk b { font-size: 15px; font-family: var(--x-display); }

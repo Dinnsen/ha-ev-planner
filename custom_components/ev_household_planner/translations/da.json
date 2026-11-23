@@ -1208,6 +1208,15 @@
     },
     "finding_no_undo": {
       "message": "Rettelsen kan ikke længere fortrydes."
+    },
+    "help_not_set_up": {
+      "message": "Afsendelse er ikke sat op endnu. Del pakken eller opret en sag på GitHub i stedet."
+    },
+    "help_too_many": {
+      "message": "For mange pakker i denne time. Prøv igen senere."
+    },
+    "help_send_failed": {
+      "message": "Pakken kunne ikke sendes: {error}"
     }
   },
   "issues": {

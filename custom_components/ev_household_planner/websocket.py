@@ -737,6 +737,8 @@ def panel_state(hass: HomeAssistant, household: Household) -> dict[str, Any]:
         "config": {
             "price_entity": household.price_entity,
             "notify": household.notify_services,
+            # Få hjælp can send by itself (phase B is set up).
+            "help_send": household.help.ready,
             "notify_names": {
                 service: _notify_name(hass, service) for service in {*household.notify_services, *_notify_all(hass)}
             },
@@ -1194,15 +1196,52 @@ async def ws_check(hass: HomeAssistant, connection: websocket_api.ActiveConnecti
         vol.Required("type"): f"{DOMAIN}/help_bundle",
         ENTRY: str,
         vol.Optional("message", default=""): vol.All(cv.string, vol.Length(max=2000)),
+        vol.Optional("full_log", default=False): cv.boolean,
     }
 )
 @websocket_api.async_response
 @_errors
 async def ws_help_bundle(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
     """Få hjælp (2.5.0b78): the help package, cleaned, its reference code and a GitHub issue filled in. Nothing is
-    sent: the app shows it, and the person shares it or opens the issue."""
+    sent: the app shows it, and the person shares it, opens the issue or sends it (help_send)."""
     household = _household(hass, msg)
-    connection.send_result(msg["id"], await async_help_bundle(hass, household, msg["message"], dt_util.now()))
+    result = await async_help_bundle(hass, household, msg["message"], dt_util.now(), msg["full_log"])
+    connection.send_result(msg["id"], result)
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/help_send",
+        ENTRY: str,
+        vol.Optional("reference"): vol.Any(None, vol.All(cv.string, vol.Length(max=12))),
+        vol.Optional("message", default=""): vol.All(cv.string, vol.Length(max=2000)),
+        vol.Optional("full_log", default=False): cv.boolean,
+        vol.Optional("image"): vol.Any(
+            None,
+            {
+                vol.Required("type"): vol.In(["image/jpeg", "image/png", "image/webp"]),
+                vol.Required("data"): vol.All(cv.string, vol.Length(max=3_000_000)),
+            },
+        ),
+    }
+)
+@websocket_api.async_response
+@_errors
+async def ws_help_send(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """Få hjælp, phase B (2.5.0b79): send the package (and a screenshot) to EV Planner's help, with a tap."""
+    household = _household(hass, msg)
+    result = await household.help.async_send(
+        msg["message"], full_log=msg["full_log"], image=msg.get("image"), code=msg.get("reference")
+    )
+    connection.send_result(msg["id"], result)
+
+
+@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/help_replies", ENTRY: str})
+@websocket_api.async_response
+@_errors
+async def ws_help_replies(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """The packages sent, and the developer's answers to them."""
+    connection.send_result(msg["id"], {"sent": await _household(hass, msg).help.async_replies()})
 
 
 @callback
@@ -1232,5 +1271,7 @@ def async_register_websocket(hass: HomeAssistant) -> None:
         ws_selftest,
         ws_check,
         ws_help_bundle,
+        ws_help_send,
+        ws_help_replies,
     ):
         websocket_api.async_register_command(hass, command)

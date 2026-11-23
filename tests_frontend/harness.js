@@ -130,6 +130,10 @@ const harness = {
         return { layout: message.layout };
       case "check":
         return message.action === "fix" ? { undo: true } : null;
+      case "help_send":
+        return { reference: message.reference || "EVP-7K3Q", issue: 4 };
+      case "help_replies":
+        return { sent: this.helpSent || [] };
       case "help_bundle":
         return { reference: "EVP-7K3Q", bundle: { reference: "EVP-7K3Q", message: message.message, timeline: ["20.00 Bil 1 sat i"] }, issue_url: "https://github.com/Dinnsen/ha-ev-planner/issues/new?title=EVP-7K3Q" };
       case "selftest":

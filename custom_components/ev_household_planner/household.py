@@ -175,6 +175,7 @@ from .departures import (
 )
 from .events import EventLog
 from .guest import GuestSession
+from .help import Help
 from .home import HomeInfo
 from .house_meter import INCLUDES_AUTO, MeterWatch, includes
 from .insight import INSIGHT_SETTINGS, Insight
@@ -549,6 +550,8 @@ class Household(DataUpdateCoordinator[None]):
         self.selftest = SelfTest(self)
         # Settings checks: findings with a fix in one tap, and those the household hides.
         self.checks = Checks(self)
+        # Få hjælp, phase B: the packages sent to EV Planner's help, and their answers (2.5.0b79).
+        self.help = Help(self)
         # Whether the house's meter counts the cars, learned from the chargers' steps (2.5.0b77).
         self.house_meter = MeterWatch()
         self.checks.sources.append(self._house_meter_findings)

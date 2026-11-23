@@ -717,3 +717,7 @@ DAY_KEYS: Final = (
     "aarsdag",
     "bryllup",
 )
+
+# Få hjælp, phase B (2.5.0b79): EV Planner's own help, a Worker that files a package in a private repo. Empty: not
+# set up yet (the app then shares the package or opens a GitHub issue).
+HELP_ENDPOINT: Final = ""

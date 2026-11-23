@@ -90,3 +90,103 @@ async def test_the_package_over_websocket(
     assert {"versions", "timeline", "cars", "settings", "selftest", "checks", "log"} <= set(bundle)
     assert "phones" not in bundle["settings"] and "payment_text" not in bundle["settings"]
     assert "warn: soc (Car 1)" in parse_qs(urlparse(result["issue_url"]).query)["body"][0]
+
+
+ENDPOINT = "https://evp-help.example.workers.dev"
+
+
+async def test_sending_and_the_answers(
+    hass: HomeAssistant, init_integration: MockConfigEntry, hass_ws_client: Any, aioclient_mock: Any
+) -> None:
+    """Phase B: the package goes to the Worker with a key; the answers come back with the same key."""
+    from unittest.mock import patch
+
+    household = init_integration.runtime_data
+    client = await hass_ws_client(hass)
+    # Not set up: says so.
+    await client.send_json({"id": 1, "type": f"{DOMAIN}/help_send", "message": "x"})
+    msg = await client.receive_json()
+    assert not msg["success"] and msg["error"]["code"] == "help_not_set_up"
+    with patch("custom_components.ev_household_planner.help.HELP_ENDPOINT", ENDPOINT):
+        assert household.help.ready
+        aioclient_mock.post(f"{ENDPOINT}/report", json={"ok": True, "reference": "EVP-7K3Q", "issue": 4})
+        await client.send_json(
+            {
+                "id": 2,
+                "type": f"{DOMAIN}/help_send",
+                "reference": "EVP-7K3Q",
+                "message": "Tesla stops",
+                "full_log": True,
+                "image": {"type": "image/jpeg", "data": "AAAA"},
+            }
+        )
+        msg = await client.receive_json()
+        assert msg["success"], msg
+        assert msg["result"] == {"reference": "EVP-7K3Q", "issue": 4}
+        call = aioclient_mock.mock_calls[-1]
+        sent = call[2] if isinstance(call[2], dict) else json.loads(call[2])
+        assert sent["reference"] == "EVP-7K3Q" and len(sent["key"]) == 32 and sent["image"]["data"] == "AAAA"
+        assert sent["full_log"] is True and "events" in sent["bundle"] and "Tesla" not in json.dumps(sent["bundle"])
+        key = household.help.sent[0]["key"]
+        aioclient_mock.get(
+            f"{ENDPOINT}/reply",
+            params={"reference": "EVP-7K3Q", "key": key},
+            json={
+                "reference": "EVP-7K3Q",
+                "state": "open",
+                "replies": [{"at": "2026-11-24T08:00:00Z", "text": "Try this"}],
+            },
+        )
+        await client.send_json({"id": 3, "type": f"{DOMAIN}/help_replies"})
+        msg = await client.receive_json()
+        assert msg["success"]
+        got = msg["result"]["sent"][0]
+        assert got["reference"] == "EVP-7K3Q" and got["state"] == "open" and got["new"] == 1
+        assert got["replies"][0]["text"] == "Try this" and "key" not in got
+        # Seen: no longer new.
+        assert (await household.help.async_replies())[0]["new"] == 0
+
+
+async def test_sending_that_goes_wrong(
+    hass: HomeAssistant, init_integration: MockConfigEntry, aioclient_mock: Any
+) -> None:
+    from unittest.mock import patch
+
+    from homeassistant.exceptions import ServiceValidationError
+    import pytest
+
+    household = init_integration.runtime_data
+    with patch("custom_components.ev_household_planner.help.HELP_ENDPOINT", ENDPOINT):
+        aioclient_mock.post(f"{ENDPOINT}/report", status=429, json={"error": "too_many"})
+        with pytest.raises(ServiceValidationError) as err:
+            await household.help.async_send("x")
+        assert err.value.translation_key == "help_too_many"
+        aioclient_mock.clear_requests()
+        aioclient_mock.post(f"{ENDPOINT}/report", status=502, json={"error": "github"})
+        with pytest.raises(ServiceValidationError) as err:
+            await household.help.async_send("x")
+        assert err.value.translation_placeholders == {"error": "HTTP 502"}
+        aioclient_mock.clear_requests()
+        aioclient_mock.post(f"{ENDPOINT}/report", status=409, json={"error": "code_taken"})
+        with pytest.raises(ServiceValidationError) as err:
+            await household.help.async_send("x")
+        assert err.value.translation_placeholders == {"error": "code"} and len(aioclient_mock.mock_calls) == 3
+        aioclient_mock.clear_requests()
+        aioclient_mock.post(f"{ENDPOINT}/report", exc=TimeoutError())
+        with pytest.raises(ServiceValidationError):
+            await household.help.async_send("x")
+        # No answers, and the Worker away: the list is still there, without them.
+        household.help.sent = [{"reference": "EVP-AAAA", "key": "k", "at": "2026-11-23T20:00:00+00:00", "seen": 0}]
+        aioclient_mock.clear_requests()
+        aioclient_mock.get(f"{ENDPOINT}/reply", status=404)
+        from homeassistant.util import dt as dt_util
+
+        now = dt_util.parse_datetime("2026-11-24T08:00:00+00:00")
+        assert (await household.help.async_replies(now))[0]["state"] is None
+        aioclient_mock.clear_requests()
+        aioclient_mock.get(f"{ENDPOINT}/reply", exc=TimeoutError())
+        assert (await household.help.async_replies(now))[0]["replies"] == []
+        # Older than 90 days: gone from the list.
+        assert await household.help.async_replies(now + __import__("datetime").timedelta(days=91)) == []
+    # Not set up: the packages sent are listed without answers.
+    assert (await household.help.async_replies(now))[0]["reference"] == "EVP-AAAA"

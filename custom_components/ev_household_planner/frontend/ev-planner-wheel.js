@@ -818,7 +818,8 @@ const WHEEL_CSS = `
   .tag small i { width: 7px; height: 7px; border-radius: 50%; background: var(--c); box-shadow: 0 0 8px var(--c); flex: none; }
   .tag b { font: 800 30px/1 var(--x-display, 'Schibsted Grotesk', Inter, sans-serif); letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
   .tag b sup { font-size: 14px; vertical-align: 11px; margin-left: 2px; letter-spacing: 0; }
-  .tag span { font: 600 12px/1.3 var(--x-text, Inter, system-ui, sans-serif); color: rgba(255,255,255,.9); max-width: calc(100% + 16px); padding: 4px 8px; margin: -4px -8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* Two lines when it needs them (2.5.0b79: "charges tomorrow 03–05" was cut to "03–…"). */
+  .tag span { font: 600 12px/1.3 var(--x-text, Inter, system-ui, sans-serif); color: rgba(255,255,255,.9); max-width: calc(100% + 16px); padding: 4px 8px; margin: -4px -8px; overflow: hidden; white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
   .tag.out b, .tag.out span { opacity: .62; }
   .tag:focus-visible { outline: 2px solid var(--x-acc, #ffb547); outline-offset: 4px; border-radius: 8px; }
   :host([mode="cars"]) .pills { display: none; }

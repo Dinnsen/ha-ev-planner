@@ -1,0 +1,13 @@
+name = "evp-help"
+main = "worker.js"
+compatibility_date = "2026-11-01"
+
+[vars]
+REPO = "Dinnsen/ev-planner-support"
+
+# The KV namespace for the hourly limits and code -> issue. Create it with
+#   npx wrangler kv namespace create EVP_LIMITS
+# and put its id here. The token is a secret: npx wrangler secret put GITHUB_TOKEN
+[[kv_namespaces]]
+binding = "LIMITS"
+id = "PUT-THE-KV-ID-HERE"

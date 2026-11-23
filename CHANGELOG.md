@@ -2,6 +2,19 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
+## [2.5.0b79] - 2026-11-23
+
+### Added
+- **Få hjælp sends by itself (phase B).** "Send" sends the package the person has seen (with its code, the screenshot made at most 1600 px, and "Fuld log med" when ticked: the whole log and a week of events, still cleaned) to EV Planner's help: a small Worker (`support-worker/`) that files it as an issue in a private GitHub repo, with the package and the screenshot as files. No GitHub token is in the app; each package has its own key, and only its hash is in the issue. "Dine henvendelser" in the same sheet shows the packages sent in the last 90 days, open or solved, with the developer's answers. Until the Worker's address is set (`HELP_ENDPOINT`), the sheet shares the package or opens a GitHub issue as before.
+- **Insight-indstillinger** in the Insight popup from Forside.
+- **The learned battery under Learning → Lært** too ("Batteri: Mercedes ca. 72 kWh, lært af 5 ladninger").
+
+### Fixed
+- **A car's page**: the name is on one line (smaller for a long name), and the line under it ("Sat i ved Carport · klar …") is whole and readable on a glass pill over the car.
+- **Turning the 3D car went on to the next car's page**: a drag on the car only turns it.
+- **A car's departures**: space between the week and the departures.
+- **Forside's and Huset's wheels**: "lader i morgen 03–05" was cut to "03–…"; it takes two lines when it needs them.
+
 ## [2.5.0b78] - 2026-11-23
 
 ### Added
