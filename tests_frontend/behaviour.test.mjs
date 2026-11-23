@@ -1993,3 +1993,22 @@ test("the battery's size learned from charges: a card under Lært and a suggesti
     assert.equal((await calls("check"))[0].action, "fix");
   });
 });
+
+test("Steder: the car in the house meter, Auto with what was learned, Ja and Nej (2.5.0b77)", async () => {
+  const state = fixture("two-cars");
+  state.home = { grid_kw: 1.2, solar_kw: null, battery_kw: null, cars_kw: 0, house_kw: 1.2, house_includes_cars: false, house_meter_learned: false, devices: [], history: false };
+  state.checks = [{ id: "house_meter:", key: "house_meter", subject: null, vars: { includes: false }, fix: null }];
+  await withPanel(state, { size: PHONE }, async ({ page, tap, read, calls, waitForCall }) => {
+    await page.evaluate(() => window.harness.panel._setTab("front"));
+    await page.waitForFunction(() => window.harness.panel.shadowRoot.querySelector(".x-check"));
+    assert.match(await read(".x-check .x-ck-line"), /The house meter does not count the car/);
+    assert.equal(await page.evaluate(() => window.harness.panel.shadowRoot.querySelectorAll('.x-check [data-act="ck-fix"]').length), 0, "only to know: no fix");
+    await page.evaluate(() => window.harness.panel._setTab("settings"));
+    await tap('[data-act="tile"][data-tile="places"]');
+    await page.waitForFunction(() => window.harness.panel.shadowRoot.querySelector('[data-act="hh-set"][data-value="auto"]'));
+    assert.match(await read('[data-act="hh-set"][data-value="auto"]'), /Auto \(no\)/);
+    await tap('[data-act="hh-set"][data-value="yes"]');
+    await waitForCall("settings");
+    assert.deepEqual((await calls("settings"))[0].settings, { house_includes_cars: "yes" });
+  });
+});

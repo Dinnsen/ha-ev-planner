@@ -13,6 +13,7 @@ import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 from pytest_homeassistant_custom_component.typing import WebSocketGenerator
 
+from custom_components.ev_household_planner.const import CONF_POWER_ENTITY
 from custom_components.ev_household_planner.home import HomeInfo
 
 PREFS: dict[str, Any] = {
@@ -169,3 +170,47 @@ async def test_statistics_rows_are_summed_per_period(hass: HomeAssistant, init_i
     with patch("homeassistant.components.recorder.get_instance", return_value=recorder):
         totals = await home._async_change({"a", "b"}, day, day + timedelta(hours=2), "hour")
     assert totals == {day: 3.0}
+
+
+async def test_the_house_meter_that_does_not_count_the_car(
+    hass: HomeAssistant, init_integration: MockConfigEntry
+) -> None:
+    """2.5.0b77: learned from the chargers' steps; the house is then not the grid minus the cars."""
+    household = init_integration.runtime_data
+    home: HomeInfo = household.home
+    _set(hass, "sensor.grid_power", 1000)
+    _set(hass, "sensor.solar_power", 0, "kW")
+    _set(hass, "sensor.battery_power", 0)
+    with _manager(PREFS):
+        await home.async_refresh(dt_util.now(), force=True)
+    assert home.house_raw_kw() == pytest.approx(1.0)
+    # The chargers: their own meter when they have one, else the cars' readings.
+    charger = next(iter(household.chargers.values()))
+    assert home.chargers_kw() == home.cars_kw()
+    with patch.dict(charger.config, {CONF_POWER_ENTITY: "sensor.carport_power"}):
+        _set(hass, "sensor.carport_power", 11000)
+        assert home.chargers_kw() == pytest.approx(11.0)
+    with patch.object(home, "cars_kw", return_value=11.0):
+        assert household.house_includes_cars
+        assert home.state(dt_util.now())["house_kw"] == 0.0  # 1 kW minus 11: nothing (it counts them, so it says)
+        household.house_meter.learned = False
+        state = home.state(dt_util.now())
+        assert state["house_kw"] == pytest.approx(1.0) and state["house_includes_cars"] is False
+        assert state["house_meter_learned"] is False
+        assert [f["key"] for f in household.checks.extra(dt_util.now())] == ["house_meter"]
+        await household.async_update_settings({"house_includes_cars": "yes"})
+        assert household.house_includes_cars and household.checks.extra(dt_util.now()) == []
+        assert home.state(dt_util.now())["house_kw"] == 0.0
+    # Watched once a minute: a change is written down and kept.
+    now = dt_util.now()
+    with (
+        patch.object(home, "house_raw_kw", return_value=1.0),
+        patch.object(home, "chargers_kw", side_effect=[0.0, 11.0, 11.0, 11.0]),
+    ):
+        household.house_meter.learned, household.house_meter.votes = None, [False, False]
+        for minute in range(4):
+            household._watch_house_meter(now + timedelta(minutes=minute))
+    assert household.house_meter.learned is False
+    assert household._data_to_store()["house_meter"]["learned"] is False
+    with patch.object(home, "house_raw_kw", side_effect=RuntimeError("no meter")):
+        household._watch_house_meter(now)  # never costs the tick

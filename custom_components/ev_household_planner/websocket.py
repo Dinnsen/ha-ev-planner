@@ -125,6 +125,7 @@ from .const import (
 )
 from .departures import DAYS as DEPARTURE_DAYS, PRICES as DEPARTURE_PRICES, departures as household_departures
 from .guest import GuestSession, serialize_segments
+from .house_meter import INCLUDES_OPTIONS
 from .household import EVPlannerConfigEntry, Household
 from .layout import HOUSES
 from .planner import PlanError
@@ -342,6 +343,7 @@ SETTINGS_SCHEMA = vol.Schema(
         vol.Optional("phones"): vol.Any(None, [cv.string]),
         vol.Optional("price_add"): vol.Any(None, vol.All(vol.Coerce(float), vol.Range(min=-100, max=100))),
         vol.Optional("update_widgets"): vol.Any(None, cv.boolean),
+        vol.Optional("house_includes_cars"): vol.In(INCLUDES_OPTIONS),
         vol.Optional("places"): {
             cv.string: vol.Schema(
                 {

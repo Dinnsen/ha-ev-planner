@@ -2,6 +2,16 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
+## [2.5.0b77] - 2026-11-23
+
+### Added
+- **Is the car in the house meter?** EV Planner finds out by itself: when a charger starts or stops (1.5 kW or more), the house's reading a minute before is compared with the one two to four minutes after. Three steps that agree decide it. Most homes have one meter, and the car is taken off the house's use as before; when the charger has a meter of its own, nothing is taken off, so the house no longer shows 0 kW while the car charges. It changes the house's figure (Forside, Huset, the flows); the guard at the main fuse is not affected.
+- **Settings → Steder: "Bilen er med i husets måler"** with Auto, Ja and Nej, for an administrator with a grid sensor. Auto shows what was learned; "?" explains.
+- **A card on Forside when Auto finds the house meter does not count the car**, only to know (with "?" and Skjul). The change is in the timeline too.
+
+### Fixed
+- A frontend test of the week's editor failed now and then: it looked for the pop-in after a redraw had taken it off.
+
 ## [2.5.0b76] - 2026-11-23
 
 ### Added

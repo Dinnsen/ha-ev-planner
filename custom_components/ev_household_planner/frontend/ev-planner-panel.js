@@ -935,6 +935,14 @@ const TEXT = {
     ck_no_prices_fix: "Åbn opsætningen",
     ck_fuse_over: "En lader kan trække {amps} A, sikringen er {fuse} A, og vagten er slået fra",
     ck_fuse_over_fix: "Slå vagten til",
+    ck_house_meter: "Husets måler tæller ikke bilen med",
+    ck_h_house_meter: "Når laderen starter og stopper, ændrer husets måler sig ikke. EV Planner trækker derfor ikke bilen fra husets forbrug. Kan ændres under Indstillinger → Steder.",
+    hm_title: "Bilen er med i husets måler",
+    hm_help: "De fleste huse har én måler, så huset ser ud til at bruge det, bilen lader med. EV Planner trækker så bilen fra. Har laderen sin egen måler, skal intet trækkes fra. Auto finder selv ud af det, når laderen starter og stopper. Vagten ved hovedsikringen er ikke berørt.",
+    hm_auto: "Auto",
+    hm_auto_is: "Auto ({what})",
+    hm_yes: "Ja",
+    hm_no: "Nej",
     ck_capacity: "{car} ser ud til at have {kwh} kWh, ikke {have} kWh",
     ck_capacity_fix: "Brug {kwh} kWh",
     ck_h_capacity: "Lært af de sidste {n} ladninger: energien ind i batteriet delt med hvor meget batteriniveauet steg. EV Planner retter det aldrig selv.",
@@ -1948,6 +1956,14 @@ const TEXT = {
     ck_no_prices_fix: "Open the setup",
     ck_fuse_over: "A charger can draw {amps} A, the fuse is {fuse} A, and the guard is off",
     ck_fuse_over_fix: "Turn the guard on",
+    ck_house_meter: "The house meter does not count the car",
+    ck_h_house_meter: "When the charger starts and stops, the house meter does not change. So EV Planner does not take the car off the house's use. Can be changed under Settings → Places.",
+    hm_title: "The car is in the house meter",
+    hm_help: "Most homes have one meter, so the house seems to use what the car charges with. EV Planner then takes the car off. If the charger has its own meter, nothing is taken off. Auto finds out by itself when the charger starts and stops. The guard at the main fuse is not affected.",
+    hm_auto: "Auto",
+    hm_auto_is: "Auto ({what})",
+    hm_yes: "Yes",
+    hm_no: "No",
     ck_capacity: "{car} looks to have {kwh} kWh, not {have} kWh",
     ck_capacity_fix: "Use {kwh} kWh",
     ck_h_capacity: "Learned from the last {n} charges: the energy into the battery over how much the battery level rose. EV Planner never changes it by itself.",
@@ -13251,6 +13267,25 @@ class EvPlannerPanel extends HTMLElement {
   }
 
   /* Settings → Places: each place's prices, guard, how the cars share it, and its house. */
+  /* The house's meter counts the cars (2.5.0b77): Auto (as learned), Ja, Nej. For an administrator, with a grid sensor. */
+  _houseMeterRow(settings) {
+    const home = this._state.home;
+    if (!this._hass?.user?.is_admin || !home || !isNum(home.grid_kw)) return "";
+    const chosen = ["yes", "no"].includes(settings.house_includes_cars) ? settings.house_includes_cars : "auto";
+    const learned = home.house_meter_learned;
+    const auto = learned === true || learned === false ? this._t("hm_auto_is", { what: this._t(learned ? "hm_yes" : "hm_no").toLowerCase() }) : this._t("hm_auto");
+    const label = { auto, yes: this._t("hm_yes"), no: this._t("hm_no") };
+    return this._ruleRow({
+      icon: "home",
+      title: this._t("hm_title"),
+      help: { key: "house-meter", text: this._t("hm_help") },
+      control: "",
+      extra: `<div class="rule-under"><div class="segmented opp" role="radiogroup" aria-label="${esc(this._t("hm_title"))}">${["auto", "yes", "no"]
+        .map((v) => `<button role="radio" data-act="hh-set" data-key="house_includes_cars" data-value="${v}" data-f="hm-${v}" aria-checked="${v === chosen}" class="${v === chosen ? "on" : ""}">${esc(label[v])}</button>`)
+        .join("")}</div></div>`,
+    });
+  }
+
   _placesTile(settings) {
     const supply = this._state.supply;
     const sites = this._state.sites?.length ? this._state.sites : [{ id: "home", home: true, name: "", supply, guard: Boolean(supply?.guard), has_meter: Boolean(supply?.meter), wait: 15, share: "queue" }];
@@ -13302,6 +13337,7 @@ class EvPlannerPanel extends HTMLElement {
             control: `<button class="switch" role="switch" data-act="place-set" data-site="${id}" data-key="open_charging" data-value="${site.open ? "" : "1"}" data-f="po-${id}" aria-checked="${Boolean(site.open)}" aria-label="${esc(this._t("place_open"))}"><i></i></button>`,
           })}
           ${supplyRows}
+          ${site.id === "home" ? this._houseMeterRow(settings) : ""}
         </div>`;
       })
       .join("");
@@ -13630,6 +13666,9 @@ class EvPlannerPanel extends HTMLElement {
       case "insight-style":
         this._saveSettings({ insight_style: Number(button.dataset.style) });
         this._insightAt = 0;
+        break;
+      case "hh-set":
+        this._saveSettings({ [button.dataset.key]: button.dataset.value });
         break;
       case "hh-toggle": {
         const key = button.dataset.key;

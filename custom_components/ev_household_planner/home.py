@@ -203,6 +203,26 @@ class HomeInfo:
                 total += reading
         return total
 
+    def house_raw_kw(self) -> float | None:
+        """What the house's meter shows the house drawing (the grid, the sun and the home battery), the cars
+        included if it counts them; None without a grid sensor."""
+        grid = self.grid_kw()
+        if grid is None:
+            return None
+        return grid + (self.solar_kw() or 0.0) - (self.battery_kw() or 0.0)
+
+    def chargers_kw(self) -> float:
+        """What the chargers at this place draw now: their own meters (quick), else the cars' readings."""
+        total, measured = 0.0, False
+        for charger in self.household.chargers.values():
+            if not charger.power_entity or self.household.pairing.site_of(charger).site_id != self._site_id:
+                continue
+            reading = self.household.charger_power(charger)
+            if reading is not None:
+                measured = True
+                total += max(0.0, reading)
+        return total if measured else self.cars_kw()
+
     def state(self, now: datetime) -> dict[str, Any] | None:
         """What the home draws now, or None when EV Planner has nothing to show."""
         from .household import power_value
@@ -216,8 +236,12 @@ class HomeInfo:
             return None
         cars = self.cars_kw()
         house = None
+        # The cars are taken off when the meter counts them (2.5.0b77: learned, or as chosen); another place's meter
+        # is taken to count its own.
+        takes_cars = self._site_id != SITE_HOME or self.household.house_includes_cars
+        counted = cars if takes_cars else 0.0
         if grid is not None:
-            house = max(0.0, grid + (solar or 0.0) - (battery or 0.0) - cars)
+            house = max(0.0, grid + (solar or 0.0) - (battery or 0.0) - counted)
         devices = []
         for device in self.devices:
             power = power_value(self.hass.states.get(str(device["power"]))) if device.get("power") else None
@@ -232,6 +256,8 @@ class HomeInfo:
             "battery_kw": r(battery),
             "cars_kw": round(cars, 2),
             "house_kw": r(house),
+            "house_includes_cars": takes_cars,
+            "house_meter_learned": self.household.house_meter.learned if self._site_id == SITE_HOME else None,
             "heat_pump_kw": r(heat_pump),
             "temperature": None if temperature is None else round(temperature, 1),
             "devices": devices,

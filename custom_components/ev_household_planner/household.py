@@ -30,7 +30,7 @@ from homeassistant.helpers.translation import async_get_translations
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
 
-from .checks import Checks
+from .checks import Checks, finding
 from .const import (
     ACTION_CHARGE_NOW,
     ACTION_FOLLOW_PLAN,
@@ -176,6 +176,7 @@ from .departures import (
 from .events import EventLog
 from .guest import GuestSession
 from .home import HomeInfo
+from .house_meter import INCLUDES_AUTO, MeterWatch, includes
 from .insight import INSIGHT_SETTINGS, Insight
 from .layout import clean_layouts
 from .learning import MIN_POWER_KW
@@ -256,6 +257,8 @@ SETTINGS_DEFAULTS: dict[str, Any] = {
     # Holidays and special days (Hverdagsro's days): {day: {on, before, after, date}}, and the birthdays.
     "days": {},
     "day_people": [],
+    # The house's meter counts the cars: "auto" (as learned), "yes" or "no" (2.5.0b77).
+    "house_includes_cars": INCLUDES_AUTO,
     # The departures a car can be set to (None: the defaults; see departures.py).
     "departures": None,
     # The phones messages go to (None: those chosen in the integration's options before 2.5).
@@ -546,6 +549,9 @@ class Household(DataUpdateCoordinator[None]):
         self.selftest = SelfTest(self)
         # Settings checks: findings with a fix in one tap, and those the household hides.
         self.checks = Checks(self)
+        # Whether the house's meter counts the cars, learned from the chargers' steps (2.5.0b77).
+        self.house_meter = MeterWatch()
+        self.checks.sources.append(self._house_meter_findings)
         self.notifier = Notifier(
             hass,
             self.notify_services,
@@ -624,6 +630,31 @@ class Household(DataUpdateCoordinator[None]):
     def charger_open(self, charger: Charger) -> bool:
         site = self.pairing.site_of(charger)
         return self.open_place(site.site_id if site else SITE_HOME)
+
+    @property
+    def house_includes_cars(self) -> bool:
+        """The house's meter counts the cars at home: as chosen, else as learned (yes until then)."""
+        return includes(self.settings.get("house_includes_cars"), self.house_meter.learned)
+
+    def _watch_house_meter(self, now: datetime) -> None:
+        """Once a minute: the chargers' steps against the house's meter; a change of mind is written down."""
+        try:
+            changed = self.house_meter.add(now, self.home.house_raw_kw(), self.home.chargers_kw())
+        except Exception as err:  # learning must never cost the tick
+            _LOGGER.debug("The house's meter could not be watched: %s", err)
+            return
+        if changed:
+            self.events.add(now, "house_includes", value=self.house_meter.learned)
+            self.async_save()
+
+    def _house_meter_findings(self, now: datetime) -> list[dict[str, Any]]:
+        """For the household's information: on auto, the house's meter turned out not to count the cars."""
+        if (
+            self.settings.get("house_includes_cars", INCLUDES_AUTO) != INCLUDES_AUTO
+            or self.house_meter.learned is not False
+        ):
+            return []
+        return [finding("house_meter", None, {"includes": False})]
 
     def place_settings(self, site_id: str) -> dict[str, Any]:
         """A place's guard and sharing as set in the panel (none: as in its setup before 2.5)."""
@@ -852,6 +883,7 @@ class Household(DataUpdateCoordinator[None]):
                 self.solars[site_id].load(place.get("solar"))
         self.solar.load(stored.get("solar"))
         # The day the evening status went out: a restart soon after it does not send it again.
+        self.house_meter.load(stored.get("house_meter"))
         sent = stored.get("evening_sent")
         self._evening_sent = sent if isinstance(sent, str) else None
         self.settings = {**SETTINGS_DEFAULTS, **(stored.get("settings") or {})}
@@ -975,6 +1007,7 @@ class Household(DataUpdateCoordinator[None]):
             "image_originals": self.originals,
             "layout": self.layout,
             "evening_sent": self._evening_sent,
+            "house_meter": self.house_meter.to_store(),
         }
 
     # ------------------------------------------------------------------
@@ -1980,6 +2013,7 @@ class Household(DataUpdateCoordinator[None]):
             if await supply.async_refresh_weather(now):
                 replan = True
         await self.home.async_refresh(now)
+        self._watch_house_meter(now)
         await self.insight.async_tick(now)
         # Cars and chargers found each other, or lost each other: the plans follow.
         if self.pairing.resolve(now):
