@@ -22,6 +22,17 @@ This file is for the next Claude session. Reply to the user in Danish. Do not sp
 10. Check the logs with `ha_get_logs` (source `system` and source `error_log`, search `ev_household_planner`).
 
 ## Status
+- **Next: see `handoff/NEXT.md`** (the coming tasks with a plan and a prompt; the user's order 6 → 1 → 2 → 5 → 4 → 7,
+  the 3D car separately).
+- **b64–b68 (2.5.0b64–b68):** b64 quick menu fixed at the bottom, climate panel, wheels in the theme with the picture
+  cars, Husets hjul redesigned, house design only in Look. b65 Frank's fixes (handle below the battery, the car's
+  limit raised for a trip target: `SET_TRIP_LIMIT_FROM`, `_async_trip_limit`; "lader 00–00" → minutes) and the
+  camera bar. b66 the week editor no longer pops in again (`_patch` morph). b67 the profile menu inside the phone's
+  screen. b68: the cars' usual day (`_xLearnedCard`: home share from Insight `detail().cars[id].home`, plugged in,
+  the battery from the SoC statistics; patched in place by `_xLearnedPatch` while Insight stays), a car's climate in
+  the clay picture (`climateFx`, `.cs-clim`), the house and the wheel in the page's own day/night (`_sceneLight`
+  binary in a theme; the wheel's `themed()` takes `theme.now` at now), the sub-menus as a dock beside the quick
+  button (`--evp-subbar`, `--evp-subright`, `--evp-subh`; end of `THEME_STYLE`).
 - **b63 (2.5.0b63): one world in the tops.** `_xStreetMount` keeps one street (`this._world`, built by `_xWorldBuild`,
   drawn wider than the top by `pad` on each side) and moves it into each page's top slot; its clay house is
   `_sceneObj()` (a plain one while Huset is edited). Cameras per kind of page (`front`, `home`, `cars`, `car`, `sub`):
