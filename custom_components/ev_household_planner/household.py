@@ -211,6 +211,10 @@ from .solar_control import SolarControl
 from .supply_control import SupplyControl
 from .vehicle import Vehicle, elapsed, is_charging_state, to_float
 
+# The week's target is there within this (%): no start for less (2.5.0b89).
+STEER_CLOSE = 1.0
+# A charge this small (kWh) is not said as "Ladet" (2.5.0b89).
+DONE_LEAST_KWH = 1.0
 _LOGGER = logging.getLogger(__name__)
 
 type EVPlannerConfigEntry = ConfigEntry[Household]
@@ -615,6 +619,7 @@ class Household(DataUpdateCoordinator[None]):
         self._widgets_timer: CALLBACK_TYPE | None = None
         self._last_status: dict[str, str] = {}
         self._started = False
+        self._rehold = False
         self.data = None
 
     # ------------------------------------------------------------------
@@ -1297,6 +1302,14 @@ class Household(DataUpdateCoordinator[None]):
         stays there until its cable comes out: a car plugged in at its charger later is another car.
         """
         charger = self.chargers.get(vehicle.charger_id or "")
+        if (
+            charger is not None
+            and charger.connected is False
+            and vehicle.connected_car is True
+            and vehicle.home is not False
+            and self._is_charging(vehicle)
+        ):
+            vehicle.other_charger_at = now  # charging at home, its charger with no car: another charger there
         known = (
             charger is not None
             and charger.connected_entity is not None
@@ -1721,6 +1734,10 @@ class Household(DataUpdateCoordinator[None]):
             # The week plan kept the price ceiling already, and goes over it for the minimum and a Fast day: its
             # hours are not cut again by the car's own planner (PLANREGLER.md, rule 1; 2.5.0b86).
             rules = replace(rules, ceiling=None, ceiling_above=None)
+            if car.target - car.soc < STEER_CLOSE and not vehicle.charging:
+                # Less than 1 % short of the week's target: there, not a start for a minute and a stop
+                # (PLANREGLER.md, rule 1; 2.5.0b89: 19.9 % of 20 % started and stopped the car twice).
+                car = replace(car, target=car.soc)
 
         # The week plan steers: it is the one plan (PLANREGLER.md, rules 1-3; 2.5.0b82). The car's own planner only
         # lays the week's hours for this stay out in quarters: never another car's hours (it charges, or has the
@@ -1978,6 +1995,19 @@ class Household(DataUpdateCoordinator[None]):
     async def async_recalculate(self, *, force: bool = False, apply: bool = True) -> None:
         """Plan every car (earliest deadline first, sharing chargers) and act on it."""
         now = dt_util.now()
+        if (
+            self._started
+            and not self._rehold
+            and self.insight.enabled
+            and any(v.week_deadline is not None and v.week_deadline <= now for v in self.vehicles.values())
+        ):
+            # The week's part for a stay has run out: its next part first, so the car is not stopped at the hour
+            # and started again a moment later (2.5.0b89).
+            self._rehold = True
+            try:
+                await self.insight._async_hold(now)
+            finally:
+                self._rehold = False
         if self.pairing.resolve(now):
             self.async_save()
         if (car := self.guest.yield_to_household(now, self.vehicles.values())) is not None:
@@ -2847,6 +2877,13 @@ class Household(DataUpdateCoordinator[None]):
         soc = vehicle.current_soc
         # Stopped short of the target: say so, and when it goes on.
         full = soc is None or soc >= vehicle.target - 1 or vehicle.connected is False
+        if (
+            full
+            and vehicle.week_target is not None
+            and session.energy < DONE_LEAST_KWH
+            and vehicle.connected is not False
+        ):
+            return  # with the week plan steering, a top-up of a few minutes is not "Ladet" (2.5.0b89)
         plan = vehicle.plan
         resume = plan.start if plan is not None and plan.start is not None and plan.start > now else None
         key = "done" if full else "paused_until" if resume is not None else "paused"

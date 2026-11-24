@@ -77,6 +77,9 @@ def _number(state: State | None) -> float | None:
         return None
 
 
+# A charge at another charger at home this recent is said by the setup test.
+OTHER_CHARGER_DAYS = timedelta(days=7)
+
 # The charger's entities, by what they are for (the key they are stored under).
 CHARGER_ROLES = (
     ("switch", CONF_SWITCH_ENTITY),
@@ -129,7 +132,21 @@ def check_chargers(household: Household, now: datetime) -> list[Check]:
             continue
         states = [hass.states.get(entity) for entity in entities]
         missing = sum(1 for state in states if state is None)
-        silent = sum(1 for state in states if state is not None and state.state == STATE_UNAVAILABLE)
+        # Zaptec 0.8 makes its "Charging" switch unavailable while no car is in the charger: a charger that says
+        # no car, and only its switch silent, answers once a car is plugged in (2.5.0b89, Frank).
+        waits = {
+            entity
+            for (role, entity), state in zip(roles, states, strict=True)
+            if role == "switch"
+            and state is not None
+            and state.state == STATE_UNAVAILABLE
+            and charger.connected is False
+        }
+        silent = sum(
+            1
+            for (_role, entity), state in zip(roles, states, strict=True)
+            if state is not None and state.state == STATE_UNAVAILABLE and entity not in waits
+        )
         if missing or silent:
             # Which one, and what may have taken its place (2.5.0b84: "1 svarer ikke" did not say which).
             used = set(entities)
@@ -142,7 +159,7 @@ def check_chargers(household: Household, now: datetime) -> list[Check]:
                     "choices": replacements(hass, entity, used),
                 }
                 for (role, entity), state in zip(roles, states, strict=True)
-                if state is None or state.state == STATE_UNAVAILABLE
+                if (state is None or state.state == STATE_UNAVAILABLE) and entity not in waits
             ]
             out.append(
                 check(
@@ -157,6 +174,9 @@ def check_chargers(household: Household, now: datetime) -> list[Check]:
                 )
             )
             continue
+        if waits:
+            out.append(check("charger", WARN, charger.name, why="no_car"))
+            continue
         newest = max(_seen(state) for state in states if state is not None)
         hours = (now - newest).total_seconds() / 3600
         out.append(
@@ -167,6 +187,12 @@ def check_chargers(household: Household, now: datetime) -> list[Check]:
                 hours=round(hours),
             )
         )
+    # A car that has charged at home while its charger said no car: at a charger EV Planner does not have (a
+    # Clever box), started and stopped through the car (2.5.0b89).
+    for vehicle in household.vehicles.values():
+        seen = vehicle.other_charger_at
+        if seen is not None and now - seen <= OTHER_CHARGER_DAYS:
+            out.append(check("other_charger", OK, vehicle.name))
     return out
 
 

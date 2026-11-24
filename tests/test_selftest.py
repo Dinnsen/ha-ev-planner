@@ -216,3 +216,42 @@ async def test_a_charger_entity_that_does_not_answer_is_named_and_its_new_one_us
     await hass.async_block_till_done()
     assert entry.subentries[CARPORT].data[CONF_CURRENT_ENTITY] == new.entity_id
     assert entry.subentries[CARPORT].data["power"] == 11.0
+
+
+async def test_zaptec_without_a_car_answers_once_one_is_plugged_in_and_another_charger_at_home_is_said(
+    hass: HomeAssistant, init_integration: MockConfigEntry
+) -> None:
+    """2.5.0b89 (Frank): Zaptec 0.8 makes its "Charging" switch unavailable while no car is in the charger, and
+    the Epiq charged at a Clever box at home that EV Planner does not have."""
+    entry = init_integration
+    household = entry.runtime_data
+    subentry = entry.subentries[CARPORT]
+    hass.states.async_set("switch.box_charging", "unavailable")
+    hass.states.async_set("sensor.box_mode", "disconnected")
+    hass.config_entries.async_update_subentry(
+        entry,
+        subentry,
+        data={
+            **subentry.data,
+            "switch_entity": "switch.box_charging",
+            "connected_entity": "sensor.box_mode",
+            "unplugged_states": ["disconnected"],
+        },
+    )
+    await hass.async_block_till_done()
+    household = entry.runtime_data
+    row = next(row for row in await async_run(household) if row["key"] == "charger")
+    assert (row["state"], row["vars"].get("why")) == (WARN, "no_car")
+    # A car in the charger and the switch still silent: that is a fault.
+    hass.states.async_set("sensor.box_mode", "connected_requesting")
+    await hass.async_block_till_done()
+    row = next(row for row in await async_run(household) if row["key"] == "charger")
+    assert row["state"] == FAIL and row["vars"]["silent"] == 1
+
+    # Another charger at home this week: said, by the car's name.
+    car = next(iter(household.vehicles.values()))
+    car.other_charger_at = dt_util.now() - timedelta(days=2)
+    rows = [row for row in await async_run(household) if row["key"] == "other_charger"]
+    assert [(row["state"], row["name"]) for row in rows] == [(OK, car.name)]
+    car.other_charger_at = dt_util.now() - timedelta(days=8)
+    assert not [row for row in await async_run(household) if row["key"] == "other_charger"]

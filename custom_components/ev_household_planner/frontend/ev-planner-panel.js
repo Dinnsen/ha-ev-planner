@@ -1016,6 +1016,9 @@ const TEXT = {
     st_charger_none: "{name}: intet at læse eller styre",
     st_charger_old: "{name}: ikke hørt fra i {hours} t",
     st_charger_fail: "{name}: {missing} mangler, {silent} svarer ikke",
+    st_charger_no_car: "{name}: svarer, når en bil er sat i",
+    st_other_charger_ok: "{name} lader også på en lader, EV Planner ikke kender – styres via bilen",
+    st_h_other_charger: "Bilen har ladet derhjemme, mens dens lader sagde, at der ikke var en bil i: den lader også et andet sted, fx på en Clever-lader. Der starter og stopper EV Planner via bilen selv.",
     st_soc_ok: "{name}: SoC {soc} %",
     st_soc_manual: "{name}: ingen SoC-sensor (manuel)",
     st_soc_old: "{name}: SoC er {hours} t gammel",
@@ -1038,7 +1041,7 @@ const TEXT = {
     st_startstop_nocar: "Ingen bil er sat i uden at lade",
     st_timeout: "Svarede ikke i tide",
     st_error: "Fejl under tjekket",
-    st_h_charger: "Laderens entiteter findes og svarer. Svarer de ikke, kan EV Planner ikke se eller styre opladningen.",
+    st_h_charger: "Laderens entiteter findes og svarer. Svarer de ikke, kan EV Planner ikke se eller styre opladningen. Nogle ladere (Zaptec) kan først startes og stoppes, når en bil er sat i.",
     st_role_switch: "Start/stop", st_role_connected: "I kabel", st_role_power: "Effekt", st_role_energy: "Energi", st_role_current: "Strømstyrke",
     st_bad_missing: "findes ikke", st_bad_unavailable: "svarer ikke", st_use: "Brug {name}", st_no_choice: "Vælg den nye under laderen i Home Assistant.", st_swapped: "Laderen bruger nu {name}",
     st_h_soc: "Bilens batteriniveau er et tal og under 12 timer gammelt. Et gammelt tal giver en forkert plan.",
@@ -2077,6 +2080,9 @@ const TEXT = {
     st_charger_none: "{name}: nothing to read or control",
     st_charger_old: "{name}: not heard from in {hours} h",
     st_charger_fail: "{name}: {missing} missing, {silent} not answering",
+    st_charger_no_car: "{name}: answers once a car is plugged in",
+    st_other_charger_ok: "{name} also charges at a charger EV Planner does not know – controlled through the car",
+    st_h_other_charger: "The car has charged at home while its charger said no car was in: it also charges somewhere else, a Clever box for one. There EV Planner starts and stops it through the car itself.",
     st_soc_ok: "{name}: SoC {soc} %",
     st_soc_manual: "{name}: no SoC sensor (manual)",
     st_soc_old: "{name}: SoC is {hours} h old",
@@ -2099,7 +2105,7 @@ const TEXT = {
     st_startstop_nocar: "No car is plugged in without charging",
     st_timeout: "Did not answer in time",
     st_error: "Error during the check",
-    st_h_charger: "The charger's entities exist and answer. If they do not, EV Planner cannot see or control charging.",
+    st_h_charger: "The charger's entities exist and answer. If they do not, EV Planner cannot see or control charging. Some chargers (Zaptec) can only be started and stopped once a car is plugged in.",
     st_role_switch: "Start/stop", st_role_connected: "Plugged in", st_role_power: "Power", st_role_energy: "Energy", st_role_current: "Current",
     st_bad_missing: "does not exist", st_bad_unavailable: "does not answer", st_use: "Use {name}", st_no_choice: "Choose the new one under the charger in Home Assistant.", st_swapped: "The charger now uses {name}",
     st_h_soc: "The car's battery level is a number and less than 12 hours old. An old number gives a wrong plan.",
@@ -13081,7 +13087,9 @@ class EvPlannerPanel extends HTMLElement {
     if (v.why === "error") return `${row.name ? `${row.name}: ` : ""}${this._t("st_error")}`;
     switch (row.key) {
       case "charger":
-        return row.state === "fail" ? t("st_charger_fail") : v.why === "none" ? t("st_charger_none") : row.state === "warn" ? t("st_charger_old") : t("st_charger_ok");
+        return row.state === "fail" ? t("st_charger_fail") : v.why === "none" ? t("st_charger_none") : v.why === "no_car" ? t("st_charger_no_car") : row.state === "warn" ? t("st_charger_old") : t("st_charger_ok");
+      case "other_charger":
+        return t("st_other_charger_ok");
       case "soc":
         return row.state === "fail" ? t("st_soc_fail") : v.why === "manual" ? t("st_soc_manual") : row.state === "warn" ? t("st_soc_old") : t("st_soc_ok");
       case "limit":

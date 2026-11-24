@@ -401,6 +401,8 @@ class Vehicle:
     # The week plan's part for the car's stay at home: charge to this (%) by this time. None: not steered.
     week_target: float | None = None
     week_deadline: datetime | None = None
+    # When the car last charged at home while its charger said no car: another charger there (2.5.0b89).
+    other_charger_at: datetime | None = None
     trip_cap: float | None = None  # the price a departure at the cheapest prices only never goes over
     # The plan came from storage (Home Assistant restarted) and has not been acted on yet.
     plan_restored: bool = False
@@ -1146,6 +1148,7 @@ class Vehicle:
             "at_charger": self.at_charger if self.finds_charger else None,
             "elsewhere": self.elsewhere,
             "odd_since": self.odd_since.isoformat() if self.odd_since else None,
+            "other_charger_at": self.other_charger_at.isoformat() if self.other_charger_at else None,
             "last_soc_seen": self.last_soc_seen,
             "live_active": self.live_active,
             "reminded_on": self.reminded_on,
@@ -1194,6 +1197,11 @@ class Vehicle:
             # Checked against the chargers there are when the household starts.
             self.at_charger = at_charger
         self.elsewhere = data.get("elsewhere") is True
+        other = data.get("other_charger_at")
+        try:
+            self.other_charger_at = datetime.fromisoformat(other) if isinstance(other, str) else None
+        except ValueError:
+            self.other_charger_at = None
         # How long the car has said plugged in while its charger said no car: kept over a restart.
         odd = data.get("odd_since")
         try:

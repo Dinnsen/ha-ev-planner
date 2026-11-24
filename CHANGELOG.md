@@ -2,6 +2,15 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
+## [2.5.0b89] - 2026-11-24
+
+### Fixed
+- **Started and stopped for nothing, with a message each time** (with Insight steering). A car 0.1 % short of the week plan's target was started and was "done" a minute later; and when the week plan's part for a stay ran out on the hour, the car was stopped before the next part was handed on, then started again. Now a car less than 1 % from the week's target is there; the next part is handed on before the car is planned; and a charge under 1 kWh is not said as "Ladet".
+- **"Test opsætning" with Zaptec 0.8** (Frank): Zaptec makes its "Charging" switch unavailable while no car is in the charger, which the test said as "1 svarer ikke". When the charger itself says no car, it is a warning now: "svarer, når en bil er sat i". With a car in it and the switch still silent, it is a fault as before.
+
+### Added
+- **"Test opsætning" says another charger at home** (a Clever box): "Epiq lader også på en lader, EV Planner ikke kender – styres via bilen", when the car has charged at home this week while its own charger said no car.
+
 ## [2.5.0b88] - 2026-11-24
 
 ### Changed

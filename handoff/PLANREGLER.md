@@ -33,6 +33,12 @@ Prisloftet bruges én gang: i ugeplanen. Bilens egen planlægger skærer ikke ug
 står under Forside-uret, aldrig bag det.
 
 - Test: `tests/test_one_plan.py::test_the_week_plans_hours_are_not_cut_again_by_the_price_ceiling`
+
+Ro på (2.5.0b89): en bil under 1 % fra ugeplanens mål startes ikke (den er der). Er ugeplanens del for et ophold
+udløbet, lægges den næste, før bilen planlægges, så den ikke stoppes og startes igen. En ladning under 1 kWh giver
+ingen "Ladet"-besked, når ugeplanen styrer.
+
+- Test: `tests/test_one_plan.py::test_no_start_for_less_than_one_percent_and_a_new_part_before_the_old_runs_out`
 - Test: `tests_frontend/behaviour.test.mjs` – "a warning on Forside lies under the clock, not hidden behind it (2.5.0b86)"
 
 ## Regel 2 – Kablet flyttes ikke i natten

@@ -88,8 +88,12 @@ This file is for the next Claude session. Reply to the user in Danish. Do not sp
   `EVP_PICTURES=/tmp/pics node --test --test-name-pattern="two chargers" tests_frontend/behaviour.test.mjs`.
 - **b88 (2.5.0b88):** the car page's dial → `.x-wheel-host.x-carwheel[data-mode=car][data-car]`; `_xWheelMount` keys
   "car" (element mode "cars"), `_xWheelModel("car", id)` = that car alone; wheel `_slot(k)`: one car in the middle.
-- **Next:** (proposed, awaiting approval) b89 no start/stop churn after a restart / under 1 %; the setup test for
-  Zaptec 0.8 (switch unavailable without a car; charger data standing still). (artifact idea 3), when the user says go. – see the plan in the chat of 24/11 (in NEXT.md).
+- **b89 (2.5.0b89):** CALM – `plan_one` steered: `car.target = soc` when < `STEER_CLOSE` (1 %) short and not
+  charging; `async_recalculate` re-holds the week plan first when a `week_deadline` has passed (`_rehold` guard);
+  `_async_notify_stopped`: no "done" under `DONE_LEAST_KWH` when steered. Self test: Zaptec switch unavailable while
+  the charger says no car → WARN `why=no_car`; `vehicle.other_charger_at` (set in `_check_elsewhere`, stored) →
+  row `other_charger` for 7 days.
+- **Next:** nothing pending. (artifact idea 3), when the user says go. – see the plan in the chat of 24/11 (in NEXT.md).
   The car page on its own clock (idea 3 in Forside's style in
   the artifact "Bilen på sit ur" (the user chose 3), waiting for go-ahead to build).
 - **b64–b68 (2.5.0b64–b68):** b64 quick menu fixed at the bottom, climate panel, wheels in the theme with the picture

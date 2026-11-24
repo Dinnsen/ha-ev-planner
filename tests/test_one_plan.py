@@ -136,3 +136,41 @@ async def test_the_week_plans_hours_are_not_cut_again_by_the_price_ceiling(
     await household.async_recalculate(force=True)
     assert tesla.week_target is None
     assert tesla.plan is not None and tesla.plan.min_only
+
+
+async def test_no_start_for_less_than_one_percent_and_a_new_part_before_the_old_runs_out(
+    hass: HomeAssistant, init_integration: MockConfigEntry, now: datetime, switches: SwitchCalls
+) -> None:
+    """Rule 1 (2.5.0b89): 24/11 the Tesla at 19.9 % of the week's 20 % was started and stopped twice, and at 10.00 the
+    stay's part ran out before the next was handed on, so the car stopped and started again with a message each."""
+    household = init_integration.runtime_data
+    insight = insight_of(init_integration)
+    tesla = household.vehicles[TESLA]
+    await household.async_update_settings({"insight": True, "insight_use": True})
+    seed(insight, now)
+    insight._styles = (dt_util.now().date(), list(STYLES))
+    set_tesla(hass, soc=15, cable=True)
+    await household.async_set_vehicle(TESLA, {"min_soc": 40})
+    await hass.async_block_till_done()
+    await insight._async_hold(now)
+    await household.async_recalculate(force=True)
+    week = tesla.week_target
+    assert week is not None and week >= 39.5
+    assert tesla.plan is not None and tesla.plan.segments
+
+    # Half a percent short, not charging: there.
+    set_tesla(hass, soc=week - 0.5, cable=True)
+    await hass.async_block_till_done()
+    await household.async_recalculate(force=True)
+    assert tesla.plan is None or not tesla.plan.segments
+    # Three short: charged.
+    set_tesla(hass, soc=week - 3, cable=True)
+    await hass.async_block_till_done()
+    await household.async_recalculate(force=True)
+    assert tesla.plan is not None and tesla.plan.segments
+
+    # The part has run out: the week plan hands on the next before the car is planned (or none, not the old one).
+    tesla.week_deadline = dt_util.now() - timedelta(minutes=1)
+    household._started = True
+    await household.async_recalculate()
+    assert tesla.week_deadline is None or tesla.week_deadline > dt_util.now()
