@@ -2,6 +2,21 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
+## [2.5.0b91] - 2026-11-24
+
+### Fixed (with Insight steering)
+- **Departures Insight made up** (Frank, the Tesla): a car home at an hour it is usually out got a "departure" in the next hour, with its minimum and a Fast target as requirements, at any price (Frank's Elroq at 3.71 kr. at 18.25; the Tesla a small charge every hour on a Tuesday). The week plan now counts a departure only at a ready-by time, a trip or calendar, or an hour the car is out in at least as many weeks as the household's level. A car home now stays until it is known to leave. PLANREGLER rule 10.
+- **88 % for a Fast 80 % and a car that stops at 80 %** (Frank): Fast is a ceiling as well as a requirement, at the day's ready-by time, and the car's own limit is a ceiling for the week plan. Rule 11.
+- **"Ikke tid nok" though the night had hours enough** (Frank): the week plan now charges as the car does: its own learned speed, band by band, and its learned buffer before each departure. Rule 11.
+- **A short trip later today took the whole hard day** (the Tesla at 14.00, 2.80 kr.): it takes a typical day now.
+- **Before its days are known** (under 28 days), only the minimum and Fast are requirements, not a hard day from a few trips. Rule 12.
+- **A car on Pause or off was planned**, shown as charging and given the night. It is left out of the week plan. Rule 13.
+- **The night went to the car that leaves first**, not the one that needs it: before the night begins it goes to the car that lacks the most. Rule 2 (changed with the user's approval).
+- **A plan the car does not take up** (not at the charger) moved on with the clock and wrote a line in the timeline every minute: one line now.
+
+### Added
+- **"Lad ved lavt batteri" goes on by a margin** (GitHub #38): once it charges for a low battery, on to the level and the margin, not a minute for each per cent the car drops. Default 0: as before.
+
 ## [2.5.0b90] - 2026-11-24
 
 ### Fixed
