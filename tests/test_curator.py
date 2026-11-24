@@ -8,11 +8,22 @@ from typing import Any
 from unittest.mock import MagicMock
 
 from freezegun.api import FrozenDateTimeFactory
+from homeassistant.util import dt as dt_util
+import pytest
 
 from custom_components.ev_household_planner.curator import TAG_EVENING, TAG_MORNING, Curator
 from custom_components.ev_household_planner.notifications import Notifier, tag_for
 
 DAY = datetime(2026, 11, 23, tzinfo=UTC)
+
+
+@pytest.fixture(autouse=True)
+def utc() -> Any:
+    """The household's own times in UTC here, whatever the test environment's time zone."""
+    before = dt_util.get_default_time_zone()
+    dt_util.set_default_time_zone(UTC)
+    yield
+    dt_util.set_default_time_zone(before)
 
 
 def at(hour: int, minute: int = 0, day: int = 0) -> datetime:

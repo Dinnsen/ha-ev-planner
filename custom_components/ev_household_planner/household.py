@@ -3067,7 +3067,7 @@ class Household(DataUpdateCoordinator[None]):
                 continue
             nxt = self.insight.next_charge(vehicle.vehicle_id, now)
             start = dt_util.parse_datetime(str(nxt.get("start"))) if nxt else None
-            if start is not None and start - now < timedelta(hours=24):
+            if nxt and start is not None and start - now < timedelta(hours=24):
                 lines.append(self._text("summary_plug_tonight", name=vehicle.name, when=self._when(nxt)))
         return lines
 

@@ -1300,8 +1300,9 @@ class Insight:
             return {}
         last = until - timedelta(minutes=30)
         for index, hour in enumerate(hours):
-            if hour.start <= last < hour.start + timedelta(hours=1) and window[index] is not None:
-                return {window[index]: vid}
+            key = window[index]
+            if hour.start <= last < hour.start + timedelta(hours=1) and key is not None:
+                return {key: vid}
         return {}
 
     def steers(self, vehicle: Vehicle) -> bool:
