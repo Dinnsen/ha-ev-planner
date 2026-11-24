@@ -2,6 +2,16 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
+## [2.5.0b87] - 2026-11-24
+
+### Fixed
+- **Two chargers and two cars on the clock.** A car EV Planner has not yet found at a charger hung on the first charger, so with two chargers both cables came from the same one. It gets the free charger now; a car found at a charger keeps that one.
+- **A car at the summer house's charger** is "i Sommerhus" on the clock, on Forside and in "I aften", not "ude".
+
+### Added
+- **"+1 bil"** on the clock when more cars are home than the disc has room for (two).
+- A test of the drawings with two chargers and two cars, in light and dark: both plugged in and not found yet, one at each, only one plugged in, one at the summer house (the pictures with `EVP_PICTURES=<folder>`).
+
 ## [2.5.0b86] - 2026-11-24
 
 ### Fixed

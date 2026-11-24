@@ -710,9 +710,9 @@ const TEXT = {
     holo_live: "⚡ {kw}", holo_plan: "⚡ {price}", holo_wait: "⚡ kl. {t}", holo_idle: "⚡ i kablet", holo_free: "Ledig",
     all_ok: "Alt er klar", missing: "Noget mangler", is_charging: "{car} lader", is_plugged: "{car} er i kablet", none_charging: "Ingen lader",
     tier_lo: "billigt", tier_mid: "normalt", tier_hi: "dyrt", is_tier: "{price} er {tier}",
-    st_charging: "lader", st_plugged: "i kablet", st_home: "hjemme", st_out: "ude",
+    st_charging: "lader", st_plugged: "i kablet", st_home: "hjemme", st_out: "ude", st_at: "i {place}", more: "+{n} bil", more_n: "+{n} biler",
     n_charging: "lader nu → {pct} kl. {t}", n_charges: "lader {span} → {pct}", n_charges_plain: "lader {span}", n_ready: "klar {when} · {pct}", n_ready_plain: "klar {when}",
-    d_charging: "lader nu", d_plugged: "i kablet, venter på billig strøm", d_home: "hjemme, ikke i kablet", d_out: "ude",
+    d_charging: "lader nu", d_plugged: "i kablet, venter på billig strøm", d_home: "hjemme, ikke i kablet", d_out: "ude", d_at: "i {place}",
     ready: "Klar", short: "Mangler", trip_pct: "turen {pct}",
     s_charge: "Lader", s_charge_to: "Lader til {pct}", s_leaves: "Kører", s_with: "med {pct}", s_done: "færdig {t}",
     a_now: "Lad nu", a_ready: "Klar kl.", a_climate: "Klima", a_open: "Åbn bilen",
@@ -736,9 +736,9 @@ const TEXT = {
     holo_live: "⚡ {kw}", holo_plan: "⚡ {price}", holo_wait: "⚡ at {t}", holo_idle: "⚡ plugged in", holo_free: "Free",
     all_ok: "All ready", missing: "Something is short", is_charging: "{car} charges", is_plugged: "{car} is plugged in", none_charging: "Nothing charges",
     tier_lo: "cheap", tier_mid: "normal", tier_hi: "dear", is_tier: "{price} is {tier}",
-    st_charging: "charging", st_plugged: "plugged in", st_home: "home", st_out: "out",
+    st_charging: "charging", st_plugged: "plugged in", st_home: "home", st_out: "out", st_at: "at {place}", more: "+{n} car", more_n: "+{n} cars",
     n_charging: "charging → {pct} at {t}", n_charges: "charges {span} → {pct}", n_charges_plain: "charges {span}", n_ready: "ready {when} · {pct}", n_ready_plain: "ready {when}",
-    d_charging: "charging now", d_plugged: "plugged in, waiting for cheap power", d_home: "home, not plugged in", d_out: "out",
+    d_charging: "charging now", d_plugged: "plugged in, waiting for cheap power", d_home: "home, not plugged in", d_out: "out", d_at: "at {place}",
     ready: "Ready", short: "Short", trip_pct: "the trip {pct}",
     s_charge: "Charges", s_charge_to: "Charges to {pct}", s_leaves: "Leaves", s_with: "with {pct}", s_done: "done {t}",
     a_now: "Charge now", a_ready: "Ready by", a_climate: "Climate", a_open: "Open the car",
@@ -810,6 +810,7 @@ const WHEEL_CSS = `
   /* Bilernes hjul (2.5.0b60): each car's name, battery and what comes next in the sky over its side of the disc,
      a button to the car's page. The cards under the disc are gone. */
   .tags { position: absolute; left: 0; right: 0; top: 0; pointer-events: none; }
+  .more { position: absolute; left: 12px; top: 330px; font: 700 11px/1 var(--x-text, Inter, system-ui, sans-serif); padding: 5px 9px; border-radius: 999px; background: color-mix(in srgb, var(--x-ink, #fff) 10%, transparent); color: var(--x-ink, inherit); pointer-events: none; }
   .tag { position: absolute; top: var(--tag-top, 22px); max-width: calc(50% - 22px); display: grid; gap: 1px; padding: 0; border: 0; background: none; color: #fff; font: inherit; text-align: left; pointer-events: auto; cursor: pointer; text-shadow: 0 1px 2px rgba(6,10,30,.4), 0 1px 6px rgba(6,10,30,.45); }
   .tag.l { left: 16px; }
   .tag.r { right: 16px; text-align: right; justify-items: end; }
@@ -957,7 +958,7 @@ class EvPlannerWheel extends HTMLElement {
     const root = this.shadowRoot;
     root.innerHTML = `<style>${WHEEL_CSS}</style>
       <div class="sbox"><canvas height="${this.mode === "house" ? 410 : 360}" role="img"></canvas>
-      <div class="tags"></div>
+      <div class="tags"></div><span class="more" hidden></span>
       <div class="pills"></div></div>
       <div class="box detail" hidden></div>`;
     const cv = root.querySelector("canvas");
@@ -990,8 +991,10 @@ class EvPlannerWheel extends HTMLElement {
     this._detail();
   }
   /* What a car does next, in a few words: charging now, its next charge, its next departure. */
+  /* Out: "ude", or the place it is at, charging there (Sommerhus; 2.5.0b87). */
+  _away(c, kind) { return c.place ? this._t(`${kind}_at`, { place: c.place }) : this._t(`${kind}_out`); }
   _next(c, V, short = false) {
-    if (!this._home(c, V)) return this._t("st_out");
+    if (!this._home(c, V)) return this._away(c, "st");
     const now = c.charges.find((x) => x.a <= V && x.b > V);
     if (now) return this._t("n_charging", { pct: Number.isFinite(now.level) ? this._pct(now.level) : "–", t: this._tt(now.b) });
     const next = c.charges.find((x) => x.a > V && x.a < V + 24);
@@ -1004,7 +1007,7 @@ class EvPlannerWheel extends HTMLElement {
   _pill(id, V) {
     const m = this.m, c = m.cars.find((x) => x.id === id), now = V <= this.st.T + .05, H = m.house || {};
     let val;
-    if (c) val = [this._pct(this._level(c, V)), this._charging(c, V) ? this._t("st_charging") : !this._home(c, V) ? this._t("st_out") : this._plugged(c, V) ? this._t("st_plugged") : this._t("st_home")];
+    if (c) val = [this._pct(this._level(c, V)), this._charging(c, V) ? this._t("st_charging") : !this._home(c, V) ? this._away(c, "st") : this._plugged(c, V) ? this._t("st_plugged") : this._t("st_home")];
     else if (id === "sun") { const kw = now ? H.sun.kw ?? this._sunAt(V) : this._sunAt(V); val = [this._kw(kw || 0), (kw || 0) > .05 ? this._t("sun_on") : this._t("sun_off")]; }
     else if (id === "battery") { const b = H.battery; val = [Number.isFinite(b.soc) ? this._pct(b.soc) : "–", Math.abs(b.kw || 0) < .05 ? this._t("b_idle") : this._t(b.kw > 0 ? "b_charge" : "b_give")]; }
     else if (id === "heat") { const k = H.heat.kw || 0; val = [this._kw(k), k > .05 ? this._t("h_on") : this._t("h_off")]; }
@@ -1026,7 +1029,7 @@ class EvPlannerWheel extends HTMLElement {
     const c = m.cars.find((x) => x.id === id), col = this._colorOf(id);
     let html = "";
     if (c) {
-      const lv = this._level(c, V), state = this._charging(c, V) ? this._t("d_charging") : !this._home(c, V) ? this._t("d_out") : this._plugged(c, V) ? this._t("d_plugged") : this._t("d_home");
+      const lv = this._level(c, V), state = this._charging(c, V) ? this._t("d_charging") : !this._home(c, V) ? this._away(c, "d") : this._plugged(c, V) ? this._t("d_plugged") : this._t("d_home");
       const r = this._readyFor(c);
       const steps = [];
       for (const x of c.charges) if (x.b > V) steps.push({ h: x.a, at: x.a <= V ? this._t("ahead_now") : this._when(x.a), b: Number.isFinite(x.level) ? this._t("s_charge_to", { pct: this._pct(x.level) }) : this._t("s_charge"), s: x.a <= V ? this._t("s_done", { t: this._hhmm(x.b) }) : `${this._tt(x.a)}–${this._tt(x.b)} · ${this._price(this._priceAt(x.a))}` });
@@ -1300,6 +1303,9 @@ class EvPlannerWheel extends HTMLElement {
   _tags(V) {
     const box = this.shadowRoot.querySelector(".tags");
     if (!box) return;
+    // More cars at home than the disc has room for (2.5.0b87).
+    const more = this.shadowRoot.querySelector(".more");
+    if (more) { more.hidden = !(this.m.more > 0) || this.mode === "house"; more.textContent = this._t(this.m.more === 1 ? "more" : "more_n", { n: this.m.more }); }
     box.innerHTML = this.m.cars.map((c, k) => {
       const home = this._home(c, V);
       return `<button type="button" class="tag ${this._side(k).l ? "l" : "r"}${home ? "" : " out"}" data-id="${escH(c.id)}" style="--c:${c.color}" aria-label="${escH(this._t("a_open"))}: ${escH(c.name)}"><small><i></i><em>${escH(this._short(c))}</em></small><b>${Math.round(clamp(this._level(c, V), 0, 100))}<sup>%</sup></b><span>${escH(this._next(c, V, true))}</span></button>`;

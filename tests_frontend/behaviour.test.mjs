@@ -57,7 +57,7 @@ async function withPanel(name, options, run) {
     push: (next) => page.evaluate((s) => window.harness.push(s), next),
   };
   try {
-    await page.evaluate(([s, o]) => window.harness.mountPanel(s, o).then(() => null), [state, { lang: options.lang || "en", dark: false }]);
+    await page.evaluate(([s, o]) => window.harness.mountPanel(s, o).then(() => null), [state, { lang: options.lang || "en", dark: !!options.dark }]);
     await page.waitForFunction(() => window.harness.panel.shadowRoot.querySelector(".tabs button"));
     await run(tools);
     assert.deepEqual(errors, [], "nothing in the console");
@@ -1981,6 +1981,46 @@ test("Test opsætning: an administrator runs the checks and sees each with its l
     await page.evaluate(() => window.harness.panel._setTab("front"));
     await page.waitForFunction(() => window.harness.panel.shadowRoot.querySelector('[data-act="st-open"]'));
     assert.match(await page.evaluate(() => window.harness.panel.shadowRoot.querySelector('[data-act="st-open"]').closest(".x-issue").textContent), /setup has a problem/);
+  });
+});
+
+/* Two chargers and two cars (2.5.0b87): each car hangs on its own charger in the clock, also before EV Planner has
+   found out which is where; a car at the summer house's charger is "i Sommerhus", not "ude"; a third car is "+1". */
+test("two chargers and two cars are drawn each at its own charger, in light and dark", async () => {
+  const situations = {
+    "both plugged, not found yet": (s) => { for (const v of s.vehicles) Object.assign(v, { connected: true, charger: null }); },
+    "one at each": (s) => { Object.assign(s.vehicles[0], { connected: true, charger: { id: "carport", name: "Carport" } }); Object.assign(s.vehicles[1], { connected: true, charger: { id: "garage", name: "Garage" } }); },
+    "only one plugged": (s) => { Object.assign(s.vehicles[0], { connected: false, charger: null }); Object.assign(s.vehicles[1], { connected: true, charger: { id: "garage", name: "Garage" } }); },
+    "one at the summer house": (s) => { Object.assign(s.vehicles[0], { connected: true, home: false, charger: { id: "cabin", name: "Skur" } }); },
+  };
+  for (const dark of [false, true]) {
+    for (const [name, set] of Object.entries(situations)) {
+      const state = fixture("two-chargers");
+      set(state);
+      await withPanel(state, { size: PHONE, lang: "da", dark }, async ({ page }) => {
+        await page.waitForFunction(() => window.harness.panel.shadowRoot.querySelector("ev-planner-wheel")?.shadowRoot?.querySelector(".tag"));
+        const model = await page.evaluate(() => window.harness.panel._xWheelModel("cars"));
+        assert.equal(model.chargers, 2, name);
+        const at = Object.fromEntries(model.cars.map((c) => [c.id, c.charger]));
+        if (name === "both plugged, not found yet") assert.deepEqual(Object.values(at).sort(), [0, 1], `${name}: one charger each`);
+        if (name === "one at each") assert.deepEqual([at[state.vehicles[0].id], at[state.vehicles[1].id]], [1, 0], name);
+        if (name === "one at the summer house") {
+          assert.equal(model.cars.find((c) => c.id === state.vehicles[0].id).place, "Sommerhus");
+          const tags = await page.locator("ev-planner-panel ev-planner-wheel .tag").allInnerTexts();
+          assert.ok(tags.some((t) => /i Sommerhus/.test(t)), tags.join(" | "));
+        }
+        // The pictures to look at, when asked for (EVP_PICTURES=folder).
+        if (process.env.EVP_PICTURES) await page.screenshot({ path: `${process.env.EVP_PICTURES}/two-chargers-${dark ? "dark" : "light"}-${name.replace(/\W+/g, "-")}.png` });
+      });
+    }
+  }
+  // A third car at home: "+1 bil" on the clock.
+  const three = fixture("two-chargers");
+  three.vehicles.push({ ...three.vehicles[0], id: "kia", name: "Kia EV3" });
+  await withPanel(three, { size: PHONE, lang: "da" }, async ({ page }) => {
+    await page.waitForFunction(() => window.harness.panel.shadowRoot.querySelector("ev-planner-wheel")?.shadowRoot?.querySelector(".tag"));
+    assert.equal((await page.evaluate(() => window.harness.panel._xWheelModel("cars"))).more, 1);
+    assert.equal(await page.locator("ev-planner-panel ev-planner-wheel .more").innerText(), "+1 bil");
   });
 });
 

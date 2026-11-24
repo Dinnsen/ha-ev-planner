@@ -8297,6 +8297,13 @@ class EvPlannerPanel extends HTMLElement {
 
   /* Whether a car is drawn at the place: known to be there, or (where it is not known) plugged in
      at a charger there that says a car is. A car on the road, or charging at another charger, is not. */
+  /* A car at a charger of another place (Sommerhus): that place's name, said instead of "ude" (2.5.0b87). */
+  _carPlace(v) {
+    const at = this._chargers.find((c) => c.id === v.charger?.id);
+    if (!at || (at.site ?? "home") === "home" || v.connected !== true) return null;
+    return (this._state.sites || []).find((s) => s.id === at.site)?.name || null;
+  }
+
   _carIsHere(v) {
     if (v.home === true) return true;
     if (v.elsewhere || v.home === false) return false;
@@ -15509,7 +15516,7 @@ Object.assign(EvPlannerPanel.prototype, {
     const soon = !!(c && ZD(c.start).getTime() < znow() + 24 * 3600e3);
     const note = v.charging ? this._t("x_front_charging") : c ? (soon ? this._t("x_charges", { when: this._whenSpan(c) }) : this._t("x_waits_day", { day: this._xDayShort(c.start) })) : this._t("x_enough");
     const away = !this._carIsHere(v);
-    return { text: away ? this._t("x_front_away") : v.elsewhere ? this._t("connected_elsewhere") : v.charger_down ? this._t("x_charger_down") : note, on: !away && (soon || !!v.charging), away };
+    return { text: away ? this._carPlace(v) || this._t("x_front_away") : v.elsewhere ? this._t("connected_elsewhere") : v.charger_down ? this._t("x_charger_down") : note, on: !away && (soon || !!v.charging), away };
   },
 
   _xFrontCars() {
@@ -15604,7 +15611,13 @@ Object.assign(EvPlannerPanel.prototype, {
     const hourOf = (x) => { if (!x) return null; const d = ZD(x); return d.getHours() + d.getMinutes() / 60; };
     const rise = hourOf(sunAttr.next_rising), set = hourOf(sunAttr.next_setting);
     const chargers = this._chargers.filter((c) => (c.site ?? "home") === "home");
-    const cars = this._cars.filter((v) => (v.site ?? "home") === "home").slice(0, 2).map((v) => {
+    // Which charger each car is at (2.5.0b87): the one it is found at; one not found yet gets the free one, so two
+    // cars at two chargers never hang on the same one.
+    const homeCars = this._cars.filter((v) => (v.site ?? "home") === "home");
+    const found = homeCars.slice(0, 2).map((v) => chargers.findIndex((c) => c.id === v.charger?.id));
+    const free = [0, 1].filter((x) => x < chargers.length && !found.includes(x));
+    const atIndex = found.map((k, n) => (k >= 0 ? k : free.length ? free.shift() : Math.min(n, Math.max(0, chargers.length - 1))));
+    const cars = homeCars.slice(0, 2).map((v, n) => {
       const i = this._cars.indexOf(v);
       const ahead = [];
       const week = this._state.settings?.insight_use ? this._weekCharges(v) : [];
@@ -15616,9 +15629,9 @@ Object.assign(EvPlannerPanel.prototype, {
       const pctOf = (d) => { const x = d.fixed ? d.pct : d.auto ?? d.pct; return isNum(x) ? Number(x) : null; };
       const deps = (this._xDeps(v) || []).filter((d) => d.time && isNum(d.at)).map((d) => ({ h: H(d.at), pct: pctOf(d) }));
       const settings = v.settings || {};
-      const charger = chargers.findIndex((c) => c.id === v.charger?.id);
+      const charger = atIndex[n];
       return {
-        id: v.id, name: v.name, color: this._carColor(i),
+        id: v.id, name: v.name, color: this._carColor(i), place: this._carPlace(v),
         kind: ["suv", "van"].includes(settings.body) ? "suv" : "sedan", paint: settings.paint === "black" ? "#2a2f39" : "#eef1f5",
         pic: settings.body === "photo" ? null : ClayScene.carPicture(ClayScene.BODIES.includes(settings.body) ? settings.body : "sedan", settings.paint === "black" ? "black" : "white"),
         turns: settings.body === "photo" ? null : ClayScene.carTurns(ClayScene.BODIES.includes(settings.body) ? settings.body : "sedan", settings.paint === "black" ? "black" : "white"),
@@ -15628,7 +15641,7 @@ Object.assign(EvPlannerPanel.prototype, {
         clim: v.climate?.on === true ? (this._climateModel(v).mode === "cool" ? -1 : 1) : 0,
         soc: isNum(v.soc) ? Number(v.soc) : 0, target: isNum(v.target) ? Number(v.target) : null, here: this._carIsHere(v), plugged: !v.elsewhere && (v.connected === true || (v.connected == null && !!v.charging)), charging: !!v.charging,
         kw: v.charging && isNum(v.charge_power) ? Number(v.charge_power) : null, power: isNum(v.power) ? Number(v.power) : 11,
-        charger: charger < 0 ? 0 : charger, climate: !!v.climate, charges: ahead.filter((c) => c.b - c.a > 0.02), deps,
+        charger, climate: !!v.climate, charges: ahead.filter((c) => c.b - c.a > 0.02), deps,
       };
     });
     const model = {
@@ -15636,6 +15649,8 @@ Object.assign(EvPlannerPanel.prototype, {
       rise: Number.isFinite(rise) ? rise : 8, set: Number.isFinite(set) ? set : 16,
       days: [0, 1, 2].map((n) => new Intl.DateTimeFormat(this._locale, { weekday: "long" }).format(new Date(day0 + n * 864e5 + 12 * 3600e3))),
       chargers: Math.max(1, Math.min(2, chargers.length)), cars,
+      // More cars at home than the disc has room for: said as "+1" on it.
+      more: Math.max(0, homeCars.length - 2),
       money: (v) => this._money(v), num: (v, d) => this._num(v, d),
       // The theme's colours by day and by night (2.5.0b64): the wheel's sky and disc take them, by the hour shown.
       theme: this._xThemed() ? (() => {
@@ -15854,7 +15869,7 @@ Object.assign(EvPlannerPanel.prototype, {
     const items = cars.map((v, i) => {
       if (!here.includes(v)) {
         const side = cars.length > 1 ? (i % 2 === 1 ? " r" : "") : " c";
-        return `<span class="x-tl-car out${side}"><b class="x-tl-name">${esc(v.name)}</b><b class="x-num x-disp x-tl-soc">${isNum(v.soc) ? this._pct(v.soc) : "–"}</b><small class="x-num away">${esc(this._t("x_front_away"))}</small></span>`;
+        return `<span class="x-tl-car out${side}"><b class="x-tl-name">${esc(v.name)}</b><b class="x-num x-disp x-tl-soc">${isNum(v.soc) ? this._pct(v.soc) : "–"}</b><small class="x-num away">${esc(this._carPlace(v) || this._t("x_front_away"))}</small></span>`;
       }
       const c = this._nextCharge(v);
       const soon = c && ZD(c.start).getTime() < now + 24 * 3600e3;
@@ -16335,7 +16350,7 @@ Object.assign(EvPlannerPanel.prototype, {
         return `<button class="x-tn-car out${shown.length > 1 && i % 2 === 1 ? " r" : ""}" data-act="open-car" data-id="${esc(v.id)}" data-f="tn-${esc(v.id)}" style="--car:${this._carColor(ci)}" aria-label="${esc(this._t("tn_open", { car: v.name }))}">
         <span class="x-tn-name"><b>${esc(v.name)}</b>${xi(XD.chev, { w: 16, sw: 2.4 })}</span>
         <b class="x-num x-disp x-tn-soc">${isNum(v.soc) ? this._pct(v.soc) : "–"}</b>
-        <small class="x-num away">${esc(this._t("x_front_away"))}</small>
+        <small class="x-num away">${esc(this._carPlace(v) || this._t("x_front_away"))}</small>
         <small class="x-tag">${tagHtml}</small></button>`;
       }
       return `<button class="x-tn-car${shown.length > 1 && i % 2 === 1 ? " r" : ""}" data-act="open-car" data-id="${esc(v.id)}" data-f="tn-${esc(v.id)}" style="--car:${this._carColor(ci)}" aria-label="${esc(this._t("tn_open", { car: v.name }))}">
