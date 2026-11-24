@@ -19999,11 +19999,7 @@ const X_STYLE = `
    bar, as in Hverdagsro, and the tab bar floats over the home indicator. */
 /* The Android app (GitHub #40): the system's bar at the bottom is told by Home Assistant's own inset variables, not
    always by env() in its web view; the larger of them keeps the tab bar above it. */
-:host(ev-planner-panel[safe]:not([app]):not([embed])) {
-  --evp-safe-top: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px), var(--app-safe-area-inset-top, 0px));
-  --evp-safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px), var(--app-safe-area-inset-bottom, 0px));
-  height: 100dvh !important;
-}
+:host(ev-planner-panel[safe]:not([app]):not([embed])) { --evp-safe-top: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px), var(--app-safe-area-inset-top, 0px)); --evp-safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px), var(--app-safe-area-inset-bottom, 0px)); height: 100dvh !important; }
 
 /* ---------- the shell: the content scrolls, every page brings its own top */
 .content { padding: 0 0 calc(110px + var(--evp-safe-bottom)); }
