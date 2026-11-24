@@ -1074,12 +1074,12 @@ class Insight:
                 out[index] = hour.start.replace(minute=moment.minute)
         # A trip (a preset) and a calendar's trip are departures in the week plan too (2.5.0b92, rule 1): it is the
         # one plan, for them as for the days.
-        for moment, _target in Insight._trips(vehicle):
-            index = next(
-                (i for i, hour in enumerate(hours) if hour.start <= moment < hour.start + timedelta(hours=1)), None
+        for leave, _target in Insight._trips(vehicle):
+            found = next(
+                (i for i, hour in enumerate(hours) if hour.start <= leave < hour.start + timedelta(hours=1)), None
             )
-            if index is not None and index > 0:
-                out[index] = moment
+            if found is not None and found > 0:
+                out[found] = leave
         return out
 
     @staticmethod
