@@ -138,6 +138,20 @@ def test_rules_from_settings() -> None:
     assert rules.min_soc == 30 and rules.keep_on and rules.opportunistic == "lower_ceiling"
 
 
+def test_a_low_battery_charge_goes_on_by_its_margin() -> None:
+    """GitHub #38 (2.5.0b91): one charge to the level and the margin, not a minute for each per cent it drops."""
+    vehicle = make()
+    vehicle.settings.update({"low_soc_charging": True, "low_soc_level": 10, "low_soc_margin": 5})
+    # Not charging for a low battery: it starts under the level.
+    assert vehicle.rules().low_soc_level == 10
+    # Charging for a low battery: on to the level and the margin.
+    vehicle.decision = Decision("charge", "low_soc")
+    assert vehicle.rules().low_soc_level == 15
+    # No margin set: as before.
+    vehicle.settings["low_soc_margin"] = 0
+    assert vehicle.rules().low_soc_level == 10
+
+
 def test_deadline_and_earliest_start() -> None:
     vehicle = make()
     assert vehicle.next_deadline(NOW) == NOW.replace(hour=7) + timedelta(days=1)

@@ -229,6 +229,8 @@ SET_LOW_PRICE_ENABLED: Final = "low_price_charging"
 SET_LOW_PRICE_LEVEL: Final = "low_price_level"
 SET_LOW_SOC_ENABLED: Final = "low_soc_charging"
 SET_LOW_SOC_LEVEL: Final = "low_soc_level"
+# Once it charges for a low battery, it goes on to the level and this much more (GitHub #38; 2.5.0b91).
+SET_LOW_SOC_MARGIN: Final = "low_soc_margin"
 SET_OPPORTUNISTIC: Final = "opportunistic"
 SET_OPPORTUNISTIC_LEVEL: Final = "opportunistic_level"
 SET_FOLLOW_LEVEL: Final = "follow_level"
@@ -383,6 +385,7 @@ DEFAULT_VEHICLE_SETTINGS: Final[dict[str, object]] = {
     SET_LOW_PRICE_LEVEL: 0.3,
     SET_LOW_SOC_ENABLED: False,
     SET_LOW_SOC_LEVEL: 20.0,
+    SET_LOW_SOC_MARGIN: 0.0,
     SET_OPPORTUNISTIC: OPPORTUNISTIC_OFF,
     SET_OPPORTUNISTIC_LEVEL: 50.0,
     SET_FOLLOW_LEVEL: 90.0,

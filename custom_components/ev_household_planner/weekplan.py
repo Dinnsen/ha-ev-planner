@@ -20,7 +20,7 @@ Nothing here reads Home Assistant: it is fed plain numbers, so it can be tested 
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Any
@@ -84,6 +84,13 @@ class WeekCar:
     # A level the car must have when it leaves on a day, whatever the price: a Fast day's own target (kWh, for each
     # day from today; 0: none). PLANREGLER.md, rule 4: a requirement, before the week's needs (2.5.0b82).
     required: Sequence[float] | None = None
+    # 2.5.0b91 (PLANREGLER.md, rules 10-13). Left out, the plan is as before.
+    gone: Sequence[bool] | None = None  # the hours it is known to have left in: its only departures
+    ready: Sequence[bool] | None = None  # the hours of the household's own ready-by times
+    top: float | None = None  # the car's own charge limit (kWh): never planned over it
+    rate: Callable[[float], float] | None = None  # what an hour puts in the battery at a level (kWh), learned
+    part: Sequence[float] | None = None  # the share of each hour it may charge in (the learned buffer)
+    ripe: bool = True  # its days are known: until then only the minimum and Fast are requirements
 
 
 @dataclass
@@ -115,7 +122,13 @@ def leaving(car: WeekCar, hours: Sequence[Hour], day_of: Sequence[int]) -> list[
         day = day_of[hour]
         if day in seen or day >= len(car.hard):
             continue
-        if car.home[hour - 1] and not car.home[hour]:
+        # Known departures only, where they are given (rule 10): an hour it is only sometimes out in is none.
+        leaves = (
+            (car.gone[hour] and not car.gone[hour - 1])
+            if car.gone is not None
+            else (car.home[hour - 1] and not car.home[hour])
+        )
+        if leaves:
             seen.add(day)
             out.append((hour, day, car.hard[day]))
     days = sorted(set(day_of))
@@ -164,11 +177,32 @@ class _Plan:
         # The cap each charged hour was planned under: a charge earlier must not push it over.
         self.limit = {car.vehicle_id: [car.capacity] * self.count for car in cars}
         self.leaves = {car.vehicle_id: leaving(car, hours, day_of) for car in cars}
+        # The most each hour may charge to: the car's own limit, and a Fast target at the ready-by time the stay
+        # ends with (rule 11: Fast is a ceiling as well as a requirement).
+        self.top = {car.vehicle_id: self._tops(car) for car in cars}
         # Between departures a day takes what it typically does; only the day ahead is counted as a hard one.
         self.used = {car.vehicle_id: [0.0] * self.count for car in cars}
         for car in cars:
             for hour, day, _need in self.leaves[car.vehicle_id]:
                 self.used[car.vehicle_id][hour] += car.typical[day] if day < len(car.typical) else 0.0
+
+    def _tops(self, car: WeekCar) -> list[float]:
+        top = min(car.capacity, car.top) if car.top is not None else car.capacity
+        out = [top] * self.count
+        if car.ready is None or car.required is None:
+            return out
+        departures = sorted(hour for hour, _day, _need in self.leaves[car.vehicle_id])
+        nxt = 0
+        for hour in range(self.count):
+            while nxt < len(departures) and departures[nxt] <= hour:
+                nxt += 1
+            if nxt >= len(departures):
+                break
+            leave = departures[nxt]
+            day = self.day_of[leave]
+            if car.ready[leave] and 0 <= day < len(car.required) and car.required[day] > EPSILON:
+                out[hour] = min(top, car.required[day])
+        return out
 
     def level(self, car: WeekCar) -> list[float]:
         """The battery at the end of each hour: driving taken as it leaves, then what the hour charges."""
@@ -244,10 +278,18 @@ class _Plan:
         holder = self.holder[hour]
         if (holder is not None and holder != car.vehicle_id) or self.taken(car, hour):
             return 0.0
-        left = car.power * here.share - self.charge[car.vehicle_id][hour]
+        levels, stay_top, all_top = ctx
+        full = car.power * here.share
+        if car.part is not None:
+            full *= car.part[hour]
+        if car.rate is not None:
+            # What the hour puts in the battery at the level it starts at: the car's own learned speed (rule 11).
+            start = car.soc if hour == 0 else levels[hour - 1]
+            full = min(full, car.rate(start) * here.share * (car.part[hour] if car.part is not None else 1.0))
+        left = full - self.charge[car.vehicle_id][hour]
         if left <= EPSILON:
             return 0.0
-        levels, stay_top, all_top = ctx
+        cap = min(cap, self.top[car.vehicle_id][hour])
         charged, limit = self.charge[car.vehicle_id], self.limit[car.vehicle_id]
         kept = car.capacity
         if not displace:
@@ -259,6 +301,7 @@ class _Plan:
 
     def add(self, car: WeekCar, hour: int, kwh: float, why: str, cap: float) -> None:
         vid = car.vehicle_id
+        cap = min(cap, self.top[vid][hour])
         if self.charge[vid][hour] <= EPSILON:
             self.limit[vid][hour] = cap
         else:
@@ -331,6 +374,58 @@ class _Plan:
         return out[::-1]
 
 
+def _nights_by_need(plan: _Plan, cars: Sequence[WeekCar]) -> None:
+    """A night not begun goes to the car that lacks the most when it next leaves (PLANREGLER.md, rule 2; 2.5.0b91).
+
+    The car plugged in keeps the night it is in, and a night the household gave a car stays that car's. A car that
+    lacks nothing, or is not home for most of the night, does not get it this way.
+    """
+    if len(cars) < 2:
+        return
+    days = {(car.vehicle_id, hour): day for car in cars for hour, day, _need in plan.leaves[car.vehicle_id]}
+    for key, members in plan.stretch.items():
+        if key in plan.owner or not members:
+            continue
+        first = members[0]
+        best: tuple[float, str] | None = None
+        for car in cars:
+            if car.gone is None or sum(car.home[h] for h in members) * 2 < len(members):
+                continue
+            after = next(((h, n) for h, _d, n in plan.leaves[car.vehicle_id] if h > first), None)
+            if after is None:
+                continue
+            leave, need = after
+            _must, wanted = _wanted(plan, car, leave, days.get((car.vehicle_id, leave), -1), need)
+            lack = wanted - plan.before(car, first)
+            if lack > EPSILON and (best is None or lack > best[0] + EPSILON):
+                best = (lack, car.vehicle_id)
+        if best is not None:
+            plan.owner[key] = best[1]
+
+
+def _wanted(plan: _Plan, car: WeekCar, hour: int, day: int, need: float) -> tuple[float, float]:
+    """What the car must have when it leaves in ``hour`` (whatever the price), and what it should have."""
+    required = car.required[day] if car.required is not None and 0 <= day < len(car.required) else 0.0
+    if car.ready is not None and not car.ready[hour]:
+        # A Fast target holds at the day's ready-by time; another departure that day is not held to it.
+        required = 0.0
+    must = max(car.minimum, required)
+    if not car.ripe:
+        # Its days are not known yet: only what the household has set is a requirement (rule 12).
+        wanted = must
+    else:
+        if day == 0 and car.ready is not None and not car.ready[hour] and len(car.typical) > 0:
+            # A trip later today, not at a ready-by time: what a typical day takes, not the hard day's whole.
+            need = min(need, car.typical[0])
+        wanted = max(must, need + car.reserve)
+    # Never planned over the car's own limit, nor over a Fast target at its ready-by time (rule 11).
+    # (A day that takes more than the battery holds is still told as short.)
+    top = plan.top[car.vehicle_id][max(0, hour - 1)]
+    if top < car.capacity - EPSILON:
+        wanted = min(wanted, top)
+    return min(must, wanted), wanted
+
+
 def plan_week(
     cars: Sequence[WeekCar],
     hours: Sequence[Hour],
@@ -348,6 +443,7 @@ def plan_week(
     at a shared charger each stretch is one car's, the ``holder`` (plugged in now) keeping the one it is in.
     """
     plan = _Plan(cars, hours, day_of, window, holder, owners)
+    _nights_by_need(plan, cars)
     count = len(hours)
     every = range(count)
     short: dict[str, list[int]] = {car.vehicle_id: [] for car in cars}
@@ -361,9 +457,7 @@ def plan_week(
     for hour, index, need in events:
         car = cars[index]
         day = days.get((car.vehicle_id, hour), -1)
-        required = car.required[day] if car.required is not None and 0 <= day < len(car.required) else 0.0
-        must = max(car.minimum, required)
-        wanted = max(must, need + car.reserve)
+        must, wanted = _wanted(plan, car, hour, day, need)
         missing = wanted - plan.before(car, hour)
         if missing <= EPSILON:
             continue

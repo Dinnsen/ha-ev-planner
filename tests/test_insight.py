@@ -1006,3 +1006,47 @@ def test_todays_driving_is_counted_once() -> None:
     # Yesterday's use, or none: the day's whole need.
     assert Insight._left_today([17.9], {"day": "2026-11-23", "used": 6.4}, today) == [17.9]
     assert Insight._left_today([], {}, today) == []
+
+
+def test_a_car_home_now_stays_until_it_is_known_to_leave() -> None:
+    """PLANREGLER.md, rule 10 (2.5.0b91): Frank's Elroq plugged in at 18.24 got a departure at 19 it never had."""
+    now = datetime(2026, 11, 24, 18, 24, tzinfo=dt_util.DEFAULT_TIME_ZONE)  # a Tuesday
+    hours = [Hour(now.replace(minute=0) + timedelta(hours=h), 1.0) for h in range(24)]
+    car = SimpleNamespace(
+        vehicle_id="elroq", home=True, home_entity="device_tracker.elroq", settings={"ready_by": "06:30"}
+    )
+    fake = SimpleNamespace(home_hours=lambda vid, at: None, window=(21, 7), _ready_hours=Insight._ready_hours)
+    gone: list[bool] = []
+    home = Insight._home(fake, car, hours, now, 0.9, gone)  # type: ignore[arg-type]
+    # Not learned: the night's hours, but home now it stays home until its ready-by time at 06.30.
+    assert all(home[:12]) and not home[12]
+    assert gone.index(True) == 12, "the ready-by time is the first departure"
+    # Learned: an hour it is out in half the weeks is no departure; one it is out in 90 % of them is.
+    half = [[1.0] * 24 for _ in range(7)]
+    half[1][19] = 0.5
+    half[1][22] = 0.05
+    learned = SimpleNamespace(home_hours=lambda vid, at: half, window=(21, 7), _ready_hours=Insight._ready_hours)
+    gone = []
+    Insight._home(learned, car, hours, now, 0.9, gone)  # type: ignore[arg-type]
+    assert not gone[1] and gone[4]
+    # Asked without departures, as before (the curator and the screens).
+    assert Insight._home(fake, car, hours, now, 0.9)[1] is False  # type: ignore[arg-type]
+
+
+def test_the_buffer_is_taken_off_the_hours_before_a_departure() -> None:
+    """PLANREGLER.md, rule 11 (2.5.0b91): the week plan knows the car's learned buffer, as its own planner does."""
+    start = datetime(2026, 11, 25, 0, 0, tzinfo=dt_util.DEFAULT_TIME_ZONE)
+    hours = [Hour(start + timedelta(hours=h), 1.0) for h in range(10)]
+    gone = [False] * 10
+    gone[6] = True
+    ready = {6: start + timedelta(hours=6, minutes=30)}
+    part = Insight._part(hours, gone, ready, 60)
+    assert part[5] == pytest.approx(0.5) and part[4] == 1.0 and part[6] == 1.0
+    assert Insight._part(hours, gone, ready, 0)[5] == 1.0
+
+
+def test_a_car_on_pause_is_not_in_the_week_plan() -> None:
+    """PLANREGLER.md, rule 13 (2.5.0b91): on Pause or off it charges nothing, and takes no night from the other car."""
+    for mode in ("pause", "off"):
+        car = SimpleNamespace(current_soc=40.0, capacity=60.0, mode=mode)
+        assert Insight._week_car(SimpleNamespace(), car, dt_util.now(), {}, [], []) is None  # type: ignore[arg-type]

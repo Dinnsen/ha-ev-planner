@@ -20,7 +20,7 @@ of spot prices from Energi Data Service (when the price sensor says which price 
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from datetime import date, datetime, timedelta
 import itertools
 import logging
@@ -41,6 +41,8 @@ from .const import (
     ACTION_SWAP_NIGHT,
     AMOUNT_FILL,
     DOMAIN,
+    MODE_OFF,
+    MODE_PAUSE,
     SCHEDULE_DEFAULT,
     SCHEDULE_NONE,
     SET_AMOUNT,
@@ -980,10 +982,21 @@ class Insight:
             day_of.append(ahead)
         return hours, day_of
 
-    def _home(self, vehicle: Vehicle, hours: Sequence[Hour], now: datetime, sure: float) -> list[bool]:
+    def _home(
+        self,
+        vehicle: Vehicle,
+        hours: Sequence[Hour],
+        now: datetime,
+        sure: float,
+        gone: list[bool] | None = None,
+    ) -> list[bool]:
         """Whether the car is expected home each hour: as it is now, then as it usually is on that weekday.
 
         Until its hours at home are learned, the night's hours count (as before the week plan).
+
+        ``gone`` (filled in when given; 2.5.0b91, PLANREGLER.md rule 10): the hours the car is known to have left
+        in, its departures: a ready-by time, or an hour it is away in at least as often as the household's level.
+        An hour it is only sometimes away in is no departure. A car home now stays home until such an hour.
         """
         share = self.home_hours(vehicle.vehicle_id, now)
         start, end = self.window
@@ -994,12 +1007,27 @@ class Insight:
                 return start <= hour < end if start < end else hour >= start or hour < end
             return share[moment.weekday()][moment.hour] >= sure - 1e-9
 
+        def away(moment: datetime) -> bool:
+            return share is not None and 1.0 - share[moment.weekday()][moment.hour] >= sure - 1e-9
+
         out = [usual(hour.start) for hour in hours]
+        left = [away(hour.start) for hour in hours]
         # The household's own ready-by times are departures it knows of: the car is gone in that hour.
         for index in self._ready_hours(vehicle, hours):
             out[index] = False
+            left[index] = True
+        if gone is not None:
+            gone[:] = left
+            if gone:
+                gone[0] = False
         if out:
             out[0] = bool(vehicle.home if vehicle.home_entity is not None else True)
+            if out[0] and gone is not None:
+                # Home now: it stays until it is known to leave, not only in the hours it is usually home in.
+                for index in range(1, len(out)):
+                    if left[index]:
+                        break
+                    out[index] = True
             if not out[0]:
                 # Out now: not home before it is usually back from an outing begun when it left, whatever the
                 # weekday's pattern says (PLANREGLER.md, rule 8; 2.5.0b84).
@@ -1074,6 +1102,9 @@ class Insight:
         capacity = vehicle.capacity
         if soc is None or not capacity:
             return None
+        if vehicle.mode in (MODE_PAUSE, MODE_OFF):
+            # On Pause or off it charges nothing: it is not planned, and takes no night (rule 13; 2.5.0b91).
+            return None
         settings = vehicle.settings
         days = self.data["days"].get(vehicle.vehicle_id) or {}
         base, slope = efficiency(days)
@@ -1122,17 +1153,25 @@ class Insight:
             ahead = (due - today).days
             if ahead < len(hours) // 24:
                 full_due = max(0, next((h for h, day in enumerate(day_of) if day >= ahead), len(hours)))
+        power = max(0.5, self.household.vehicle_power(vehicle))
+        gone: list[bool] = []
+        home = self._home(vehicle, hours, now, style["level"], gone)
+        ready_at = self._ready_times(vehicle, hours)
+        top = None
+        if vehicle.target_entity and vehicle.target_from_car is not None and vehicle.own_step is None:
+            # The car stops at its own limit: never planned over it (EV Planner raises it only for a trip).
+            top = min(100.0, vehicle.target_from_car) / 100 * capacity
         return WeekCar(
             vehicle_id=vehicle.vehicle_id,
             capacity=capacity,
             soc=soc / 100 * capacity,
-            power=max(0.5, self.household.vehicle_power(vehicle)),
+            power=power,
             minimum=(number(settings.get(SET_MIN_SOC)) or 0.0) / 100 * capacity,
             preferred=preferred,
             hard=hard,
             typical=typical,
             reserve=style["reserve"] * capacity,
-            home=self._home(vehicle, hours, now, style["level"]),
+            home=home,
             low_price=low[0] if low else None,
             low_level=low[1] if low else None,
             full_level=full_level / 100 * capacity if full_level else None,
@@ -1142,7 +1181,43 @@ class Insight:
             ceiling=self._ceiling(vehicle, hours),
             blocked=self._blocked(vehicle, hours),
             required=required,
+            gone=gone,
+            ready=[index in ready_at for index in range(len(hours))],
+            top=top,
+            rate=self._rate(vehicle, power, capacity),
+            part=self._part(hours, gone, ready_at, vehicle.learned.margin),
+            ripe=ripe,
         )
+
+    @staticmethod
+    def _rate(vehicle: Vehicle, power: float, capacity: float) -> Callable[[float], float]:
+        """What an hour puts in the battery at a level (kWh): the car's own learned speed, band by band, as its own
+        planner has it; never more than the charger gives (PLANREGLER.md, rule 11; 2.5.0b91)."""
+        speed = vehicle.charge_speed(power)[0]
+        bands = vehicle.learned.speeds()
+
+        def rate(level: float) -> float:
+            pct = level / capacity * 100 if capacity else 0.0
+            here = next((band for low, high, band in bands if low <= pct < high), speed)
+            return min(power, max(0.1, here) / 100 * capacity)
+
+        return rate
+
+    @staticmethod
+    def _part(hours: Sequence[Hour], gone: Sequence[bool], ready: Mapping[int, datetime], margin: float) -> list[float]:
+        """The share of each hour the car may charge in: done the learned buffer before each departure (rule 11)."""
+        out = [1.0] * len(hours)
+        for index in range(1, len(hours)):
+            if not gone[index] or gone[index - 1]:
+                continue
+            moment = ready.get(index, hours[index].start)
+            end = min(hours[index].start, moment - timedelta(minutes=margin or 0))
+            for k in range(index - 1, -1, -1):
+                start = hours[k].start
+                if start + timedelta(hours=1) <= end:
+                    break
+                out[k] = min(out[k], max(0.0, min(1.0, (end - start).total_seconds() / 3600)))
+        return out
 
     def style_index(self) -> int:
         value = number(self.household.settings.get(SET_INSIGHT_STYLE))

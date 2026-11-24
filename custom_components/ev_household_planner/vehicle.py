@@ -79,6 +79,7 @@ from .const import (
     SET_LOW_PRICE_LEVEL,
     SET_LOW_SOC_ENABLED,
     SET_LOW_SOC_LEVEL,
+    SET_LOW_SOC_MARGIN,
     SET_MANUAL_SOC,
     SET_MIN_SOC,
     SET_MODE,
@@ -858,6 +859,11 @@ class Vehicle:
         """Charge at once below this: the setting, or where the car cannot be paused anyway (it charges there)."""
         s = self.settings
         level = to_float(s.get(SET_LOW_SOC_LEVEL)) if s.get(SET_LOW_SOC_ENABLED) else None
+        margin = to_float(s.get(SET_LOW_SOC_MARGIN)) or 0.0
+        if level is not None and margin > 0 and self.decision.reason == "low_soc":
+            # Charging for a low battery: on to the level and the margin, not a minute for each per cent it
+            # drops (GitHub #38; 2.5.0b91). It starts again only under the level. The target still stops it.
+            level += margin
         if self.pause_floor is not None:
             floor = min(self.pause_floor, self.target)
             level = floor if level is None else max(level, floor)

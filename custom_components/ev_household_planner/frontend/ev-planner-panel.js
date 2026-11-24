@@ -736,6 +736,7 @@ const TEXT = {
     amount_fill: "Fyld op",
     rule_low_soc: "Lad ved lavt batteri",
     rule_low_soc_hint: "Lad med det samme under dette niveau.",
+    rule_low_soc_margin: "Og videre",
     rule_opp: "Opportunistisk",
     opp_off: "Fra",
     opp_lower: "Sænk loftet",
@@ -1805,6 +1806,7 @@ const TEXT = {
     amount_fill: "Fill up",
     rule_low_soc: "Charge at a low battery",
     rule_low_soc_hint: "Charge right away below this level.",
+    rule_low_soc_margin: "And on by",
     rule_opp: "Opportunistic",
     opp_off: "Off",
     opp_lower: "Lower ceiling",
@@ -10407,7 +10409,7 @@ class EvPlannerPanel extends HTMLElement {
 
   _ruleValues(s) {
     return [
-      "min_soc", "must_soc", "priority", "price_ceiling_enabled", "price_ceiling", "price_ceiling_relative", "price_ceiling_above", "low_price_charging", "low_price_level", "low_soc_charging", "low_soc_level",
+      "min_soc", "must_soc", "priority", "price_ceiling_enabled", "price_ceiling", "price_ceiling_relative", "price_ceiling_above", "low_price_charging", "low_price_level", "low_soc_charging", "low_soc_level", "low_soc_margin",
       "opportunistic", "opportunistic_level", "follow_level", "keep_charger_on", "charge_on_late", "use_earliest_start", "earliest_start",
       "morning_time", "midday_time", "evening_time", "climate_temperature", "climate_minutes", "climate_auto", "climate_below", "climate_plugged_only",
       "join_period", "join_within", "continuous", "prefer_early", "early_within", "topup", "topup_level",
@@ -10550,6 +10552,8 @@ class EvPlannerPanel extends HTMLElement {
         hint: this._t("rule_low_soc_hint"),
         off: !s.low_soc_charging,
         control: `${s.low_soc_charging ? this._valueHtml("low_soc_level", s.low_soc_level, { unit: "%", label: this._t("rule_low_soc") }) : ""}${this._switchHtml("low_soc_charging", s.low_soc_charging, this._t("rule_low_soc"))}`,
+        // Once it charges, on to the level and this much more (GitHub #38; 2.5.0b91): one charge, not one a per cent.
+        extra: s.low_soc_charging ? `<div class="rule-under">${this._valueHtml("low_soc_margin", s.low_soc_margin ?? 0, { unit: "%", min: 0, max: 50, label: this._t("rule_low_soc_margin") })}</div>` : "",
       }),
     );
     groups.price.push(

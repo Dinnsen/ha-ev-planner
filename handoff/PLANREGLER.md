@@ -43,11 +43,14 @@ ingen "Ladet"-besked, når ugeplanen styrer.
 
 ## Regel 2 – Kablet flyttes ikke i natten
 
-Ved en delt lader er natten (det tidsrum, brugeren selv har sat under Insight) én bils. Den bil, der sidder i laderen,
-når natten begynder, har den. Den anden bil får ingen ladetid i den nat, heller ikke af bilens egen planlægger.
+Ved en delt lader er natten (det tidsrum, brugeren selv har sat under Insight) én bils. Inde i natten beholder den bil,
+der sidder i laderen, den. Før natten begynder, går den til den bil, der mangler mest, når den næste gang kører
+(2.5.0b91, godkendt af brugeren 24/11: før gik den til den bil, der kørte først). En nat, husstanden har givet en bil
+(Insights spørgsmål), er dens. Den anden bil får ingen ladetid i den nat, heller ikke af bilens egen planlægger.
 
 - Test: `tests/test_weekplan.py::test_the_cable_is_not_moved_at_night`
 - Test: `tests/test_weekplan.py::test_the_hours_that_are_another_cars`
+- Test: `tests/test_weekplan.py::test_the_night_goes_to_the_car_that_lacks_the_most`
 - Test: `tests/test_one_plan.py::test_tonights_case_one_plan_and_no_charge_in_the_other_cars_night`
 
 ## Regel 3 – Ingen ladetid, der ikke kan ske
@@ -130,6 +133,43 @@ eget tidspunkt (07.30) er klar-tiden, ikke timen den falder i.
 
 - Test: `tests/test_insight.py::test_todays_driving_is_counted_once`
 - Test: `tests/test_insight.py::test_a_cars_own_limits_for_the_week_plan`
+
+## Regel 10 – Kun kendte afgange
+
+Insight regner kun med en afgang ved en klar-tid, en tur, en kalenderaftale, eller når bilen er væk i den time i mindst
+lige så mange uger, som husstanden har valgt under "Hvor forsigtig" (2.5.0b91). Er bilen hjemme i en time, hvor den
+kun nogle gange er væk, er det ikke en afgang, og der stilles ingen krav til den. En bil, der er hjemme nu, bliver
+hjemme, til den vides at køre. (Baggrund: Franks Elroq sat i kl. 18.24 fik en afgang kl. 19 med Fast 80 % som krav og
+ladede til 3,71 kr.; Teslaen fik et nyt "krav" hver time en tirsdag, den var hjemme.)
+
+- Test: `tests/test_insight.py::test_a_car_home_now_stays_until_it_is_known_to_leave`
+- Test: `tests/test_weekplan.py::test_only_known_departures_and_a_car_home_now_stays`
+
+## Regel 11 – Fast og bilens grænse er lofter, og ugeplanen regner som bilen
+
+Et Fast-mål er både krav og loft ved dagens klar-tid; når klar-tiden er passeret, er dagens krav slut. Bilens egen
+ladegrænse er loft for ugeplanen (EV Planner hæver den kun til en tur). En tur senere i dag, der ikke er en klar-tid,
+får en typisk dags behov, ikke hele den hårde dags. Ugeplanen regner med bilens egen lærte ladehastighed, bånd for
+bånd, og med dens lærte buffer før hver afgang, som bilens egen planlægger gør (2.5.0b91).
+
+- Test: `tests/test_weekplan.py::test_fast_is_a_ceiling_as_well_as_a_requirement_and_the_cars_own_limit_too`
+- Test: `tests/test_weekplan.py::test_the_cars_own_speed_and_buffer`
+- Test: `tests/test_weekplan.py::test_a_trip_later_today_takes_a_typical_day`
+- Test: `tests/test_insight.py::test_the_buffer_is_taken_off_the_hours_before_a_departure`
+
+## Regel 12 – Før Insight kender bilens dage, er kun det sat krav
+
+Indtil bilens kørselsmønster er modent (28 dage), er kun minimum og Fast krav. Den hårde dag og reserven bruges først,
+når mønstret er modent (2.5.0b91).
+
+- Test: `tests/test_weekplan.py::test_until_its_days_are_known_only_the_minimum_and_fast_are_required`
+
+## Regel 13 – En bil på Pause eller slukket planlægges ikke
+
+Den lader ikke, så den står ikke i ugeplanen med en ladning og tager ingen nat fra den anden bil. Sættes den tilbage
+på Smart, laves ugeplanen om (regel 6) (2.5.0b91).
+
+- Test: `tests/test_insight.py::test_a_car_on_pause_is_not_in_the_week_plan`
 
 ## Vagten
 

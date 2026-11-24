@@ -395,3 +395,155 @@ def test_the_hours_that_are_another_cars() -> None:
     # One car alone: nothing is another's.
     alone = plan_week([a], hours, day_of, window=window)
     assert not any(alone["a"].taken)
+
+
+def test_only_known_departures_and_a_car_home_now_stays() -> None:
+    """PLANREGLER.md, rule 10 (2.5.0b91): an hour the car is only sometimes out in is no departure."""
+    hours, day_of = week()
+    # Home now, the hours ahead not sure either way, and known to leave at 07 on Wednesday (its ready-by time).
+    gone = [False] * len(hours)
+    gone[11] = True
+    lone = car("lone", hours, lambda m: True, soc=0.5, gone=gone, hard=[0.0, 20.0] + [0.0] * 6)
+    leaves = leaving(lone, hours, day_of)
+    assert leaves[0][0] == 11, "the ready-by time is the first departure, not the hour after now"
+    # Without known departures the plan is as before: the first hour it is not home.
+    assert leaving(car("old", hours, lambda m: m.hour != 21), hours, day_of)[0][0] == 1
+
+
+def test_fast_is_a_ceiling_as_well_as_a_requirement_and_the_cars_own_limit_too() -> None:
+    """PLANREGLER.md, rule 11 (2.5.0b91): Frank's Elroq got 87.7 % for a Fast 80 % and a car that stops at 80 %."""
+    hours, day_of = week()
+    ready = [False] * len(hours)
+    ready[11] = True  # Wednesday 07
+    gone = list(ready)
+    elroq = car(
+        "elroq",
+        hours,
+        lambda m: True,
+        soc=0.54,
+        capacity=82.0,
+        gone=gone,
+        ready=ready,
+        required=[0.0, 0.8 * 82.0] + [0.0] * 6,
+        hard=[0.0, 63.7] + [0.0] * 6,
+        reserve=8.2,
+    )
+    before = plan_week([elroq], hours, day_of)["elroq"].soc_typical[10]
+    assert abs(before - 0.8 * 82.0) < 0.05, "Fast 80 % is what it gets, not the hard day and the reserve"
+    # The car's own limit is a ceiling on any day.
+    limited = car(
+        "limited", hours, lambda m: True, soc=0.5, gone=gone, ready=ready, top=0.7 * 60, hard=[0.0, 50.0] + [0.0] * 6
+    )
+    week_ = plan_week([limited], hours, day_of)["limited"]
+    assert max(week_.soc_typical) <= 0.7 * 60 + 0.05
+    # Fast at the ready-by time only: another departure the same day is not held to it.
+    other = list(gone)
+    other[11], other[15] = False, True  # Wednesday 11, not a ready-by time
+    later = car(
+        "later",
+        hours,
+        lambda m: True,
+        soc=0.3,
+        gone=other,
+        ready=ready,
+        required=[0.0, 0.8 * 60] + [0.0] * 6,
+        hard=[0.0, 5.0] + [0.0] * 6,
+        reserve=0.0,
+        minimum=0.0,
+    )
+    assert plan_week([later], hours, day_of)["later"].soc_typical[14] < 0.8 * 60 - 1
+
+
+def test_the_cars_own_speed_and_buffer() -> None:
+    """PLANREGLER.md, rule 11 (2.5.0b91): an hour gives what the car takes, and the buffer's part is not used."""
+    hours, day_of = week()
+    gone = [False] * len(hours)
+    gone[11] = True
+    part = [1.0] * len(hours)
+    part[10] = 0.0  # a 60 min buffer before 07
+    slow = car(
+        "slow",
+        hours,
+        lambda m: True,
+        soc=0.2,
+        gone=gone,
+        ready=list(gone),
+        rate=lambda level: 7.5,
+        part=part,
+        hard=[0.0, 40.0] + [0.0] * 6,
+        reserve=0.0,
+    )
+    result = plan_week([slow], hours, day_of)["slow"]
+    assert max(result.charge) <= 7.5 + 1e-6
+    assert result.charge[10] == 0
+
+
+def test_until_its_days_are_known_only_the_minimum_and_fast_are_required() -> None:
+    """PLANREGLER.md, rule 12 (2.5.0b91): 19 days of one long trip are no hard day to plan for."""
+    hours, day_of = week()
+    gone = [False] * len(hours)
+    gone[11] = True
+    green = car(
+        "green", hours, lambda m: True, soc=0.3, gone=gone, ready=list(gone), ripe=False, hard=[0.0, 50.0] + [0.0] * 6
+    )
+    result = plan_week([green], hours, day_of)["green"]
+    assert WHY_NEED not in result.why[:11], "nothing above the minimum is required"
+
+
+def test_a_trip_later_today_takes_a_typical_day() -> None:
+    """A trip this afternoon, not at a ready-by time, does not take the whole hard day (2.5.0b91)."""
+    start = START.replace(hour=9)
+    hours = [Hour(start + timedelta(hours=h), 2.8 if h < 6 else 1.0) for h in range(48)]
+    day_of = [((start + timedelta(hours=h)).date() - start.date()).days for h in range(48)]
+    gone = [False] * 48
+    gone[5] = True  # 14:00 today, learned
+    tesla = car(
+        "tesla",
+        hours,
+        lambda m: True,
+        soc=0.2,
+        gone=gone,
+        ready=[False] * 48,
+        minimum=0.2 * 60,
+        hard=[15.0, 0.0],
+        typical=[5.0, 0.0],
+        reserve=6.5,
+    )
+    before = plan_week([tesla], hours, day_of)["tesla"].soc_typical[4]
+    assert before <= 0.2 * 60 + 5.0 + 6.5 + 0.05
+
+
+def test_the_night_goes_to_the_car_that_lacks_the_most() -> None:
+    """PLANREGLER.md, rule 2 (2.5.0b91): not to the car that happens to leave first."""
+    hours, day_of = week()
+    window = stretches(hours, (20, 7))
+    first = [False] * len(hours)
+    first[10] = True  # 06 Wednesday: leaves first, lacks little
+    later = [False] * len(hours)
+    later[11] = True  # 07 Wednesday: leaves later, lacks a lot
+    mercedes = car(
+        "mercedes",
+        hours,
+        lambda m: True,
+        soc=0.25,
+        gone=first,
+        ready=list(first),
+        hard=[0.0, 2.0] + [0.0] * 6,
+        reserve=0.0,
+        minimum=0.3 * 60,
+    )
+    tesla = car(
+        "tesla",
+        hours,
+        lambda m: True,
+        soc=0.24,
+        gone=later,
+        ready=list(later),
+        required=[0.0, 60.0] + [0.0] * 6,
+        hard=[0.0, 15.0] + [0.0] * 6,
+        reserve=0.0,
+    )
+    plan = plan_week([mercedes, tesla], hours, day_of, window=window)
+    night = [h for h in range(len(hours)) if window[h] == window[5]]
+    assert sum(plan["tesla"].charge[h] for h in night) > 30
+    assert sum(plan["mercedes"].charge[h] for h in night) == 0

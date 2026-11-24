@@ -1788,11 +1788,17 @@ class Household(DataUpdateCoordinator[None]):
         """A new or changed plan goes in the event log, with what it was made from."""
         plan = vehicle.plan
         segments = [[seg["start"].isoformat(), seg["end"].isoformat()] for seg in plan.segments] if plan else []
+        same = segments
+        if plan and plan.segments and plan.segments[0]["start"] <= now + timedelta(minutes=1) and not vehicle.charging:
+            # A plan to charge from now that the car does not take up (not at the charger, or the charger does
+            # not answer) moves on with the clock: one line for it, not one a minute (2.5.0b91).
+            first = plan.segments[0]
+            same = [["now", str(round((first["end"] - first["start"]).total_seconds() / 900))], *segments[1:]]
         self.events.changed(
             now,
             "plan",
             vehicle.vehicle_id,
-            (tuple(map(tuple, segments)), vehicle.plan_error, vehicle.deadline),
+            (tuple(map(tuple, same)), vehicle.plan_error, vehicle.deadline),
             vehicle=vehicle.name,
             soc=vehicle.current_soc,
             target=vehicle.target,
