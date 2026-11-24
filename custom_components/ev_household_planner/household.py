@@ -86,6 +86,7 @@ from .const import (
     DEFAULT_PLATE_PROVIDER,
     DEFAULT_UNPLUGGED_STATES,
     DOMAIN,
+    ERROR_LIMIT_NOT_ABOVE_SOC,
     EVENT_NOTIFICATION_ACTION,
     EVENT_NOTIFICATION_CLEARED,
     FORGET_RESUME,
@@ -1730,7 +1731,13 @@ class Household(DataUpdateCoordinator[None]):
                     rules, ceiling=cap if rules.ceiling is None else min(rules.ceiling, cap), ceiling_above=None
                 )
 
-        steered = vehicle.week_target is not None
+        # The week plan steers, and knows this stay's departure: a trip set a moment ago is planned by the car's own
+        # planner until the week plan is made again with it (it is, within the minute; PLANREGLER.md, rule 6).
+        steered = (
+            vehicle.week_target is not None
+            and self.insight.steers(vehicle)
+            and (not vehicle.own_target or vehicle.deadline == vehicle.week_deadline)
+        )
         if steered:
             # The week plan kept the price ceiling already, and goes over it for the minimum and a Fast day: its
             # hours are not cut again by the car's own planner (PLANREGLER.md, rule 1; 2.5.0b86).
@@ -1769,7 +1776,13 @@ class Household(DataUpdateCoordinator[None]):
         try:
             # Steered, the week plan is the one planner (PLANREGLER.md, rule 1; 2.5.0b92): its hours for this stay,
             # laid out in quarters. A trip and a calendar's are in it too. Nothing is chosen again.
-            plan = self.insight.lay_out(vehicle, now, power, every) if steered else make(prices, aim)
+            if steered and car.target <= car.soc + 1e-9:
+                raise PlanError(ERROR_LIMIT_NOT_ABOVE_SOC)
+            plan = (
+                self.insight.lay_out(vehicle, now, power, every, want=(car.target - car.soc) / 100 * vehicle.capacity)
+                if steered
+                else make(prices, aim)
+            )
             if stable and not steered:
                 plan = keep_previous(vehicle.plan, plan, prices, now, power=power, deadline=aim, blocked=own)
             vehicle.plan = plan

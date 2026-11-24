@@ -1459,7 +1459,9 @@ class Insight:
         """The week plan steers this car: Insight on, "let the week plan steer" on, and a target handed on."""
         return self.enabled and vehicle.week_target is not None and bool(self.week)
 
-    def lay_out(self, vehicle: Vehicle, now: datetime, power: float, prices: Sequence[PriceSlot]) -> VehiclePlan:
+    def lay_out(
+        self, vehicle: Vehicle, now: datetime, power: float, prices: Sequence[PriceSlot], want: float | None = None
+    ) -> VehiclePlan:
         """The car's plan when the week plan steers: its hours for this stay in quarters (PLANREGLER.md, rule 1).
 
         The week plan is the one planner (2.5.0b92). It has the car's speed, buffer, limit and Fast in it, and the
@@ -1475,6 +1477,15 @@ class Insight:
         ]
         if soc is None or not capacity or not parts:
             raise PlanError(ERROR_LIMIT_NOT_ABOVE_SOC)
+        if want is not None:
+            # No more than the stay still needs: the car may have charged since the week plan was made.
+            left, kept = want, []
+            for moment, kwh in sorted(parts):
+                if moment + timedelta(hours=1) <= now or left <= 1e-6:
+                    continue
+                kept.append((moment, min(kwh, left)))
+                left -= min(kwh, left)
+            parts = kept
 
         def price_at(moment: datetime) -> float | None:
             return next((slot.price for slot in prices if slot.start <= moment < slot.end), None)
