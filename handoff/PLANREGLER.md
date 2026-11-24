@@ -69,6 +69,22 @@ indstilling ændres, og hver time.
 
 - Test: `tests/test_insight.py::test_the_week_plan_hour_by_hour_and_what_it_hands_on`
 
+## Regel 7 – Beskeder, når Insight vælger
+
+Kun når brugeren har valgt "Insight" under Beskeder → Hvem vælger, og Læring er slået til. Ellers sendes alt som før
+(regel 0). Beskeder at vide (sat i, aftenstatus, ladet, kvittering) samles til én "I aften" og én "I nat" for hele
+huset, inden for brugerens tidsrum, højst tre om dagen, og en ny erstatter den gamle (samme tag). Det, der skal svares
+på (hvem holder ved laderen, Insights spørgsmål), og fejl sendes straks; "når ikke målet" også i de stille timer.
+Live-beskeder, mens bilen lader, røres ikke. Svaret "Behold" på Insights spørgsmål giver den bil nattens strækning i
+ugeplanen; ubesvaret gælder regel 2.
+
+- Test: `tests/test_curator.py::test_yesterdays_five_messages_become_three`
+- Test: `tests/test_curator.py::test_jeg_vaelger_selv_is_unchanged`
+- Test: `tests/test_curator.py::test_live_answers_and_problems_are_never_held`
+- Test: `tests/test_curator.py::test_nothing_outside_the_households_hours`
+- Test: `tests/test_weekplan.py::test_a_night_the_household_gave_a_car`
+- Test: `tests_frontend/behaviour.test.mjs` – "Insight can choose the messages, between the household's own times, and shows what it sent"
+
 ## Vagten
 
 Efter hver planlægning ser `guard_plans.PlanGuard` efter, at bilens plan og ugeplanen er enige (regel 1-3). Er de

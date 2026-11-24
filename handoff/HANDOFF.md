@@ -68,7 +68,12 @@ This file is for the next Claude session. Reply to the user in Danish. Do not sp
   `plan_one` blocks `insight.not_for()` (the other car's `taken` hours, and for the week's own target every hour not
   in the week's charges). `guard_plans.PlanGuard` after each recalculation (finding `plans_disagree`, event, support).
   Frozen behaviour without Insight: `tests/golden/without_insight.json`.
-- **Next:** b83 messages (Insight styrer beskeder), b84 learning – see the plan in the chat of 24/11 (in NEXT.md).
+- **b83 (2.5.0b83):** MESSAGES – `curator.Curator` (settings `messages_by` self|insight, `messages_from/_to`).
+  `Notifier.send` asks `curate(kind, key, …)` first; plug/evening are held for "I aften" (tag `evp_summary_evening`),
+  done/receipt for "I nat" (`evp_summary_morning`); `_async_evening` is skipped when the curator is active. Insight's
+  question has buttons `EV_PLANNER_KEEP_NIGHT_<car>` (→ `insight.async_keep_night` → `plan_week(owners=…)`) and
+  `EV_PLANNER_SWAP_NIGHT_<car>`. Rule 7 in PLANREGLER.md. Log in `panel_state.messages_log`.
+- **Next:** b84 learning – see the plan in the chat of 24/11 (in NEXT.md).
   The car page on its own clock (idea 3 in Forside's style in
   the artifact "Bilen på sit ur" (the user chose 3), waiting for go-ahead to build).
 - **b64–b68 (2.5.0b64–b68):** b64 quick menu fixed at the bottom, climate panel, wheels in the theme with the picture

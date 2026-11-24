@@ -637,6 +637,9 @@ ATTR_MODE: Final = "mode"
 EVENT_NOTIFICATION_ACTION: Final = "mobile_app_notification_action"
 ACTION_CHARGE_NOW: Final = "EV_PLANNER_CHARGE_NOW"
 ACTION_FOLLOW_PLAN: Final = "EV_PLANNER_FOLLOW_PLAN"
+# Insight's question about tonight (2.5.0b83): keep the car that is plugged in, or swap to the one the plan wants.
+ACTION_KEEP_NIGHT: Final = "EV_PLANNER_KEEP_NIGHT"
+ACTION_SWAP_NIGHT: Final = "EV_PLANNER_SWAP_NIGHT"
 
 ISSUE_PRICE_ENTITY_MISSING: Final = "price_entity_missing"
 ISSUE_ENTITY_MISSING: Final = "entity_missing"

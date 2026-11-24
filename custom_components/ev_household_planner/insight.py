@@ -37,6 +37,8 @@ from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util, location as loc_util
 
 from .const import (
+    ACTION_KEEP_NIGHT,
+    ACTION_SWAP_NIGHT,
     AMOUNT_FILL,
     DOMAIN,
     SCHEDULE_DEFAULT,
@@ -1143,13 +1145,15 @@ class Insight:
                     ),
                     None,
                 )
+                window = stretches(hours, self.window)
                 weeks = plan_week(
                     cars,
                     hours,
                     day_of,
                     always=bool(style.get("every")),
-                    window=stretches(hours, self.window),
+                    window=window,
                     holder=plugged,
+                    owners=self._kept_night(hours, window, now),
                 )
                 for car in cars:
                     week = weeks[car.vehicle_id]
@@ -1231,8 +1235,30 @@ class Insight:
                 text = household.text("insight_no_car")
             else:
                 continue
+            # The other car is plugged in: a question with buttons (2.5.0b83). Keep it, and the night is its;
+            # swap, and the plan stays as it is. Unanswered, the plan stands, and the night is the plugged-in car's
+            # when it starts (rule 2).
+            plugged = next((vid for vid in names if vid != pick and household.vehicles[vid].connected is True), None)
+            actions = (
+                [
+                    {
+                        "action": f"{ACTION_SWAP_NIGHT}_{pick}",
+                        "title": household.text("insight_swap", car=names.get(pick or "", "")),
+                    },
+                    {
+                        "action": f"{ACTION_KEEP_NIGHT}_{plugged}",
+                        "title": household.text("insight_keep", car=names[plugged]),
+                    },
+                ]
+                if plugged is not None and pick in names
+                else None
+            )
             await household.notifier.send(
-                title=household.text("insight_title"), message=text, tag=f"{DOMAIN}_insight", icon="mdi:ev-plug-type2"
+                title=household.text("insight_title"),
+                message=text,
+                tag=f"{DOMAIN}_insight",
+                icon="mdi:ev-plug-type2",
+                actions=actions,
             )
         result = self.scored()
         if result["ripe"] and "ripe" not in self.data["done"]:
@@ -1249,6 +1275,34 @@ class Insight:
                 tag=f"{DOMAIN}_insight_ripe",
                 icon="mdi:chart-bell-curve",
             )
+
+    async def async_keep_night(self, vehicle_id: str, now: datetime) -> None:
+        """The answer "keep it plugged in" to the evening's question: tonight's night is that car's (2.5.0b83)."""
+        _start, end = self.window
+        local = dt_util.as_local(now)
+        until = local.replace(hour=end, minute=0, second=0, microsecond=0)
+        if local.hour >= end:
+            until += timedelta(days=1)
+        self.data["keep"] = {"vehicle": vehicle_id, "until": until.isoformat()}
+        vehicle = self.household.vehicles.get(vehicle_id)
+        self.household.events.add(now, "insight_keep", vehicle=vehicle.name if vehicle else vehicle_id)
+        await self._async_hold(now)
+        self._changed()
+
+    def _kept_night(self, hours: Sequence[Hour], window: Sequence[int | None] | None, now: datetime) -> dict[int, str]:
+        """The night the household gave a car with the evening's question, while it lasts."""
+        keep = self.data.get("keep")
+        if not isinstance(keep, Mapping) or not window:
+            return {}
+        until = dt_util.parse_datetime(str(keep.get("until")))
+        vid = keep.get("vehicle")
+        if until is None or until <= now or not isinstance(vid, str):
+            return {}
+        last = until - timedelta(minutes=30)
+        for index, hour in enumerate(hours):
+            if hour.start <= last < hour.start + timedelta(hours=1) and window[index] is not None:
+                return {window[index]: vid}
+        return {}
 
     def steers(self, vehicle: Vehicle) -> bool:
         """The week plan steers this car: Insight on, "let the week plan steer" on, and a target handed on."""

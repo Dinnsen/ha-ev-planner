@@ -20,7 +20,7 @@ Nothing here reads Home Assistant: it is fed plain numbers, so it can be tested 
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Any
@@ -138,6 +138,7 @@ class _Plan:
         day_of: Sequence[int],
         window: Sequence[int | None] | None = None,
         holder: str | None = None,
+        owners: Mapping[int, str] | None = None,
     ) -> None:
         self.cars = list(cars)
         # The hours the cable is not moved (a night, by default): each such stretch is one car's at a shared charger.
@@ -150,6 +151,10 @@ class _Plan:
         self.owner: dict[int, str] = {}
         if holder is not None and self.window and self.window[0] is not None:
             self.owner[self.window[0]] = holder
+        # A night the household has given a car (Insight's question, "keep it plugged in"; 2.5.0b83).
+        for key, vid in (owners or {}).items():
+            if key in self.stretch and any(car.vehicle_id == vid for car in cars):
+                self.owner.setdefault(key, vid)
         self.hours = list(hours)
         self.day_of = list(day_of)
         self.count = len(hours)
@@ -334,6 +339,7 @@ def plan_week(
     always: bool = False,
     window: Sequence[int | None] | None = None,
     holder: str | None = None,
+    owners: Mapping[int, str] | None = None,
 ) -> dict[str, CarWeek]:
     """The cheapest week for cars that share one charger (or one car alone).
 
@@ -341,7 +347,7 @@ def plan_week(
     ``window``: for each hour, the stretch it belongs to of hours the cable is not moved in (None: it may be);
     at a shared charger each stretch is one car's, the ``holder`` (plugged in now) keeping the one it is in.
     """
-    plan = _Plan(cars, hours, day_of, window, holder)
+    plan = _Plan(cars, hours, day_of, window, holder, owners)
     count = len(hours)
     every = range(count)
     short: dict[str, list[int]] = {car.vehicle_id: [] for car in cars}

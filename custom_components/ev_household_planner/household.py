@@ -34,6 +34,8 @@ from .checks import Checks, finding
 from .const import (
     ACTION_CHARGE_NOW,
     ACTION_FOLLOW_PLAN,
+    ACTION_KEEP_NIGHT,
+    ACTION_SWAP_NIGHT,
     BLIP_HOLD,
     BLIP_KWH,
     CALENDAR_LOOKAHEAD,
@@ -165,6 +167,7 @@ from .const import (
     WEEKDAYS,
     WIDGET_MIN_INTERVAL,
 )
+from .curator import Curator
 from .departures import (
     ceiling as departure_ceiling,
     deadline as departure_deadline,
@@ -259,6 +262,11 @@ SETTINGS_DEFAULTS: dict[str, Any] = {
     # Holidays and special days (Hverdagsro's days): {day: {on, before, after, date}}, and the birthdays.
     "days": {},
     "day_people": [],
+    # Who chooses the messages: the household, card by card ("self"), or Insight ("insight"), and the hours Insight
+    # may send in (2.5.0b83).
+    "messages_by": "self",
+    "messages_from": "07:00",
+    "messages_to": "21:30",
     # The house's meter counts the cars: "auto" (as learned), "yes" or "no" (2.5.0b77).
     "house_includes_cars": INCLUDES_AUTO,
     # The departures a car can be set to (None: the defaults; see departures.py).
@@ -567,7 +575,10 @@ class Household(DataUpdateCoordinator[None]):
             off=lambda: not self.settings.get("notify_enabled", True),
             rules=lambda: self.settings.get("messages") or {},
             digest=lambda: self.settings.get("quiet_after", "digest") == "digest",
+            curate=lambda kind, key, title, message: self.curator.take(kind, key, title, message),
         )
+        # Insight vælger beskederne (2.5.0b83): only when the household chose it in the message centre.
+        self.curator = Curator(self)
         self._store: Store[dict[str, Any]] = Store(hass, STORAGE_VERSION, STORAGE_KEY.format(entry_id=entry.entry_id))
         self._unsub: list[CALLBACK_TYPE] = []
         self._recalc_timer: CALLBACK_TYPE | None = None
@@ -891,6 +902,7 @@ class Household(DataUpdateCoordinator[None]):
         self.solar.load(stored.get("solar"))
         # The day the evening status went out: a restart soon after it does not send it again.
         self.house_meter.load(stored.get("house_meter"))
+        self.curator.load(stored.get("curator"))
         sent = stored.get("evening_sent")
         self._evening_sent = sent if isinstance(sent, str) else None
         self.settings = {**SETTINGS_DEFAULTS, **(stored.get("settings") or {})}
@@ -1015,6 +1027,7 @@ class Household(DataUpdateCoordinator[None]):
             "layout": self.layout,
             "evening_sent": self._evening_sent,
             "house_meter": self.house_meter.to_store(),
+            "curator": self.curator.to_store(),
         }
 
     # ------------------------------------------------------------------
@@ -2046,6 +2059,7 @@ class Household(DataUpdateCoordinator[None]):
             await self.async_evaluate(now)
         await self._async_reminders(now)
         await self._async_evening(now)
+        await self.curator.async_tick(now)
         for vehicle in self.vehicles.values():
             await self._async_warn_short(vehicle)
         # The quiet hours are over: what was held back, as one message.
@@ -2999,6 +3013,8 @@ class Household(DataUpdateCoordinator[None]):
         rule = self.evening_rule()
         if not rule.get("on") or not self.notifier.enabled:
             return
+        if self.curator.active:
+            return  # Insight says the evening for the whole household, when the cars are home (curator.py)
         moment = parse_hhmm(rule.get("at")) or time(22)
         today = now.date().isoformat()
         if now.time() < moment or self._evening_sent == today:
@@ -3033,6 +3049,27 @@ class Household(DataUpdateCoordinator[None]):
                 if rule.get("live") and vehicle.current_soc is not None
                 else None,
             )
+
+    def curated_evening_lines(self, now: datetime) -> list[str]:
+        """Insight's evening message: one line for each car at home, from the one plan (PLANREGLER.md, rule 5)."""
+        lines = []
+        for vehicle in self.vehicles.values():
+            if self.notify_muted(vehicle) or vehicle.at_home is False:
+                continue
+            lines.append(f"{vehicle.name}: {self._evening_text(vehicle)}")
+        return lines
+
+    def curated_tomorrow_lines(self, now: datetime) -> list[str]:
+        """The morning's message ends with what is to do today: a car the plan charges tonight, not plugged in."""
+        lines = []
+        for vehicle in self.vehicles.values():
+            if vehicle.connected is True or vehicle.week_target is None:
+                continue
+            nxt = self.insight.next_charge(vehicle.vehicle_id, now)
+            start = dt_util.parse_datetime(str(nxt.get("start"))) if nxt else None
+            if start is not None and start - now < timedelta(hours=24):
+                lines.append(self._text("summary_plug_tonight", name=vehicle.name, when=self._when(nxt)))
+        return lines
 
     def _evening_text(self, vehicle: Vehicle) -> str:
         """``54 % · sidder i · lader 01.00-03.30, ca. 12,40 kr. · klar kl. 07.00``"""
@@ -3091,6 +3128,15 @@ class Household(DataUpdateCoordinator[None]):
                 self.hass, self.pairing.async_set(*answer), f"{DOMAIN} who is at the charger"
             )
             return
+        for vehicle_id in self.vehicles:
+            if action == f"{ACTION_KEEP_NIGHT}_{vehicle_id}":
+                self.config_entry.async_create_task(
+                    self.hass, self.insight.async_keep_night(vehicle_id, dt_util.now()), f"{DOMAIN} keep the night"
+                )
+                return
+            if action == f"{ACTION_SWAP_NIGHT}_{vehicle_id}":
+                self.events.add(dt_util.now(), "insight_swap", vehicle=self.vehicles[vehicle_id].name)
+                return
         for vehicle_id in self.vehicles:
             if action == f"{ACTION_CHARGE_NOW}_{vehicle_id}":
                 mode = MODE_CHARGE_NOW
@@ -3765,6 +3811,11 @@ TEXT_EN: dict[str, str] = {
     "From now on it charges in one go.",
     "reminder_cheapest": "Cheapest price: {price}/kWh ({when}).",
     "evening_title": "{name} tonight",
+    "summary_evening_title": "Tonight",
+    "insight_keep": "Keep {car}",
+    "insight_swap": "I'll plug {car} in",
+    "summary_morning_title": "Overnight",
+    "summary_plug_tonight": "Remember to plug {name} in: it charges {when}",
     "evening_in": "{level} · plugged in",
     "evening_out": "{level} · not plugged in",
     "evening_low": " · should be plugged in tonight",
@@ -3823,6 +3874,11 @@ TEXT_DA: dict[str, str] = {
     "Fremover lader den i ét stræk.",
     "reminder_cheapest": "Billigste pris: {price}/kWh ({when}).",
     "evening_title": "{name} i aften",
+    "summary_evening_title": "I aften",
+    "insight_keep": "Behold {car}",
+    "insight_swap": "Jeg sætter {car} i",
+    "summary_morning_title": "I nat",
+    "summary_plug_tonight": "Husk at sætte {name} i: den lader {when}",
     "evening_in": "{level} · sidder i",
     "evening_out": "{level} · ikke sat i",
     "evening_low": " · bør i laderen i aften",

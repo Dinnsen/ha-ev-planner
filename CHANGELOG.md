@@ -2,6 +2,14 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
+## [2.5.0b83] - 2026-11-24
+
+### Added
+- **Beskeder → Hvem vælger: Mig / Insight.** With Insight choosing (and Learning on), «Sat i», the evening's status, «Ladet» and the morning receipt come as one "I aften" and one "I nat" for the whole household, only between the household's own times (Mellem 07.00–21.30 by default), at most three a day, each replacing the one before. "I aften" comes a quarter of an hour after the last car is plugged in, at the latest half an hour before the night starts; "I nat" when the charges are done, inside the household's morning. What needs an answer and problems still come at once, a departure that will not be reached also in the quiet hours. Live messages while a car charges are unchanged. "Mig" (the default) sends everything as before.
+- **Insight's question with buttons**: when the other car is plugged in, "Behold <bil>" gives that car tonight's night in the week plan; "Jeg sætter <bil> i" keeps the plan. Unanswered, the car plugged in keeps the night when it starts.
+- **The message centre** shows the two combined messages in "Sådan bliver din dag", and under the phone what Insight lately sent, held together and left out.
+- Rule 7 in `handoff/PLANREGLER.md`, with its tests.
+
 ## [2.5.0b82] - 2026-11-24
 
 ### Fixed

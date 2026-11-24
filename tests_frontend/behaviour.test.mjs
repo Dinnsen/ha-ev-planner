@@ -720,6 +720,52 @@ test("a car's messages are set in Settings → Messages, and the phones for all 
   });
 });
 
+test("Insight can choose the messages, between the household's own times, and shows what it sent", async () => {
+  const state = fixture("two-cars");
+  state.settings = { ...state.settings, language: "en", insight: true, messages_by: "insight", messages_from: "07:00", messages_to: "21:30" };
+  state.messages_log = [
+    { at: "2026-11-23T18:20:00+01:00", what: "sent", title: "Tonight", message: "Tesla: 54 %" },
+    { at: "2026-11-23T21:05:00+01:00", what: "skipped", title: "Tonight", why: "budget" },
+  ];
+  await withPanel(state, {}, async ({ page, tap, calls, waitForCall }) => {
+    await tap('.tabs button[data-tab="cars"]');
+    await tap(`[data-act="open-car"][data-id="${state.vehicles[0].id}"]`);
+    await tap('[data-act="car-view"][data-view="rules"]');
+    await tap('[data-tile="notifications"][data-act="goto-settings"]');
+    const centre = (s) => page.locator(`ev-planner-panel .msg-centre ${s}`);
+    await centre('[data-g="messages_by"][data-v="insight"][aria-pressed="true"]').waitFor({ timeout: 5000 });
+    // One message for the evening and one for the morning, for the whole household.
+    const titles = await centre(".phone .note .t span:first-child").allTextContents();
+    assert.ok(titles.includes("Tonight") && titles.includes("Overnight"), titles.join(" | "));
+    assert.ok(!titles.some((t) => /plugged in$/i.test(t)), "no message for each car plugged in");
+    // What it sent, and what it left out.
+    assert.equal(await centre(".log .logrow").count(), 2);
+    assert.match(await centre(".log .logrow.skipped").textContent(), /enough for today/);
+    // The household's own times.
+    await centre('[data-g="messages_to"]').evaluate((el) => { el.value = "22:00"; el.dispatchEvent(new Event("change", { bubbles: true })); });
+    await waitForCall("settings");
+    assert.equal((await calls("settings")).at(-1).settings.messages_to, "22:00");
+    await tap('.msg-centre [data-g="messages_by"][data-v="self"]');
+    await page.waitForFunction(() => window.harness.calls.filter((c) => c.type.endsWith("/settings")).length > 1);
+    assert.equal((await calls("settings")).at(-1).settings.messages_by, "self");
+  });
+});
+
+test("Insight cannot choose the messages before Learning is on", async () => {
+  const state = fixture("two-cars");
+  state.settings = { ...state.settings, language: "en", insight: false };
+  await withPanel(state, {}, async ({ page, tap }) => {
+    await tap('.tabs button[data-tab="cars"]');
+    await tap(`[data-act="open-car"][data-id="${state.vehicles[0].id}"]`);
+    await tap('[data-act="car-view"][data-view="rules"]');
+    await tap('[data-tile="notifications"][data-act="goto-settings"]');
+    const chip = page.locator('ev-planner-panel .msg-centre [data-g="messages_by"][data-v="insight"]');
+    await chip.waitFor({ timeout: 5000 });
+    assert.equal(await chip.isDisabled(), true);
+    assert.equal(await page.locator('ev-planner-panel .msg-centre [data-g="messages_from"]').count(), 0);
+  });
+});
+
 test("a settings sheet stays where it is scrolled to when something in it changes", async () => {
   await withPanel("two-cars", { size: { width: 390, height: 700 } }, async ({ page, tap }) => {
     await tap(".prof");

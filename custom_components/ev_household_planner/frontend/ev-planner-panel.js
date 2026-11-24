@@ -12868,6 +12868,7 @@ class EvPlannerPanel extends HTMLElement {
       cars,
       charger: this._state.chargers?.[0]?.name || "",
       phones: chosen.map((id) => ({ id, name: names[id] || id.replace(/^notify\.(mobile_app_)?/, "") })),
+      log: this._state.messages_log || [],
       saveSettings: (changes) => this._saveSettings(changes),
       saveCar: (id, changes) => this._ws("ev_household_planner/vehicle_set", { vehicle_id: id, settings: changes }).catch((err) => this._showError(err)),
     };

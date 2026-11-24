@@ -74,6 +74,7 @@ class Notifier:
         off: Callable[[], bool] | None = None,
         rules: Callable[[], Mapping[str, Mapping[str, Any]]] | None = None,
         digest: Callable[[], bool] | None = None,
+        curate: Callable[[str | None, str | None, str, str], bool] | None = None,
     ) -> None:
         self.hass = hass
         self.services: list[str] = []
@@ -91,6 +92,8 @@ class Notifier:
         self._hushed: set[str] = set()
         # Writes each notification in the event log (the support export).
         self._note = note
+        # Insight vælger (2.5.0b83): a message to know is held to be said together with the others.
+        self._curate = curate
 
     @property
     def enabled(self) -> bool:
@@ -123,6 +126,7 @@ class Notifier:
         actions: list[dict[str, str]] | None = None,
         to: Iterable[str] | None = None,
         progress: tuple[int, int] | None = None,
+        curated: bool = False,
     ) -> None:
         """A normal notification with an icon (the companion app shows it), as the message centre has the kind."""
         kind, key = kind_of(tag)
@@ -131,6 +135,8 @@ class Notifier:
             return
         cars = rule.get("cars")
         if isinstance(cars, list) and key and kind not in ("pair", "pick") and key not in cars:
+            return
+        if not curated and self._curate is not None and self._curate(kind, key, title, message):
             return
         if isinstance(rule.get("to"), list) and rule["to"]:
             to = rule["to"]

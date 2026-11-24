@@ -123,6 +123,7 @@ from .const import (
     TARGET_STEPS,
     WEEKDAYS,
 )
+from .curator import BY_OPTIONS
 from .departures import DAYS as DEPARTURE_DAYS, PRICES as DEPARTURE_PRICES, departures as household_departures
 from .guest import GuestSession, serialize_segments
 from .help import async_help_bundle
@@ -345,6 +346,9 @@ SETTINGS_SCHEMA = vol.Schema(
         vol.Optional("price_add"): vol.Any(None, vol.All(vol.Coerce(float), vol.Range(min=-100, max=100))),
         vol.Optional("update_widgets"): vol.Any(None, cv.boolean),
         vol.Optional("house_includes_cars"): vol.In(INCLUDES_OPTIONS),
+        vol.Optional("messages_by"): vol.In(BY_OPTIONS),
+        vol.Optional("messages_from"): _hhmm,
+        vol.Optional("messages_to"): _hhmm,
         vol.Optional("places"): {
             cv.string: vol.Schema(
                 {
@@ -685,6 +689,8 @@ def panel_state(hass: HomeAssistant, household: Household) -> dict[str, Any]:
         "time_zone": str(hass.config.time_zone),
         # Test your setup: the last result (None before the first), and whether a test runs now.
         "selftest": household.selftest.state(),
+        # Insight vælger beskederne: what it sent, held and left out lately (2.5.0b83).
+        "messages_log": household.curator.log[-12:],
         # Settings checks (2.5.0b72): what is wrong now, each with its fix (or only explained), hidden ones left out.
         "checks": household.checks.shown(now),
         # Tonight as Insight expects it (empty while it is off): which car gets the charger, or none.

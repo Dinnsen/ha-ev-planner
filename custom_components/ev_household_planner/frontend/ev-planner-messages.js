@@ -61,6 +61,8 @@ const TEXT = {
     dayNames: ["man", "tir", "ons", "tor", "fre", "lør", "søn"], tonightT: "i aften", plugged: "sidder i", notPlugged: "ikke sat i", shouldPlug: "bør i laderen i aften", charges: "lader", about: "ca.", ready: "klar kl.",
     remindT: "Husk at sætte {car} i", remindB: "{car} har {soc} %. Lad nu, eller følg planen.", liveB: "Lader efter planen til {target} %", doneB: "Ladet til {target} %", shortB: "{car} når ikke {target} % kl. {ready}.", receiptB: "Klar kl. {ready}: {target} %",
     iconNames: { bolt: "Lyn", plug: "Stik", moon: "Måne", bell: "Klokke", check: "Flueben", sun: "Sol", warn: "Advarsel", cars: "Biler", battery: "Batteri", coin: "Penge", chart: "Søjler", cal: "Kalender", home: "Hus", leaf: "Blad" },
+    by: "Hvem vælger", byMe: "Mig", byInsight: "Insight", between: "Mellem", byTip: "Med Insight samles «Sat i», aftenstatus, «Ladet» og morgenkvitteringen i én besked om aftenen og én om morgenen for hele huset, og kun inden for tidsrummet. Det, der skal svares på, og fejl kommer stadig med det samme. Live-beskeder mens bilen lader er uændrede. Kræver Læring.", byOff: "Slå Læring til for at lade Insight vælge",
+    eveningAll: "I aften", morningAll: "I nat", keep: "Behold {car}", swap: "Jeg sætter {car} i", logHead: "Seneste", sent: "Sendt", heldL: "Samlet", skipped: "Sprunget over", nothing: "intet nyt", budget: "nok for i dag",
     pickB: "Sæt {car} i laderen i aften. {other} kan vente.", problemB: "Laderen svarer ikke. Tjek strøm og netværk.", pairB: "Hvilken bil holder ved laderen?", plugB: "Klar kl. {ready} · {target} %. {plan}", guest: "Gæst", chargeNow: "Lad nu", follow: "Følg planen", full: "fuld",
   },
   en: {
@@ -78,6 +80,8 @@ const TEXT = {
     dayNames: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"], tonightT: "tonight", plugged: "plugged in", notPlugged: "not plugged in", shouldPlug: "should be plugged in tonight", charges: "charges", about: "about", ready: "ready at",
     remindT: "Plug {car} in", remindB: "{car} is at {soc} %. Charge now, or follow the plan.", liveB: "Charging to {target} % as planned", doneB: "Charged to {target} %", shortB: "{car} will not reach {target} % by {ready}.", receiptB: "Ready at {ready}: {target} %",
     iconNames: { bolt: "Lightning", plug: "Plug", moon: "Moon", bell: "Bell", check: "Tick", sun: "Sun", warn: "Warning", cars: "Cars", battery: "Battery level", coin: "Money", chart: "Bars", cal: "Calendar", home: "House", leaf: "Leaf" },
+    by: "Who chooses", byMe: "Me", byInsight: "Insight", between: "Between", byTip: "With Insight, «Plugged in», the evening status, «Charged» and the morning receipt come together in one message in the evening and one in the morning for the whole household, and only between these times. What needs an answer, and problems, still come at once. Live messages while a car charges stay as they are. Needs Learning.", byOff: "Turn Learning on to let Insight choose",
+    eveningAll: "Tonight", morningAll: "Overnight", keep: "Keep {car}", swap: "I'll plug {car} in", logHead: "Lately", sent: "Sent", heldL: "Held together", skipped: "Left out", nothing: "nothing new", budget: "enough for today",
     pickB: "Plug {car} in tonight. {other} can wait.", problemB: "The charger does not answer. Check power and network.", pairB: "Which car is at the charger?", plugB: "Ready at {ready} · {target} %. {plan}", guest: "Guest", chargeNow: "Charge now", follow: "Follow the plan", full: "full",
   },
 };
@@ -116,7 +120,12 @@ h3, h4 { margin: 0; }
 .note .t { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; font-weight: 600; min-width: 0; }
 .note .t span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .note .t span:last-child { color: #A7AFBC; font-weight: 400; flex: none; }
-.note .m { font-size: 13px; line-height: 1.38; color: #DDE2EA; }
+.note .m { font-size: 13px; line-height: 1.38; color: #DDE2EA; white-space: pre-line; }
+.log { margin-top: 12px; display: grid; gap: 4px; font-size: 12.5px; }
+.log .label { margin-bottom: 2px; }
+.logrow { display: grid; grid-template-columns: 3.2em 7em minmax(0, 1fr); gap: 6px; opacity: .9; }
+.logrow.skipped { opacity: .6; }
+.logrow span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .note .acts { grid-column: 2; display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
 .note .acts span { background: rgba(255,255,255,.14); border-radius: 9px; padding: 3px 9px; font-size: 12px; }
 .note .bar { grid-column: 2; height: 5px; border-radius: 3px; background: rgba(255,255,255,.15); margin-top: 6px; overflow: hidden; }
@@ -217,7 +226,7 @@ export function mountMessages(el, first) {
       case "done": add("03:30", first.name, tf(t.doneB, { target: Math.round(first.target || 80) })); break;
       case "short": add("22:05", first.name, tf(t.shortB, { car: first.name, target: Math.round(first.target || 80), ready: first.ready || "07.00" }), { acts: [t.chargeNow] }); break;
       case "receipt": add(String(first.ready || "07.00").replace(".", ":"), first.name, tf(t.receiptB, { ready: first.ready || "07.00", target: Math.round(first.target || 80) })); break;
-      case "pick": if (all.length > 1) add(r.at, "Læring", tf(t.pickB, { car: all[1].name, other: all[0].name })); break;
+      case "pick": if (all.length > 1) add(r.at, "Læring", tf(t.pickB, { car: all[1].name, other: all[0].name }), all[0].connected === true ? { acts: [tf(t.swap, { car: all[1].name }), tf(t.keep, { car: all[0].name })] } : {}); break;
       case "problem": add("23:40", api.charger || "Lader", t.problemB); break;
       case "pair": add("19:10", api.charger || "Lader", t.pairB, { acts: [...all.slice(0, 2).map((c) => c.name), t.guest] }); break;
     }
@@ -231,10 +240,29 @@ export function mountMessages(el, first) {
     return a <= b ? x >= a && x < b : x >= a || x < b;
   }
 
+  const curated = () => { const st = api.settings || {}; return st.messages_by === "insight" && Boolean(st.insight); };
+  const COMBINED = ["plug", "evening", "done", "receipt"];
+
+  /* Insight vælger (2.5.0b83): the messages to know, as the two it says them in, for the whole household. */
+  function combined() {
+    const t = T(), st = api.settings || {}, cars = api.cars || [], out = [];
+    const lvl = (c) => (Number.isFinite(c.soc) ? `${Math.round(c.soc)} %` : "?");
+    const night = st.insight_window ? String(st.insight_from || "21:00").slice(0, 5) : String(st.messages_to || "21:30").slice(0, 5);
+    const at = fmt((toMin(night) - 30 + 1440) % 1440);
+    const ev = rule("evening");
+    const lines = cars.map((c) => `${c.name}: ${c.connected === true ? [lvl(c), t.plugged, c.plan ? `${t.charges} ${c.plan}` : t.full].join(" · ") : [lvl(c), t.notPlugged].join(" · ")}`);
+    if (lines.length) out.push({ time: at, title: t.eveningAll, body: lines.join("\n"), r: { ...ev, kind: "evening", icon: "moon", color: "#5B5BD6" } });
+    const rc = rule("receipt");
+    const first = cars[0];
+    if (first) out.push({ time: String(st.messages_from || "07:00").slice(0, 5), title: t.morningAll, body: cars.map((c) => `${c.name}: ${tf(t.doneB, { target: Math.round(c.target || 80) })}`).join("\n"), r: { ...rc, kind: "receipt", icon: "sun", color: "#0FA3A3" } });
+    return out;
+  }
+
   function phoneHtml() {
     const t = T(), st = api.settings || {}, rules = ORDER.map(rule);
     const list = [];
-    if (st.notify_enabled !== false) for (const r of rules) if (r.on) list.push(...examples(r));
+    if (st.notify_enabled !== false) for (const r of rules) if (r.on && !(curated() && COMBINED.includes(r.kind))) list.push(...examples(r));
+    if (st.notify_enabled !== false && curated()) list.push(...combined());
     list.sort((a, b) => order(a.time) - order(b.time));
     const held = [];
     for (const m of list) if (inQuiet(m.time) && !m.r.through) { m.held = true; held.push(m); }
@@ -257,6 +285,14 @@ export function mountMessages(el, first) {
   function note(m) {
     const r = m.r, sel = open && r.kind === open, live = r.live && KINDS[r.kind]?.live;
     return `<button class="note${m.held ? " held" : ""}${sel ? " sel" : ""}" style="--c:${r.color}" data-note="${m.digest ? "" : r.kind}"><span class="ic">${svg(r.icon)}</span><span class="t"><span>${esc(m.title)}${live ? ` · ${T().liveTag}` : ""}</span><span>${m.time}</span></span><span class="m">${m.held ? T().held : ""}${esc(m.body)}</span>${m.bar != null ? `<span class="bar"><i style="width:${m.bar}%"></i></span>` : ""}${m.acts ? `<span class="acts">${m.acts.map((a) => `<span>${esc(a)}</span>`).join("")}</span>` : ""}</button>`;
+  }
+
+  /* What Insight sent, held together and left out lately. */
+  function logHtml() {
+    const t = T(), items = (api.log || []).slice(-8).reverse();
+    if (!items.length) return "";
+    const what = { sent: t.sent, held: t.heldL, skipped: t.skipped };
+    return `<div class="log"><div class="label">${t.logHead}</div>${items.map((i) => `<div class="logrow ${esc(i.what)}"><span>${esc(String(i.at || "").slice(11, 16))}</span><b>${esc(what[i.what] || i.what)}</b><span>${esc(i.title || "")}${i.why ? ` · ${esc(t[i.why] || i.why)}` : ""}</span></div>`).join("")}</div>`;
   }
 
   const sw = (on, attr, label, disabled = false) => `<button class="sw" role="switch" aria-checked="${on}" ${attr} aria-label="${esc(label)}"${disabled ? " disabled" : ""}></button>`;
@@ -296,11 +332,12 @@ export function mountMessages(el, first) {
         <div class="grp">${sw(st.notify_enabled !== false, 'data-g="notify_enabled"', t.all)}<b>${t.all}</b></div>
         <div class="grp">${sw(Boolean(st.quiet_enabled), 'data-g="quiet_enabled"', t.quiet)}<span>${t.quiet}</span>${st.quiet_enabled ? `<input class="time" type="time" step="900" value="${String(st.quiet_from || "22:00").slice(0, 5)}" data-g="quiet_from" aria-label="${t.quiet}">–<input class="time" type="time" step="900" value="${String(st.quiet_to || "06:00").slice(0, 5)}" data-g="quiet_to" aria-label="${t.quiet}">` : ""}</div>
         ${st.quiet_enabled ? `<div class="grp"><span>${t.after}</span><button class="chip" data-g="quiet_after" data-v="digest" aria-pressed="${(st.quiet_after || "digest") === "digest"}">${t.digest}</button><button class="chip" data-g="quiet_after" data-v="drop" aria-pressed="${st.quiet_after === "drop"}">${t.drop}</button></div>` : ""}
+        <div class="grp"><span>${t.by}</span><button class="chip" data-g="messages_by" data-v="self" aria-pressed="${!curated()}">${t.byMe}</button><button class="chip" data-g="messages_by" data-v="insight" aria-pressed="${curated()}"${st.insight ? "" : ` disabled title="${esc(t.byOff)}"`}>${t.byInsight}</button>${curated() ? `<span>${t.between}</span><input class="time" type="time" step="900" value="${String(st.messages_from || "07:00").slice(0, 5)}" data-g="messages_from" aria-label="${t.between}">–<input class="time" type="time" step="900" value="${String(st.messages_to || "21:30").slice(0, 5)}" data-g="messages_to" aria-label="${t.between}">` : ""}<span class="pop"><button class="q" aria-label="?">?</button><span class="tip" hidden>${t.byTip}</span></span></div>
         <div class="grp">${sw(away, 'data-g="away"', t.away)}<span>${t.away}</span></div>
         <div class="grp"><span class="pop"><button class="q" aria-label="?">?</button><span class="tip" hidden>${t.quietTip}</span></span></div>
       </div>
       <div class="main">
-        <div class="phonecol"><div class="head"><span class="label">${t.phoneHead}</span><span class="pop"><button class="q" aria-label="?">?</button><span class="tip" hidden>${t.phoneTip}</span></span></div><div class="phone${open ? " focus" : ""}" aria-live="polite">${phoneHtml()}</div></div>
+        <div class="phonecol"><div class="head"><span class="label">${t.phoneHead}</span><span class="pop"><button class="q" aria-label="?">?</button><span class="tip" hidden>${t.phoneTip}</span></span></div><div class="phone${open ? " focus" : ""}" aria-live="polite">${phoneHtml()}</div>${curated() ? logHtml() : ""}</div>
         <div class="cards"><div class="head"><h3>${t.cardsHead}</h3><span class="pop"><button class="q" aria-label="?">?</button><span class="tip" hidden>${t.cardsTip}</span></span></div>${ORDER.map((k) => card(rule(k))).join("")}</div>
       </div>`;
     const phone = root.querySelector(".phone"), selNote = phone?.querySelector(".note.sel");
@@ -345,6 +382,7 @@ export function mountMessages(el, first) {
       const st = api.settings || {};
       if (d.g === "away") { const on = !(api.cars || []).every((c) => c.s?.notify_away !== false); Promise.all((api.cars || []).map((c) => api.saveCar(c.id, { notify_away: on }))); return; }
       if (d.g === "quiet_after") { api.saveSettings({ quiet_after: d.v }); return; }
+      if (d.g === "messages_by") { if (d.v === "insight" && !st.insight) return; api.saveSettings({ messages_by: d.v }); return; }
       if (d.g === "notify_enabled") { api.saveSettings({ notify_enabled: st.notify_enabled === false }); return; }
       if (d.g === "quiet_enabled") { api.saveSettings({ quiet_enabled: !st.quiet_enabled }); return; }
       return;
@@ -381,7 +419,7 @@ export function mountMessages(el, first) {
   });
   root.addEventListener("change", (e) => {
     const el2 = e.target, d = el2.dataset;
-    if (d.g === "quiet_from" || d.g === "quiet_to") { if (el2.value) api.saveSettings({ [d.g]: el2.value }); return; }
+    if (d.g === "quiet_from" || d.g === "quiet_to" || d.g === "messages_from" || d.g === "messages_to") { if (el2.value) api.saveSettings({ [d.g]: el2.value }); return; }
     if (d.k && d.f && el2.value !== "") change(d.k, d.f, el2.value);
   });
 

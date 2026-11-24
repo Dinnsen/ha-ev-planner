@@ -301,6 +301,24 @@ def test_the_cable_is_not_moved_at_night() -> None:
     assert day[0] is None and stretches(hours, None) is None
 
 
+def test_a_night_the_household_gave_a_car() -> None:
+    """PLANREGLER.md, rule 7: "Behold" in Insight's question gives that car tonight's night, nothing else (2.5.0b83)."""
+    hours, day_of = week()
+    window = stretches(hours, (21, 7))
+    nights = lambda m: m.hour >= 21 or m.hour < 7  # noqa: E731
+    a = car("a", hours, nights, soc=0.2, hard=[15.0] * 8, typical=[10.0] * 8)
+    b = car("b", hours, nights, soc=0.6, hard=[15.0] * 8, typical=[10.0] * 8)
+    first = next(k for k in window if k is not None)
+    tonight = [h for h, k in enumerate(window) if k == first]
+    kept = plan_week([a, b], hours, day_of, window=window, owners={first: "b"})
+    assert sum(kept["a"].charge[h] for h in tonight) == 0
+    assert all(kept["a"].taken[h] for h in tonight)
+    # Another night is not given away, and a car not in the plan is no owner.
+    assert plan_week([a, b], hours, day_of, window=window, owners={first: "x"}) == plan_week(
+        [a, b], hours, day_of, window=window
+    )
+
+
 def test_the_price_ceiling_except_for_the_least() -> None:
     hours, day_of = week(known=168, prices=lambda m: 3.0 if m.hour < 12 else 1.0)
     # Home only in the dear mornings: under the ceiling it charges nothing, over it only up to its minimum.
