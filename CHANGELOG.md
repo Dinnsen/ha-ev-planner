@@ -10,6 +10,7 @@ All notable changes to EV Planner. The version is the one in `custom_components/
 - **"I aften" tells the night.** It said the first charge of any car ("Sæt Mercedes i – den lader 12–13"), though the night was the other car's. Now: the car that has the night, its charge then and when it is ready; a car that is out is to be plugged in "når den kommer hjem"; the day's charges after it.
 - **Each car on Forside shows its next departure as the week does** ("100 % · i morgen 07.00"), with a goal before it small under it ("først 20 % kl. 16.00"), not only the stay's own goal.
 - **Today after the morning's departure** shows the goal of a stay later today ("16.00 ✦20") instead of "kørt", when there is one.
+- **Test opsætning says which charger entity does not answer** (Frank: "Garagelader: 0 mangler, 1 svarer ikke"). "?" names it (Start/stop, I kabel, Effekt, Energi or Strømstyrke, with its entity), and where another entity of the same kind on the same device answers – one the charger's integration put in its place after an update – a button uses it ("Brug …"), and the test runs again.
 - **The same numbers.** The departure is its own time (07.30, not the hour 07.00) everywhere; the prices show the week plan's charges, and their label the night's charge ("lader kl. 00–06") or "billigst …" – not a charge no car has.
 
 ## [2.5.0b83] - 2026-11-24

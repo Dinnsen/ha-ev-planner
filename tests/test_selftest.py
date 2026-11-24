@@ -8,11 +8,11 @@ from typing import Any
 
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers import issue_registry as ir
+from homeassistant.helpers import device_registry as dr, entity_registry as er, issue_registry as ir
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.ev_household_planner.const import DOMAIN
+from custom_components.ev_household_planner.const import CONF_CURRENT_ENTITY, DOMAIN
 from custom_components.ev_household_planner.selftest import (
     FAIL,
     OK,
@@ -25,7 +25,7 @@ from custom_components.ev_household_planner.selftest import (
 )
 from custom_components.ev_household_planner.websocket import panel_state
 
-from .conftest import CABLE, CHARGE_SWITCH, CHARGING, LIMIT, PRICE_ENTITY, SOC, SwitchCalls, move
+from .conftest import CABLE, CARPORT, CHARGE_SWITCH, CHARGING, LIMIT, PRICE_ENTITY, SOC, SwitchCalls, move
 
 
 def rows(result: list[dict], key: str) -> dict[str | None, str]:
@@ -171,3 +171,48 @@ async def test_the_fuse_and_the_house_meter(hass: HomeAssistant, init_integratio
     assert check_house(household, dt_util.now())[0]["state"] == FAIL
     rows = check_fuse(household, dt_util.now())
     assert rows and rows[0]["key"] == "fuse" and rows[0]["vars"]["fuse"] == 25
+
+
+async def test_a_charger_entity_that_does_not_answer_is_named_and_its_new_one_used(
+    hass: HomeAssistant, init_integration: MockConfigEntry, hass_ws_client: Any
+) -> None:
+    """2.5.0b84 (Frank): "1 svarer ikke" said not which; now the entity, and the one that took its place on the device."""
+    other = MockConfigEntry(domain="test")
+    other.add_to_hass(hass)
+    device = dr.async_get(hass).async_get_or_create(config_entry_id=other.entry_id, identifiers={("test", "box")})
+    registry = er.async_get(hass)
+    old = registry.async_get_or_create(
+        "number", "test", "old", device_id=device.id, suggested_object_id="box_max_current"
+    )
+    new = registry.async_get_or_create(
+        "number", "test", "new", device_id=device.id, suggested_object_id="box_charger_max_current"
+    )
+    hass.states.async_set(old.entity_id, "unavailable")
+    hass.states.async_set(new.entity_id, "16", {"friendly_name": "Box charger max current"})
+    hass.states.async_set("sensor.box_power", "0")
+    entry = init_integration
+    subentry = entry.subentries[CARPORT]
+    hass.config_entries.async_update_subentry(
+        entry, subentry, data={**subentry.data, CONF_CURRENT_ENTITY: old.entity_id}
+    )
+    await hass.async_block_till_done()
+
+    result = await async_run(entry.runtime_data)
+    row = next(row for row in result if row["key"] == "charger")
+    assert row["state"] == FAIL and row["vars"]["silent"] == 1 and row["vars"]["charger"] == CARPORT
+    bad = row["vars"]["bad"]
+    assert [(b["role"], b["entity"], b["state"]) for b in bad] == [("current", old.entity_id, "unavailable")]
+    assert bad[0]["choices"] == [{"entity": new.entity_id, "name": "Box charger max current"}]
+
+    client = await hass_ws_client(hass)
+    base = {"type": f"{DOMAIN}/charger_entity", "entry_id": entry.entry_id, "charger": CARPORT}
+    # Not another kind of entity, and not a role the charger has no entity for.
+    await client.send_json({"id": 1, **base, "role": "current", "entity_id": "sensor.box_power"})
+    assert not (await client.receive_json())["success"]
+    await client.send_json({"id": 2, **base, "role": "switch", "entity_id": "switch.tesla_charge"})
+    assert not (await client.receive_json())["success"]
+    await client.send_json({"id": 3, **base, "role": "current", "entity_id": new.entity_id})
+    assert (await client.receive_json())["success"]
+    await hass.async_block_till_done()
+    assert entry.subentries[CARPORT].data[CONF_CURRENT_ENTITY] == new.entity_id
+    assert entry.subentries[CARPORT].data["power"] == 11.0

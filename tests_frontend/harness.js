@@ -136,6 +136,8 @@ const harness = {
         return { sent: this.helpSent || [] };
       case "help_bundle":
         return { reference: "EVP-7K3Q", bundle: { reference: "EVP-7K3Q", message: message.message, timeline: ["20.00 Bil 1 sat i"] }, issue_url: "https://github.com/Dinnsen/ha-ev-planner/issues/new?title=EVP-7K3Q" };
+      case "charger_entity":
+        return { entity_id: message.entity_id };
       case "selftest":
         return this.selftest || {
           at: state.now,

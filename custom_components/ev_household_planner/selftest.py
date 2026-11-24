@@ -19,13 +19,20 @@ from typing import TYPE_CHECKING, Any
 
 from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, State, callback
-from homeassistant.helpers import issue_registry as ir
+from homeassistant.helpers import entity_registry as er, issue_registry as ir
 from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.storage import Store
 from homeassistant.loader import async_get_integration
 from homeassistant.util import dt as dt_util
 
-from .const import CONF_CURRENT_ENTITY, DOMAIN
+from .const import (
+    CONF_CONNECTED_ENTITY,
+    CONF_CURRENT_ENTITY,
+    CONF_ENERGY_ENTITY,
+    CONF_POWER_ENTITY,
+    CONF_SWITCH_ENTITY,
+    DOMAIN,
+)
 
 if TYPE_CHECKING:
     from .household import Household
@@ -70,22 +77,53 @@ def _number(state: State | None) -> float | None:
         return None
 
 
+# The charger's entities, by what they are for (the key they are stored under).
+CHARGER_ROLES = (
+    ("switch", CONF_SWITCH_ENTITY),
+    ("connected", CONF_CONNECTED_ENTITY),
+    ("power", CONF_POWER_ENTITY),
+    ("energy", CONF_ENERGY_ENTITY),
+    ("current", CONF_CURRENT_ENTITY),
+)
+
+
+def _name(hass: HomeAssistant, entity_id: str) -> str:
+    state = hass.states.get(entity_id)
+    if state is not None and state.name:
+        return str(state.name)
+    entry = er.async_get(hass).async_get(entity_id)
+    found = (entry.name or entry.original_name) if entry is not None else None
+    return str(found or entity_id)
+
+
+def replacements(hass: HomeAssistant, entity_id: str, used: set[str]) -> list[dict[str, str]]:
+    """The entities that may have taken the place of one that is gone or does not answer: on the same device, of the
+    same kind, answering, and not used already (2.5.0b84)."""
+    registry = er.async_get(hass)
+    entry = registry.async_get(entity_id)
+    if entry is None or entry.device_id is None:
+        return []
+    domain = entity_id.split(".", 1)[0]
+    out = []
+    for other in er.async_entries_for_device(registry, entry.device_id):
+        if other.entity_id == entity_id or other.entity_id in used or other.disabled_by is not None:
+            continue
+        if other.domain != domain:
+            continue
+        state = hass.states.get(other.entity_id)
+        if state is None or state.state in (STATE_UNAVAILABLE, STATE_UNKNOWN):
+            continue
+        out.append({"entity": other.entity_id, "name": _name(hass, other.entity_id)})
+    return out[:4]
+
+
 def check_chargers(household: Household, now: datetime) -> list[Check]:
     """Every charger: the entities it was set up with exist, answer, and have been heard from lately."""
     hass = household.hass
     out = []
-    for charger in household.chargers.values():
-        entities = [
-            entity
-            for entity in (
-                charger.switch_entity,
-                charger.connected_entity,
-                charger.power_entity,
-                charger.energy_entity,
-                charger.config.get(CONF_CURRENT_ENTITY),
-            )
-            if entity
-        ]
+    for charger_id, charger in household.chargers.items():
+        roles = [(role, str(charger.config.get(key))) for role, key in CHARGER_ROLES if charger.config.get(key)]
+        entities = [entity for _role, entity in roles]
         if not entities:
             out.append(check("charger", WARN, charger.name, missing=0, why="none"))
             continue
@@ -93,7 +131,31 @@ def check_chargers(household: Household, now: datetime) -> list[Check]:
         missing = sum(1 for state in states if state is None)
         silent = sum(1 for state in states if state is not None and state.state == STATE_UNAVAILABLE)
         if missing or silent:
-            out.append(check("charger", FAIL, charger.name, missing=missing, silent=silent, count=len(entities)))
+            # Which one, and what may have taken its place (2.5.0b84: "1 svarer ikke" did not say which).
+            used = set(entities)
+            bad = [
+                {
+                    "role": role,
+                    "entity": entity,
+                    "name": _name(hass, entity),
+                    "state": "missing" if state is None else "unavailable",
+                    "choices": replacements(hass, entity, used),
+                }
+                for (role, entity), state in zip(roles, states, strict=True)
+                if state is None or state.state == STATE_UNAVAILABLE
+            ]
+            out.append(
+                check(
+                    "charger",
+                    FAIL,
+                    charger.name,
+                    missing=missing,
+                    silent=silent,
+                    count=len(entities),
+                    charger=charger_id,
+                    bad=bad,
+                )
+            )
             continue
         newest = max(_seen(state) for state in states if state is not None)
         hours = (now - newest).total_seconds() / 3600

@@ -8,6 +8,7 @@ import functools
 from typing import Any
 
 from homeassistant.components import websocket_api
+from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import config_validation as cv
@@ -134,6 +135,7 @@ from .planner import PlanError
 from .prices import price_issue
 from .rules import VehiclePlan, parse_hhmm
 from .schema import vol
+from .selftest import CHARGER_ROLES
 from .vehicle import Vehicle
 
 ENTRY = vol.Optional("entry_id")
@@ -1175,6 +1177,42 @@ async def ws_selftest(hass: HomeAssistant, connection: websocket_api.ActiveConne
 
 @websocket_api.websocket_command(
     {
+        vol.Required("type"): f"{DOMAIN}/charger_entity",
+        ENTRY: str,
+        vol.Required("charger"): str,
+        vol.Required("role"): vol.In([role for role, _key in CHARGER_ROLES]),
+        vol.Required("entity_id"): cv.entity_id,
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+@_errors
+async def ws_charger_entity(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """The setup test's "Brug den nye": a charger's entity that does not answer, set to the one that took its place
+    (2.5.0b84). Only an entity of the same kind that answers; the household is reloaded with it."""
+    household = _household(hass, msg)
+    entry = household.config_entry
+    subentry = entry.subentries.get(msg["charger"])
+    key = dict(CHARGER_ROLES)[msg["role"]]
+    old = subentry.data.get(key) if subentry is not None else None
+    state = hass.states.get(msg["entity_id"])
+    if (
+        subentry is None
+        or not old
+        or str(old).split(".", 1)[0] != msg["entity_id"].split(".", 1)[0]
+        or state is None
+        or state.state in (STATE_UNAVAILABLE, STATE_UNKNOWN)
+    ):
+        raise ServiceValidationError(translation_domain=DOMAIN, translation_key="bad_entity")
+    household.events.add(dt_util.now(), "charger_entity", charger=subentry.title, old=old, new=msg["entity_id"])
+    hass.config_entries.async_update_subentry(entry, subentry, data={**subentry.data, key: msg["entity_id"]})
+    connection.send_result(msg["id"], {"entity_id": msg["entity_id"]})
+
+
+@websocket_api.websocket_command(
+    {
         vol.Required("type"): f"{DOMAIN}/check",
         ENTRY: str,
         vol.Required("finding"): vol.All(cv.string, vol.Length(max=120)),
@@ -1275,6 +1313,7 @@ def async_register_websocket(hass: HomeAssistant) -> None:
         ws_history,
         ws_layout,
         ws_selftest,
+        ws_charger_entity,
         ws_check,
         ws_help_bundle,
         ws_help_send,

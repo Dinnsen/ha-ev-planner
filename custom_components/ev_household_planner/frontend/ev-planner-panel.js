@@ -1039,6 +1039,8 @@ const TEXT = {
     st_timeout: "Svarede ikke i tide",
     st_error: "Fejl under tjekket",
     st_h_charger: "Laderens entiteter findes og svarer. Svarer de ikke, kan EV Planner ikke se eller styre opladningen.",
+    st_role_switch: "Start/stop", st_role_connected: "I kabel", st_role_power: "Effekt", st_role_energy: "Energi", st_role_current: "Strømstyrke",
+    st_bad_missing: "findes ikke", st_bad_unavailable: "svarer ikke", st_use: "Brug {name}", st_no_choice: "Vælg den nye under laderen i Home Assistant.", st_swapped: "Laderen bruger nu {name}",
     st_h_soc: "Bilens batteriniveau er et tal og under 12 timer gammelt. Et gammelt tal giver en forkert plan.",
     st_h_limit: "Bilens ladegrænse er et tal, EV Planner kan sætte, så en tur kan få mere end hverdagens grænse.",
     st_h_prices: "Der er priser for i dag. Efter kl. 13:30 bør morgendagens priser også være kommet.",
@@ -2098,6 +2100,8 @@ const TEXT = {
     st_timeout: "Did not answer in time",
     st_error: "Error during the check",
     st_h_charger: "The charger's entities exist and answer. If they do not, EV Planner cannot see or control charging.",
+    st_role_switch: "Start/stop", st_role_connected: "Plugged in", st_role_power: "Power", st_role_energy: "Energy", st_role_current: "Current",
+    st_bad_missing: "does not exist", st_bad_unavailable: "does not answer", st_use: "Use {name}", st_no_choice: "Choose the new one under the charger in Home Assistant.", st_swapped: "The charger now uses {name}",
     st_h_soc: "The car's battery level is a number and less than 12 hours old. An old number gives a wrong plan.",
     st_h_limit: "The car's charge limit is a number EV Planner can set, so a trip can get more than the everyday limit.",
     st_h_prices: "There are prices for today. After 13:30 tomorrow's prices should be out too.",
@@ -13095,7 +13099,28 @@ class EvPlannerPanel extends HTMLElement {
     const mark = { ok: "✓", warn: "!", fail: "✕", run: "" }[row.state] ?? "";
     const label = row.state === "run" ? this._t(`st_h_${row.key}`).split(".")[0] : this._stLine(row);
     const help = `st-${i}`;
-    return `<li class="st-row st-${esc(row.state)}"><span class="st-mark" aria-hidden="true">${mark}</span><span class="st-text">${esc(row.state === "run" ? this._t("st_running") : label)}</span>${row.state === "run" ? "" : this._helpButton(help, label)}${row.state === "run" ? "" : this._helpBubble(help, this._t(`st_h_${row.key}`))}</li>`;
+    // A charger's entity that does not answer: which one, and the one that may have taken its place (2.5.0b84).
+    const bad = row.key === "charger" && Array.isArray(row.vars?.bad) && this._helpOpen === help && this._hass?.user?.is_admin
+      ? `<div class="st-bad">${row.vars.bad.map((b) => `<div><b>${esc(this._t(`st_role_${b.role}`))}</b>: ${esc(b.name || b.entity)} <code>${esc(b.entity)}</code> – ${esc(this._t(`st_bad_${b.state}`))}${(b.choices || []).length
+        ? `<span class="st-btns">${b.choices.map((c) => `<button class="btn small" data-act="st-swap" data-charger="${esc(row.vars.charger || "")}" data-role="${esc(b.role)}" data-entity="${esc(c.entity)}" data-name="${esc(c.name || c.entity)}">${esc(this._t("st_use", { name: c.name || c.entity }))}</button>`).join("")}</span>`
+        : `<small>${esc(this._t("st_no_choice"))}</small>`}</div>`).join("")}</div>`
+      : "";
+    return `<li class="st-row st-${esc(row.state)}"><span class="st-mark" aria-hidden="true">${mark}</span><span class="st-text">${esc(row.state === "run" ? this._t("st_running") : label)}</span>${row.state === "run" ? "" : this._helpButton(help, label)}${row.state === "run" ? "" : this._helpBubble(help, this._t(`st_h_${row.key}`))}${bad}</li>`;
+  }
+
+  /* "Brug …": the charger's entity that does not answer, set to the one that took its place; then the test again. */
+  async _stSwap(d) {
+    if (this._stBusy || !d.charger || !d.role || !d.entity) return;
+    try {
+      await this._ws("ev_household_planner/charger_entity", { charger: d.charger, role: d.role, entity_id: d.entity });
+      this._message = { kind: "ok", text: this._t("st_swapped", { name: d.name || d.entity }), ms: 5000 };
+      this._renderToast();
+      this._helpOpen = null;
+      // EV Planner starts again with it: the test after a moment.
+      setTimeout(() => this._stRun(false), 4000);
+    } catch (err) {
+      this._showError(err);
+    }
   }
 
   async _stRun(live) {
@@ -14025,6 +14050,9 @@ class EvPlannerPanel extends HTMLElement {
         break;
       case "st-live-yes":
         this._stRun(true);
+        break;
+      case "st-swap":
+        this._stSwap(button.dataset);
         break;
       case "st-live-no":
         this._stConfirm = false;
@@ -18304,6 +18332,10 @@ code { font-size: 13px; background: color-mix(in srgb, var(--evp-ink) 6%, transp
 .st-row:first-child { border-top: 0; }
 .st-row .st-text { flex: 1 1 0; min-width: 0; }
 .st-row .help-pop { flex-basis: 100%; margin: 0 0 0 32px; }
+.st-bad { flex-basis: 100%; margin: 4px 0 0 32px; display: grid; gap: 8px; font-size: 13px; }
+.st-bad code { font-size: 11.5px; opacity: .75; word-break: break-all; }
+.st-bad small { display: block; opacity: .75; }
+.st-bad .st-btns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .st-mark { display: inline-grid; place-items: center; flex: none; width: 22px; height: 22px; border-radius: 50%; font: 800 12px/1 inherit; color: #fff; }
 .st-ok .st-mark { background: var(--evp-good); }
 .st-warn .st-mark { background: #E0A030; }

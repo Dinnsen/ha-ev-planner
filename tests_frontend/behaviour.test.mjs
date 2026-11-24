@@ -1963,6 +1963,31 @@ test("Test opsætning: an administrator runs the checks and sees each with its l
   });
 });
 
+test("Test opsætning says which of a charger's entities does not answer, and uses the new one in a tap (2.5.0b84)", async () => {
+  await withPanel("two-cars", { size: PHONE }, async ({ page, tap, read, calls, waitForCall }) => {
+    await page.evaluate(() => {
+      window.harness.selftest = { at: "2026-11-10T21:40:00+01:00", state: "fail", live: false, auto: false, checks: [
+        { key: "charger", state: "fail", name: "Garage", vars: { missing: 0, silent: 1, count: 4, charger: "garage_id", bad: [
+          { role: "current", entity: "number.box_max_current", name: "Box max current", state: "unavailable", choices: [{ entity: "number.box_charger_max_current", name: "Box charger max current" }] },
+        ] } },
+      ] };
+      window.harness.panel._setTab("settings");
+    });
+    await tap('[data-act="tile"][data-tile="selftest"]');
+    await tap('[data-act="st-run"]');
+    await page.waitForFunction(() => window.harness.panel.shadowRoot.querySelector(".st-list .st-fail"));
+    await tap('.st-list .st-fail [data-act="help"]');
+    const text = await read(".st-list .st-bad");
+    assert.match(text, /Current: Box max current/);
+    assert.match(text, /number\.box_max_current/);
+    assert.match(text, /does not answer/);
+    await tap('.st-bad [data-act="st-swap"]');
+    await waitForCall("charger_entity");
+    const call = (await calls("charger_entity"))[0];
+    assert.deepEqual([call.charger, call.role, call.entity_id], ["garage_id", "current", "number.box_charger_max_current"]);
+  });
+});
+
 test("the car in 3D on its page, and its own photo instead when the car is shown by its photo (2.5.0b71)", async () => {
   await withPanel("two-cars", { size: PHONE }, async ({ page, tap }) => {
     await tap('.tabs button[data-tab="cars"]');

@@ -1188,6 +1188,9 @@
     "target_not_set": {
       "message": "Could not set the car's charge limit {entity_id}: {error}"
     },
+    "bad_entity": {
+      "message": "The entity must be of the same kind as the one it replaces, and answer."
+    },
     "bad_period": {
       "message": "The period is not valid."
     },
