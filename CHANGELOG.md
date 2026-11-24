@@ -2,6 +2,16 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
+## [2.5.0b84] - 2026-11-24
+
+### Fixed
+- **A car that is out is not planned home.** The week plan took the weekday's pattern from the next hour on, also for a car that was out: it could plan a charge while the car was at work. A car out now is home again when it usually is back from an outing begun at that time (the median of its own outings, same kind of day, ±1½ h); with too few, as before.
+- **Today's driving is counted once.** A short trip later today got the whole day's need, also when the car had driven most of it already, so it was charged at a dear hour for it. What the car has driven today is taken off.
+- **"I aften" tells the night.** It said the first charge of any car ("Sæt Mercedes i – den lader 12–13"), though the night was the other car's. Now: the car that has the night, its charge then and when it is ready; a car that is out is to be plugged in "når den kommer hjem"; the day's charges after it.
+- **Each car on Forside shows its next departure as the week does** ("100 % · i morgen 07.00"), with a goal before it small under it ("først 20 % kl. 16.00"), not only the stay's own goal.
+- **Today after the morning's departure** shows the goal of a stay later today ("16.00 ✦20") instead of "kørt", when there is one.
+- **The same numbers.** The departure is its own time (07.30, not the hour 07.00) everywhere; the prices show the week plan's charges, and their label the night's charge ("lader kl. 00–06") or "billigst …" – not a charge no car has.
+
 ## [2.5.0b83] - 2026-11-24
 
 ### Added

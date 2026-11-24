@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, time, timedelta
+from datetime import date, datetime, time, timedelta
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, patch
@@ -938,6 +938,8 @@ def test_a_cars_own_limits_for_the_week_plan() -> None:
     car = SimpleNamespace(settings={"ready_by": "07:00", "schedule": {"tue": "none", "wed": "08:30"}})
     assert Insight._ready_hours(car, hours) == [7, 56]
     assert Insight._ready_hours(SimpleNamespace(settings={"use_ready_by": False}), hours) == []
+    # The departure's own time, not the hour it falls in (2.5.0b84).
+    assert Insight._ready_times(car, hours)[56] == monday + timedelta(days=2, hours=8, minutes=30)
     # Not before its earliest start: from it to its ready-by time.
     late = SimpleNamespace(earliest_start=time(22), ready_by=time(6))
     blocked = Insight._blocked(late, hours)
@@ -949,3 +951,56 @@ def test_a_cars_own_limits_for_the_week_plan() -> None:
     assert Insight._ceiling(rules(2.0, None), hours) == 2.0
     assert Insight._ceiling(rules(None, 10.0), hours) == pytest.approx(sum(h.price for h in hours[:24]) / 24 * 1.1)
     assert Insight._ceiling(rules(None, 10.0), [Hour(monday, None)]) is None
+
+
+def test_a_car_that_is_out_is_not_home_before_it_is_usually_back() -> None:
+    """PLANREGLER.md, rule 8: where the car is now goes before the weekday's pattern (2.5.0b84)."""
+    now = datetime(2026, 11, 24, 8, 16, tzinfo=dt_util.DEFAULT_TIME_ZONE)  # a Tuesday
+    hours = [Hour(now.replace(minute=0) + timedelta(hours=h), 1.0) for h in range(24)]
+    car = SimpleNamespace(home=False, home_entity="device_tracker.car", settings={"use_ready_by": False})
+    always = [[1.0] * 24 for _ in range(7)]  # the pattern: home all day
+
+    def home(back: datetime | None) -> list[bool]:
+        fake = SimpleNamespace(
+            home_hours=lambda vid, at: always,
+            window=(20, 7),
+            _ready_hours=Insight._ready_hours,
+            _back=lambda v, at: back,
+        )
+        return Insight._home(fake, car, hours, now, 0.5)  # type: ignore[arg-type]
+
+    # Usually back at 15.10: out until then, home from the hour it is back in.
+    found = home(now.replace(hour=15, minute=10))
+    assert not any(found[:7]) and all(found[7:])
+    # Not known when it is back: the pattern from the next hour, as before.
+    assert home(None) == [False] + [True] * 23
+    # Later than usual: home from the next hour.
+    assert home(now - timedelta(hours=1)) == [False] + [True] * 23
+
+
+def test_when_a_car_is_usually_back() -> None:
+    left = datetime(2026, 11, 24, 7, 28, tzinfo=dt_util.DEFAULT_TIME_ZONE)
+    trips = []
+    for day in range(1, 6):
+        go = left - timedelta(days=day * 7)
+        trips += [
+            (go, go + timedelta(minutes=30), "home", "school"),
+            (go + timedelta(minutes=31), go + timedelta(minutes=50), "school", "home"),
+        ]
+    state = SimpleNamespace(last_changed=left)
+    fake = SimpleNamespace(
+        hass=SimpleNamespace(states=SimpleNamespace(get=lambda entity: state)), _trips_of=lambda vid, since: trips
+    )
+    car = SimpleNamespace(vehicle_id="car", home_entity="device_tracker.car")
+    assert Insight._back(fake, car, left + timedelta(minutes=10)) == left + timedelta(minutes=50)  # type: ignore[arg-type]
+    assert Insight._back(fake, SimpleNamespace(vehicle_id="car", home_entity=None), left) is None  # type: ignore[arg-type]
+
+
+def test_todays_driving_is_counted_once() -> None:
+    """PLANREGLER.md, rule 9: what the car has driven today is not needed again for a trip later today."""
+    today = date(2026, 11, 24)
+    assert Insight._left_today([17.9, 17.8], {"day": "2026-11-24", "used": 6.4}, today) == pytest.approx([11.5, 17.8])
+    assert Insight._left_today([5.0, 3.0], {"day": "2026-11-24", "used": 9.0}, today) == [0.0, 3.0]
+    # Yesterday's use, or none: the day's whole need.
+    assert Insight._left_today([17.9], {"day": "2026-11-23", "used": 6.4}, today) == [17.9]
+    assert Insight._left_today([], {}, today) == []

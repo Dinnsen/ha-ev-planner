@@ -73,7 +73,12 @@ This file is for the next Claude session. Reply to the user in Danish. Do not sp
   done/receipt for "I nat" (`evp_summary_morning`); `_async_evening` is skipped when the curator is active. Insight's
   question has buttons `EV_PLANNER_KEEP_NIGHT_<car>` (→ `insight.async_keep_night` → `plan_week(owners=…)`) and
   `EV_PLANNER_SWAP_NIGHT_<car>`. Rule 7 in PLANREGLER.md. Log in `panel_state.messages_log`.
-- **Next:** b84 learning – see the plan in the chat of 24/11 (in NEXT.md).
+- **b84 (2.5.0b84):** REALITY – `insight._home`: a car out now is away until `insight_model.back_home` (median
+  outing from the same clock time) – rule 8; `_left_today` takes today's driven kWh off day 0's need – rule 9;
+  `_ready_times` gives the departure's own minute to the hand-off deadline. Frontend: `_nightSpan`, "I aften" from the
+  night's charge, `x-tag` = next departure from `_xDeps` (+`x_first`), today's cell `d.stay`, `_chargeAt` reads the
+  week plan when steered.
+- **Next:** b85 learning – see the plan in the chat of 24/11 (in NEXT.md).
   The car page on its own clock (idea 3 in Forside's style in
   the artifact "Bilen på sit ur" (the user chose 3), waiting for go-ahead to build).
 - **b64–b68 (2.5.0b64–b68):** b64 quick menu fixed at the bottom, climate panel, wheels in the theme with the picture

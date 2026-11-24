@@ -64,6 +64,7 @@ from .insight_model import (
     STEP_DAYS,
     STYLES,
     CarOutlook,
+    back_home,
     backtest,
     choose,
     efficiency,
@@ -736,6 +737,16 @@ class Insight:
         """How often the car is home at each hour of each weekday, from its trips; None while too few."""
         today = dt_util.as_local(now).date()
         since = today - timedelta(days=HOME_DAYS)
+        trips = self._trips_of(vehicle_id, since)
+        if sum(origin == "home" for _, _, origin, _ in trips) < HOME_MIN_TRIPS:
+            return self._home_hist.get(vehicle_id)
+        first = max(since, trips[0][0].date())
+        if (today - first).days < HOME_MIN_DAYS:
+            return self._home_hist.get(vehicle_id)
+        return home_share(trips, first, today - timedelta(days=1))
+
+    def _trips_of(self, vehicle_id: str, since: date) -> list[tuple[datetime, datetime, str | None, str | None]]:
+        """The car's trips since a day, in local time, oldest first."""
         trips = []
         for trip in self.data["trips"]:
             if trip.get("vehicle") != vehicle_id:
@@ -748,12 +759,16 @@ class Insight:
             if end.date() >= since:
                 trips.append((start, end, trip.get("from"), trip.get("to")))
         trips.sort(key=lambda trip: trip[0])
-        if sum(origin == "home" for _, _, origin, _ in trips) < HOME_MIN_TRIPS:
-            return self._home_hist.get(vehicle_id)
-        first = max(since, trips[0][0].date())
-        if (today - first).days < HOME_MIN_DAYS:
-            return self._home_hist.get(vehicle_id)
-        return home_share(trips, first, today - timedelta(days=1))
+        return trips
+
+    def _back(self, vehicle: Vehicle, now: datetime) -> datetime | None:
+        """When a car that is out now is usually home again, from its outings begun at the time it left."""
+        state = self.hass.states.get(vehicle.home_entity) if vehicle.home_entity else None
+        if state is None:
+            return None
+        left = dt_util.as_local(state.last_changed)
+        today = dt_util.as_local(now).date()
+        return back_home(self._trips_of(vehicle.vehicle_id, today - timedelta(days=HOME_DAYS)), left)
 
     async def _async_home_history(self, now: datetime) -> None:
         """Once a day: when each car was home, hour by hour, in Home Assistant's own history of its tracker."""
@@ -985,19 +1000,39 @@ class Insight:
             out[index] = False
         if out:
             out[0] = bool(vehicle.home if vehicle.home_entity is not None else True)
+            if not out[0]:
+                # Out now: not home before it is usually back from an outing begun when it left, whatever the
+                # weekday's pattern says (PLANREGLER.md, rule 8; 2.5.0b84).
+                back = self._back(vehicle, now)
+                for index, hour in enumerate(hours):
+                    if back is None or hour.start + timedelta(minutes=30) >= back:
+                        break
+                    out[index] = False
         return out
+
+    @staticmethod
+    def _left_today(need: list[float], live: Mapping[str, Any], today: date) -> list[float]:
+        """Today's need, less what the car has driven today already (PLANREGLER.md, rule 9; 2.5.0b84)."""
+        if not need or live.get("day") != today.isoformat():
+            return need
+        return [max(0.0, need[0] - (number(live.get("used")) or 0.0)), *need[1:]]
 
     @staticmethod
     def _ready_hours(vehicle: Vehicle, hours: Sequence[Hour]) -> list[int]:
         """The hours of the week the car is to be ready by (its ready-by time and the week's own times)."""
+        return list(Insight._ready_times(vehicle, hours))
+
+    @staticmethod
+    def _ready_times(vehicle: Vehicle, hours: Sequence[Hour]) -> dict[int, datetime]:
+        """The same, with the time itself: "07.30" is the departure, not the hour it falls in (2.5.0b84)."""
         settings = vehicle.settings
         if not settings.get(SET_USE_READY_BY, True):
-            return []
+            return {}
         default = parse_hhmm(settings.get(SET_READY_BY))
         days = getattr(vehicle, "week_days", None)
         raw = days(hours[0].start if hours else None)[0] if days else settings.get(SET_SCHEDULE)
         schedule: Mapping[str, Any] = raw if isinstance(raw, Mapping) else {}
-        out = []
+        out: dict[int, datetime] = {}
         for index, hour in enumerate(hours):
             if index == 0 or hour.start.hour == hours[index - 1].start.hour:
                 continue
@@ -1006,7 +1041,7 @@ class Insight:
                 continue
             moment = default if entry == SCHEDULE_DEFAULT else parse_hhmm(entry)
             if moment is not None and moment.hour == hour.start.hour:
-                out.append(index)
+                out[index] = hour.start.replace(minute=moment.minute)
         return out
 
     @staticmethod
@@ -1049,6 +1084,10 @@ class Insight:
         span = max(day_of) + 2 if day_of else 8
         hard = [outlook.need(day, style["level"]) for day in range(span)]
         typical = [outlook.need(day, style["rest"]) for day in range(span)]
+        # What the car has driven today already is not needed again: the rest of today's driving is
+        # (PLANREGLER.md, rule 9; 2.5.0b84).
+        live = (self.data.get("live") or {}).get(vehicle.vehicle_id) or {}
+        hard, typical = self._left_today(hard, live, today), self._left_today(typical, live, today)
         known = self._known_need(vehicle, now)
         if known and len(hard) > 1:
             hard[1] = max(hard[1], known)
@@ -1179,6 +1218,8 @@ class Insight:
                     charged = [h for h in stay if week.charge[h] > 1e-6]
                     target = round(week.soc_typical[stay[-1]] / car.capacity * 100, 1) if charged else None
                     finish = leave if leave is not None else (charged[-1] + 1 if charged else None)
+                    # The departure's own time (07.30), not the hour it falls in, where the household has set one.
+                    ready = self._ready_times(vehicle, hours)
                     brief.update(
                         {
                             "name": vehicle.name,
@@ -1188,7 +1229,7 @@ class Insight:
                             # Nothing to charge in this stay: held where it is (rounded down, so the
                             # hold is not a charge of a few hundredths of a percent).
                             "target": target if target is not None else floor(car.soc / car.capacity * 1000) / 10,
-                            "deadline": hours[finish].start.isoformat()
+                            "deadline": ready.get(finish, hours[finish].start).isoformat()
                             if finish is not None and finish < len(hours) and charged
                             else None,
                             "stay": [end, leave] if end is not None else None,

@@ -62,6 +62,13 @@ alle ugeplanen, når den styrer (`_nextCharge` i panelet, `insight.next_charge` 
 
 - Test: `tests_frontend/behaviour.test.mjs` – "the same next charge on Forside, the car's page and I aften"
 
+"I aften" handler om natten: bilen, der har natten, og dens ladning da; dagens ladninger står efter. Hver bils knap
+på Forside viser næste afgang som i ugeplanen (et mellemmål småt under). Dagens kort viser efter morgenens afgang
+målet for et ophold senere i dag, ellers "kørt". Prisgrafen viser ugeplanens ladninger, og dens mærke nattens
+ladning ("billigst" når ingen bil lader om natten).
+
+- Test: `tests_frontend/behaviour.test.mjs` – "I aften tells the night, each car its next departure, and today's goal after the morning (2.5.0b84)"
+
 ## Regel 6 – Ny plan ved ændringer
 
 Ugeplanen laves om, når en bil kommer hjem, kører, sættes i eller tages ud (inden for et minut), når et mål eller en
@@ -84,6 +91,23 @@ ugeplanen; ubesvaret gælder regel 2.
 - Test: `tests/test_curator.py::test_nothing_outside_the_households_hours`
 - Test: `tests/test_weekplan.py::test_a_night_the_household_gave_a_car`
 - Test: `tests_frontend/behaviour.test.mjs` – "Insight can choose the messages, between the household's own times, and shows what it sent"
+
+## Regel 8 – Bilens placering går forud for mønsteret
+
+Er bilen ude nu, regner ugeplanen den ikke hjemme, før den plejer at være tilbage fra en tur, der begyndte på samme
+tid (samme slags dag, ±1½ time, mindst tre ture, medianen). Ved for få ture gælder ugedagens mønster fra næste time,
+som før.
+
+- Test: `tests/test_insight.py::test_a_car_that_is_out_is_not_home_before_it_is_usually_back`
+- Test: `tests/test_insight.py::test_when_a_car_is_usually_back`
+
+## Regel 9 – Dagens kørsel tælles én gang
+
+Det, bilen allerede har kørt i dag, trækkes fra dagens behov: en tur senere i dag skal kun have resten. Afgangens
+eget tidspunkt (07.30) er klar-tiden, ikke timen den falder i.
+
+- Test: `tests/test_insight.py::test_todays_driving_is_counted_once`
+- Test: `tests/test_insight.py::test_a_cars_own_limits_for_the_week_plan`
 
 ## Vagten
 

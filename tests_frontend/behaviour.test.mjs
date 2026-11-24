@@ -2158,6 +2158,53 @@ test("the same next charge on Forside, the car's page and I aften", async () => 
   });
 });
 
+/* This morning's case (24/11, 08.16): both cars out, the Tesla has the night (00–06 to its Fast 100 %) and a short
+   trip at 16, the Zoe a day charge 12–13. */
+function morningCase() {
+  const state = fixture("two-cars");
+  state.now = "2026-11-10T08:16:00+01:00";
+  const [zoe, tesla] = state.vehicles;
+  const charge = (start, end, lvl) => ({ start, end, kwh: 10, cost: 10, price: 1, why: "need", level: lvl, guess: false, from: 0, to: 1 });
+  state.settings = { ...state.settings, insight: true, insight_use: true, insight_window: true, insight_from: "20:00", insight_to: "07:00" };
+  state.week = { start: "2026-11-10T08:00:00+01:00", groups: [[zoe.id, tesla.id]], cars: {
+    [zoe.id]: { charges: [charge("2026-11-10T12:00:00+01:00", "2026-11-10T13:00:00+01:00", 36)], target: 36, steer: true },
+    [tesla.id]: { charges: [charge("2026-11-10T15:00:00+01:00", "2026-11-10T16:00:00+01:00", 20), charge("2026-11-11T00:00:00+01:00", "2026-11-11T06:00:00+01:00", 100)], target: 20, steer: true },
+  } };
+  for (const v of [zoe, tesla]) Object.assign(v, { connected: false, home: false, at_home: false, charging: false, plan: null, trip: null, session: null });
+  Object.assign(zoe, { deadline: "2026-11-11T07:00:00+01:00", target: 36 });
+  Object.assign(tesla, { deadline: "2026-11-10T16:00:00+01:00", target: 20 });
+  tesla.settings = { ...tesla.settings, use_ready_by: true, ready_by: "07:00", day_targets: { wed: 100 }, day_fixed: ["wed"] };
+  zoe.settings = { ...zoe.settings, use_ready_by: true, ready_by: "07:00" };
+  return { state, zoe, tesla };
+}
+
+test("I aften tells the night, each car its next departure, and today's goal after the morning (2.5.0b84)", async () => {
+  const { state, zoe, tesla } = morningCase();
+  await withPanel(state, { size: PHONE, lang: "da" }, async ({ page, tap }) => {
+    await tap('.tabs button[data-tab="cars"]');
+    const head = await page.locator("ev-planner-panel .x-tn .x-tn-h").innerText();
+    assert.match(head, /Tesla Model Y/, head);
+    assert.match(head, /når den kommer hjem/, head);
+    assert.match(head, /i nat 00–06/, head);
+    assert.doesNotMatch(head, /12–13|Zoe/, head);
+    const card = await page.locator("ev-planner-panel .x-tn").innerText();
+    assert.match(card, /Renault Zoe lader 12–13, når den er hjemme\./, card);
+    assert.match(card, /Tesla Model Y lader 15–16/, card);
+    assert.match(card, /lader kl\. 00–06/, "the prices say the night's charge");
+    // Each car: its next departure in the week plan, the Tesla's short trip under it.
+    const tag = await page.locator(`ev-planner-panel .x-tn-car[data-id="${tesla.id}"] .x-tag`).innerText();
+    assert.match(tag, /100 %/, tag);
+    assert.match(tag, /først 20 % kl\. 16[.:]00/, tag);
+    assert.match(await page.locator(`ev-planner-panel .x-tn-car[data-id="${zoe.id}"] .x-tag`).innerText(), /36 %/);
+    // Today after the morning: the Tesla's goal at 16, the Zoe's day is done.
+    const today = (id) => page.locator(`ev-planner-panel .x-cell[data-id="${id}"][data-k="0"]`).innerText();
+    const t = await today(tesla.id);
+    assert.match(t, /16[.:]00/, t);
+    assert.match(t, /✦20/, t);
+    assert.match(await today(zoe.id), /kørt/);
+  });
+});
+
 test("a Fast day the plan cannot reach says so", async () => {
   const { state, tesla } = steeredTesla(37);
   tesla.settings = { ...tesla.settings, schedule: { ...(tesla.settings?.schedule || {}), wed: "07:00" }, day_targets: { wed: 100 }, day_fixed: ["wed"], use_ready_by: true };

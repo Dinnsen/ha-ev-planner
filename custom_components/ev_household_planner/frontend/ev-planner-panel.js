@@ -90,6 +90,11 @@ const TEXT = {
     x_until: " til {what}",
     x_tn_a: "{car} lader ",
     x_tn_a_plug: "Sæt {car} i – den lader ",
+    x_tn_a_away: "Sæt {car} i, når den kommer hjem – den lader ",
+    x_tn_night: "i nat {span}",
+    tn_other_home: "{car} lader {when}, når den er hjemme.",
+    x_first: "først {pct} kl. {time}",
+    x_cheapest_at: "billigst {from}–{to}",
     x_tn_reach: "Så har den {pct}.",
     x_charger_down: "laderen svarer ikke",
     x_charges_night: "lader {day} nat",
@@ -1150,6 +1155,11 @@ const TEXT = {
     x_until: " until {what}",
     x_tn_a: "{car} charges ",
     x_tn_a_plug: "Plug in {car} – it charges ",
+    x_tn_a_away: "Plug in {car} when it is home – it charges ",
+    x_tn_night: "tonight {span}",
+    tn_other_home: "{car} charges {when}, once it is home.",
+    x_first: "first {pct} at {time}",
+    x_cheapest_at: "cheapest {from}–{to}",
     x_tn_reach: "Then it has {pct}.",
     x_charger_down: "the charger does not answer",
     x_charges_night: "charges {day} night",
@@ -11484,7 +11494,25 @@ class EvPlannerPanel extends HTMLElement {
 
   /* The car that charges in an hour, by its place in the list; -1 for none. */
   _chargeAt(a, b) {
-    return this._cars.findIndex((v) => hasSegments(v.plan) && v.plan.segments.some((s) => ZD(s.start).getTime() < b && ZD(s.end).getTime() > a));
+    // Steered: the week plan's charges, the one plan (PLANREGLER.md, rule 5; 2.5.0b84).
+    const week = (v) => this._state.settings?.insight_use && this._steered(v);
+    return this._cars.findIndex((v) => (week(v)
+      ? this._weekCharges(v).some((c) => ZD(c.start).getTime() < b && ZD(c.end).getTime() > a)
+      : hasSegments(v.plan) && v.plan.segments.some((s) => ZD(s.start).getTime() < b && ZD(s.end).getTime() > a)));
+  }
+
+  /* The coming night (the hours the cable is not moved in, or 20–07): last night's until it is over. */
+  _nightSpan() {
+    const s = this._state.settings || {};
+    const at = (hhmm) => String(hhmm).split(":").map(Number);
+    const [fh, fm] = at(s.insight_window ? s.insight_from || "21:00" : "20:00");
+    const [th, tm] = at(s.insight_window ? s.insight_to || "07:00" : "07:00");
+    const d = ZD(znow());
+    let a = new Date(d.getFullYear(), d.getMonth(), d.getDate(), fh, fm || 0).getTime();
+    let b = new Date(d.getFullYear(), d.getMonth(), d.getDate(), th, tm || 0).getTime();
+    if (b <= a) b += 864e5;
+    if (znow() < b - 864e5) { a -= 864e5; b -= 864e5; }
+    return [a, b];
   }
 
   _cheapest(hours, len = 4) {
@@ -16189,7 +16217,25 @@ Object.assign(EvPlannerPanel.prototype, {
     const next = cars.map((v) => [v, this._nextCharge(v)]).filter(([, c]) => c && ZD(c.start).getTime() < now + 24 * 3600e3).sort((a, b) => ZD(a[1].start).getTime() - ZD(b[1].start).getTime());
     let head = `<h2 class="x-tn-h">${esc(this._t("x_no_charge_tonight"))}</h2>`;
     let sub = this._t("x_enough_next");
-    if (next.length) {
+    // With the week plan steering, "I aften" is about the night: the car that has it, and its charge then; the
+    // day's charges before it are said after (PLANREGLER.md, rule 5; 2.5.0b84).
+    const [n0, n1] = this._nightSpan();
+    const nightOf = (v) => (this._state.settings?.insight_use && this._steered(v) ? this._weekCharges(v).find((c) => ZD(c.start).getTime() < n1 && ZD(c.end).getTime() > n0) : null);
+    const night = cars.map((v) => [v, nightOf(v)]).filter(([, c]) => c);
+    const hoursOf = (c) => this._whenSpan(c).replace(/^[^\d]+\s/, "");
+    if (night.length) {
+      const [v, c] = night[0];
+      const plugged = v.connected === true || v.charging;
+      const dep = this._xDeps(v).find((d) => d.at !== null && d.at >= ZD(c.end).getTime() && !d.skip);
+      const until = dep ? this._t("x_until", { what: this._readyText(new Date(dep.at).toISOString()) }) : "";
+      const key = plugged ? "x_tn_a" : here.includes(v) ? "x_tn_a_plug" : "x_tn_a_away";
+      head = `<h2 class="x-tn-h">${esc(this._t(key, { car: v.name }))}<span>${esc(this._t("x_tn_night", { span: hoursOf(c) }))}</span>${esc(until)}.</h2>`;
+      sub = isNum(c.level) ? this._t("x_tn_reach", { pct: this._pct(c.level) }) : "";
+      const day = cars
+        .flatMap((w) => (this._steered(w) ? this._weekCharges(w) : []).filter((x) => ZD(x.start).getTime() < n0 && ZD(x.start).getTime() < now + 24 * 3600e3).map((x) => [w, x]))
+        .sort((a, b) => ZD(a[1].start).getTime() - ZD(b[1].start).getTime());
+      for (const [w, x] of day) sub += ` ${this._t(here.includes(w) || w.connected === true ? "tn_other" : "tn_other_home", { car: w.name, when: this._whenSpan(x) })}`;
+    } else if (next.length) {
       const [v, c] = next[0];
       const plugged = v.connected === true || v.charging;
       const until = v.deadline ? this._t("x_until", { what: this._readyText(v.deadline) }) : "";
@@ -16202,6 +16248,11 @@ Object.assign(EvPlannerPanel.prototype, {
     }
     const hours = this._hourPrices(20);
     const charging = (h) => this._chargeAt(h.at, h.at + 3600e3);
+    // The label over the prices: the night's charge from the week plan; without one, the cheapest hours (not
+    // "lader": no car charges then) (2.5.0b84).
+    const steeredAny = this._state.settings?.insight_use && cars.some((v) => this._steered(v));
+    const nightSpan = night.length ? hoursOf(night[0][1]).split("–") : null;
+    const nightLabel = nightSpan ? esc(this._t("x_cheap_at", { from: nightSpan[0], to: nightSpan[1] })) : "";
     const paid = hours.filter((h) => h.p !== null && charging(h) >= 0);
     const best = this._cheapest(hours);
     const nightPrice = paid.length ? paid.reduce((t, h) => t + h.p, 0) / paid.length : best ? best.avg : null;
@@ -16235,20 +16286,31 @@ Object.assign(EvPlannerPanel.prototype, {
       const day = this._deadlineDay(v);
       const fast = day && isNum(s.day_targets?.[day]) && (!steered(v) || (s.day_fixed || []).includes(day));
       const auto = steered(v) && !fast;
-      const tag = v.deadline ? `${auto ? "✦ " : ""}${this._pct(v.target)} · ${this._day(v.deadline).toLowerCase()} ${this._time(v.deadline)}` : this._t("x_no_departure");
+      let tag = v.deadline ? `${auto ? "✦ " : ""}${this._pct(v.target)} · ${this._day(v.deadline).toLowerCase()} ${this._time(v.deadline)}` : this._t("x_no_departure");
+      // Steered: the next departure in the week plan, as its day there says it; a goal before it (a short trip the
+      // stay is for) under it (2.5.0b84).
+      let first = "";
+      const dep = steered(v) ? this._xDeps(v).find((d) => d.at !== null && d.at > now && d.time !== null && !d.skip) : null;
+      const level = dep ? (dep.fixed ? dep.pct : dep.auto) : null;
+      if (dep && isNum(level)) {
+        const at = new Date(dep.at).toISOString();
+        tag = `${dep.fixed ? "" : "✦ "}${this._pct(level)} · ${this._day(at).toLowerCase()} ${this._time(at)}`;
+        if (v.deadline && ZD(v.deadline).getTime() < dep.at - 60000 && isNum(v.target)) first = this._t("x_first", { pct: this._pct(v.target), time: this._time(v.deadline) });
+      }
+      const tagHtml = `${esc(tag)}${first ? `<em>${esc(first)}</em>` : ""}`;
       const ci = this._cars.indexOf(v);
       if (out) {
         return `<button class="x-tn-car out${shown.length > 1 && i % 2 === 1 ? " r" : ""}" data-act="open-car" data-id="${esc(v.id)}" data-f="tn-${esc(v.id)}" style="--car:${this._carColor(ci)}" aria-label="${esc(this._t("tn_open", { car: v.name }))}">
         <span class="x-tn-name"><b>${esc(v.name)}</b>${xi(XD.chev, { w: 16, sw: 2.4 })}</span>
         <b class="x-num x-disp x-tn-soc">${isNum(v.soc) ? this._pct(v.soc) : "–"}</b>
         <small class="x-num away">${esc(this._t("x_front_away"))}</small>
-        <small class="x-tag">${esc(tag)}</small></button>`;
+        <small class="x-tag">${tagHtml}</small></button>`;
       }
       return `<button class="x-tn-car${shown.length > 1 && i % 2 === 1 ? " r" : ""}" data-act="open-car" data-id="${esc(v.id)}" data-f="tn-${esc(v.id)}" style="--car:${this._carColor(ci)}" aria-label="${esc(this._t("tn_open", { car: v.name }))}">
         <span class="x-tn-name"><b>${esc(v.name)}</b>${xi(XD.chev, { w: 16, sw: 2.4 })}</span>
         <b class="x-num x-disp x-tn-soc">${isNum(v.soc) ? this._pct(v.soc) : "–"}</b>
         <small class="x-num ${down ? "warn" : soon ? "on" : ""}">${esc(note)}</small>
-        <small class="x-tag${auto ? " auto" : ""}">${esc(tag)}</small></button>`;
+        <small class="x-tag${auto ? " auto" : ""}">${tagHtml}</small></button>`;
     }).join("");
     const s = this._state.settings || {};
     const one = this._chargers.filter((c) => (c.site ?? "home") === "home").length === 1;
@@ -16272,7 +16334,7 @@ Object.assign(EvPlannerPanel.prototype, {
       ${here.length ? `<div class="x-tpic tn-pic" role="img" aria-label="${esc(this._t("x_cars_tonight"))}"></div>` : `<p class="x-note x-away">${esc(this._t("x_none_home"))}</p>`}
       <div class="x-tn-cars${shown.length > 1 ? "" : " one"}">${blocks}</div>
       ${swap}
-      ${hours.some((h) => h.p !== null) ? `<div class="x-well x-strip" data-scrub="tonight"><div class="x-row x-soft"><span>${esc(this._t("x_next_day_prices"))}</span><span class="x-num">${best ? esc(this._t("x_cheap_at", { from: pad(best.from), to: pad(best.to) })) : ""}</span></div><div class="x-bars20">${bars}</div><div class="x-ticks20 x-num">${ticks}</div></div>` : ""}
+      ${hours.some((h) => h.p !== null) ? `<div class="x-well x-strip" data-scrub="tonight"><div class="x-row x-soft"><span>${esc(this._t("x_next_day_prices"))}</span><span class="x-num">${nightLabel || (best ? esc(this._t(steeredAny ? "x_cheapest_at" : "x_cheap_at", { from: pad(best.from), to: pad(best.to) })) : "")}</span></div><div class="x-bars20">${bars}</div><div class="x-ticks20 x-num">${ticks}</div></div>` : ""}
     </section>`;
   },
 
@@ -16327,8 +16389,10 @@ Object.assign(EvPlannerPanel.prototype, {
       const charge = at !== null ? charges.find((c) => ZD(c.end).getTime() <= at && ZD(c.end).getTime() > at - 30 * 3600e3) : null;
       // A preset is set (Morgen, Middag …): the week plan's departures before it are off until then (2.5.0b57).
       const skip = !!(tripAt && trip.kind !== "once" && at !== null && at > now && at < tripAt.getTime() - 60000);
+      // Today, after its departure: the goal the stay is for, when it is later today (2.5.0b84).
+      const stay = k === 0 && steered && at !== null && at <= now && v.deadline && ZD(v.deadline).getTime() > now && ZD(v.deadline).toDateString() === date.toDateString() && isNum(v.target) ? { iso: v.deadline, pct: Number(v.target) } : null;
       out.push({
-        k, wd, iso, date, value: once ? (time === null ? "none" : "other") : value, tripOnce, time, at, past: at !== null && at <= now, once, fixed, pct, auto, reach, steered, skip,
+        k, wd, iso, date, value: once ? (time === null ? "none" : "other") : value, tripOnce, time, at, past: at !== null && at <= now && !stay, stay, once, fixed, pct, auto, reach, steered, skip,
         climate: isNum(s.day_climate?.[wd]) ? Number(s.day_climate[wd]) : null, charge,
         weekend: (date.getDay() === 0 || date.getDay() === 6),
       });
@@ -16339,6 +16403,7 @@ Object.assign(EvPlannerPanel.prototype, {
   _xPctText(d) {
     if (d.time === null) return d.weekend && d.value === "none" ? this._t("x_free") : "–";
     if (d.k === 0 && d.past) return this._t("x_gone");
+    if (d.stay) return `✦${Math.round(d.stay.pct)}`;
     if (d.fixed) return `${Math.round(d.pct)}`;
     if (d.steered) return `✦${isNum(d.auto) ? Math.round(d.auto) : ""}`;
     return `${Math.round(d.auto ?? 80)}`;
@@ -16408,7 +16473,7 @@ Object.assign(EvPlannerPanel.prototype, {
         const pct = this._xPctText(d);
         const cls = [on ? "on" : "", d.k === 0 && d.past ? "past" : "", d.time === null ? "none" : "", d.once ? "once" : "", d.fixed ? "fast" : d.steered ? "auto" : ""].filter(Boolean).join(" ");
         return `<button class="x-cell ${cls}" data-act="x-cell" data-id="${esc(v.id)}" data-k="${d.k}" aria-pressed="${!!on}" aria-label="${esc(`${v.name} ${this._weekdayName(d.wd).toLowerCase()}: ${d.time ? `${this._hhmm(d.time)}, ${pct}` : this._t("no_deadline")}`)}">
-          <small class="x-num">${d.time ? esc(this._hhmm(d.time)) : d.k === 0 && d.past ? esc(this._t("x_gone")) : " "}</small><b class="x-num">${esc(pct)}</b>
+          <small class="x-num">${d.stay ? esc(this._time(d.stay.iso)) : d.time ? esc(this._hhmm(d.time)) : d.k === 0 && d.past ? esc(this._t("x_gone")) : " "}</small><b class="x-num">${esc(pct)}</b>
           <span class="x-cellmarks"><i class="x-bolt"${d.charge ? ` style="background:${this._carColor(i)}"` : ""}></i>${d.climate !== null && v.climate ? xi(XD.snow, { w: 10, sw: 2.6 }) : ""}</span></button>`;
       }).join("");
       return `<div class="x-wrow"><button class="x-wname" data-act="open-car" data-id="${esc(v.id)}"><i style="background:${this._carColor(i)}"></i>${esc(v.name)}${xi(XD.chev, { w: 12, sw: 2.4 })}</button><div class="x-cells">${cells}</div></div>`;
@@ -20091,6 +20156,7 @@ button.x-card { font: inherit; text-align: left; cursor: pointer; width: 100%; }
 .x-tn-car small.away::before { content: ""; width: 7px; height: 7px; border-radius: 50%; border: 1.5px solid currentColor; }
 .x-tn-car small.warn { color: var(--x-warn-ink); }
 .x-tag { margin-top: 4px; padding: 4px 9px; border-radius: 999px; background: color-mix(in srgb, var(--x-ink) 8%, transparent); font-weight: 600; color: var(--x-ink2) !important; }
+.x-tag em { display: block; font-style: normal; font-weight: 500; opacity: .75; font-size: .92em; }
 .x-tag.auto { color: var(--x-vio) !important; background: color-mix(in srgb, #8c6eff 16%, transparent); }
 .x-swap { display: flex; align-items: center; gap: 10px; width: 100%; padding: 12px 14px; border-radius: 16px; border: 1px solid var(--x-line2); background: transparent; color: var(--x-ink2); font: 500 13px/1.35 var(--x-text); text-align: left; cursor: pointer; }
 .x-swap > span { flex: 1; }

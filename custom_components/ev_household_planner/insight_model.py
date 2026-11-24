@@ -270,6 +270,43 @@ def home_share(
     return [[1.0 - away[wd][hour] / seen[wd] if seen[wd] else 1.0 for hour in range(24)] for wd in range(7)]
 
 
+def back_home(
+    trips: Iterable[tuple[datetime, datetime, str | None, str | None]],
+    left: datetime,
+    home: str = "home",
+    near: timedelta = timedelta(minutes=90),
+    least: int = 3,
+) -> datetime | None:
+    """When a car that left home at ``left`` is usually back: its outings that began near that time of day.
+
+    An outing runs from a trip that leaves home to the one that comes back. Only outings on the same kind of day
+    (a weekday, or the weekend) and within ``near`` of the clock; the median of their lengths. None with fewer than
+    ``least`` (PLANREGLER.md, rule 8; 2.5.0b84).
+    """
+    spans: list[tuple[datetime, datetime]] = []
+    out_at: datetime | None = None
+    for start, end, origin, place in trips:
+        if origin == home and out_at is None:
+            out_at = start
+        if place == home and out_at is not None:
+            spans.append((out_at, end))
+            out_at = None
+    clock = left.hour * 60 + left.minute
+    lengths = []
+    for begin, end in spans:
+        if (begin.weekday() < 5) != (left.weekday() < 5):
+            continue
+        apart = abs(begin.hour * 60 + begin.minute - clock)
+        if min(apart, 1440 - apart) <= near.total_seconds() / 60:
+            lengths.append(end - begin)
+    if len(lengths) < least:
+        return None
+    lengths.sort()
+    middle = len(lengths) // 2
+    length = lengths[middle] if len(lengths) % 2 else (lengths[middle - 1] + lengths[middle]) / 2
+    return left + length
+
+
 def home_price(
     prices: Mapping[str, Sequence[float | None]],
     begin: datetime,
