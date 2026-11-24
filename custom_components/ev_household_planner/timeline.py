@@ -90,6 +90,7 @@ TEXTS: dict[str, dict[str, str]] = {
         "selftest": "opsætningstest: {result}",
         "fix": "rettet: {key}",
         "house_includes": "husets måler {state} bilen",
+        "plans_disagree": "VAGT: planerne er uenige ({what})",
         "house_includes_yes": "tæller",
         "house_includes_no": "tæller ikke",
         "times": TIMES + "{n}",
@@ -148,6 +149,7 @@ TEXTS: dict[str, dict[str, str]] = {
         "selftest": "setup test: {result}",
         "fix": "fixed: {key}",
         "house_includes": "the house meter {state} the car",
+        "plans_disagree": "GUARD: the plans disagree ({what})",
         "house_includes_yes": "counts",
         "house_includes_no": "does not count",
         "times": TIMES + "{n}",
@@ -454,6 +456,8 @@ def line(
     if kind == "house_includes":
         state = t["house_includes_yes"] if item.get("value") else t["house_includes_no"]
         return t["house_includes"].format(state=state)
+    if kind == "plans_disagree":
+        return t["plans_disagree"].format(what=", ".join(clean(str(p)) for p in item.get("problems") or []))
     if kind.startswith("insight") or kind in ("decision_waits",):
         return None
     # Anything else: its kind and whose it is, nothing more.

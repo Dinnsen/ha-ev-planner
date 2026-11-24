@@ -773,14 +773,17 @@ class Vehicle:
             return min(100.0, now)
         wanted = self.wanted_target
         week = self.week_target
-        if (
-            week is None
-            or self.calendar_target is not None
-            or (self.trip is not None and self.deadline == self.trip["at"])
-            or self.day_fixed
-        ):
+        if week is None or self.own_target:
             return wanted
-        return min(100.0, max(week, to_float(self.settings.get(SET_MIN_SOC)) or 0.0))
+        # The week plan steers (PLANREGLER.md, rule 1; 2.5.0b82): its target is the one. It has the minimum and a
+        # Fast day's target in it as requirements already; lifting it here to the minimum made a second plan that
+        # could not be done (a car not plugged in, or the other car's night).
+        return min(100.0, week)
+
+    @property
+    def own_target(self) -> bool:
+        """A trip's or a calendar's own target for this stay: the week plan does not change it."""
+        return self.calendar_target is not None or (self.trip is not None and self.deadline == self.trip["at"])
 
     @property
     def wanted_target(self) -> float:

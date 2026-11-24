@@ -1,0 +1,104 @@
+"""One plan (PLANREGLER.md, rules 1-3; 2.5.0b82): with the week plan steering, the car's own plan is the week's.
+
+Tonight's case (24/11): two cars at one charger, the night the cable is not moved in from 20 to 07. One car is
+plugged in and has the night. The other is not, is under its minimum, and has a Fast day later in the week.
+Before 2.5.0b82 the other car's own planner lifted its target to the minimum and planned a charge at 06.27 in the
+first car's night: a plan that could not be done, shown on its page while the week plan said something else.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime, timedelta
+
+from homeassistant.core import HomeAssistant
+from homeassistant.util import dt as dt_util
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+from custom_components.ev_household_planner.guard_plans import PlanView, disagreements
+from custom_components.ev_household_planner.insight_model import STYLES
+
+from .conftest import MERCEDES, TESLA, SwitchCalls, set_tesla
+from .test_insight import insight_of, seed, sunny_noons
+
+D = datetime(2026, 11, 24, 20, tzinfo=dt_util.get_default_time_zone())
+
+
+def _segments(vehicle) -> list[tuple[datetime, datetime]]:
+    return [(seg["start"], seg["end"]) for seg in (vehicle.plan.segments if vehicle.plan is not None else [])]
+
+
+async def test_tonights_case_one_plan_and_no_charge_in_the_other_cars_night(
+    hass: HomeAssistant, init_integration: MockConfigEntry, now: datetime, switches: SwitchCalls
+) -> None:
+    household = init_integration.runtime_data
+    insight = insight_of(init_integration)
+    tesla, mercedes = household.vehicles[TESLA], household.vehicles[MERCEDES]
+    await household.async_update_settings(
+        {"insight": True, "insight_use": True, "insight_window": True, "insight_from": "20:00", "insight_to": "07:00"}
+    )
+    seed(insight, now)
+    insight._styles = (dt_util.now().date(), list(STYLES))
+    sunny_noons(hass, now)
+    # The Tesla is plugged in at 20:00 and has the night.
+    set_tesla(hass, soc=40, cable=True)
+    # The Mercedes is not, is under its minimum, and is Fast at 100 % on Wednesday.
+    await household.async_set_vehicle(
+        MERCEDES, {"manual_soc": 19, "min_soc": 20, "day_targets": {"wed": 100.0}, "day_fixed": ["wed"]}
+    )
+    await hass.async_block_till_done()
+    await insight._async_hold(now)
+    await household.async_recalculate(force=True)
+    week = insight.week["cars"]
+    night_end = now.replace(hour=7) + timedelta(days=1)
+    # The week plan: the Tesla has the night; the Mercedes's hours in it are taken.
+    taken = [(dt_util.parse_datetime(a), dt_util.parse_datetime(b)) for a, b in week[MERCEDES]["taken"]]
+    assert any(begin <= now < end for begin, end in taken)
+    # Rule 1: the Mercedes's target is the week plan's, not lifted to its minimum.
+    assert mercedes.week_target is not None
+    assert mercedes.target == min(100.0, mercedes.week_target)
+    # Rule 2: nothing for the Mercedes in the Tesla's night.
+    assert all(end <= now or start >= night_end for start, end in _segments(mercedes))
+    # Rule 1: whatever the Mercedes's own plan has is in the week's hours for it.
+    given = [(dt_util.parse_datetime(c["start"]), dt_util.parse_datetime(c["end"])) for c in week[MERCEDES]["charges"]]
+    for start, end in _segments(mercedes):
+        assert any(begin <= start and end <= finish for begin, finish in given), (start, end, given)
+    # The guard agrees.
+    assert household.plan_guard.check(now) == []
+    assert household.checks.extra(now) == [] or all(f["key"] != "plans_disagree" for f in household.checks.extra(now))
+    # Without Insight steering, the old way again (rule 0): its own target, and the minimum lifts it.
+    await household.async_update_settings({"insight_use": False})
+    assert mercedes.week_target is None and mercedes.target == mercedes.wanted_target
+
+
+def test_the_guard_finds_each_disagreement() -> None:
+    now = D
+    hour = timedelta(hours=1)
+    week = {
+        "a": {
+            "charges": [{"start": (now + 7 * hour).isoformat(), "end": (now + 9 * hour).isoformat()}],
+            "taken": [[now.isoformat(), (now + 6 * hour).isoformat()]],
+        }
+    }
+
+    def view(segments, target=50.0, week_target=50.0, own=False) -> PlanView:
+        return PlanView("a", "A", segments, target, week_target, own)
+
+    # In the week's hours, the same target: nothing.
+    assert disagreements(week, [view([(now + 7 * hour, now + 8 * hour)])], now) == []
+    # In the other car's night.
+    found = disagreements(week, [view([(now + 5 * hour, now + 8 * hour)])], now)
+    assert {item["key"] for item in found} == {"other_car", "outside_week"}
+    # Outside the week's hours, not in another car's.
+    assert [item["key"] for item in disagreements(week, [view([(now + 10 * hour, now + 11 * hour)])], now)] == [
+        "outside_week"
+    ]
+    # Another target.
+    assert [item["key"] for item in disagreements(week, [view([], target=20.0)], now)] == ["target"]
+    # A trip's own target may use other hours of its own, never the other car's.
+    assert disagreements(week, [view([(now + 10 * hour, now + 11 * hour)], target=90.0, own=True)], now) == []
+    assert [item["key"] for item in disagreements(week, [view([(now + 1 * hour, now + 2 * hour)], own=True)], now)] == [
+        "other_car"
+    ]
+    # Not steered: never looked at (rule 0). What is over is not looked at either.
+    assert disagreements(week, [view([(now + 1 * hour, now + 2 * hour)], week_target=None)], now) == []
+    assert disagreements(week, [view([(now - 3 * hour, now - 2 * hour)])], now) == []

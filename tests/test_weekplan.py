@@ -324,3 +324,56 @@ def test_not_before_the_earliest_start() -> None:
     plan = plan_week([tesla], hours, day_of)["t"]
     assert any(kwh > 0 for kwh in plan.charge)
     assert all(not blocked[h] for h, kwh in enumerate(plan.charge) if kwh > 0)
+
+
+def test_a_fast_days_target_is_a_requirement() -> None:
+    """PLANREGLER.md, rule 4: a Fast day's own target is met before the week's needs, whatever the price (2.5.0b82).
+
+    Tonight's case: 19 % now, Wednesday Fast at 100 %. Before, the week plan only filled up to it in free hours and
+    planned 37 %; the car's own planner then aimed at 100 % in another night.
+    """
+    hours, day_of = week()
+    nights = lambda m: m.hour >= 21 or m.hour < 7  # noqa: E731
+    plain = car("a", hours, nights, soc=0.19, preferred=0.5, hard=[8.0] * 8, typical=[6.0] * 8)
+    wednesday = next(d for d in range(8) if (START + timedelta(days=d)).weekday() == 2)
+    required = [0.0] * 8
+    required[wednesday] = 1.0 * plain.capacity
+    fast = car("a", hours, nights, soc=0.19, preferred=0.5, hard=[8.0] * 8, typical=[6.0] * 8, required=required)
+    before = plan_week([plain], hours, day_of)["a"]
+    after = plan_week([fast], hours, day_of)["a"]
+    leave = next(hour for hour, day, _need in after.leaves if day == wednesday)
+    assert before.soc_typical[leave - 1] < 0.9 * plain.capacity
+    assert after.soc_typical[leave - 1] >= plain.capacity - 0.05
+    assert not after.short
+    # Over the price ceiling too, like the minimum.
+    capped = car(
+        "a", hours, nights, soc=0.19, preferred=0.5, hard=[8.0] * 8, typical=[6.0] * 8, required=required, ceiling=0.1
+    )
+    assert plan_week([capped], hours, day_of)["a"].soc_typical[leave - 1] >= plain.capacity - 0.05
+    # It cannot be had in a night the other car holds: told, not pretended.
+    other = car("b", hours, nights, soc=0.3)
+    held = plan_week([fast, other], hours, day_of, window=stretches(hours, (20, 7)), holder="b")
+    assert all(not held["a"].charge[h] for h in range(len(hours)) if held["a"].taken[h])
+    assert any(held["a"].taken)
+
+
+def test_the_hours_that_are_another_cars() -> None:
+    """Rule 2: the hours the other car charges in, or whose night it has, are told for each car."""
+    hours, day_of = week()
+    # The night starts at 20, as it is now: the car plugged in has it.
+    window = stretches(hours, (20, 7))
+    assert window is not None and window[0] is not None
+    nights = lambda m: m.hour >= 20 or m.hour < 7  # noqa: E731
+    a = car("a", hours, nights, soc=0.3, hard=[15.0] * 8, typical=[10.0] * 8)
+    b = car("b", hours, nights, soc=0.3, hard=[15.0] * 8, typical=[10.0] * 8)
+    plan = plan_week([a, b], hours, day_of, window=window, holder="b")
+    tonight = [h for h, k in enumerate(window) if k == window[0]]
+    assert all(plan["a"].taken[h] for h in tonight)
+    assert not any(plan["b"].taken[h] for h in tonight)
+    for vid, other in (("a", "b"), ("b", "a")):
+        for h in range(len(hours)):
+            if plan[other].charge[h] > 0:
+                assert plan[vid].taken[h]
+    # One car alone: nothing is another's.
+    alone = plan_week([a], hours, day_of, window=window)
+    assert not any(alone["a"].taken)

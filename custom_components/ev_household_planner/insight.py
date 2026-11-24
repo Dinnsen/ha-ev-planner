@@ -77,7 +77,7 @@ from .insight_model import (
 from .planner import PriceSlot
 from .rules import parse_hhmm
 from .support import async_history
-from .weekplan import HOURS, PATTERN_ERROR, Hour, WeekCar, plan_week, replay, stay_end, stretches, summary
+from .weekplan import HOURS, PATTERN_ERROR, Hour, WeekCar, plan_week, replay, spans, stay_end, stretches, summary
 
 if TYPE_CHECKING:
     from .household import Household
@@ -1050,8 +1050,13 @@ class Insight:
         known = self._known_need(vehicle, now)
         if known and len(hard) > 1:
             hard[1] = max(hard[1], known)
-        targets: Mapping[str, Any] = vehicle.week_days(now)[1]
+        _schedule, targets, fixed = vehicle.week_days(now)
         plain = number(settings.get(SET_TARGET_SOC)) or 80.0
+        # A Fast day's own target is a requirement on the day it leaves (PLANREGLER.md, rule 4; 2.5.0b82).
+        required = [
+            min(100.0, number(targets.get(day_name)) or 0.0) / 100 * capacity if day_name in fixed else 0.0
+            for day_name in (WEEKDAYS[(today + timedelta(days=day)).weekday()] for day in range(span))
+        ]
         if vehicle.target_entity and vehicle.target_from_car is not None and vehicle.own_step is None:
             # The car's own limit is the target.
             plain = vehicle.target_from_car
@@ -1095,6 +1100,7 @@ class Insight:
             fill=settings.get(SET_AMOUNT) == AMOUNT_FILL or not ripe,
             ceiling=self._ceiling(vehicle, hours),
             blocked=self._blocked(vehicle, hours),
+            required=required,
         )
 
     def style_index(self) -> int:
@@ -1182,6 +1188,9 @@ class Insight:
                             if finish is not None and finish < len(hours) and charged
                             else None,
                             "stay": [end, leave] if end is not None else None,
+                            # The hours the charger is the other car's (it charges, or has the night): no charge
+                            # then, whatever the car's own planner would like (PLANREGLER.md, rule 2; 2.5.0b82).
+                            "taken": spans(hours, week.taken),
                             "learning": car.fill and vehicle.settings.get(SET_AMOUNT) != AMOUNT_FILL,
                         }
                     )
@@ -1240,6 +1249,46 @@ class Insight:
                 tag=f"{DOMAIN}_insight_ripe",
                 icon="mdi:chart-bell-curve",
             )
+
+    def steers(self, vehicle: Vehicle) -> bool:
+        """The week plan steers this car: Insight on, "let the week plan steer" on, and a target handed on."""
+        return self.enabled and vehicle.week_target is not None and bool(self.week)
+
+    def not_for(self, vehicle: Vehicle, now: datetime, until: datetime | None) -> list[dict[str, datetime]]:
+        """The times the car's own planner may not charge in, when the week plan steers (else none).
+
+        Always the other car's hours (rule 2). For the week plan's own target (not a trip's or a calendar's)
+        also every hour of the stay the week plan did not give this car (rule 1): the car's plan is then
+        the week's hours for this stay, laid out in quarters, and nothing besides.
+        """
+        if not self.steers(vehicle):
+            return []
+        car = (self.week.get("cars") or {}).get(vehicle.vehicle_id) or {}
+        out: list[dict[str, datetime]] = []
+        for start, end in car.get("taken") or []:
+            begin, finish = dt_util.parse_datetime(str(start)), dt_util.parse_datetime(str(end))
+            if begin is not None and finish is not None and finish > now:
+                out.append({"start": begin, "end": finish})
+        if vehicle.own_target:
+            return out
+        given = sorted(
+            (begin, finish)
+            for charge in car.get("charges") or []
+            if (begin := dt_util.parse_datetime(str(charge.get("start")))) is not None
+            and (finish := dt_util.parse_datetime(str(charge.get("end")))) is not None
+            and finish > now
+        )
+        horizon = until or now + timedelta(hours=HOURS)
+        moment = now.replace(second=0, microsecond=0)
+        for begin, finish in given:
+            if begin >= horizon:
+                break
+            if begin > moment:
+                out.append({"start": moment, "end": begin})
+            moment = max(moment, finish)
+        if moment < horizon:
+            out.append({"start": moment, "end": horizon})
+        return out
 
     def next_charge(self, vehicle_id: str, now: datetime) -> dict[str, Any] | None:
         """The car's next charge in the week plan (the one under way first), or None."""

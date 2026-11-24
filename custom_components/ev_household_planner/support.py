@@ -414,6 +414,8 @@ async def async_bundle(hass: HomeAssistant, household: Household, hours: int = H
         "map": await async_map_counts(hass, household, now),
         # The last "Test opsætning" and when it ran.
         "selftest": redact(household.selftest.last),
+        # The guard over the plans: when the plans disagreed, and how (PLANREGLER.md; 2.5.0b82).
+        "plan_guard": redact({"now": household.plan_guard.problems, "history": household.plan_guard.history}),
         "events": _events(household.events.since(start)),
         "log": list(LOG_CAPTURE.lines),
         "system_log": _system_log(hass),

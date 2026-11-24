@@ -174,6 +174,7 @@ from .departures import (
     with_afternoon,
 )
 from .events import EventLog
+from .guard_plans import PlanGuard
 from .guest import GuestSession
 from .help import Help
 from .home import HomeInfo
@@ -552,6 +553,9 @@ class Household(DataUpdateCoordinator[None]):
         self.checks = Checks(self)
         # Få hjælp, phase B: the packages sent to EV Planner's help, and their answers (2.5.0b79).
         self.help = Help(self)
+        # The guard over the plans: a card while a car's plan does not agree with the week plan (2.5.0b82).
+        self.plan_guard = PlanGuard(self)
+        self.checks.sources.append(self.plan_guard.findings)
         # Whether the house's meter counts the cars, learned from the chargers' steps (2.5.0b77).
         self.house_meter = MeterWatch()
         self.checks.sources.append(self._house_meter_findings)
@@ -1696,6 +1700,11 @@ class Household(DataUpdateCoordinator[None]):
                     rules, ceiling=cap if rules.ceiling is None else min(rules.ceiling, cap), ceiling_above=None
                 )
 
+        # The week plan steers: it is the one plan (PLANREGLER.md, rules 1-3; 2.5.0b82). The car's own planner only
+        # lays the week's hours for this stay out in quarters: never another car's hours (it charges, or has the
+        # night the cable is not moved in), and, for the week's own target, only the hours the week gave this car.
+        own = list(blocked) + self.insight.not_for(vehicle, now, aim)
+
         def make(slots: list[PriceSlot], deadline: datetime | None) -> VehiclePlan:
             return plan_vehicle(
                 slots,
@@ -1705,7 +1714,7 @@ class Household(DataUpdateCoordinator[None]):
                 deadline=deadline,
                 earliest=vehicle.earliest_start,
                 continuous=vehicle.plan_continuous,
-                blocked=blocked,
+                blocked=own,
                 reserved=self.reserved_for(vehicle),
             )
 
@@ -1720,7 +1729,7 @@ class Household(DataUpdateCoordinator[None]):
         try:
             plan = make(prices, aim)
             if stable:
-                plan = keep_previous(vehicle.plan, plan, prices, now, power=power, deadline=aim, blocked=blocked)
+                plan = keep_previous(vehicle.plan, plan, prices, now, power=power, deadline=aim, blocked=own)
             vehicle.plan = plan
             vehicle.plan_error = None
             vehicle.plan_done = False
@@ -1976,6 +1985,8 @@ class Household(DataUpdateCoordinator[None]):
         # On a shared supply the plugged-in cars are planned together, under the limit: each place its own.
         for supply in self.supplies.values():
             supply.replan(now)
+        # The guard: with the week plan steering, every car's plan agrees with it (PLANREGLER.md; 2.5.0b82).
+        self.plan_guard.check(now)
         await self.async_evaluate(now, apply=apply)
 
     # ------------------------------------------------------------------

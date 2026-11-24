@@ -81,6 +81,9 @@ class WeekCar:
     fill: bool = False  # fill up every stay instead of "always cheapest"
     ceiling: float | None = None  # never dearer than this, except for what it must have at the least
     blocked: Sequence[bool] | None = None  # hours it may not charge in (before its earliest start)
+    # A level the car must have when it leaves on a day, whatever the price: a Fast day's own target (kWh, for each
+    # day from today; 0: none). PLANREGLER.md, rule 4: a requirement, before the week's needs (2.5.0b82).
+    required: Sequence[float] | None = None
 
 
 @dataclass
@@ -95,6 +98,8 @@ class CarWeek:
     leaves: list[tuple[int, int, float]]  # (hour, day, what that day takes on a hard day)
     short: list[int] = field(default_factory=list)  # hours it leaves without enough, nothing to be done
     full_at: int | None = None  # the departure a full charge is planned before
+    # The hours the charger is another car's: it charges then, or the cable is not moved in its night (rule 2).
+    taken: list[bool] = field(default_factory=list)
 
 
 def leaving(car: WeekCar, hours: Sequence[Hour], day_of: Sequence[int]) -> list[tuple[int, int, float]]:
@@ -346,16 +351,20 @@ def plan_week(
         ((hour, index, need) for index, car in enumerate(cars) for hour, _day, need in plan.leaves[car.vehicle_id]),
         key=lambda event: (event[0], event[1]),
     )
+    days = {(car.vehicle_id, hour): day for car in cars for hour, day, _need in plan.leaves[car.vehicle_id]}
     for hour, index, need in events:
         car = cars[index]
-        wanted = max(car.minimum, need + car.reserve)
+        day = days.get((car.vehicle_id, hour), -1)
+        required = car.required[day] if car.required is not None and 0 <= day < len(car.required) else 0.0
+        must = max(car.minimum, required)
+        wanted = max(must, need + car.reserve)
         missing = wanted - plan.before(car, hour)
         if missing <= EPSILON:
             continue
         cap = max(car.preferred[min(hour, count - 1)], wanted)
         got = plan.fill(car, every, missing, cap, WHY_NEED, hour)
         # Under the price ceiling if it can be; what it must have at the least, whatever the price.
-        least = car.minimum - plan.before(car, hour)
+        least = must - plan.before(car, hour)
         if missing - got > EPSILON and least > EPSILON:
             got += plan.fill(car, every, min(least, missing - got), cap, WHY_NEED, hour, dear=True)
         if missing - got > 0.05:
@@ -458,7 +467,26 @@ def plan_week(
             leaves=plan.leaves[car.vehicle_id],
             short=short[car.vehicle_id],
             full_at=full_at[car.vehicle_id],
+            taken=[
+                (plan.holder[h] is not None and plan.holder[h] != car.vehicle_id) or plan.taken(car, h)
+                for h in range(count)
+            ],
         )
+    return out
+
+
+def spans(hours: Sequence[Hour], flags: Sequence[bool]) -> list[list[str]]:
+    """The runs of flagged hours, as [start, end] in ISO, in order."""
+    out: list[list[str]] = []
+    run: int | None = None
+    for index in range(len(flags) + 1):
+        on = index < len(flags) and flags[index]
+        if on and run is None:
+            run = index
+        elif not on and run is not None:
+            end = hours[index].start if index < len(hours) else hours[-1].start + timedelta(hours=1)
+            out.append([hours[run].start.isoformat(), end.isoformat()])
+            run = None
     return out
 
 
