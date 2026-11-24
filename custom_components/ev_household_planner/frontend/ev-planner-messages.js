@@ -62,6 +62,7 @@ const TEXT = {
     remindT: "Husk at sætte {car} i", remindB: "{car} har {soc} %. Lad nu, eller følg planen.", liveB: "Lader efter planen til {target} %", doneB: "Ladet til {target} %", shortB: "{car} når ikke {target} % kl. {ready}.", receiptB: "Klar kl. {ready}: {target} %",
     iconNames: { bolt: "Lyn", plug: "Stik", moon: "Måne", bell: "Klokke", check: "Flueben", sun: "Sol", warn: "Advarsel", cars: "Biler", battery: "Batteri", coin: "Penge", chart: "Søjler", cal: "Kalender", home: "Hus", leaf: "Blad" },
     by: "Hvem vælger", byMe: "Mig", byInsight: "Insight", between: "Mellem", byTip: "Med Insight samles «Sat i», aftenstatus, «Ladet» og morgenkvitteringen i én besked om aftenen og én om morgenen for hele huset, og kun inden for tidsrummet. Det, der skal svares på, og fejl kommer stadig med det samme. Live-beskeder mens bilen lader er uændrede. Kræver Læring.", byOff: "Slå Læring til for at lade Insight vælge",
+    onlyTodo: "Kun når der er noget at gøre", onlyTip: "«I aften» kommer så kun, når en bil skal sættes i til natten, og «I nat» kun, når der er noget at gøre i dag. Det samme som «Færre af denne slags» på beskeden.", swipedB: "Du stryger ofte «{what}» væk.", fewer: "færre",
     eveningAll: "I aften", morningAll: "I nat", keep: "Behold {car}", swap: "Jeg sætter {car} i", logHead: "Seneste", sent: "Sendt", heldL: "Samlet", skipped: "Sprunget over", nothing: "intet nyt", budget: "nok for i dag",
     pickB: "Sæt {car} i laderen i aften. {other} kan vente.", problemB: "Laderen svarer ikke. Tjek strøm og netværk.", pairB: "Hvilken bil holder ved laderen?", plugB: "Klar kl. {ready} · {target} %. {plan}", guest: "Gæst", chargeNow: "Lad nu", follow: "Følg planen", full: "fuld",
   },
@@ -81,6 +82,7 @@ const TEXT = {
     remindT: "Plug {car} in", remindB: "{car} is at {soc} %. Charge now, or follow the plan.", liveB: "Charging to {target} % as planned", doneB: "Charged to {target} %", shortB: "{car} will not reach {target} % by {ready}.", receiptB: "Ready at {ready}: {target} %",
     iconNames: { bolt: "Lightning", plug: "Plug", moon: "Moon", bell: "Bell", check: "Tick", sun: "Sun", warn: "Warning", cars: "Cars", battery: "Battery level", coin: "Money", chart: "Bars", cal: "Calendar", home: "House", leaf: "Leaf" },
     by: "Who chooses", byMe: "Me", byInsight: "Insight", between: "Between", byTip: "With Insight, «Plugged in», the evening status, «Charged» and the morning receipt come together in one message in the evening and one in the morning for the whole household, and only between these times. What needs an answer, and problems, still come at once. Live messages while a car charges stay as they are. Needs Learning.", byOff: "Turn Learning on to let Insight choose",
+    onlyTodo: "Only when there is something to do", onlyTip: "«Tonight» then comes only when a car is to be plugged in for the night, and «Overnight» only when there is something to do today. The same as «Fewer like this» on the message.", swipedB: "You often swipe «{what}» away.", fewer: "fewer",
     eveningAll: "Tonight", morningAll: "Overnight", keep: "Keep {car}", swap: "I'll plug {car} in", logHead: "Lately", sent: "Sent", heldL: "Held together", skipped: "Left out", nothing: "nothing new", budget: "enough for today",
     pickB: "Plug {car} in tonight. {other} can wait.", problemB: "The charger does not answer. Check power and network.", pairB: "Which car is at the charger?", plugB: "Ready at {ready} · {target} %. {plan}", guest: "Guest", chargeNow: "Charge now", follow: "Follow the plan", full: "full",
   },
@@ -125,6 +127,7 @@ h3, h4 { margin: 0; }
 .log .label { margin-bottom: 2px; }
 .logrow { display: grid; grid-template-columns: 3.2em 7em minmax(0, 1fr); gap: 6px; opacity: .9; }
 .logrow.skipped { opacity: .6; }
+.ask { margin-top: 12px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 13px; }
 .logrow span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .note .acts { grid-column: 2; display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
 .note .acts span { background: rgba(255,255,255,.14); border-radius: 9px; padding: 3px 9px; font-size: 12px; }
@@ -242,6 +245,7 @@ export function mountMessages(el, first) {
 
   const curated = () => { const st = api.settings || {}; return st.messages_by === "insight" && Boolean(st.insight); };
   const COMBINED = ["plug", "evening", "done", "receipt"];
+  const fewerSet = () => new Set(Array.isArray(api.settings?.messages_fewer) ? api.settings.messages_fewer : []);
 
   /* Insight vælger (2.5.0b83): the messages to know, as the two it says them in, for the whole household. */
   function combined() {
@@ -290,9 +294,11 @@ export function mountMessages(el, first) {
   /* What Insight sent, held together and left out lately. */
   function logHtml() {
     const t = T(), items = (api.log || []).slice(-8).reverse();
-    if (!items.length) return "";
-    const what = { sent: t.sent, held: t.heldL, skipped: t.skipped };
-    return `<div class="log"><div class="label">${t.logHead}</div>${items.map((i) => `<div class="logrow ${esc(i.what)}"><span>${esc(String(i.at || "").slice(11, 16))}</span><b>${esc(what[i.what] || i.what)}</b><span>${esc(i.title || "")}${i.why ? ` · ${esc(t[i.why] || i.why)}` : ""}</span></div>`).join("")}</div>`;
+    // Swiped away often: Insight asks whether only when there is something to do (2.5.0b85).
+    const ask = (api.suggest || []).filter((w) => !fewerSet().has(w)).map((w) => `<div class="ask"><span>${esc(tf(t.swipedB, { what: w === "evening" ? t.eveningAll : t.morningAll }))}</span><button class="chip" data-g="fewer" data-v="${w}" aria-pressed="false">${t.onlyTodo}</button></div>`).join("");
+    if (!items.length) return ask;
+    const what = { sent: t.sent, held: t.heldL, skipped: t.skipped, fewer: t.fewer };
+    return `${ask}<div class="log"><div class="label">${t.logHead}</div>${items.map((i) => `<div class="logrow ${esc(i.what)}"><span>${esc(String(i.at || "").slice(11, 16))}</span><b>${esc(what[i.what] || i.what)}</b><span>${esc(i.title || "")}${i.why ? ` · ${esc(t[i.why] || i.why)}` : ""}</span></div>`).join("")}</div>`;
   }
 
   const sw = (on, attr, label, disabled = false) => `<button class="sw" role="switch" aria-checked="${on}" ${attr} aria-label="${esc(label)}"${disabled ? " disabled" : ""}></button>`;
@@ -333,6 +339,7 @@ export function mountMessages(el, first) {
         <div class="grp">${sw(Boolean(st.quiet_enabled), 'data-g="quiet_enabled"', t.quiet)}<span>${t.quiet}</span>${st.quiet_enabled ? `<input class="time" type="time" step="900" value="${String(st.quiet_from || "22:00").slice(0, 5)}" data-g="quiet_from" aria-label="${t.quiet}">–<input class="time" type="time" step="900" value="${String(st.quiet_to || "06:00").slice(0, 5)}" data-g="quiet_to" aria-label="${t.quiet}">` : ""}</div>
         ${st.quiet_enabled ? `<div class="grp"><span>${t.after}</span><button class="chip" data-g="quiet_after" data-v="digest" aria-pressed="${(st.quiet_after || "digest") === "digest"}">${t.digest}</button><button class="chip" data-g="quiet_after" data-v="drop" aria-pressed="${st.quiet_after === "drop"}">${t.drop}</button></div>` : ""}
         <div class="grp"><span>${t.by}</span><button class="chip" data-g="messages_by" data-v="self" aria-pressed="${!curated()}">${t.byMe}</button><button class="chip" data-g="messages_by" data-v="insight" aria-pressed="${curated()}"${st.insight ? "" : ` disabled title="${esc(t.byOff)}"`}>${t.byInsight}</button>${curated() ? `<span>${t.between}</span><input class="time" type="time" step="900" value="${String(st.messages_from || "07:00").slice(0, 5)}" data-g="messages_from" aria-label="${t.between}">–<input class="time" type="time" step="900" value="${String(st.messages_to || "21:30").slice(0, 5)}" data-g="messages_to" aria-label="${t.between}">` : ""}<span class="pop"><button class="q" aria-label="?">?</button><span class="tip" hidden>${t.byTip}</span></span></div>
+        ${curated() ? `<div class="grp"><span>${t.onlyTodo}</span>${["evening", "morning"].map((w) => `<button class="chip" data-g="fewer" data-v="${w}" aria-pressed="${fewerSet().has(w)}">${w === "evening" ? t.eveningAll : t.morningAll}</button>`).join("")}<span class="pop"><button class="q" aria-label="?">?</button><span class="tip" hidden>${t.onlyTip}</span></span></div>` : ""}
         <div class="grp">${sw(away, 'data-g="away"', t.away)}<span>${t.away}</span></div>
         <div class="grp"><span class="pop"><button class="q" aria-label="?">?</button><span class="tip" hidden>${t.quietTip}</span></span></div>
       </div>
@@ -382,6 +389,7 @@ export function mountMessages(el, first) {
       const st = api.settings || {};
       if (d.g === "away") { const on = !(api.cars || []).every((c) => c.s?.notify_away !== false); Promise.all((api.cars || []).map((c) => api.saveCar(c.id, { notify_away: on }))); return; }
       if (d.g === "quiet_after") { api.saveSettings({ quiet_after: d.v }); return; }
+      if (d.g === "fewer") { const f = fewerSet(); if (f.has(d.v)) f.delete(d.v); else f.add(d.v); api.saveSettings({ messages_fewer: [...f].sort() }); return; }
       if (d.g === "messages_by") { if (d.v === "insight" && !st.insight) return; api.saveSettings({ messages_by: d.v }); return; }
       if (d.g === "notify_enabled") { api.saveSettings({ notify_enabled: st.notify_enabled === false }); return; }
       if (d.g === "quiet_enabled") { api.saveSettings({ quiet_enabled: !st.quiet_enabled }); return; }

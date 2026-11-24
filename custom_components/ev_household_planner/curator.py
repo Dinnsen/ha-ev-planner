@@ -27,6 +27,7 @@ from typing import TYPE_CHECKING, Any
 
 from homeassistant.util import dt as dt_util
 
+from .const import ACTION_FEWER
 from .rules import parse_hhmm
 
 if TYPE_CHECKING:
@@ -43,6 +44,11 @@ HELD = (*EVENING_KINDS, *MORNING_KINDS)
 
 TAG_EVENING = "evp_summary_evening"
 TAG_MORNING = "evp_summary_morning"
+TAGS = {TAG_EVENING: "evening", TAG_MORNING: "morning"}
+FEWER = ("evening", "morning")
+# Swiped away this often in a fortnight, never with "Færre": Insight asks whether fewer would be better.
+SWIPED_DAYS = 14
+SWIPED_ASK = 5
 SETTLE = timedelta(minutes=15)
 MORNING_SETTLE = timedelta(minutes=10)
 BEFORE_NIGHT = timedelta(minutes=30)
@@ -69,6 +75,7 @@ class Curator:
     log: list[dict[str, Any]] = field(default_factory=list)
     sent_evening: str | None = None
     budget: dict[str, int] = field(default_factory=dict)
+    swiped: dict[str, list[str]] = field(default_factory=dict)
 
     # ------------------------------------------------------------------ settings
 
@@ -88,6 +95,43 @@ class Curator:
         start, end = self.hours()
         moment = dt_util.as_local(now).time()
         return start <= moment < end if start < end else (moment >= start or moment < end)
+
+    @property
+    def fewer(self) -> set[str]:
+        """The messages the household wants only when there is something to do (2.5.0b85)."""
+        raw = self.household.settings.get("messages_fewer")
+        return {str(item) for item in raw if item in FEWER} if isinstance(raw, list) else set()
+
+    def coming_home(self, now: datetime, until: datetime) -> datetime | None:
+        """The latest a car that is out is usually back, before ``until``: "I aften" waits for it (2.5.0b85)."""
+        latest = None
+        for vehicle in self.household.vehicles.values():
+            if vehicle.home_entity is None or vehicle.home is not False:
+                continue
+            back = self.household.insight._back(vehicle, now)
+            if back is not None and now - SETTLE < back < until and (latest is None or back > latest):
+                latest = back
+        return latest
+
+    def swipe(self, tag: str, now: datetime) -> None:
+        """A summary swiped away on the phone (Android says so): counted, to ask about fewer."""
+        which = TAGS.get(tag)
+        if which is None:
+            return
+        since = (dt_util.as_local(now).date() - timedelta(days=SWIPED_DAYS)).isoformat()
+        day = dt_util.as_local(now).date().isoformat()
+        self.swiped[which] = [d for d in self.swiped.get(which, []) if d > since] + [day]
+        self.household.async_save()
+
+    def suggest(self, now: datetime) -> list[str]:
+        """The summaries swiped away often and never made fewer: the message centre asks."""
+        since = (dt_util.as_local(now).date() - timedelta(days=SWIPED_DAYS)).isoformat()
+        fewer = self.fewer
+        return [
+            which
+            for which in FEWER
+            if which not in fewer and sum(d > since for d in self.swiped.get(which, [])) >= SWIPED_ASK
+        ]
 
     def night_start(self, now: datetime) -> datetime:
         """When tonight's night (the cable is not moved) starts; without one, the end of the household's hours."""
@@ -139,7 +183,11 @@ class Curator:
             return bool(self.evening) and max(item.at for item in self.evening.values()) + SETTLE <= now
         if local >= cutoff:
             return True
-        return bool(self.evening) and max(item.at for item in self.evening.values()) + SETTLE <= now
+        if not self.evening or max(item.at for item in self.evening.values()) + SETTLE > now:
+            return False
+        # A car on its way home, as it usually is by now: wait for it, so it is in the same message.
+        back = self.coming_home(now, cutoff)
+        return back is None or now >= back + SETTLE
 
     def morning_due(self, now: datetime) -> bool:
         return (
@@ -160,20 +208,29 @@ class Curator:
             self.evening.clear()
         self.evening = {k: v for k, v in self.evening.items() if dt_util.as_local(v.at).date() == today}
         if self.morning_due(now):
-            lines = [f"{item.title}: {item.message}" for item in self.morning.values()]
-            lines += household.curated_tomorrow_lines(now)
+            todo = household.curated_tomorrow_lines(now)
+            lines = [f"{item.title}: {item.message}" for item in self.morning.values()] + todo
             self.morning.clear()
-            await self._send(now, TAG_MORNING, household.text("summary_morning_title"), lines, "mdi:weather-sunny")
+            title = household.text("summary_morning_title")
+            if "morning" in self.fewer and not todo:
+                # Only when there is something to do (Færre af denne slags).
+                self.note(now, "skipped", title=title, why="fewer")
+            else:
+                await self._send(now, TAG_MORNING, title, lines, "mdi:weather-sunny")
         if self.evening_due(now):
             local = dt_util.as_local(now)
             self.evening.clear()
             again = self.sent_evening == local.date().isoformat()
             self.sent_evening = local.date().isoformat()
             lines = household.curated_evening_lines(now)
-            if not lines:
-                self.note(now, "skipped", title=household.text("summary_evening_title"), why="nothing")
-                return
             title = household.text("summary_evening_title")
+            if not lines:
+                self.note(now, "skipped", title=title, why="nothing")
+                return
+            if "evening" in self.fewer and not household.curated_tomorrow_lines(now):
+                # Only when a car is to be plugged in for tonight (Færre af denne slags).
+                self.note(now, "skipped", title=title, why="fewer")
+                return
             await self._send(now, TAG_EVENING, title, lines, "mdi:weather-night", again=again)
 
     async def _send(
@@ -186,10 +243,25 @@ class Curator:
             self.note(now, "skipped", title=title, why="budget")
             return
         self.note(now, "sent", title=title, message=body)
-        await self.household.notifier.send(title=title, message=body, tag=tag, icon=icon, color="#5B5BD6", curated=True)
+        which = TAGS[tag]
+        actions = (
+            None
+            if which in self.fewer
+            else [{"action": f"{ACTION_FEWER}_{which}", "title": self.household.text("summary_fewer")}]
+        )
+        await self.household.notifier.send(
+            title=title, message=body, tag=tag, icon=icon, color="#5B5BD6", actions=actions, curated=True
+        )
+
+    async def async_fewer(self, which: str, now: datetime) -> None:
+        """ "Færre af denne slags": this summary only when there is something to do."""
+        if which not in FEWER or which in self.fewer:
+            return
+        self.note(now, "fewer", title=self.household.text(f"summary_{which}_title"))
+        await self.household.async_update_settings({"messages_fewer": sorted(self.fewer | {which})})
 
     def to_store(self) -> dict[str, Any]:
-        return {"sent_evening": self.sent_evening, "budget": self.budget, "log": self.log[-LOG:]}
+        return {"sent_evening": self.sent_evening, "budget": self.budget, "log": self.log[-LOG:], "swiped": self.swiped}
 
     def load(self, data: Mapping[str, Any] | None) -> None:
         if not isinstance(data, Mapping):
@@ -198,5 +270,11 @@ class Curator:
         self.sent_evening = sent if isinstance(sent, str) else None
         budget = data.get("budget")
         self.budget = {str(k): int(v) for k, v in budget.items()} if isinstance(budget, Mapping) else {}
+        swiped = data.get("swiped")
+        self.swiped = (
+            {str(k): [str(d) for d in v if isinstance(d, str)] for k, v in swiped.items() if isinstance(v, list)}
+            if isinstance(swiped, Mapping)
+            else {}
+        )
         log = data.get("log")
         self.log = [item for item in log if isinstance(item, dict)][-LOG:] if isinstance(log, list) else []

@@ -751,6 +751,27 @@ test("Insight can choose the messages, between the household's own times, and sh
   });
 });
 
+test("Only when there is something to do: chosen in the message centre, or asked when a summary is swiped away often (2.5.0b85)", async () => {
+  const state = fixture("two-cars");
+  state.settings = { ...state.settings, language: "en", insight: true, messages_by: "insight", messages_fewer: ["morning"] };
+  state.messages_suggest = ["evening"];
+  state.messages_log = [{ at: "2026-11-23T07:00:00+01:00", what: "skipped", title: "Overnight", why: "fewer" }];
+  await withPanel(state, {}, async ({ page, tap, calls, waitForCall }) => {
+    await tap('.tabs button[data-tab="cars"]');
+    await tap(`[data-act="open-car"][data-id="${state.vehicles[0].id}"]`);
+    await tap('[data-act="car-view"][data-view="rules"]');
+    await tap('[data-tile="notifications"][data-act="goto-settings"]');
+    const centre = (s) => page.locator(`ev-planner-panel .msg-centre ${s}`);
+    await centre('.grp [data-g="fewer"][data-v="morning"][aria-pressed="true"]').waitFor({ timeout: 5000 });
+    assert.equal(await centre('.grp [data-g="fewer"][data-v="evening"]').getAttribute("aria-pressed"), "false");
+    assert.match(await centre(".ask").textContent(), /often swipe «Tonight» away/);
+    assert.match(await centre(".log .logrow").first().textContent(), /fewer/);
+    await tap('.msg-centre .ask [data-g="fewer"]');
+    await waitForCall("settings");
+    assert.deepEqual((await calls("settings")).at(-1).settings.messages_fewer, ["evening", "morning"]);
+  });
+});
+
 test("Insight cannot choose the messages before Learning is on", async () => {
   const state = fixture("two-cars");
   state.settings = { ...state.settings, language: "en", insight: false };

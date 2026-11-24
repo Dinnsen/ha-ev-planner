@@ -187,6 +187,7 @@ async def test_guest_commands(
         "afternoon_added": True,
         "messages": {},
         "messages_by": "self",
+        "messages_fewer": [],
         "messages_from": "07:00",
         "messages_to": "21:30",
         "days": {},

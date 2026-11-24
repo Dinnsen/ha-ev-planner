@@ -90,6 +90,15 @@ ugeplanen; ubesvaret gælder regel 2.
 - Test: `tests/test_curator.py::test_live_answers_and_problems_are_never_held`
 - Test: `tests/test_curator.py::test_nothing_outside_the_households_hours`
 - Test: `tests/test_weekplan.py::test_a_night_the_household_gave_a_car`
+
+Insight lærer (2.5.0b85): "I aften" venter på en bil, der plejer at være hjemme inden natten (regel 8's
+hjemkomst), højst til en halv time før natten. "Færre af denne slags" på "I aften"/"I nat" (eller valgt i
+beskedcentret) sender dem kun, når der er noget at gøre. Stryges en af dem ofte væk (Android), spørger
+beskedcentret – den skifter aldrig af sig selv.
+
+- Test: `tests/test_curator.py::test_fewer_like_this_only_when_there_is_something_to_do`
+- Test: `tests/test_curator.py::test_i_aften_waits_for_a_car_on_its_way_home`
+- Test: `tests/test_curator.py::test_swiped_away_often_asks_about_fewer`
 - Test: `tests_frontend/behaviour.test.mjs` – "Insight can choose the messages, between the household's own times, and shows what it sent"
 
 ## Regel 8 – Bilens placering går forud for mønsteret

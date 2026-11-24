@@ -11,7 +11,7 @@ from freezegun.api import FrozenDateTimeFactory
 from homeassistant.util import dt as dt_util
 import pytest
 
-from custom_components.ev_household_planner.curator import TAG_EVENING, TAG_MORNING, Curator
+from custom_components.ev_household_planner.curator import SWIPED_ASK, TAG_EVENING, TAG_MORNING, Curator
 from custom_components.ev_household_planner.notifications import Notifier, tag_for
 
 DAY = datetime(2026, 11, 23, tzinfo=UTC)
@@ -52,13 +52,19 @@ def home(by: str = "insight", insight: bool = True, **settings: Any) -> tuple[Si
     hass.services.async_call = sent
     household = SimpleNamespace(
         settings={"messages_by": by, "insight": insight, "messages_from": "07:00", "messages_to": "21:30", **settings},
-        insight=SimpleNamespace(window=(20, 7)),
+        insight=SimpleNamespace(window=(20, 7), _back=lambda vehicle, now: None),
+        vehicles={},
         async_save=MagicMock(),
         text=lambda key, **_: {"summary_evening_title": "I aften", "summary_morning_title": "I nat"}.get(key, key),
         curated_evening_lines=lambda now: ["Tesla: 54 % · sidder i", "Mercedes: 70 % · sidder i"],
         curated_tomorrow_lines=lambda now: [],
     )
     household.curator = Curator(household)  # type: ignore[arg-type]
+
+    async def update(changes: dict[str, Any]) -> None:
+        household.settings.update(changes)
+
+    household.async_update_settings = update
     household.notifier = Notifier(
         hass,
         ["notify.mobile_app_phone"],
@@ -204,3 +210,73 @@ def test_kept_across_restarts() -> None:
     again.load(None)
     again.load({"sent_evening": 3, "budget": [], "log": "x"})
     assert again.sent_evening is None and again.budget == {} and again.log == []
+
+
+async def test_fewer_like_this_only_when_there_is_something_to_do() -> None:
+    """2.5.0b85: "Færre af denne slags" on "I aften" and "I nat": then only when a car is to be plugged in, or there
+    is something to do today."""
+    household, sent = home()
+    household.curator.take("plug", "tesla", "Tesla", "x", at(17))
+    await household.curator.async_tick(at(17, 20))
+    assert sent.calls[-1]["data"]["actions"] == [{"action": "EV_PLANNER_FEWER_evening", "title": "summary_fewer"}]
+    await household.curator.async_fewer("evening", at(17, 25))
+    await household.curator.async_fewer("evening", at(17, 26))  # once is enough
+    await household.curator.async_fewer("nonsense", at(17, 26))
+    assert household.settings["messages_fewer"] == ["evening"]
+    assert [item["what"] for item in household.curator.log].count("fewer") == 1
+
+    # The next evening: nothing to plug in, so nothing said.
+    household.curator.take("plug", "tesla", "Tesla", "x", at(17, 0, 1))
+    await household.curator.async_tick(at(17, 20, 1))
+    assert len(sent.calls) == 1 and household.curator.log[-1]["why"] == "fewer"
+    # A car to plug in for tonight: said, without the button.
+    household.curated_tomorrow_lines = lambda now: ["Sæt Mercedes i, den lader 01-06"]
+    household.curator.take("plug", "tesla", "Tesla", "x", at(17, 0, 2))
+    await household.curator.async_tick(at(17, 20, 2))
+    assert len(sent.calls) == 2 and "actions" not in sent.calls[-1]["data"]
+
+    # The morning: only with something to do today.
+    household.settings["messages_fewer"] = ["morning"]
+    household.curated_tomorrow_lines = lambda now: []
+    household.curator.take("done", "tesla", "Tesla ladet", "x", at(3, 0, 3))
+    await household.curator.async_tick(at(7, 0, 3))
+    assert len(sent.calls) == 2 and household.curator.log[-1]["why"] == "fewer"
+
+
+async def test_i_aften_waits_for_a_car_on_its_way_home() -> None:
+    """2.5.0b85: the other car is usually back at 17.40, so "I aften" waits for it instead of coming twice."""
+    household, sent = home()
+    out = SimpleNamespace(home_entity="device_tracker.mercedes", home=False)
+    household.vehicles = {"mercedes": out}
+    household.insight._back = lambda vehicle, now: at(17, 40)
+    household.curator.take("plug", "tesla", "Tesla", "x", at(17))
+    await household.curator.async_tick(at(17, 20))
+    await household.curator.async_tick(at(17, 50))
+    assert sent.calls == []
+    await household.curator.async_tick(at(17, 55))
+    assert sent.titles == ["I aften"]
+    # Usually back just before the night: at the latest half an hour before the night it is said anyway.
+    household2, sent2 = home(insight_window=True)
+    household2.vehicles = {"mercedes": out}
+    household2.insight._back = lambda vehicle, now: at(19, 20)
+    household2.curator.take("plug", "tesla", "Tesla", "x", at(17))
+    await household2.curator.async_tick(at(18))
+    assert sent2.calls == []
+    await household2.curator.async_tick(at(19, 30))
+    assert sent2.titles == ["I aften"]
+
+
+def test_swiped_away_often_asks_about_fewer() -> None:
+    household, _ = home()
+    curator = household.curator
+    for day in range(SWIPED_ASK):
+        curator.swipe(TAG_EVENING, at(21, 0, day))
+    curator.swipe("evp_live_tesla", at(21))  # not a summary
+    assert curator.suggest(at(22, 0, SWIPED_ASK)) == ["evening"]
+    # Long ago, or fewer already: not asked.
+    assert curator.suggest(at(22, 0, 40)) == []
+    household.settings["messages_fewer"] = ["evening"]
+    assert curator.suggest(at(22, 0, SWIPED_ASK)) == []
+    again = Curator(household)  # type: ignore[arg-type]
+    again.load(curator.to_store())
+    assert again.swiped == curator.swiped

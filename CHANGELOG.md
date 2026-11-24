@@ -2,6 +2,13 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
+## [2.5.0b85] - 2026-11-24
+
+### Added
+- **Insight learns when to say it.** "I aften" waits for a car that is out and usually home before the night (from its own outings), so both cars are in one message; at the latest half an hour before the night.
+- **"Færre af denne slags"** on "I aften" and "I nat": then "I aften" comes only when a car is to be plugged in for the night, and "I nat" only when there is something to do today. Also chosen in Beskeder (Kun når der er noget at gøre: I aften / I nat), and undone there.
+- **Swiped away often** (the companion app on Android says so): Beskeder asks "Du stryger ofte «I aften» væk" with the same choice. Insight never changes it by itself.
+
 ## [2.5.0b84] - 2026-11-24
 
 ### Fixed

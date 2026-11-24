@@ -351,6 +351,7 @@ SETTINGS_SCHEMA = vol.Schema(
         vol.Optional("messages_by"): vol.In(BY_OPTIONS),
         vol.Optional("messages_from"): _hhmm,
         vol.Optional("messages_to"): _hhmm,
+        vol.Optional("messages_fewer"): vol.All(cv.ensure_list, [vol.In(["evening", "morning"])]),
         vol.Optional("places"): {
             cv.string: vol.Schema(
                 {
@@ -693,6 +694,7 @@ def panel_state(hass: HomeAssistant, household: Household) -> dict[str, Any]:
         "selftest": household.selftest.state(),
         # Insight vælger beskederne: what it sent, held and left out lately (2.5.0b83).
         "messages_log": household.curator.log[-12:],
+        "messages_suggest": household.curator.suggest(dt_util.now()),
         # Settings checks (2.5.0b72): what is wrong now, each with its fix (or only explained), hidden ones left out.
         "checks": household.checks.shown(now),
         # Tonight as Insight expects it (empty while it is off): which car gets the charger, or none.

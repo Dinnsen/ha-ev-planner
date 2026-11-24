@@ -33,6 +33,7 @@ from homeassistant.util import dt as dt_util
 from .checks import Checks, finding
 from .const import (
     ACTION_CHARGE_NOW,
+    ACTION_FEWER,
     ACTION_FOLLOW_PLAN,
     ACTION_KEEP_NIGHT,
     ACTION_SWAP_NIGHT,
@@ -86,6 +87,7 @@ from .const import (
     DEFAULT_UNPLUGGED_STATES,
     DOMAIN,
     EVENT_NOTIFICATION_ACTION,
+    EVENT_NOTIFICATION_CLEARED,
     FORGET_RESUME,
     ISSUE_CHARGER_MISSING,
     ISSUE_CONTROL_FAILED,
@@ -267,6 +269,7 @@ SETTINGS_DEFAULTS: dict[str, Any] = {
     "messages_by": "self",
     "messages_from": "07:00",
     "messages_to": "21:30",
+    "messages_fewer": [],
     # The house's meter counts the cars: "auto" (as learned), "yes" or "no" (2.5.0b77).
     "house_includes_cars": INCLUDES_AUTO,
     # The departures a car can be set to (None: the defaults; see departures.py).
@@ -746,6 +749,7 @@ class Household(DataUpdateCoordinator[None]):
         self._unsub.append(async_track_time_interval(hass, self._handle_tick, TICK))
         self._unsub.append(async_track_time_interval(hass, self._handle_calendar_tick, CALENDAR_REFRESH))
         self._unsub.append(hass.bus.async_listen(EVENT_NOTIFICATION_ACTION, self._handle_notification_action))
+        self._unsub.append(hass.bus.async_listen(EVENT_NOTIFICATION_CLEARED, self._handle_notification_cleared))
         self._unsub.append(async_at_started(hass, self._async_started))
         self.guest.async_start()
         await self.async_recalculate(apply=False)
@@ -3121,11 +3125,25 @@ class Household(DataUpdateCoordinator[None]):
             await self.notifier.clear(tag_for("reminder", vehicle.vehicle_id), to=vehicle.notify_to)
 
     @callback
+    def _handle_notification_cleared(self, event: Event) -> None:
+        """A message swiped away (Android): Insight counts its summaries (2.5.0b85)."""
+        tag = event.data.get("tag")
+        if isinstance(tag, str):
+            self.curator.swipe(tag, dt_util.now())
+
+    @callback
     def _handle_notification_action(self, event: Event) -> None:
         action = str(event.data.get("action") or "")
         if (answer := self.pairing.action(action)) is not None:
             self.config_entry.async_create_task(
                 self.hass, self.pairing.async_set(*answer), f"{DOMAIN} who is at the charger"
+            )
+            return
+        if action.startswith(f"{ACTION_FEWER}_"):
+            self.config_entry.async_create_task(
+                self.hass,
+                self.curator.async_fewer(action.removeprefix(f"{ACTION_FEWER}_"), dt_util.now()),
+                f"{DOMAIN} fewer",
             )
             return
         for vehicle_id in self.vehicles:
@@ -3813,6 +3831,7 @@ TEXT_EN: dict[str, str] = {
     "evening_title": "{name} tonight",
     "summary_evening_title": "Tonight",
     "insight_keep": "Keep {car}",
+    "summary_fewer": "Fewer like this",
     "insight_swap": "I'll plug {car} in",
     "summary_morning_title": "Overnight",
     "summary_plug_tonight": "Remember to plug {name} in: it charges {when}",
@@ -3876,6 +3895,7 @@ TEXT_DA: dict[str, str] = {
     "evening_title": "{name} i aften",
     "summary_evening_title": "I aften",
     "insight_keep": "Behold {car}",
+    "summary_fewer": "Færre af denne slags",
     "insight_swap": "Jeg sætter {car} i",
     "summary_morning_title": "I nat",
     "summary_plug_tonight": "Husk at sætte {name} i: den lader {when}",

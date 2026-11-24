@@ -78,7 +78,10 @@ This file is for the next Claude session. Reply to the user in Danish. Do not sp
   `_ready_times` gives the departure's own minute to the hand-off deadline. Frontend: `_nightSpan`, "I aften" from the
   night's charge, `x-tag` = next departure from `_xDeps` (+`x_first`), today's cell `d.stay`, `_chargeAt` reads the
   week plan when steered.
-- **Next:** b85 learning – see the plan in the chat of 24/11 (in NEXT.md).
+- **b85 (2.5.0b85):** INSIGHT LEARNS – `Curator.coming_home` (insight._back) delays "I aften"; setting
+  `messages_fewer` (evening/morning) + action `EV_PLANNER_FEWER_<which>`; `mobile_app_notification_cleared` →
+  `Curator.swipe` → `suggest` → `panel_state.messages_suggest`.
+- **Next:** the car page on its own clock (artifact idea 3), when the user says go. – see the plan in the chat of 24/11 (in NEXT.md).
   The car page on its own clock (idea 3 in Forside's style in
   the artifact "Bilen på sit ur" (the user chose 3), waiting for go-ahead to build).
 - **b64–b68 (2.5.0b64–b68):** b64 quick menu fixed at the bottom, climate panel, wheels in the theme with the picture

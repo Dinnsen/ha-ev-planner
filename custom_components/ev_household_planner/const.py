@@ -640,6 +640,9 @@ ACTION_FOLLOW_PLAN: Final = "EV_PLANNER_FOLLOW_PLAN"
 # Insight's question about tonight (2.5.0b83): keep the car that is plugged in, or swap to the one the plan wants.
 ACTION_KEEP_NIGHT: Final = "EV_PLANNER_KEEP_NIGHT"
 ACTION_SWAP_NIGHT: Final = "EV_PLANNER_SWAP_NIGHT"
+# "Færre af denne slags" on Insight's "I aften" and "I nat" (2.5.0b85).
+ACTION_FEWER: Final = "EV_PLANNER_FEWER"
+EVENT_NOTIFICATION_CLEARED: Final = "mobile_app_notification_cleared"
 
 ISSUE_PRICE_ENTITY_MISSING: Final = "price_entity_missing"
 ISSUE_ENTITY_MISSING: Final = "entity_missing"
