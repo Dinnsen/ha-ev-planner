@@ -103,3 +103,36 @@ def test_the_guard_finds_each_disagreement() -> None:
     # Not steered: never looked at (rule 0). What is over is not looked at either.
     assert disagreements(week, [view([(now + 1 * hour, now + 2 * hour)], week_target=None)], now) == []
     assert disagreements(week, [view([(now - 3 * hour, now - 2 * hour)])], now) == []
+
+
+async def test_the_week_plans_hours_are_not_cut_again_by_the_price_ceiling(
+    hass: HomeAssistant, init_integration: MockConfigEntry, now: datetime, switches: SwitchCalls
+) -> None:
+    """Rule 1 (2.5.0b86): the week plan kept the ceiling already; the car's own planner does not apply it again.
+
+    This morning (24/11, 09.47) the Tesla's own planner said "only the minimum under the price ceiling" and "only
+    reaches 19 %" on Forside, for hours the week plan had given it.
+    """
+    household = init_integration.runtime_data
+    insight = insight_of(init_integration)
+    tesla = household.vehicles[TESLA]
+    await household.async_update_settings({"insight": True, "insight_use": True})
+    seed(insight, now)
+    insight._styles = (dt_util.now().date(), list(STYLES))
+    set_tesla(hass, soc=15, cable=True)
+    # A ceiling under every price: the car's own planner alone would plan only the minimum.
+    # Its minimum is a requirement in the week plan, over the ceiling too (rule 4).
+    await household.async_set_vehicle(TESLA, {"price_ceiling_enabled": True, "price_ceiling": 0.01, "min_soc": 40})
+    await hass.async_block_till_done()
+    await insight._async_hold(now)
+    await household.async_recalculate(force=True)
+    assert tesla.week_target is not None and tesla.week_target >= 39.5
+    plan = tesla.plan
+    assert plan is not None and plan.segments
+    assert not plan.min_only and not plan.limited
+    assert plan.end_soc >= tesla.target - 0.5
+    # Without Insight steering, the ceiling is the car's own again (rule 0): only its minimum.
+    await household.async_update_settings({"insight_use": False})
+    await household.async_recalculate(force=True)
+    assert tesla.week_target is None
+    assert tesla.plan is not None and tesla.plan.min_only

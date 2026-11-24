@@ -2,6 +2,13 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
+## [2.5.0b86] - 2026-11-24
+
+### Fixed
+- **A warning on Forside lay behind the cars' clock.** The clock is lifted onto the top, and the warnings came before it, so it covered them. They are right under the clock now: what is wrong, the setup test and the settings checks.
+- **"Only the minimum under the price ceiling" for hours the week plan gave the car.** With Insight steering, the car's own planner applied the price ceiling again on top of the week plan, which had kept it already (and goes over it for the minimum and a Fast day): Forside said "Tesla når kun 19 %". The ceiling is used once, in the week plan. A trip or a calendar with its own target keeps its ceiling; without Insight nothing changes.
+- **"Når kun …" when the plan reaches the target after all** (the week plan's target moved under it): no warning then.
+
 ## [2.5.0b85] - 2026-11-24
 
 ### Added

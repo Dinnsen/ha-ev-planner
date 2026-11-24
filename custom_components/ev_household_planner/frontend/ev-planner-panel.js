@@ -15480,7 +15480,8 @@ Object.assign(EvPlannerPanel.prototype, {
       return `${this._xFrontTop()}<div class="x-wrap x-front">${setup || `<section class="x-card x-empty">${MARK}<h2>${this._t("no_cars_title")}</h2><p>${this._t("no_cars_text")}</p></section>`}</div>`;
     }
     const day = this._xWheelCard("cars");
-    return `${this._xFrontTop()}<div class="x-wrap x-front">${this._setupHtml()}${this._xIssueCard()}${day ? `<div class="x-lift">${day}</div>` : ""}${this._xSelfTestCard()}${this._xCheckCards()}${this._xFrontDeps()}${this._xFrontTiles()}</div>`;
+    // The clock is lifted onto the top: what is wrong comes right under it, never under the clock (2.5.0b86).
+    return `${this._xFrontTop()}<div class="x-wrap x-front">${this._setupHtml()}${day ? `<div class="x-lift">${day}</div>` : ""}${this._xIssueCard()}${this._xSelfTestCard()}${this._xCheckCards()}${this._xFrontDeps()}${this._xFrontTiles()}</div>`;
   },
 
   /* The next departures of all the cars, as tiles: day, time, car and the level it leaves with. */
@@ -16226,7 +16227,9 @@ Object.assign(EvPlannerPanel.prototype, {
   /* A problem at the top: a charger that does not answer, or a plan that cannot reach its target. */
   _xIssueCard() {
     const v = this._cars.find((car) => this._troubled(car));
-    const short = this._cars.find((car) => car.plan?.short && car.connected);
+    // Short: the plan does not get the car to its target (not when it gets there after all, as the week plan's
+    // target moved under it; 2.5.0b86).
+    const short = this._cars.find((car) => car.plan?.short && car.connected && !(isNum(car.plan?.end_soc) && isNum(car.target) && Number(car.plan.end_soc) >= Number(car.target) - 0.5));
     if (!v && !short) return "";
     const car = v || short;
     const title = v ? this._t("x_issue_charger", { car: car.name }) : this._t("x_issue_short", { car: car.name, pct: this._pct(car.plan?.end_soc) });

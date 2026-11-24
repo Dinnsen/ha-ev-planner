@@ -1717,6 +1717,11 @@ class Household(DataUpdateCoordinator[None]):
                     rules, ceiling=cap if rules.ceiling is None else min(rules.ceiling, cap), ceiling_above=None
                 )
 
+        if vehicle.week_target is not None and not vehicle.own_target:
+            # The week plan kept the price ceiling already, and goes over it for the minimum and a Fast day: its
+            # hours are not cut again by the car's own planner (PLANREGLER.md, rule 1; 2.5.0b86).
+            rules = replace(rules, ceiling=None, ceiling_above=None)
+
         # The week plan steers: it is the one plan (PLANREGLER.md, rules 1-3; 2.5.0b82). The car's own planner only
         # lays the week's hours for this stay out in quarters: never another car's hours (it charges, or has the
         # night the cable is not moved in), and, for the week's own target, only the hours the week gave this car.

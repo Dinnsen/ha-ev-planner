@@ -28,6 +28,13 @@ det aktuelle ophold ud i kvarterer: samme mål, ingen andre timer. Undtagelse: e
 - Test: `tests/test_one_plan.py::test_tonights_case_one_plan_and_no_charge_in_the_other_cars_night`
 - Test: `tests/test_one_plan.py::test_the_guard_finds_each_disagreement`
 
+Prisloftet bruges én gang: i ugeplanen. Bilens egen planlægger skærer ikke ugeplanens timer til igen (ellers
+"kun minimum under prisloftet" for timer, ugeplanen har givet bilen). En advarsel om, at bilen ikke når målet,
+står under Forside-uret, aldrig bag det.
+
+- Test: `tests/test_one_plan.py::test_the_week_plans_hours_are_not_cut_again_by_the_price_ceiling`
+- Test: `tests_frontend/behaviour.test.mjs` – "a warning on Forside lies under the clock, not hidden behind it (2.5.0b86)"
+
 ## Regel 2 – Kablet flyttes ikke i natten
 
 Ved en delt lader er natten (det tidsrum, brugeren selv har sat under Insight) én bils. Den bil, der sidder i laderen,

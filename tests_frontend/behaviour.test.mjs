@@ -1984,6 +1984,30 @@ test("Test opsætning: an administrator runs the checks and sees each with its l
   });
 });
 
+test("a warning on Forside lies under the clock, not hidden behind it (2.5.0b86)", async () => {
+  const state = fixture("two-cars");
+  const tesla = state.vehicles[1];
+  tesla.plan = { ...tesla.plan, short: true, end_soc: 19 };
+  tesla.target = 90;
+  await withPanel(state, { size: PHONE }, async ({ page }) => {
+    await page.waitForFunction(() => window.harness.panel.shadowRoot.querySelector(".x-front .x-issue"));
+    const boxes = await page.evaluate(() => {
+      const root = window.harness.panel.shadowRoot;
+      const r = (s) => root.querySelector(s).getBoundingClientRect();
+      return { issue: r(".x-front .x-issue"), clock: r(".x-front .x-lift") };
+    });
+    assert.ok(boxes.issue.top >= boxes.clock.bottom - 1, `the warning (${boxes.issue.top}) under the clock (${boxes.clock.bottom})`);
+  });
+  // Short, but the plan gets it to its target after all: no warning.
+  const after = fixture("two-cars");
+  after.vehicles[1].plan = { ...after.vehicles[1].plan, short: true, end_soc: 19 };
+  after.vehicles[1].target = 18;
+  await withPanel(after, { size: PHONE }, async ({ page }) => {
+    await page.waitForTimeout(300);
+    assert.equal(await page.evaluate(() => window.harness.panel.shadowRoot.querySelectorAll(".x-front .x-issue").length), 0);
+  });
+});
+
 test("Test opsætning says which of a charger's entities does not answer, and uses the new one in a tap (2.5.0b84)", async () => {
   await withPanel("two-cars", { size: PHONE }, async ({ page, tap, read, calls, waitForCall }) => {
     await page.evaluate(() => {
