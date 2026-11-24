@@ -11,7 +11,7 @@ import re
 ROOT = Path(__file__).parent.parent
 RULES = ROOT / "handoff" / "PLANREGLER.md"
 PY = re.compile(r"Test: `(tests/[\w/]+\.py)::(\w+)`")
-JS = re.compile(r"Test: `(tests_frontend/[\w/.]+\.mjs)` – \"([^\"]+)\"")
+JS = re.compile(r"Test: `(tests_frontend/[\w/.]+\.mjs)` \u2013 \"([^\"]+)\"")
 
 
 def test_every_rule_has_a_test_and_every_test_is_there() -> None:
