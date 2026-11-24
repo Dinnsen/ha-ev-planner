@@ -957,7 +957,9 @@ def test_a_car_that_is_out_is_not_home_before_it_is_usually_back() -> None:
     """PLANREGLER.md, rule 8: where the car is now goes before the weekday's pattern (2.5.0b84)."""
     now = datetime(2026, 11, 24, 8, 16, tzinfo=dt_util.DEFAULT_TIME_ZONE)  # a Tuesday
     hours = [Hour(now.replace(minute=0) + timedelta(hours=h), 1.0) for h in range(24)]
-    car = SimpleNamespace(home=False, home_entity="device_tracker.car", settings={"use_ready_by": False})
+    car = SimpleNamespace(
+        vehicle_id="car", home=False, home_entity="device_tracker.car", settings={"use_ready_by": False}
+    )
     always = [[1.0] * 24 for _ in range(7)]  # the pattern: home all day
 
     def home(back: datetime | None) -> list[bool]:
