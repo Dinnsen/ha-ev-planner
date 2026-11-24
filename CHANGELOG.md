@@ -2,6 +2,12 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
+## [2.5.0b88] - 2026-11-24
+
+### Changed
+- **The car's page has the Forside clock** ("Bilen på sit ur"): the same disc, the ring of hours in the prices' colours, the charger and its cable, the charges and the departure flags, with the car alone in the middle by its charger. It replaces the round dial on the car's page (Classic keeps the dial). Both clocks are one component, so they say the same.
+- **One car on Forside** stands in the middle of the disc too, not to one side.
+
 ## [2.5.0b87] - 2026-11-24
 
 ### Fixed

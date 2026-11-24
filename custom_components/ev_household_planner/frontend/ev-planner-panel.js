@@ -7749,7 +7749,8 @@ class EvPlannerPanel extends HTMLElement {
         }
       } catch (err) { console.error("EV Planner: the street", err); }
       // Drejeskiven and Husets hjul keep their own element across renders: they turn on (2.5.0b55).
-      if (this._tab === "front" || this._tab === "home") { try { this._xWheelMount(); } catch (err) { console.error("EV Planner: the wheel", err); } }
+      // The car's page has the same clock, with the car alone on it (2.5.0b88).
+      if (this._tab === "front" || this._tab === "home" || (this._tab === "cars" && car)) { try { this._xWheelMount(); } catch (err) { console.error("EV Planner: the wheel", err); } }
     }
     if ((this._tab === "cars" && !car) || this._tab === "home" || this._tab === "front") this._paintTonight();
     if (this._quick && !this.shadowRoot.activeElement?.matches?.('[data-q="to"]')) this._renderQuick();
@@ -15559,7 +15560,7 @@ Object.assign(EvPlannerPanel.prototype, {
       if (!this._wheelWait) {
         const url = new URL(import.meta.url);
         this._wheelWait = import(`${new URL("./ev-planner-wheel.js", url).href}${url.search}`)
-          .then(() => { if (this._tab === "front" || this._tab === "home") this._render(); })
+          .then(() => { if (this._tab === "front" || this._tab === "home" || (this._tab === "cars" && this._currentCar)) this._render(); })
           .catch(() => { this._wheelWait = null; });
       }
       return;
@@ -15570,13 +15571,14 @@ Object.assign(EvPlannerPanel.prototype, {
       let el = this._wheels[mode];
       if (!el) {
         el = document.createElement("ev-planner-wheel");
-        el.setAttribute("mode", mode);
+        // A car's own clock is the cars' clock with that car alone.
+        el.setAttribute("mode", mode === "car" ? "cars" : mode);
         el.setAttribute("bleed", "");
         el.addEventListener("evp-wheel", (event) => this._xWheelSaid(event.detail || {}));
         this._wheels[mode] = el;
       }
       if (el.parentNode !== host) host.replaceChildren(el);
-      el.model = this._xWheelModel(mode);
+      el.model = this._xWheelModel(mode, host.dataset.car);
     }
   },
 
@@ -15594,7 +15596,7 @@ Object.assign(EvPlannerPanel.prototype, {
   /* The wheel's model: the hours from today's midnight on the household's clock, the prices hour by hour, the
      sun's day, each car's charges (Insight's week when it is used, else the plan) and departures, and on Huset
      the house now with the sun's forecast. */
-  _xWheelModel(mode) {
+  _xWheelModel(mode, carId = null) {
     const now = znow();
     const mid = ZD(now); mid.setHours(0, 0, 0, 0);
     const day0 = mid.getTime();
@@ -15610,10 +15612,14 @@ Object.assign(EvPlannerPanel.prototype, {
     const sunAttr = this._hass?.states?.["sun.sun"]?.attributes || {};
     const hourOf = (x) => { if (!x) return null; const d = ZD(x); return d.getHours() + d.getMinutes() / 60; };
     const rise = hourOf(sunAttr.next_rising), set = hourOf(sunAttr.next_setting);
-    const chargers = this._chargers.filter((c) => (c.site ?? "home") === "home");
+    // The car's own page (2.5.0b88): that car alone, at its charger.
+    const solo = mode === "car" ? this._cars.find((v) => v.id === carId) || null : null;
+    const chargers = solo
+      ? this._chargers.filter((c) => c.id === solo.charger?.id).concat(solo.charger ? [] : this._chargers.slice(0, 1))
+      : this._chargers.filter((c) => (c.site ?? "home") === "home");
     // Which charger each car is at (2.5.0b87): the one it is found at; one not found yet gets the free one, so two
     // cars at two chargers never hang on the same one.
-    const homeCars = this._cars.filter((v) => (v.site ?? "home") === "home");
+    const homeCars = solo ? [solo] : this._cars.filter((v) => (v.site ?? "home") === "home");
     const found = homeCars.slice(0, 2).map((v) => chargers.findIndex((c) => c.id === v.charger?.id));
     const free = [0, 1].filter((x) => x < chargers.length && !found.includes(x));
     const atIndex = found.map((k, n) => (k >= 0 ? k : free.length ? free.shift() : Math.min(n, Math.max(0, chargers.length - 1))));
@@ -16867,10 +16873,7 @@ Object.assign(EvPlannerPanel.prototype, {
       <div class="x-cargrid">
         <section class="x-card x-hero-card x-next" aria-label="${esc(this._t("x_next_dep"))}">
           <div class="x-nexthead"></div>
-          <div class="dial-wrap x-clock">
-            <svg class="dial big" viewBox="0 0 400 400" role="img" aria-label="${this._t("prices_title")}"></svg>
-            <div class="dial-center big"></div>
-          </div>
+          <div class="x-wheel-host x-carwheel" data-mode="car" data-car="${esc(v.id)}"></div>
           <div class="x-slider">
             <div class="x-slab-row"><span class="x-slab x-num"></span></div>
             ${this._batteryHtml()}
@@ -20834,6 +20837,7 @@ button.x-card { font: inherit; text-align: left; cursor: pointer; width: 100%; }
 .x-wheel-card { gap: 8px; padding-top: 0; overflow: hidden; --wheel-bleed: 16px; --wheel-top: 0px; --wheel-radius: 25px; }
 .x-wheel-card.house { padding-top: 16px; --wheel-radius: 0px; }
 .x-wheel-host { min-height: 320px; }
+.x-carwheel { min-height: 320px; margin: 2px 0 6px; --wheel-bleed: 0px; --wheel-top: 0px; --wheel-radius: 22px; }
 .x-wheel-card.house .x-wheel-host { min-height: 380px; }
 /* Over the look's own card padding (2.5.0b60: the wheel sat 20 px down in its card). */
 :host .x-wrap .x-card.x-wheel-card { padding-top: 0; }

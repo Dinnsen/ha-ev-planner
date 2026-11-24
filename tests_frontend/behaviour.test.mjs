@@ -585,7 +585,9 @@ test("the grid's label shows an arrow and the power, and the words when it is ta
 test("the clock's charging window is drawn in full when it sweeps in", async () => {
   await withPanel("two-cars", { size: PHONE, motion: true }, async ({ page, tap, state }) => {
     const car = state.vehicles.find((v) => v.plan?.segments?.length);
-    await tap('.tabs button[data-tab="cars"]');
+    // The round dial is Classic's car page now (2.5.0b88: the newer page has the Forside clock).
+    await page.evaluate(() => window.harness.panel._setLayout("classic"));
+    await tap('header.bar nav.tabs button[data-tab="cars"]');
     await tap(`[data-act="open-car"][data-id="${car.id}"]`);
     await page.waitForFunction(() => window.harness.panel.shadowRoot.querySelector(".dial .window.sweep"));
     const drawn = await page.evaluate(async () => {
@@ -1986,6 +1988,27 @@ test("Test opsætning: an administrator runs the checks and sees each with its l
 
 /* Two chargers and two cars (2.5.0b87): each car hangs on its own charger in the clock, also before EV Planner has
    found out which is where; a car at the summer house's charger is "i Sommerhus", not "ude"; a third car is "+1". */
+test("the car's page has the Forside clock with the car alone on it (2.5.0b88)", async () => {
+  await withPanel("two-cars", { size: PHONE, lang: "da" }, async ({ page, tap, state }) => {
+    const tesla = state.vehicles[1];
+    await tap('.tabs button[data-tab="cars"]');
+    await tap(`[data-act="open-car"][data-id="${tesla.id}"]`);
+    await page.waitForFunction(() => window.harness.panel.shadowRoot.querySelector(".x-carwheel ev-planner-wheel")?.shadowRoot?.querySelector(".tag"));
+    const model = await page.evaluate(() => window.harness.panel.shadowRoot.querySelector(".x-carwheel ev-planner-wheel").m);
+    assert.deepEqual(model.cars.map((c) => c.id), [tesla.id], "the car alone");
+    assert.equal(model.chargers, 1);
+    const tags = await page.locator("ev-planner-panel .x-carwheel ev-planner-wheel .tag").allInnerTexts();
+    assert.equal(tags.length, 1);
+    assert.match(tags[0], /TESLA|Tesla/);
+    // The other car's page: the same clock with that car.
+    await page.evaluate((id) => window.harness.panel._openCar(id), state.vehicles[0].id);
+    await page.waitForFunction((id) => window.harness.panel.shadowRoot.querySelector(".x-carwheel ev-planner-wheel")?.m?.cars?.[0]?.id === id, state.vehicles[0].id);
+    // Forside keeps both.
+    await page.evaluate(() => window.harness.panel._setTab("front"));
+    await page.waitForFunction(() => window.harness.panel.shadowRoot.querySelector(".x-wheel-card ev-planner-wheel")?.m?.cars?.length === 2);
+  });
+});
+
 test("two chargers and two cars are drawn each at its own charger, in light and dark", async () => {
   const situations = {
     "both plugged, not found yet": (s) => { for (const v of s.vehicles) Object.assign(v, { connected: true, charger: null }); },

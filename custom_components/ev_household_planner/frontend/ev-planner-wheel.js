@@ -1253,7 +1253,9 @@ class EvPlannerWheel extends HTMLElement {
   }
 
   /* Drejeskiven: the cars on the disc, the charger between them with its little display */
-  _spot(id) { const k = this.m.cars.findIndex((c) => c.id === id); if (k < 0) return null; const p = [[-.2, -1.5], [-.2, 1.6]][k], c = Math.cos(this.st.spin), s = Math.sin(this.st.spin); return [p[0] * c - p[1] * s, p[0] * s + p[1] * c]; }
+  /* Where a car stands on the disc: two side by side, one alone in the middle by the charger (2.5.0b88). */
+  _slot(k) { return this.m.cars.length === 1 ? [-.2, .05] : [[-.2, -1.5], [-.2, 1.6]][k]; }
+  _spot(id) { const k = this.m.cars.findIndex((c) => c.id === id); if (k < 0) return null; const p = this._slot(k), c = Math.cos(this.st.spin), s = Math.sin(this.st.spin); return [p[0] * c - p[1] * s, p[0] * s + p[1] * c]; }
   /* Bilernes hjul (2.5.0b60): each car's battery as an arc of dots on the disc, the first car to the left and the
      second to the right, fixed while the disc turns. Ten dots, ten per cent each; a white ring at the target; the
      dots its plan will fill have a rim, and while it charges a light runs up through them. */
@@ -1329,7 +1331,7 @@ class EvPlannerWheel extends HTMLElement {
     if (two) { chg2 = rotP([3.0, .05]); W.box(chg2[0] - .17, chg2[1] - .14, TOP, .34, .28, 1.35, "#1d2333", { rot: st.spin, depth: chg2[0] + chg2[1] + 1 }); }
     st.hits = [];
     m.cars.forEach((c, k) => {
-      const [wx, wy] = rotP([[-.2, -1.5], [-.2, 1.6]][k]), pf = c.kind === "suv" ? [4.68, 1.9] : [4.7, 1.84];
+      const [wx, wy] = rotP(this._slot(k)), pf = c.kind === "suv" ? [4.68, 1.9] : [4.7, 1.84];
       const home = this._home(c, V), leaving = c.here && V >= c.leave && V < c.leave + .6;
       let alpha = 1, drive = 0;
       if (leaving) drive = reduce ? .3 : (t * .00022) % 1;
@@ -1350,7 +1352,7 @@ class EvPlannerWheel extends HTMLElement {
     if (light.night) W.add(900, () => {
       for (const c of m.cars) {
         if (!this._home(c, V)) continue;
-        const [lx, ly] = rotP([[-.2, -1.5], [-.2, 1.6]][m.cars.indexOf(c)]), [x, y] = P(lx, ly, TOP);
+        const [lx, ly] = rotP(this._slot(m.cars.indexOf(c))), [x, y] = P(lx, ly, TOP);
         const pool = ctx.createRadialGradient(x, y, 0, x, y, 60); pool.addColorStop(0, "rgba(255,214,150,.14)"); pool.addColorStop(1, "rgba(255,214,150,0)");
         ctx.fillStyle = pool; ctx.beginPath(); ctx.ellipse(x, y, 60, 30, 0, 0, Math.PI * 2); ctx.fill();
       }
