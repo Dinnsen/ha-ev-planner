@@ -516,27 +516,33 @@ async def test_the_evening_which_car_and_the_hold(
     group = insight.tonight["groups"][0]
     assert (group["pick"], group["wait"], group["reason"]) == (None, True, "cheaper")
     assert notify.messages()[-1] == planner.text("insight_no_car")
-    # The week plan steers: the car's stay gets the plan's target.
+    # The week plan steers: the car's stay gets the plan's target, and only that (PLANREGLER.md, rule 1; 2.5.0b82).
     week = insight.week["cars"][TESLA]
     assert week["steer"] and tesla.week_target == week["target"]
-    assert tesla.target == max(week["target"], tesla.settings["min_soc"])
+    assert tesla.target == week["target"]
     assert insight.data["ledger"][dt_util.as_local(now).date().isoformat()]["wait"] is True
-    # The car's lowest level is never gone under, and a trip is never held back.
+    # The car's lowest level is a requirement in the week plan itself, not lifted on top of it afterwards.
     tesla.settings["min_soc"] = 60
-    assert tesla.target >= 60
+    await insight.async_week(now)
+    assert tesla.week_target is not None and tesla.week_target >= 60 - 0.1
+    assert tesla.target == tesla.week_target
+    # A trip's or a calendar's own target is never held back.
     tesla.calendar_target = 90.0
     assert tesla.target == 90
     tesla.calendar_target = None
-    # The departure's day's own target is only a wish (Auto) until it is Fast: then it wins over the week plan's.
+    # The departure's day's own target is only a wish (Auto) until it is Fast: then the week plan must have it.
     assert tesla.deadline is not None
     day = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")[tesla.deadline.weekday()]
     tesla.settings["day_targets"] = {day: 77}
-    assert tesla.target == max(week["target"], 60)
+    await insight.async_week(now)
+    assert tesla.target == tesla.week_target
     tesla.settings["day_fixed"] = [day]
-    assert tesla.day_fixed and tesla.target == 77
+    await insight.async_week(now)
+    assert tesla.day_fixed and tesla.week_target is not None and tesla.week_target >= 77 - 0.1
+    assert tesla.target == tesla.week_target
     tesla.settings["day_targets"], tesla.settings["day_fixed"] = {}, []
-    assert tesla.target == max(week["target"], 60)
     tesla.settings["min_soc"] = 20
+    await insight.async_week(now)
     # No cheaper night, and both have enough for tomorrow: no car charges, and the plan holds them at their floor.
     night_prices(hass, now, 1.0, 3.0)
     await hass.async_block_till_done()

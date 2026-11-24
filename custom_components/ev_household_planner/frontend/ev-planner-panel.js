@@ -323,6 +323,7 @@ const TEXT = {
     prof_help: "Få hjælp",
     hp_title: "Få hjælp",
     x_ins_settings: "Insight-indstillinger",
+    x_dep_reach: "planen når kun ≈{pct} %",
     hp_summary: "Skriv hvad der er galt, og send en pakke til udvikleren",
     hp_what: "Hvad er der galt?",
     hp_help: "Der laves en lille pakke med de sidste 48 timer og versionerne. Navne på biler, ladere, steder og personer, e-mails, telefonnumre og placering er taget ud, og entiteter er erstattet af korte koder. Intet sendes af sig selv: du ser pakken og vælger selv Send (privat til udvikleren), Del, eller en sag på GitHub (offentlig).",
@@ -965,6 +966,8 @@ const TEXT = {
     ck_no_prices_fix: "Åbn opsætningen",
     ck_fuse_over: "En lader kan trække {amps} A, sikringen er {fuse} A, og vagten er slået fra",
     ck_fuse_over_fix: "Slå vagten til",
+    ck_plans_disagree: "Planerne er uenige for {cars}",
+    ck_h_plans_disagree: "Ugeplanen og bilens egen plan siger noget forskelligt. Det må ikke ske: EV Planner følger ugeplanen, og det står i tidslinjen og i supportfilen. Send gerne en pakke under Få hjælp.",
     ck_house_meter: "Husets måler tæller ikke bilen med",
     ck_h_house_meter: "Når laderen starter og stopper, ændrer husets måler sig ikke. EV Planner trækker derfor ikke bilen fra husets forbrug. Kan ændres under Indstillinger → Steder.",
     hm_title: "Bilen er med i husets måler",
@@ -1380,6 +1383,7 @@ const TEXT = {
     prof_help: "Get help",
     hp_title: "Get help",
     x_ins_settings: "Insight settings",
+    x_dep_reach: "the plan only gets ≈{pct} %",
     hp_summary: "Say what is wrong, and send a package to the developer",
     hp_what: "What is wrong?",
     hp_help: "A small package is made with the last 48 hours and the versions. Names of cars, chargers, places and people, e-mails, phone numbers and location are taken out, and entities are replaced by short codes. Nothing is sent by itself: you see the package and choose Send (private, to the developer), Share, or an issue on GitHub (public).",
@@ -2016,6 +2020,8 @@ const TEXT = {
     ck_no_prices_fix: "Open the setup",
     ck_fuse_over: "A charger can draw {amps} A, the fuse is {fuse} A, and the guard is off",
     ck_fuse_over_fix: "Turn the guard on",
+    ck_plans_disagree: "The plans disagree for {cars}",
+    ck_h_plans_disagree: "The week plan and the car's own plan say different things. That must not happen: EV Planner follows the week plan, and it is in the timeline and the support file. Please send a package under Get help.",
     ck_house_meter: "The house meter does not count the car",
     ck_h_house_meter: "When the charger starts and stops, the house meter does not change. So EV Planner does not take the car off the house's use. Can be changed under Settings → Places.",
     hm_title: "The car is in the house meter",
@@ -16307,11 +16313,21 @@ Object.assign(EvPlannerPanel.prototype, {
           auto = before && isNum(before.level) ? Number(before.level) : steered ? null : Number(s.target_soc) || 80;
         }
       }
+      // A Fast day while the week plan steers: where the plan gets the car by then (2.5.0b82: the wish and the plan
+      // side by side when they differ – it is a requirement now, so only when it cannot be had).
+      let reach = null;
+      if (fixed && steered && at !== null && at > now) {
+        if (v.deadline && Math.abs(ZD(v.deadline).getTime() - at) < 60000) reach = Number(v.target);
+        else {
+          const before = charges.filter((c) => ZD(c.end).getTime() <= at).at(-1);
+          reach = before && isNum(before.level) ? Number(before.level) : null;
+        }
+      }
       const charge = at !== null ? charges.find((c) => ZD(c.end).getTime() <= at && ZD(c.end).getTime() > at - 30 * 3600e3) : null;
       // A preset is set (Morgen, Middag …): the week plan's departures before it are off until then (2.5.0b57).
       const skip = !!(tripAt && trip.kind !== "once" && at !== null && at > now && at < tripAt.getTime() - 60000);
       out.push({
-        k, wd, iso, date, value: once ? (time === null ? "none" : "other") : value, tripOnce, time, at, past: at !== null && at <= now, once, fixed, pct, auto, steered, skip,
+        k, wd, iso, date, value: once ? (time === null ? "none" : "other") : value, tripOnce, time, at, past: at !== null && at <= now, once, fixed, pct, auto, reach, steered, skip,
         climate: isNum(s.day_climate?.[wd]) ? Number(s.day_climate[wd]) : null, charge,
         weekend: (date.getDay() === 0 || date.getDay() === 6),
       });
@@ -16874,13 +16890,14 @@ Object.assign(EvPlannerPanel.prototype, {
     const rows = deps.filter((d) => d.time !== null && !(d.k === 0 && d.past)).map((d) => {
       const isOpen = open === d.k;
       const pct = d.fixed ? `${Math.round(d.pct)} %` : d.steered ? `✦ ${isNum(d.auto) ? `≈${Math.round(d.auto)} %` : this._t("target_auto")}` : this._pct(d.auto ?? 80);
-      const note = d.skip ? ` · ${this._t("x_dep_skipped")}` : d.charge ? ` · ${this._t("x_charges", { when: this._whenSpan(d.charge) })}` : "";
+      const short = d.fixed && isNum(d.reach) && isNum(d.pct) && d.reach < d.pct - 1;
+      const note = d.skip ? ` · ${this._t("x_dep_skipped")}` : short ? ` · ${this._t("x_dep_reach", { pct: Math.round(d.reach) })}` : d.charge ? ` · ${this._t("x_charges", { when: this._whenSpan(d.charge) })}` : "";
       return `<div class="x-dep${isOpen ? " open" : ""}${d.skip ? " skip" : ""}">
         <div class="x-deprow">
           <button class="x-depmain" data-act="x-dep" data-id="${esc(v.id)}" data-k="${d.k}" aria-expanded="${isOpen}">
             <span class="x-depday${d.once ? " once" : ""}"><b>${esc(this._xWd(d.date).toUpperCase())}</b><b class="x-num x-disp">${d.date.getDate()}</b></span>
             <span class="x-grow"><b class="x-num">${esc(this._t("x_at_time", { time: this._hhmm(d.time) }))}</b><small>${esc(d.once ? this._t("x_once") : this._t("x_every", { day: this._weekdayName(d.wd).toLowerCase() }))}${esc(note)}</small></span>
-            <span class="x-pctpill ${d.fixed ? "fast" : d.steered ? "auto" : "plain"}">${esc(pct)}</span>
+            <span class="x-pctpill ${d.fixed ? "fast" : d.steered ? "auto" : "plain"}${short ? " short" : ""}">${esc(pct)}</span>
           </button>
           ${v.climate ? `<button class="x-climbtn${d.climate !== null ? " on" : ""}" data-act="x-clim" data-id="${esc(v.id)}" data-k="${d.k}" aria-pressed="${d.climate !== null}" aria-label="${esc(this._t("x_clim_dep"))}">${xi(XD.snow, { w: 18, sw: 2.2 })}</button>` : ""}
         </div>
@@ -20245,6 +20262,7 @@ button.x-card { font: inherit; text-align: left; cursor: pointer; width: 100%; }
 .x-depday.once { background: color-mix(in srgb, var(--x-warn) 22%, transparent); color: var(--x-warn-ink); }
 .x-pctpill { flex: none; white-space: nowrap; padding: 6px 12px; border-radius: 999px; font: 700 13px/1 var(--x-text); background: var(--x-on); color: var(--x-on-ink); }
 .x-pctpill.auto { background: color-mix(in srgb, #8c6eff 20%, transparent); color: var(--x-vio); }
+.x-pctpill.short { box-shadow: inset 0 0 0 2px var(--x-warn-ink, #e9b949); }
 .x-pctpill.plain { background: color-mix(in srgb, var(--x-ink) 10%, transparent); color: var(--x-ink); }
 /* In a departure's row the pill keeps its own colours and size (2.5.0b75): Biler's ".x-dep span" (another card of the
    same name) made its text light grey on the light pill, unreadable on Frank's PC. */

@@ -2080,3 +2080,46 @@ test("the 3D car turns without going to the next page; the name is on one line (
     assert.equal(await page.evaluate(() => window.harness.panel._carId), "tesla_model_y");
   });
 });
+
+/* PLANREGLER.md, rules 3 and 5 (2.5.0b82): one plan, said the same way everywhere. */
+function steeredTesla(level = 80) {
+  const state = fixture("two-cars");
+  const [a, b] = state.vehicles.map((v) => v.id);
+  const charge = (start, end, kwh, lvl) => ({ start, end, kwh, cost: kwh, price: 1, why: "need", level: lvl, guess: false, from: 0, to: 1 });
+  state.settings = { ...state.settings, insight: true, insight_use: true };
+  state.week = { start: "2026-11-10T21:00:00+01:00", groups: [[a, b]], cars: { [a]: { charges: [], target: 60, steer: true }, [b]: { charges: [charge("2026-11-11T03:00:00+01:00", "2026-11-11T06:00:00+01:00", 20, level)], target: level, steer: true } } };
+  const tesla = state.vehicles.find((v) => v.id === b);
+  tesla.plan = null;
+  tesla.deadline = "2026-11-11T07:00:00+01:00";
+  tesla.target = level;
+  tesla.trip = null;
+  Object.assign(tesla, { charging: false, control: "pause", status: "waiting", reason: "waiting", session: null });
+  return { state, tesla };
+}
+
+test("the same next charge on Forside, the car's page and I aften", async () => {
+  const { state, tesla } = steeredTesla();
+  await withPanel(state, { size: PHONE, lang: "da" }, async ({ page, tap }) => {
+    const note = await page.evaluate((id) => { const p = window.harness.panel; return p._xCarNote(p._state.vehicles.find((v) => v.id === id)).text; }, tesla.id);
+    assert.match(note, /03–06/, `Forside: ${note}`);
+    await tap('.tabs button[data-tab="cars"]');
+    assert.match(await page.locator("ev-planner-panel .x-tn").innerText(), /03–06/, "I aften");
+    await page.evaluate((id) => window.harness.panel._openCar(id), tesla.id);
+    await page.waitForTimeout(300);
+    const text = await page.evaluate(() => window.harness.panel.shadowRoot.textContent);
+    assert.match(text, /03–06/, "the car's page");
+    assert.doesNotMatch(text, /06[.:]15–06[.:]30|06[.:]27/, "no charge of its own besides the week plan's");
+  });
+});
+
+test("a Fast day the plan cannot reach says so", async () => {
+  const { state, tesla } = steeredTesla(37);
+  tesla.settings = { ...tesla.settings, schedule: { ...(tesla.settings?.schedule || {}), wed: "07:00" }, day_targets: { wed: 100 }, day_fixed: ["wed"], use_ready_by: true };
+  await withPanel(state, { size: PHONE, lang: "da" }, async ({ page, tap }) => {
+    await tap('.tabs button[data-tab="cars"]');
+    await page.evaluate((id) => window.harness.panel._openCar(id), tesla.id);
+    await page.waitForTimeout(300);
+    const text = await page.evaluate(() => window.harness.panel.shadowRoot.textContent);
+    assert.match(text, /planen når kun ≈37 %/, "the wish and what the plan gets");
+  });
+});

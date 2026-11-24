@@ -2,6 +2,17 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
+## [2.5.0b82] - 2026-11-24
+
+### Fixed
+- **One plan when the week plan steers.** Forside, the week and a car's page showed three different plans for the same car (37 %, 100 % and a charge at 06.27 that could not happen: the car was not plugged in, and the other car had the night). The week plan is now the only one that picks hours: a car's own planner lays the week's hours for this stay out in quarters, with the week's target, and never charges in another car's hours (it charges then, or has the night the cable is not moved in). The minimum is no longer lifted on top of the week plan's target afterwards.
+- **A Fast day's own target is a requirement in the week plan** (like the minimum: over the price ceiling too), not a wish filled in free hours. When it cannot be had, the departure says so: "planen når kun ≈37 %".
+
+### Added
+- **The guard.** After every planning, with the week plan steering, each car's plan is checked against it. A disagreement is a card on Forside ("Planerne er uenige"), a line in the timeline ("VAGT: …") and a record in the support file.
+- **The planning rules** in `handoff/PLANREGLER.md` and `CLAUDE.md`, each rule with the test that guards it; a test fails when a rule has lost its test.
+- **Without Insight nothing changes**: what 2.5.0b81 gave a household without Insight's week plan steering is frozen in a test (one and two cars, the minimum, Fast days, unplugged, Lad nu, a full charge, low prices, the price ceiling, the car's own limit), and every setting of a real household comes through a new version untouched.
+
 ## [2.5.0b81] - 2026-11-24
 
 ### Fixed

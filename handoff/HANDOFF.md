@@ -63,7 +63,13 @@ This file is for the next Claude session. Reply to the user in Danish. Do not sp
 - **b80 (2.5.0b80):** `HELP_ENDPOINT` = https://evp-help.c-dinnsen.workers.dev (the user's Worker, live).
 - **b81 (2.5.0b81):** Få hjælp's buttons (ICONS.send/ext; ICONS.post never existed), GitHub link opens
   `bug_report.yml` with `what`, `version`, `ha_version`, `logs` filled. Send verified end to end (issue #1, EVP-FJVQ).
-- **Next:** the car page on its own clock (idea 3 in Forside's style in
+- **b82 (2.5.0b82):** ONE PLAN – read `handoff/PLANREGLER.md` before touching planning. With the week plan steering
+  (`insight.steers`): `Vehicle.target` = week target (no min lift; Fast days are `WeekCar.required` in the week plan);
+  `plan_one` blocks `insight.not_for()` (the other car's `taken` hours, and for the week's own target every hour not
+  in the week's charges). `guard_plans.PlanGuard` after each recalculation (finding `plans_disagree`, event, support).
+  Frozen behaviour without Insight: `tests/golden/without_insight.json`.
+- **Next:** b83 messages (Insight styrer beskeder), b84 learning – see the plan in the chat of 24/11 (in NEXT.md).
+  The car page on its own clock (idea 3 in Forside's style in
   the artifact "Bilen på sit ur" (the user chose 3), waiting for go-ahead to build).
 - **b64–b68 (2.5.0b64–b68):** b64 quick menu fixed at the bottom, climate panel, wheels in the theme with the picture
   cars, Husets hjul redesigned, house design only in Look. b65 Frank's fixes (handle below the battery, the car's
