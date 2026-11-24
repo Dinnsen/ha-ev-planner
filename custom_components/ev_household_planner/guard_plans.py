@@ -119,7 +119,8 @@ class PlanGuard:
                     segments=segments,
                     target=vehicle.target,
                     week_target=vehicle.week_target,
-                    own_target=vehicle.own_target,
+                    # One period may lie anywhere in the stay (GitHub #33; 2.5.0b92): a trip is in the week plan now.
+                    own_target=vehicle.plan_continuous,
                 )
             )
         return out

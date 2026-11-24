@@ -731,12 +731,16 @@ class SupplyControl:
         ceiling = vehicle.plan.ceiling
         begin = window_start(now, vehicle.earliest_start, vehicle.deadline)
         known_only = bool(vehicle.settings.get(SET_KNOWN_PRICES))
+        # When Insight's week plan steers: its hours for the car, as far as the limit allows (2.5.0b92). Without it
+        # there are none, and the joint plan is as before (PLANREGLER.md, rule 0).
+        week_off = [(span["start"], span["end"]) for span in self.household.insight.not_for(vehicle, now, deadline)]
 
         def avoid(slot: PriceSlot) -> bool:
             return (
                 (ceiling is not None and slot.price > ceiling + 1e-9)
                 or slot.end <= begin
                 or (known_only and slot.forecast)
+                or any(slot.start < end and start < slot.end for start, end in week_off)
             )
 
         never: Callable[[PriceSlot], bool] | None = None

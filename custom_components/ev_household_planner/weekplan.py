@@ -91,6 +91,11 @@ class WeekCar:
     rate: Callable[[float], float] | None = None  # what an hour puts in the battery at a level (kWh), learned
     part: Sequence[float] | None = None  # the share of each hour it may charge in (the learned buffer)
     ripe: bool = True  # its days are known: until then only the minimum and Fast are requirements
+    # 2.5.0b92 (PLANREGLER.md, rules 1 and 14). Left out, the plan is as before.
+    lift: Sequence[bool] | None = (
+        None  # departures that are a trip or a calendar's: its target goes over the car's limit
+    )
+    urgent: float | None = None  # "Lad straks": below this it charges at once, whatever the price (kWh)
 
 
 @dataclass
@@ -201,7 +206,9 @@ class _Plan:
             leave = departures[nxt]
             day = self.day_of[leave]
             if car.ready[leave] and 0 <= day < len(car.required) and car.required[day] > EPSILON:
-                out[hour] = min(top, car.required[day])
+                # A trip's own target goes over the car's limit (EV Planner raises the limit for it).
+                lifted = car.lift is not None and car.lift[leave]
+                out[hour] = min(car.capacity, car.required[day]) if lifted else min(top, car.required[day])
         return out
 
     def level(self, car: WeekCar) -> list[float]:
@@ -444,6 +451,20 @@ def plan_week(
     """
     plan = _Plan(cars, hours, day_of, window, holder, owners)
     _nights_by_need(plan, cars)
+
+    # 0. "Lad straks": under its level the car charges from now, hour by hour, whatever the price (rule 14).
+    for car in cars:
+        if car.urgent is None or car.soc >= car.urgent - EPSILON:
+            continue
+        for hour in range(plan.count):
+            missing = car.urgent - plan.level(car)[hour - 1] if hour else car.urgent - car.soc
+            if missing <= EPSILON:
+                break
+            if not car.home[hour]:
+                break
+            give = plan.room(car, hour, car.urgent, plan.context(car), displace=True, dear=True)
+            if give > EPSILON:
+                plan.add(car, hour, min(give, missing), WHY_NEED, car.urgent)
     count = len(hours)
     every = range(count)
     short: dict[str, list[int]] = {car.vehicle_id: [] for car in cars}

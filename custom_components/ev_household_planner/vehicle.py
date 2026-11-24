@@ -776,7 +776,7 @@ class Vehicle:
             return min(100.0, now)
         wanted = self.wanted_target
         week = self.week_target
-        if week is None or self.own_target:
+        if week is None:
             return wanted
         # The week plan steers (PLANREGLER.md, rule 1; 2.5.0b82): its target is the one. It has the minimum and a
         # Fast day's target in it as requirements already; lifting it here to the minimum made a second plan that
@@ -897,16 +897,17 @@ class Vehicle:
             self.week_deadline = week
 
     def next_deadline(self, now: datetime) -> datetime | None:
-        """The ready-by time: a one-off trip (a preset) before the week plan; a calendar trip before both."""
+        """The ready-by time: the week plan's stay when it steers; else a calendar trip, a one-off trip, the days."""
+        week = self.week_deadline
+        if week is not None and week > now:
+            # The week plan's stay: done by the time the car is expected to leave. A trip and a calendar's are in the
+            # week plan as departures (2.5.0b92), so its time is theirs when they come first.
+            return week
         trip = self.trip
         if trip is not None and trip["at"] > now:
             event = self.calendar_event
             return event if event is not None and now < event < trip["at"] else trip["at"]
         event = self.calendar_event
-        week = self.week_deadline
-        if week is not None and week > now and (event is None or event <= now or event > week):
-            # The week plan's stay: done by the time the car is expected to leave (a calendar trip before it wins).
-            return week
         return next_deadline(
             now,
             default=self.ready_by,

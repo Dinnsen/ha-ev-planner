@@ -1730,7 +1730,8 @@ class Household(DataUpdateCoordinator[None]):
                     rules, ceiling=cap if rules.ceiling is None else min(rules.ceiling, cap), ceiling_above=None
                 )
 
-        if vehicle.week_target is not None and not vehicle.own_target:
+        steered = vehicle.week_target is not None
+        if steered:
             # The week plan kept the price ceiling already, and goes over it for the minimum and a Fast day: its
             # hours are not cut again by the car's own planner (PLANREGLER.md, rule 1; 2.5.0b86).
             rules = replace(rules, ceiling=None, ceiling_above=None)
@@ -1759,15 +1760,17 @@ class Household(DataUpdateCoordinator[None]):
 
         # What the same charge costs on the other prices, for the button that changes between them.
         vehicle.other_cost = None
-        if short:
+        if short and not steered:
             try:
                 vehicle.other_cost = make(other, other_aim).cost
             except PlanError:
                 vehicle.other_cost = None
         self._lower_night(vehicle)
         try:
-            plan = make(prices, aim)
-            if stable:
+            # Steered, the week plan is the one planner (PLANREGLER.md, rule 1; 2.5.0b92): its hours for this stay,
+            # laid out in quarters. A trip and a calendar's are in it too. Nothing is chosen again.
+            plan = self.insight.lay_out(vehicle, now, power, every) if steered else make(prices, aim)
+            if stable and not steered:
                 plan = keep_previous(vehicle.plan, plan, prices, now, power=power, deadline=aim, blocked=own)
             vehicle.plan = plan
             vehicle.plan_error = None
@@ -1875,6 +1878,10 @@ class Household(DataUpdateCoordinator[None]):
             # Driven off before the ready-by time, or not known: nothing to tell or learn.
             return
         planned = to_float(night.get("planned_soc")) or 0.0
+        if vehicle.target_entity and vehicle.target_from_car is not None:
+            # A car stops at its own limit: a plan that promised more is not late there, and teaches no buffer
+            # (2.5.0b92; Frank's Elroq learned 60 minutes).
+            planned = min(planned, vehicle.target_from_car)
         target = to_float(night.get("target")) or vehicle.target
         speed = to_float(night.get("speed")) or 0.0
         late = 0.0

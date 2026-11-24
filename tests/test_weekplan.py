@@ -547,3 +547,15 @@ def test_the_night_goes_to_the_car_that_lacks_the_most() -> None:
     night = [h for h in range(len(hours)) if window[h] == window[5]]
     assert sum(plan["tesla"].charge[h] for h in night) > 30
     assert sum(plan["mercedes"].charge[h] for h in night) == 0
+
+
+def test_lad_straks_charges_from_now_whatever_the_price() -> None:
+    """PLANREGLER.md, rule 14 (2.5.0b92): under "Lad ved lavt batteri" it charges at once, inside the week plan."""
+    hours, day_of = week()
+    gone = [False] * len(hours)
+    gone[11] = True
+    low = car("low", hours, lambda m: True, soc=0.05, gone=gone, ready=list(gone), urgent=0.2 * 60, ceiling=1.0)
+    result = plan_week([low], hours, day_of)["low"]
+    # Tuesday 20:00 costs 2.10 and is over its ceiling; it charges then all the same, from the first hour.
+    assert result.charge[0] > 0 and result.soc_typical[0] >= 0.05 * 60 + result.charge[0] - 1e-6
+    assert min(result.soc_typical[1:11]) >= 0.2 * 60 - 0.01

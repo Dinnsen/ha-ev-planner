@@ -41,6 +41,7 @@ from .const import (
     ACTION_SWAP_NIGHT,
     AMOUNT_FILL,
     DOMAIN,
+    ERROR_LIMIT_NOT_ABOVE_SOC,
     MODE_OFF,
     MODE_PAUSE,
     SCHEDULE_DEFAULT,
@@ -79,8 +80,9 @@ from .insight_model import (
     quantile,
     score,
 )
-from .planner import PriceSlot
-from .rules import parse_hhmm
+from .planner import PlanError, PriceSlot
+from .quarters import lay_out
+from .rules import VehiclePlan, parse_hhmm
 from .support import async_history
 from .weekplan import HOURS, PATTERN_ERROR, Hour, WeekCar, plan_week, replay, spans, stay_end, stretches, summary
 
@@ -1070,6 +1072,26 @@ class Insight:
             moment = default if entry == SCHEDULE_DEFAULT else parse_hhmm(entry)
             if moment is not None and moment.hour == hour.start.hour:
                 out[index] = hour.start.replace(minute=moment.minute)
+        # A trip (a preset) and a calendar's trip are departures in the week plan too (2.5.0b92, rule 1): it is the
+        # one plan, for them as for the days.
+        for moment, _target in Insight._trips(vehicle):
+            index = next(
+                (i for i, hour in enumerate(hours) if hour.start <= moment < hour.start + timedelta(hours=1)), None
+            )
+            if index is not None and index > 0:
+                out[index] = moment
+        return out
+
+    @staticmethod
+    def _trips(vehicle: Any) -> list[tuple[datetime, float | None]]:
+        """The car's own departures besides its days: a preset trip and a calendar's, with their own targets."""
+        out: list[tuple[datetime, float | None]] = []
+        trip = getattr(vehicle, "trip", None)
+        if isinstance(trip, Mapping) and isinstance(trip.get("at"), datetime):
+            out.append((dt_util.as_local(trip["at"]), number(trip.get("target"))))
+        event = getattr(vehicle, "calendar_event", None)
+        if isinstance(event, datetime):
+            out.append((dt_util.as_local(event), number(getattr(vehicle, "calendar_target", None))))
         return out
 
     @staticmethod
@@ -1119,9 +1141,6 @@ class Insight:
         # (PLANREGLER.md, rule 9; 2.5.0b84).
         live = (self.data.get("live") or {}).get(vehicle.vehicle_id) or {}
         hard, typical = self._left_today(hard, live, today), self._left_today(typical, live, today)
-        known = self._known_need(vehicle, now)
-        if known and len(hard) > 1:
-            hard[1] = max(hard[1], known)
         _schedule, targets, fixed = vehicle.week_days(now)
         plain = number(settings.get(SET_TARGET_SOC)) or 80.0
         # A Fast day's own target is a requirement on the day it leaves (PLANREGLER.md, rule 4; 2.5.0b82).
@@ -1157,6 +1176,16 @@ class Insight:
         gone: list[bool] = []
         home = self._home(vehicle, hours, now, style["level"], gone)
         ready_at = self._ready_times(vehicle, hours)
+        # A trip's and a calendar's own target: a requirement and the ceiling at its departure, over the car's limit.
+        lift = [False] * len(hours)
+        for moment, wanted in self._trips(vehicle):
+            index = next((i for i, at in ready_at.items() if at == moment), None)
+            if index is None:
+                continue
+            lift[index] = True
+            if wanted is not None and 0 <= day_of[index] < len(required):
+                required[day_of[index]] = max(required[day_of[index]], min(100.0, wanted) / 100 * capacity)
+        urgent = vehicle.rules().low_soc_level
         top = None
         if vehicle.target_entity and vehicle.target_from_car is not None and vehicle.own_step is None:
             # The car stops at its own limit: never planned over it (EV Planner raises it only for a trip).
@@ -1187,6 +1216,8 @@ class Insight:
             rate=self._rate(vehicle, power, capacity),
             part=self._part(hours, gone, ready_at, vehicle.learned.margin),
             ripe=ripe,
+            lift=lift,
+            urgent=None if urgent is None else min(100.0, urgent) / 100 * capacity,
         )
 
     @staticmethod
@@ -1312,6 +1343,9 @@ class Insight:
                             # then, whatever the car's own planner would like (PLANREGLER.md, rule 2; 2.5.0b82).
                             "taken": spans(hours, week.taken),
                             "learning": car.fill and vehicle.settings.get(SET_AMOUNT) != AMOUNT_FILL,
+                            # What each hour of the stay charges (kWh into the battery): laid out in quarters, this is
+                            # the car's plan (PLANREGLER.md, rule 1; 2.5.0b92). Nothing is chosen again.
+                            "parts": [[hours[h].start.isoformat(), round(week.charge[h], 3)] for h in charged],
                         }
                     )
                     out["cars"][car.vehicle_id] = brief
@@ -1425,6 +1459,67 @@ class Insight:
         """The week plan steers this car: Insight on, "let the week plan steer" on, and a target handed on."""
         return self.enabled and vehicle.week_target is not None and bool(self.week)
 
+    def lay_out(self, vehicle: Vehicle, now: datetime, power: float, prices: Sequence[PriceSlot]) -> VehiclePlan:
+        """The car's plan when the week plan steers: its hours for this stay in quarters (PLANREGLER.md, rule 1).
+
+        The week plan is the one planner (2.5.0b92). It has the car's speed, buffer, limit and Fast in it, and the
+        price ceiling; nothing is chosen again here. Raises PlanError("limit_not_above_soc") with nothing to charge.
+        """
+        car = (self.week.get("cars") or {}).get(vehicle.vehicle_id) or {}
+        soc = vehicle.current_soc
+        capacity = vehicle.capacity
+        parts = [
+            (moment, float(kwh))
+            for start, kwh in car.get("parts") or []
+            if (moment := dt_util.parse_datetime(str(start))) is not None and number(kwh)
+        ]
+        if soc is None or not capacity or not parts:
+            raise PlanError(ERROR_LIMIT_NOT_ABOVE_SOC)
+
+        def price_at(moment: datetime) -> float | None:
+            return next((slot.price for slot in prices if slot.start <= moment < slot.end), None)
+
+        deadline = vehicle.week_deadline
+        latest = deadline - timedelta(minutes=vehicle.learned.margin or 0) if deadline is not None else None
+        rate = self._rate(vehicle, power, capacity)
+        laid = lay_out(
+            parts,
+            now,
+            soc=soc / 100 * capacity,
+            power=power,
+            rate=rate,
+            price_at=price_at,
+            continuous=vehicle.plan_continuous,
+            latest=latest,
+            avoid=[(span["start"], span["end"]) for span in self._others(vehicle, now)],
+        )
+        if not laid.segments:
+            raise PlanError(ERROR_LIMIT_NOT_ABOVE_SOC)
+        hours = laid.minutes / 60
+        end_soc = min(100.0, soc + laid.battery_kwh / capacity * 100)
+        week_short = bool(car.get("short"))
+        return VehiclePlan(
+            segments=[{"start": start, "end": end} for start, end in laid.segments],
+            cost=laid.cost,
+            energy=laid.grid_kwh,
+            battery_energy=laid.battery_kwh,
+            minutes=laid.minutes,
+            mode="continuous" if len(laid.segments) == 1 else "split",
+            speed=round((end_soc - soc) / hours, 1) if hours > 0 else 0.0,
+            end_soc=round(end_soc, 1),
+            short=week_short and end_soc < (vehicle.week_target or 0) - 0.5,
+        )
+
+    def _others(self, vehicle: Vehicle, now: datetime) -> list[dict[str, datetime]]:
+        """The other car's hours at the charger (it charges, or has the night): never this car's (rule 2)."""
+        car = (self.week.get("cars") or {}).get(vehicle.vehicle_id) or {}
+        out: list[dict[str, datetime]] = []
+        for start, end in car.get("taken") or []:
+            begin, finish = dt_util.parse_datetime(str(start)), dt_util.parse_datetime(str(end))
+            if begin is not None and finish is not None and finish > now:
+                out.append({"start": begin, "end": finish})
+        return out
+
     def not_for(self, vehicle: Vehicle, now: datetime, until: datetime | None) -> list[dict[str, datetime]]:
         """The times the car's own planner may not charge in, when the week plan steers (else none).
 
@@ -1440,7 +1535,8 @@ class Insight:
             begin, finish = dt_util.parse_datetime(str(start)), dt_util.parse_datetime(str(end))
             if begin is not None and finish is not None and finish > now:
                 out.append({"start": begin, "end": finish})
-        if vehicle.own_target:
+        if vehicle.plan_continuous:
+            # One period: the week's time, laid at the cheapest place in the stay (GitHub #33; 2.5.0b92).
             return out
         given = sorted(
             (begin, finish)

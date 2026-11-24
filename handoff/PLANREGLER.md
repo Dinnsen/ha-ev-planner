@@ -19,11 +19,24 @@ af en ny version. Slår man Insight til og fra igen, er alt som før.
 - Test: `tests/test_settings_kept.py::test_insight_on_and_off_again_leaves_the_plans`
 - Facit: `tests/golden/without_insight.json` (lavet af 2.5.0b81). Ændres kun efter aftale med brugeren.
 
+Med en forsyningsgrænse (load balancing) gælder det samme: uden Insight er den fælles plan under grænsen og den strøm,
+den sætter, som før. Med Insight holder grænsen altid, huset først (2.5.0b92).
+
+- Test: `tests/test_freeze_supply.py::test_with_a_supply_limit_nothing_changes`
+- Test: `tests/test_freeze_supply.py::test_with_insight_steering_the_supply_limit_still_holds`
+- Facit: `tests/golden/with_supply.json` (lavet af 2.5.0b91). Ændres kun efter aftale med brugeren.
+
 ## Regel 1 – Én plan
 
-Når ugeplanen styrer, er den den eneste, der vælger ladetimer. Bilens egen planlægger lægger kun ugeplanens timer for
-det aktuelle ophold ud i kvarterer: samme mål, ingen andre timer. Undtagelse: en tur eller en kalender med eget mål
-(den kender ugeplanen kun som et krav), men heller ikke den må bruge en anden bils timer (regel 2).
+Når Insight styrer, er ugeplanen den eneste planlægger (2.5.0b92, godkendt af brugeren 24/11). Den regner med bilens
+egen lærte hastighed og buffer (regel 11), og dens timer for det aktuelle ophold lægges ud i kvarterer som bilens plan:
+hver times ladning tager den tid, bilen skal bruge til den, rundet op til hele kvarterer, fra timens start. Intet vælges
+igen. En tur og en kalenderaftale er afgange i ugeplanen med deres eget mål som krav og loft (over bilens grænse, som
+EV Planner hæver til turen). Med "Sammenhængende" lægges samme tid som én periode, det billigste sted i opholdet
+(GitHub #33). Ingen må bruge en anden bils timer (regel 2).
+
+- Test: `tests/test_quarters.py::test_the_week_plans_hours_in_quarters_and_nothing_chosen_again`
+- Test: `tests/test_quarters.py::test_one_period_when_the_car_is_set_to_it`
 
 - Test: `tests/test_one_plan.py::test_tonights_case_one_plan_and_no_charge_in_the_other_cars_night`
 - Test: `tests/test_one_plan.py::test_the_guard_finds_each_disagreement`
@@ -170,6 +183,13 @@ Den lader ikke, så den står ikke i ugeplanen med en ladning og tager ingen nat
 på Smart, laves ugeplanen om (regel 6) (2.5.0b91).
 
 - Test: `tests/test_insight.py::test_a_car_on_pause_is_not_in_the_week_plan`
+
+## Regel 14 – "Lad straks" er en regel i ugeplanen
+
+Under "Lad ved lavt batteri" lader bilen fra nu, time for time, uanset pris, til niveauet (og margenen). Det ligger i
+ugeplanen, så ugeplanens mål aldrig holder bilen under det (2.5.0b92).
+
+- Test: `tests/test_weekplan.py::test_lad_straks_charges_from_now_whatever_the_price`
 
 ## Vagten
 
