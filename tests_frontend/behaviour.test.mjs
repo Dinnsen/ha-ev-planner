@@ -2050,6 +2050,10 @@ test("Få hjælp sends by itself when it is set up, with the full log when ticke
     await waitForCall("help_bundle");
     assert.equal((await calls("help_bundle"))[0].full_log, true);
     await page.waitForFunction(() => window.harness.panel.shadowRoot.querySelector('[data-act="help-send"]'));
+    // Every button has its icon and its words (2.5.0b81: "undefined" stood on two of them).
+    assert.doesNotMatch(await read(".hp-acts"), /undefined/);
+    assert.equal(await page.evaluate(() => window.harness.panel.shadowRoot.querySelectorAll(".hp-acts svg").length), 2);
+    assert.match(await read(".hp-gh"), /public issue on GitHub/);
     await tap('[data-act="help-send"]');
     await waitForCall("help_send");
     const sent = (await calls("help_send"))[0];

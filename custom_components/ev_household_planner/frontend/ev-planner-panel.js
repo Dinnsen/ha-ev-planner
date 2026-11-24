@@ -325,7 +325,7 @@ const TEXT = {
     x_ins_settings: "Insight-indstillinger",
     hp_summary: "Skriv hvad der er galt, og send en pakke til udvikleren",
     hp_what: "Hvad er der galt?",
-    hp_help: "Der laves en lille pakke med de sidste 48 timer og versionerne. Navne på biler, ladere, steder og personer, e-mails, telefonnumre og placering er taget ud, og entiteter er erstattet af korte koder. Intet sendes af sig selv: du ser pakken og vælger selv at dele den eller oprette en sag på GitHub. En sag på GitHub er offentlig.",
+    hp_help: "Der laves en lille pakke med de sidste 48 timer og versionerne. Navne på biler, ladere, steder og personer, e-mails, telefonnumre og placering er taget ud, og entiteter er erstattet af korte koder. Intet sendes af sig selv: du ser pakken og vælger selv Send (privat til udvikleren), Del, eller en sag på GitHub (offentlig).",
     hp_attach: "Vedhæft skærmbillede",
     hp_make: "Lav pakken",
     hp_busy: "Laver pakken …",
@@ -334,6 +334,7 @@ const TEXT = {
     hp_share: "Del",
     hp_download: "Hent fil",
     hp_github: "Opret sag på GitHub",
+    hp_github_public: "Eller opret en offentlig sag på GitHub",
     hp_see: "Se hvad der sendes",
     hp_hide: "Skjul pakken",
     hp_full: "Hent den fulde supportfil",
@@ -1381,7 +1382,7 @@ const TEXT = {
     x_ins_settings: "Insight settings",
     hp_summary: "Say what is wrong, and send a package to the developer",
     hp_what: "What is wrong?",
-    hp_help: "A small package is made with the last 48 hours and the versions. Names of cars, chargers, places and people, e-mails, phone numbers and location are taken out, and entities are replaced by short codes. Nothing is sent by itself: you see the package and choose to share it or open an issue on GitHub. An issue on GitHub is public.",
+    hp_help: "A small package is made with the last 48 hours and the versions. Names of cars, chargers, places and people, e-mails, phone numbers and location are taken out, and entities are replaced by short codes. Nothing is sent by itself: you see the package and choose Send (private, to the developer), Share, or an issue on GitHub (public).",
     hp_attach: "Attach a screenshot",
     hp_make: "Make the package",
     hp_busy: "Making the package …",
@@ -1390,6 +1391,7 @@ const TEXT = {
     hp_share: "Share",
     hp_download: "Download file",
     hp_github: "Open an issue on GitHub",
+    hp_github_public: "Or open a public issue on GitHub",
     hp_see: "See what is sent",
     hp_hide: "Hide the package",
     hp_full: "Download the full support file",
@@ -3044,6 +3046,8 @@ const ICONS = {
   receipt: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6"/></svg>',
   copy: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="11" height="12" rx="2"/><path d="M5 15V5a1 1 0 0 1 1-1h9"/></svg>',
   share: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M8 8l4-4 4 4M5 13v6h14v-6"/></svg>',
+  send: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 3 10.5 13.5M21 3l-6.5 18-4-7.5L3 9.5z"/></svg>',
+  ext: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>',
   download: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M8 11l4 4 4-4M5 13v6h14v-6"/></svg>',
   check: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>',
   close: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>',
@@ -12888,10 +12892,11 @@ class EvPlannerPanel extends HTMLElement {
     const done = r
       ? `<div class="hp-code"><small>${esc(this._t("hp_code"))}</small><b>${esc(r.reference)}</b>${this._helpButton("hp-code", this._t("hp_code"))}</div>${this._helpBubble("hp-code", this._t("hp_code_help"))}
         <div class="hp-acts">
-          ${canSend ? `<button class="btn" data-act="help-send" data-f="help-send"${h.sending ? " disabled" : ""}>${ICONS.post}<span>${esc(this._t(h.sending ? "hp_sending" : "hp_send"))}</span></button>` : ""}
+          ${canSend ? `<button class="btn" data-act="help-send" data-f="help-send"${h.sending ? " disabled" : ""}>${ICONS.send}<span>${esc(this._t(h.sending ? "hp_sending" : "hp_send"))}</span></button>` : ""}
           <button class="btn${canSend ? " ghost" : ""}" data-act="help-share" data-f="help-share">${ICONS.share}<span>${esc(this._t(navigator.share ? "hp_share" : "hp_download"))}</span></button>
-          <a class="btn ghost" data-act="help-github" href="${esc(r.issue_url)}" target="_blank" rel="noopener">${ICONS.post}<span>${esc(this._t("hp_github"))}</span></a>
+          ${canSend ? "" : `<a class="btn ghost" data-act="help-github" href="${esc(r.issue_url)}" target="_blank" rel="noopener">${ICONS.ext}<span>${esc(this._t("hp_github"))}</span></a>`}
         </div>
+        ${canSend ? `<a class="link-btn hp-gh" data-act="help-github" href="${esc(r.issue_url)}" target="_blank" rel="noopener">${esc(this._t("hp_github_public"))}</a>` : ""}
         <button class="link-btn" data-act="help-show" aria-expanded="${!!h.show}">${esc(this._t(h.show ? "hp_hide" : "hp_see"))}</button>
         ${h.show ? `<pre class="hp-pre">${esc(JSON.stringify(r.bundle, null, 2))}</pre>` : ""}`
       : `<button class="btn" data-act="help-make" data-f="help-make"${h.busy ? " disabled" : ""}>${esc(this._t(h.busy ? "hp_busy" : "hp_make"))}</button>`;
@@ -19313,7 +19318,8 @@ const THEME_STYLE = `
 .x-insight .x-ins-set { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; margin-top: 12px; }
 .link-btn { background: none; border: 0; padding: 4px 0; color: var(--x-acc-ink, var(--evp-accent, inherit)); font: inherit; font-size: 13px; text-decoration: underline; cursor: pointer; }
 .hp-shot { display: inline-flex; align-items: center; gap: 6px; margin-left: 8px; font-size: 13px; }
-.hp-shot svg { width: 16px; height: 16px; }
+.hp-shot svg, .hp-acts svg, .hp-attach svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.hp-gh { display: inline-block; margin-top: 2px; }
 .hp-code { display: flex; align-items: baseline; gap: 8px; margin: 12px 0 4px; }
 .hp-code b { font-size: 22px; letter-spacing: .08em; font-variant-numeric: tabular-nums; }
 .hp-acts { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }

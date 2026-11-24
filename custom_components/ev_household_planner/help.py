@@ -162,26 +162,26 @@ def names(hass: HomeAssistant, household: Household) -> dict[str, str]:
 
 
 def issue_url(code: str, message: str, versions: dict[str, Any], lines: list[str], selftest: list[str]) -> str:
-    """A new GitHub issue with the summary filled in; the person opens it, reads it and sends it."""
+    """A new GitHub issue on the bug report form, its fields filled in; the person opens it, reads it and sends it.
 
-    def body(count: int) -> str:
-        parts = [
-            f"**{code}**",
-            "",
-            message.strip() or "-",
-            "",
-            f"EV Planner {versions.get('ev_planner') or '?'} · Home Assistant {versions.get('home_assistant') or '?'}",
-        ]
-        if selftest:
-            parts += ["", "Test opsætning:", *[f"- {line}" for line in selftest]]
-        if count:
-            parts += ["", "```", *lines[-count:], "```"]
-        parts += ["", f"_Vedhæft {code}.json (og skærmbilledet), hvis du har dem._"]
-        return "\n".join(parts)
-
+    The repo's issues use forms, so the fields are named by their ids (what, version, ha_version, logs): a plain
+    ``body`` would land on the template chooser and be lost (2.5.0b81).
+    """
+    what = [f"**{code}**", "", message.strip() or "-"]
+    if selftest:
+        what += ["", "Test opsætning:", *[f"- {line}" for line in selftest]]
+    what += ["", f"_Vedhæft {code}.json (og skærmbilledet), hvis du har dem._"]
     count = min(ISSUE_LINES, len(lines))
     while True:
-        url = f"{ISSUES}?{urlencode({'title': f'{code}: {message.strip()[:60] or "Hjælp"}', 'body': body(count)})}"
+        query = {
+            "template": "bug_report.yml",
+            "title": f"{code}: {message.strip()[:60] or 'Hjælp'}",
+            "what": "\n".join(what),
+            "version": str(versions.get("ev_planner") or ""),
+            "ha_version": str(versions.get("home_assistant") or ""),
+            "logs": "\n".join(lines[-count:]) if count else "",
+        }
+        url = f"{ISSUES}?{urlencode(query)}"
         if len(url) <= URL_MAX or count == 0:
             return url[:URL_MAX] if count == 0 else url
         count = max(0, count - 5)

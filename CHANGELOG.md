@@ -2,6 +2,12 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
+## [2.5.0b81] - 2026-11-24
+
+### Fixed
+- **Få hjælp**: "undefined" stood on Send and on the GitHub button (an icon that was not there); Send has its own icon, and the icons are drawn as lines. With sending set up, GitHub is a quiet link under the buttons ("Eller opret en offentlig sag på GitHub"), so Send is the one to tap; "?" says Send is private and GitHub public.
+- **The GitHub issue** opened on the template chooser and lost what was filled in: it opens the bug report form with its fields filled (what happened with the code and the setup test's problems, the versions, the last lines of the timeline).
+
 ## [2.5.0b80] - 2026-11-23
 
 ### Added

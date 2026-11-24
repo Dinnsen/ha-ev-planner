@@ -61,8 +61,10 @@ This file is for the next Claude session. Reply to the user in Danish. Do not sp
   the Insight popup, learned battery in Insight's Lært, car page title on one line (`--n` + container query), the 3D
   car never swipes the page (`.x-car3d` in `busy`), the wheel's tag line in two lines.
 - **b80 (2.5.0b80):** `HELP_ENDPOINT` = https://evp-help.c-dinnsen.workers.dev (the user's Worker, live).
-- **Next:** the car page on its own clock (three ideas in
-  the artifact "Bilen på sit ur", waiting for the user's choice).
+- **b81 (2.5.0b81):** Få hjælp's buttons (ICONS.send/ext; ICONS.post never existed), GitHub link opens
+  `bug_report.yml` with `what`, `version`, `ha_version`, `logs` filled. Send verified end to end (issue #1, EVP-FJVQ).
+- **Next:** the car page on its own clock (idea 3 in Forside's style in
+  the artifact "Bilen på sit ur" (the user chose 3), waiting for go-ahead to build).
 - **b64–b68 (2.5.0b64–b68):** b64 quick menu fixed at the bottom, climate panel, wheels in the theme with the picture
   cars, Husets hjul redesigned, house design only in Look. b65 Frank's fixes (handle below the battery, the car's
   limit raised for a trip target: `SET_TRIP_LIMIT_FROM`, `_async_trip_limit`; "lader 00–00" → minutes) and the

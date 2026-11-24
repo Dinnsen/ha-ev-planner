@@ -44,12 +44,18 @@ def test_the_scrubber_takes_out_what_tells_who() -> None:
 
 def test_the_issue_link_is_filled_in_and_short_enough() -> None:
     url = issue_url(
-        "EVP-7K3Q", "It does not charge", {"ev_planner": "2.5.0b78"}, [f"line {i}" for i in range(40)], ["fail: soc"]
+        "EVP-7K3Q",
+        "It does not charge",
+        {"ev_planner": "2.5.0b78", "home_assistant": "2026.11.2"},
+        [f"line {i}" for i in range(40)],
+        ["fail: soc"],
     )
     query = parse_qs(urlparse(url).query)
+    assert query["template"] == ["bug_report.yml"]
     assert query["title"] == ["EVP-7K3Q: It does not charge"]
-    body = query["body"][0]
-    assert "**EVP-7K3Q**" in body and "line 39" in body and "line 14" not in body and "- fail: soc" in body
+    assert query["version"] == ["2.5.0b78"] and query["ha_version"] == ["2026.11.2"]
+    assert "**EVP-7K3Q**" in query["what"][0] and "- fail: soc" in query["what"][0]
+    assert "line 39" in query["logs"][0] and "line 14" not in query["logs"][0]
     long = issue_url("EVP-7K3Q", "", {}, ["x" * 900] * 40, [])
     assert len(long) <= URL_MAX
     assert "EVP-7K3Q%3A+Hj" in long
@@ -89,7 +95,7 @@ async def test_the_package_over_websocket(
     assert bundle["message"].startswith("Person 1's Car 1 ")
     assert {"versions", "timeline", "cars", "settings", "selftest", "checks", "log"} <= set(bundle)
     assert "phones" not in bundle["settings"] and "payment_text" not in bundle["settings"]
-    assert "warn: soc (Car 1)" in parse_qs(urlparse(result["issue_url"]).query)["body"][0]
+    assert "warn: soc (Car 1)" in parse_qs(urlparse(result["issue_url"]).query)["what"][0]
 
 
 ENDPOINT = "https://evp-help.example.workers.dev"
