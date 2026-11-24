@@ -48,6 +48,7 @@ async def test_tonights_case_one_plan_and_no_charge_in_the_other_cars_night(
     await hass.async_block_till_done()
     await insight._async_hold(now)
     await household.async_recalculate(force=True)
+    assert tesla.connected is True
     week = insight.week["cars"]
     night_end = now.replace(hour=7) + timedelta(days=1)
     # The week plan: the Tesla has the night; the Mercedes's hours in it are taken.
