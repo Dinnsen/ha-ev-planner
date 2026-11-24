@@ -2,6 +2,24 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
+## [2.5.0b90] - 2026-11-24
+
+### Fixed
+- **No menu on a PC** (Frank): on a screen wider than 1100 px the pages' rail lay fixed at the screen's left edge, under Home Assistant's own sidebar, so the menu and the logo were hidden. It lies beside the sidebar now, and follows it when the sidebar is folded.
+- **Opened on Settings with no way out**: the panel remembered the last page. Opened without a page in the address it shows Forside; Settings is never where it opens.
+- **"lader nu" on Pause**: the clock said a car charged when the hour was planned, also on Pause and with the charger off. It says "lader nu" only while the car charges; a car on Pause or off has no planned charge drawn.
+- **Three numbers for one target**: the battery bar said Fast 80 %, the clock 52 % and the quick menu 55 % (a stay's stop rounded to 5). While Insight steers, "Næste afgang" is the household's own next departure (not a time Insight guessed), and the bar, the header and the quick menu show what the car is to have then.
+- **Status "Allerede ved målet"** says "Ladet til målet" (GitHub #41).
+- **Solar panels on a house without any** (GitHub #32): the grid's meter set for charging on the sun drew panels on the house. Panels are drawn only with a solar sensor or a solar forecast.
+- **Android's system bar over the tab bar** (GitHub #40): the tab bar keeps above it, by Home Assistant's own insets as well as the web view's.
+
+### Changed
+- **Hjælp og log**: "Få hjælp" and "Log og support" are one place. "Lav logpakke", then "Send logpakke til udvikleren" or "Gem logpakke som fil". The big support file with 48 hours of history is offered only with "Fuld log" ticked. An optional "Dit navn" goes under the message, so the developer knows who wrote; it is kept on the device only.
+- **The week plan's own settings** (Lademængde, Fuld opladning hver N. dag, "Lav pris" up to) are shown only where Insight's week plan steers; what is set is kept.
+
+### Added
+- **The guest car's lookup as attributes** (GitHub #42): variant, fuel type, model year, match score and where the battery came from, on the guest car sensor (never the VIN).
+
 ## [2.5.0b89] - 2026-11-24
 
 ### Fixed

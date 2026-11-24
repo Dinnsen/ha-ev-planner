@@ -531,6 +531,8 @@ def vehicle_state(household: Household, vehicle: Vehicle) -> dict[str, Any]:
         "charging": vehicle.charging,
         "charger": {"id": charger.charger_id, "name": charger.name} if charger else None,
         "deadline": vehicle.deadline.isoformat() if vehicle.deadline else None,
+        # The household's own next departure, whatever the week plan aims at (2.5.0b90).
+        "own_deadline": own.isoformat() if (own := vehicle.own_deadline(dt_util.now())) else None,
         "calendar": None
         if vehicle.calendar_event is None
         else {

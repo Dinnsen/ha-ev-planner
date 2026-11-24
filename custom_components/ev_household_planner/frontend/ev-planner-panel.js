@@ -325,28 +325,30 @@ const TEXT = {
     prof_look: "Look",
     prof_days: "Højtider og mærkedage",
     prof_support: "Supportfil",
-    prof_help: "Få hjælp",
-    hp_title: "Få hjælp",
+    prof_help: "Hjælp og log",
+    hp_title: "Hjælp og log",
     x_ins_settings: "Insight-indstillinger",
     x_dep_reach: "planen når kun ≈{pct} %",
-    hp_summary: "Skriv hvad der er galt, og send en pakke til udvikleren",
+    hp_summary: "Skriv hvad der er galt, og lav en logpakke",
     hp_what: "Hvad er der galt?",
+    hp_name: "Dit navn (valgfrit)",
+    hp_name_hint: "Står under beskeden, så udvikleren ved, hvem der skriver. Huskes på denne enhed.",
     hp_help: "Der laves en lille pakke med de sidste 48 timer og versionerne. Navne på biler, ladere, steder og personer, e-mails, telefonnumre og placering er taget ud, og entiteter er erstattet af korte koder. Intet sendes af sig selv: du ser pakken og vælger selv Send (privat til udvikleren), Del, eller en sag på GitHub (offentlig).",
     hp_attach: "Vedhæft skærmbillede",
-    hp_make: "Lav pakken",
-    hp_busy: "Laver pakken …",
+    hp_make: "Lav logpakke",
+    hp_busy: "Laver logpakken …",
     hp_code: "Kode",
     hp_code_help: "Skriv koden til udvikleren, så pakken, sagen og skærmbilledet kan findes sammen.",
-    hp_share: "Del",
-    hp_download: "Hent fil",
+    hp_share: "Gem logpakke som fil",
+    hp_download: "Gem logpakke som fil",
     hp_github: "Opret sag på GitHub",
     hp_github_public: "Eller opret en offentlig sag på GitHub",
     hp_see: "Se hvad der sendes",
     hp_hide: "Skjul pakken",
-    hp_full: "Hent den fulde supportfil",
+    hp_full: "Gem fuld supportfil med 48 timers historik",
     hp_full_log: "Fuld log med",
     hp_full_log_help: "Hele loggen og en uges hændelser kommer med (beslutninger, kommandoer, vagten, beskeder). Stadig uden navne, e-mails, numre og placering.",
-    hp_send: "Send",
+    hp_send: "Send logpakke til udvikleren",
     hp_sending: "Sender …",
     hp_sent_ok: "Sendt",
     hp_sent_hint: "Svaret kommer her, når udvikleren har skrevet.",
@@ -672,7 +674,7 @@ const TEXT = {
     vstatus_not_enough_prices: "Venter på priser",
     vstatus_no_window: "Ingen ladeperiode før fristen",
     vstatus_ceiling_too_low: "Alle priser er over prisloftet",
-    vstatus_limit_not_above_soc: "Allerede ved målet",
+    vstatus_limit_not_above_soc: "Ladet til målet",
     vstatus_invalid_input: "Indstillingerne kan ikke bruges",
 
     // Car page
@@ -1395,28 +1397,30 @@ const TEXT = {
     prof_look: "Look",
     prof_days: "Holidays and special days",
     prof_support: "Support file",
-    prof_help: "Get help",
-    hp_title: "Get help",
+    prof_help: "Help and log",
+    hp_title: "Help and log",
     x_ins_settings: "Insight settings",
     x_dep_reach: "the plan only gets ≈{pct} %",
-    hp_summary: "Say what is wrong, and send a package to the developer",
+    hp_summary: "Say what is wrong, and make a log package",
     hp_what: "What is wrong?",
+    hp_name: "Your name (optional)",
+    hp_name_hint: "Shown under the message, so the developer knows who wrote. Kept on this device.",
     hp_help: "A small package is made with the last 48 hours and the versions. Names of cars, chargers, places and people, e-mails, phone numbers and location are taken out, and entities are replaced by short codes. Nothing is sent by itself: you see the package and choose Send (private, to the developer), Share, or an issue on GitHub (public).",
     hp_attach: "Attach a screenshot",
-    hp_make: "Make the package",
-    hp_busy: "Making the package …",
+    hp_make: "Create log package",
+    hp_busy: "Creating the log package …",
     hp_code: "Code",
     hp_code_help: "Give the developer the code, so the package, the issue and the screenshot can be found together.",
-    hp_share: "Share",
-    hp_download: "Download file",
+    hp_share: "Save log package as a file",
+    hp_download: "Save log package as a file",
     hp_github: "Open an issue on GitHub",
     hp_github_public: "Or open a public issue on GitHub",
     hp_see: "See what is sent",
     hp_hide: "Hide the package",
-    hp_full: "Download the full support file",
+    hp_full: "Save the full support file with 48 hours of history",
     hp_full_log: "Include the full log",
     hp_full_log_help: "The whole log and a week of events go with it (decisions, commands, the guard, messages). Still without names, e-mails, numbers and location.",
-    hp_send: "Send",
+    hp_send: "Send log package to the developer",
     hp_sending: "Sending …",
     hp_sent_ok: "Sent",
     hp_sent_hint: "The answer comes here when the developer has written.",
@@ -1740,7 +1744,7 @@ const TEXT = {
     vstatus_not_enough_prices: "Waiting for prices",
     vstatus_no_window: "No charging window before the deadline",
     vstatus_ceiling_too_low: "Every price is over the ceiling",
-    vstatus_limit_not_above_soc: "Already at the target",
+    vstatus_limit_not_above_soc: "Charged to the target",
     vstatus_invalid_input: "The settings cannot be used",
 
     soc_missing: "Battery level missing",
@@ -6533,7 +6537,8 @@ class EvPlannerPanel extends HTMLElement {
     super();
     this.attachShadow({ mode: "open" });
     const tab = this._read(TAB_KEY);
-    this._tab = PAGES.includes(tab) ? tab : "front";
+    // Settings is never where the panel opens (2.5.0b90): opened without a page in the address, it shows Forside.
+    this._tab = PAGES.includes(tab) && tab !== "settings" ? tab : "front";
     this._carId = this._read(CAR_KEY) || null;
     // How many choices the car page shows: Simple, Smart (as before) or Expert.
     const level = this._read(LEVEL_KEY);
@@ -6794,10 +6799,27 @@ class EvPlannerPanel extends HTMLElement {
       scene.update(this._sceneModel());
     };
     document.addEventListener("visibilitychange", this._onVisible);
+    // Where the panel begins on the screen (2.5.0b90): on a PC the pages' rail is fixed at the left, and in Home
+    // Assistant its own sidebar is there; the rail sits beside it, not under it.
+    this._onPlace ||= () => {
+      const box = this.getBoundingClientRect();
+      const left = `${Math.max(0, Math.round(box.left))}px`, top = `${Math.max(0, Math.round(box.top))}px`;
+      if (this.style.getPropertyValue("--evp-left") !== left) this.style.setProperty("--evp-left", left);
+      if (this.style.getPropertyValue("--evp-top") !== top) this.style.setProperty("--evp-top", top);
+    };
+    if (typeof ResizeObserver === "function" && !this._placeSeen) {
+      this._placeSeen = new ResizeObserver(() => this._onPlace());
+      this._placeSeen.observe(this);
+    }
+    window.addEventListener("resize", this._onPlace);
+    this._onPlace();
   }
 
   disconnectedCallback() {
     clearInterval(this._tick);
+    this._placeSeen?.disconnect();
+    this._placeSeen = null;
+    if (this._onPlace) window.removeEventListener("resize", this._onPlace);
     this._c3d?.destroy?.();
     this._c3d = null;
     this._c3dCanvas = null;
@@ -9047,7 +9069,7 @@ class EvPlannerPanel extends HTMLElement {
     }
     return {
       soc: isNum(soc) ? Number(soc) : null,
-      limit: Number(dayDraft ?? (fixed ? s.day_targets[deadlineDay] : undefined) ?? (day ? undefined : draft.target_soc) ?? v.target ?? s.target_soc ?? 80),
+      limit: Number(dayDraft ?? (fixed ? s.day_targets[deadlineDay] : undefined) ?? (day ? undefined : draft.target_soc) ?? (steered ? this._goal(v)?.pct : undefined) ?? v.target ?? s.target_soc ?? 80),
       capacity: Number(v.capacity) || 0,
       min: Number(s.min_soc) || 0,
       nowKey: "manual_soc",
@@ -9075,9 +9097,24 @@ class EvPlannerPanel extends HTMLElement {
     return Boolean(v && this._state?.settings?.insight_use && this._state?.week?.cars?.[v.id]?.steer);
   }
 
-  /* The weekday of the next ready-by time, or null. */
+  /* The weekday of the next ready-by time, or null: the household's own departure while Insight steers (2.5.0b90). */
   _deadlineDay(v) {
-    return v?.deadline ? WEEKDAYS[(ZD(v.deadline).getDay() + 6) % 7] : null;
+    const at = this._steered(v) && v?.own_deadline ? v.own_deadline : v?.deadline;
+    return at ? WEEKDAYS[(ZD(at).getDay() + 6) % 7] : null;
+  }
+
+  /* The household's own next departure and what the car is to have then (2.5.0b90): the one number the car's page,
+     its clock and the quick menu show. While Insight steers, its week plan may stop at a time of its own (a stay that
+     ends before then); the target is still the departure's. */
+  _goal(v) {
+    if (!v) return null;
+    const plain = { at: v.deadline || null, pct: isNum(v.target) ? Number(v.target) : null, fixed: false };
+    const own = (v.trip && v.trip.at === v.deadline) || (v.calendar && v.calendar.start === v.deadline);
+    if (!this._steered(v) || own || !v.own_deadline) return plain;
+    const t = ZD(v.own_deadline).getTime();
+    const d = this._xDeps(v).find((x) => x.at !== null && Math.abs(x.at - t) < 60000);
+    const pct = d ? (d.fixed ? d.pct : d.auto) : null;
+    return { at: v.own_deadline, pct: isNum(pct) ? Number(pct) : plain.pct, fixed: !!d?.fixed };
   }
 
   /* The weekday whose own target in the week plan is the car's target now, or null. */
@@ -9434,7 +9471,7 @@ class EvPlannerPanel extends HTMLElement {
     // The pages as drawn (2.5.0b48): the next departure's head, the prices of the next days, the departures.
     const lang = this._lang;
     const planKey = shown.plan ? [shown.plan.end_soc, shown.plan.cost, (shown.plan.segments || []).map((g) => [g.start, g.end])] : null;
-    this._patch(root.querySelector(".x-nexthead"), JSON.stringify([shown.deadline, planKey, v.mode, v.target, s.day_targets, s.day_fixed, s.target_soc, this._steered(v), this._xPop, this._vdraft, lang]), this._xNextHead(v, shown));
+    this._patch(root.querySelector(".x-nexthead"), JSON.stringify([shown.deadline, v.own_deadline, this._state.week?.at, planKey, v.mode, v.target, s.day_targets, s.day_fixed, s.target_soc, this._steered(v), this._xPop, this._vdraft, lang]), this._xNextHead(v, shown));
     this._patch(root.querySelector(".x-price-body"), JSON.stringify([planKey, shown.deadline, v.target, v.soc, (this._state.prices || []).length, this._state.prices?.[0]?.start, Math.floor(znow() / 3600e3), lang]), this._xPriceHtml(v, shown));
     // Only what changed is put in (2.5.0b66): the open editor stays the same element at every tap.
     this._patch(root.querySelector(".x-deps-body"), JSON.stringify([s.schedule, s.ready_by, s.use_ready_by, s.day_targets, s.day_fixed, s.day_climate, s.climate_temperature, s.climate_minutes, s.target_soc, v.trip, v.deadline, v.target, Boolean(v.climate), this._steered(v), this._xDepOpen, Math.floor(znow() / 3600e3), lang]), this._xDepsHtml(v), true);
@@ -10409,6 +10446,7 @@ class EvPlannerPanel extends HTMLElement {
 
   /* The car's rules in groups: each group is a tile with a short summary, and opens as a sheet. */
   _ruleGroups(v, s) {
+    const weekSteers = !!(this._state?.settings?.insight && this._state?.settings?.insight_use);
     // While the week plan steers the car, it does what topping up cheaply and lowering the ceiling did: they are not shown.
     const steered = Boolean(v && this._state?.settings?.insight_use && this._state?.week?.cars?.[v.id]?.steer);
     const price = `${this._unit}/kWh`;
@@ -10446,11 +10484,13 @@ class EvPlannerPanel extends HTMLElement {
         hint: this._t("rule_low_price_hint"),
         off: !s.low_price_charging,
         control: `${s.low_price_charging ? this._valueHtml("low_price_level", s.low_price_level, { unit: price, step: 0.01, min: -5, max: 20, label: this._t("rule_low_price") }) : ""}${this._switchHtml("low_price_charging", s.low_price_charging, this._t("rule_low_price"))}`,
-        extra: s.low_price_charging ? `<div class="rule-under">${this._valueHtml("low_price_soc", s.low_price_soc ?? 0, { unit: "%", min: 0, max: 100, label: this._t("rule_low_price_to") })}</div>` : "",
+        // "Up to" belongs to the week plan (2.5.0b90): shown only where Insight's week plan steers.
+        extra: s.low_price_charging && weekSteers ? `<div class="rule-under">${this._valueHtml("low_price_soc", s.low_price_soc ?? 0, { unit: "%", min: 0, max: 100, label: this._t("rule_low_price_to") })}</div>` : "",
       }),
     );
-    {
+    if (weekSteers) {
       // How much a charge takes in the week plan: what is needed (and more in the cheapest hours), or every stay to the target.
+      // Only the week plan uses these three, so without it they are not shown (2.5.0b90); what is set is kept.
       const amount = s.charge_amount === "fill" ? "fill" : "cheapest";
       groups.battery.push(
         this._ruleRow({
@@ -11414,7 +11454,10 @@ class EvPlannerPanel extends HTMLElement {
     const flows = { sun: sunKw || 0, battery: Number(battery?.kw) || 0, home: houseKw || 0, grid: gridKw === null ? 0 : -gridKw, heat: heatKw || 0 };
     const labels = [];
     if (heatKw !== null) labels.push({ key: "heat", title: this._t("home_heat"), value: power(heatKw), short: power(heatKw), on: heatKw > 0.05 });
-    if (solar || isNum(home.solar_kw)) labels.push({ key: "sun", title: this._t("home_solar"), value: sunKw === null ? "–" : power(sunKw), short: sunKw === null ? "–" : power(sunKw), on: (sunKw || 0) > 0.05 });
+    // Solar panels only where there are some (2.5.0b90, GitHub #32): the grid's meter set for charging on the sun
+    // is no sign of panels; a solar sensor or a solar forecast is.
+    const hasSun = sunKw !== null || !!solar?.forecast_hours?.length || isNum(solar?.forecast_left_today);
+    if (hasSun) labels.push({ key: "sun", title: this._t("home_solar"), value: sunKw === null ? "–" : power(sunKw), short: sunKw === null ? "–" : power(sunKw), on: (sunKw || 0) > 0.05 });
     labels.push({ key: "home", title: this._t("home_house"), value: houseKw === null ? "–" : power(houseKw), short: houseKw === null ? "–" : power(houseKw), on: (houseKw || 0) > 0.05 });
     if (battery) {
       const kw = Number(battery.kw) || 0;
@@ -11443,7 +11486,7 @@ class EvPlannerPanel extends HTMLElement {
       layout: this._state.layout || {},
       canEdit: !!this._hass?.user?.is_admin,
       light,
-      solar: solar || isNum(home.solar_kw) ? { kw: sunKw } : null,
+      solar: hasSun ? { kw: sunKw } : null,
       battery,
       heat: heatPump || (heatKw !== null ? { kw: heatKw } : null),
       chargers,
@@ -12960,14 +13003,28 @@ class EvPlannerPanel extends HTMLElement {
       summary: this._t("hp_summary"),
       body: `<label class="field col"><span>${esc(this._t("hp_what"))}${this._helpButton("hp-what", this._t("hp_title"))}</span>
           <textarea id="help-text" rows="4" maxlength="2000" data-f="help-text">${esc(h.message || "")}</textarea></label>
+        <label class="field col"><span>${esc(this._t("hp_name"))}</span><input id="help-name" type="text" maxlength="60" autocomplete="name" data-f="help-name" value="${esc(this._helpName())}"><small>${esc(this._t("hp_name_hint"))}</small></label>
         ${this._helpBubble("hp-what", this._t("hp_help"))}
         <label class="btn ghost small hp-attach">${ICONS.camera}<span>${esc(this._t("hp_attach"))}</span><input id="help-shot" type="file" accept="image/*" hidden></label>${shot}
         <label class="hp-full"><input id="help-full" type="checkbox"${h.full ? " checked" : ""}><span>${esc(this._t("hp_full_log"))}</span>${this._helpButton("hp-full", this._t("hp_full_log"))}</label>
         ${this._helpBubble("hp-full", this._t("hp_full_log_help"))}
         ${done}
         ${sentList}
-        <p class="hint"><button class="link-btn" data-act="support-export"${this._exporting ? " disabled" : ""}>${esc(this._t("hp_full"))}</button></p>`,
+        ${h.full ? `<p class="hint"><button class="link-btn" data-act="support-export"${this._exporting ? " disabled" : ""}>${esc(this._t(this._exporting ? "support_busy" : "hp_full"))}</button></p>${this._exportError ? `<p class="hint warn-text">${this._t("support_failed")}: ${esc(this._exportError)}</p>` : ""}` : ""}`,
     };
+  }
+
+  /* Who sends it (2.5.0b90): a name of the person's own choosing, kept on this device only. */
+  _helpName() {
+    const h = this._help || {};
+    return h.name ?? this._read("evp-help-name") ?? "";
+  }
+
+  /* The message with the name under it, so the developer sees who wrote (in the case, no other field is needed). */
+  _helpMessage() {
+    const message = String(this._help?.message || "");
+    const name = this._helpName().trim();
+    return name ? `${message}\n\n— ${name}` : message;
   }
 
   async _helpMake() {
@@ -12976,7 +13033,7 @@ class EvPlannerPanel extends HTMLElement {
     h.busy = true;
     this._render();
     try {
-      h.result = await this._hass.callWS({ type: "ev_household_planner/help_bundle", entry_id: this._state.entry_id, message: h.message || "", full_log: !!h.full });
+      h.result = await this._hass.callWS({ type: "ev_household_planner/help_bundle", entry_id: this._state.entry_id, message: this._helpMessage(), full_log: !!h.full });
       h.show = false;
     } catch (err) {
       this._showError(err);
@@ -12994,7 +13051,7 @@ class EvPlannerPanel extends HTMLElement {
     this._render();
     try {
       const image = h.shot ? await this._helpImage(h.shot) : null;
-      const sent = await this._hass.callWS({ type: "ev_household_planner/help_send", entry_id: this._state.entry_id, reference: h.result.reference, message: h.message || "", full_log: !!h.full, ...(image ? { image } : {}) });
+      const sent = await this._hass.callWS({ type: "ev_household_planner/help_send", entry_id: this._state.entry_id, reference: h.result.reference, message: this._helpMessage(), full_log: !!h.full, ...(image ? { image } : {}) });
       this._help = { done: sent.reference, sent: h.sent };
       this._helpReplies(true);
     } catch (err) {
@@ -13250,15 +13307,6 @@ class EvPlannerPanel extends HTMLElement {
       insight: this._insightTile(settings),
       ...(this._hass?.user?.is_admin ? { selftest: this._selftestTile() } : {}),
       help: this._helpTile(),
-      support: {
-        icon: "download",
-        title: this._t("support_title"),
-        summary: this._t("support_summary"),
-        body: `<p class="hint">${this._t("support_hint")}</p>
-        <button class="btn" data-act="support-export" data-f="support-export"${this._exporting ? " disabled" : ""}>${ICONS.download}<span>${this._t(this._exporting ? "support_busy" : "support_export")}</span></button>
-        ${this._exportError ? `<p class="hint warn-text">${this._t("support_failed")}: ${esc(this._exportError)}</p>` : ""}
-        <p class="hint">${this._t("support_also")}</p>`,
-      },
     };
     return sections;
   }
@@ -14472,10 +14520,13 @@ class EvPlannerPanel extends HTMLElement {
 
   _onInput(ev) {
     const el = ev.target;
-    if (el.id === "help-text") {
+    if (el.id === "help-text" || el.id === "help-name") {
       // A new line makes a new package: the one made is for the line it was made with.
       const h = (this._help = this._help || {});
-      h.message = el.value;
+      if (el.id === "help-name") {
+        h.name = el.value;
+        this._write("evp-help-name", el.value.trim());
+      } else h.message = el.value;
       if (h.result) { h.result = null; this._render(); }
       return;
     }
@@ -15634,8 +15685,10 @@ Object.assign(EvPlannerPanel.prototype, {
     const cars = homeCars.slice(0, 2).map((v, n) => {
       const i = this._cars.indexOf(v);
       const ahead = [];
-      const week = this._state.settings?.insight_use ? this._weekCharges(v) : [];
-      if (week.length) for (const c of week) ahead.push({ a: H(iso(c.start)), b: H(iso(c.end)), cost: c.cost, kwh: c.kwh, level: isNum(c.level) ? Number(c.level) : isNum(c.soc) ? Number(c.soc) : null });
+      // On Pause or off the car charges nothing until it is set back to Smart (2.5.0b90): no planned charge is drawn.
+      const held = v.mode === "pause" || v.mode === "off";
+      const week = this._state.settings?.insight_use && !held ? this._weekCharges(v) : [];
+      if (held) { /* nothing ahead */ } else if (week.length) for (const c of week) ahead.push({ a: H(iso(c.start)), b: H(iso(c.end)), cost: c.cost, kwh: c.kwh, level: isNum(c.level) ? Number(c.level) : isNum(c.soc) ? Number(c.soc) : null });
       else {
         const plan = this._livePlan(v);
         if (plan && hasSegments(plan)) plan.segments.forEach((g, k) => ahead.push({ a: H(iso(g.start)), b: H(iso(g.end)), level: k === plan.segments.length - 1 && isNum(plan.end_soc) ? Number(plan.end_soc) : null, kwh: k === 0 ? plan.energy : 0, cost: k === 0 ? plan.cost : 0 }));
@@ -16905,10 +16958,18 @@ Object.assign(EvPlannerPanel.prototype, {
     const model = this._batteryModel();
     const mode = v.mode;
     const target = model ? Math.round(model.limit) : Math.round(Number(v.target) || 80);
-    const when = shown.deadline ? `${this._xDayShort(shown.deadline).toLowerCase()} ${this._t("x_at")} ${this._time(shown.deadline)}` : this._t("x_no_departure");
+    // While Insight steers: the household's own departure, and the week plan's charges up to it (2.5.0b90).
+    const goal = !shown.preview && this._steered(v) ? this._goal(v) : null;
+    const at = goal?.at || shown.deadline;
+    const when = at ? `${this._xDayShort(at).toLowerCase()} ${this._t("x_at")} ${this._time(at)}` : this._t("x_no_departure");
     const plan = shown.plan;
+    const ahead = goal ? this._weekCharges(v).filter((c) => ZD(c.end).getTime() > znow() && ZD(c.start).getTime() < ZD(goal.at).getTime()) : [];
     const line = mode === "pause"
       ? this._t("x_paused_line")
+      : goal
+        ? ahead.length
+          ? `${this._pct(target)} · ${this._t("x_charges", { when: this._whenSpan({ start: ahead[0].start, end: ahead.at(-1).end }) })}`
+          : `${this._pct(target)} · ${this._t("x_no_charge")}`
       : plan && hasSegments(plan)
         ? `${this._pct(plan.end_soc ?? target)} · ${this._t("x_charges", { when: this._whenSpan({ start: plan.segments[0].start, end: plan.segments.at(-1).end }) })}`
         : `${this._pct(target)} · ${this._t("x_no_charge")}`;
@@ -17241,7 +17302,8 @@ Object.assign(EvPlannerPanel.prototype, {
     const q = this._quick;
     if (isNum(q.to[v.id])) return Number(q.to[v.id]);
     if (v.mode === "charge_now" && isNum(v.settings?.now_target)) return Number(v.settings.now_target);
-    return Math.round((Number(v.target) || 80) / 5) * 5;
+    // The next departure's target, as the car's page shows it (2.5.0b90; it was rounded to 5 and a stay's stop).
+    return Math.round(this._goal(v)?.pct ?? (Number(v.target) || 80));
   },
 
   _xQuickHtml() {
@@ -17277,7 +17339,7 @@ Object.assign(EvPlannerPanel.prototype, {
         const to = clamp(this._xQuickTo(v), 20, 100);
         const on = v.mode === "charge_now";
         return `<div class="x-qs"><div class="x-row"><span class="x-key"><i style="background:${this._carColor(i)}"></i>${esc(`${v.name.split(" ")[0]} · ${this._pct(soc)}`)}</span><b class="x-num x-qtag${on ? " on" : ""}">${esc(this._t("q_to", { pct: `${to} %` }))}</b></div>
-          <div class="x-qbar" style="--soc:${soc}%;--to:${to}%;--car:${this._carColor(i)}"><div class="x-qin"><i class="soc"></i><i class="add"></i></div><i class="knob"></i><input type="range" min="20" max="100" step="5" value="${to}" data-q="to" data-id="${esc(v.id)}" aria-label="${esc(this._t("x_now_to", { car: v.name }))}"><i class="nub"></i></div></div>`;
+          <div class="x-qbar" style="--soc:${soc}%;--to:${to}%;--car:${this._carColor(i)}"><div class="x-qin"><i class="soc"></i><i class="add"></i></div><i class="knob"></i><input type="range" min="20" max="100" step="1" value="${to}" data-q="to" data-id="${esc(v.id)}" aria-label="${esc(this._t("x_now_to", { car: v.name }))}"><i class="nub"></i></div></div>`;
       }).join("");
       const preset = q.preset || "";
       const opt = (key, label) => `<button data-q="preset" data-p="${key}" class="${preset === key ? "on" : ""}" aria-pressed="${preset === key}">${esc(label)}</button>`;
@@ -17489,7 +17551,7 @@ Object.assign(EvPlannerPanel.prototype, {
         q.preset = el.dataset.p;
         for (const v of cars) {
           const kw = Number(v.power) || 11, cap = Number(v.capacity) || 60;
-          q.to[v.id] = el.dataset.p === "full" ? 100 : el.dataset.p === "hour" ? clamp(Math.round(((Number(v.soc) || 0) + (kw / cap) * 100) / 5) * 5, 20, 100) : clamp(Math.round((Number(v.target) || 80) / 5) * 5, 20, 100);
+          q.to[v.id] = el.dataset.p === "full" ? 100 : el.dataset.p === "hour" ? clamp(Math.round(((Number(v.soc) || 0) + (kw / cap) * 100) / 5) * 5, 20, 100) : clamp(Math.round(this._goal(v)?.pct ?? (Number(v.target) || 80)), 20, 100);
         }
         break;
       case "toggle-now": {
@@ -19467,7 +19529,8 @@ const THEME_STYLE = `
 .hp-gh { display: inline-block; margin-top: 2px; }
 .hp-code { display: flex; align-items: baseline; gap: 8px; margin: 12px 0 4px; }
 .hp-code b { font-size: 22px; letter-spacing: .08em; font-variant-numeric: tabular-nums; }
-.hp-acts { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+.hp-acts { display: flex; flex-direction: column; align-items: stretch; gap: 8px; margin: 8px 0; }
+.hp-acts .btn { justify-content: center; }
 .hp-pre { max-height: 320px; overflow: auto; font-size: 11px; line-height: 1.35; padding: 10px; border-radius: 10px; background: var(--x-well, rgba(127,127,127,.12)); white-space: pre-wrap; word-break: break-word; }
 
 /* 2.5.0b68: on a phone the sub-menus (Learning's pages, a car's Nu / Regler / Historik) are a small dock of their own,
@@ -19718,10 +19781,10 @@ const NEXT_STYLE = `
 /* A PC: the pages in a rail at the left, the brand at its top; the tops lose their pills. */
 @media (min-width: 1100px) {
   :host([look="evp"]) .app > .content { padding-left: 252px; box-sizing: border-box; }
-  :host([look="evp"]) .app::before { content: ""; position: fixed; left: 0; top: 0; bottom: 0; width: 252px; z-index: 0; background: var(--n-rail); border-right: 1px solid var(--n-hair); }
+  :host([look="evp"]) .app::before { content: ""; position: fixed; left: var(--evp-left, 0px); top: var(--evp-top, 0px); bottom: 0; width: 252px; z-index: 0; background: var(--n-rail); border-right: 1px solid var(--n-hair); }
   :host([look="evp"]) .x-top .x-tabs { position: static !important; padding: 0 !important; margin: 0 !important; height: 0 !important; }
   :host([look="evp"]) .x-tabs nav.tabs.docked {
-    position: fixed !important; left: 0; top: 0; bottom: 0; width: 252px; z-index: 30; box-sizing: border-box;
+    position: fixed !important; left: var(--evp-left, 0px); top: var(--evp-top, 0px); bottom: 0; width: 252px; z-index: 30; box-sizing: border-box;
     display: flex; flex-direction: column; gap: 4px; overflow: visible; padding: 104px 16px 24px !important;
   }
   :host([look="evp"]) .x-tabs nav.tabs.docked button,
@@ -19738,7 +19801,7 @@ const NEXT_STYLE = `
   }
   :host([look="evp"]) .x-tabs nav.tabs.docked button.on .xi { color: var(--n-amber); filter: drop-shadow(0 0 8px var(--n-glow)); }
   :host([look="evp"]) .x-tabs nav.tabs.docked button[data-tab="more"] { margin-top: auto; }
-  :host([look="evp"]) .x-top .x-dock .bar .brand { position: fixed; left: 30px; top: 32px; z-index: 31; color: var(--x-ink); }
+  :host([look="evp"]) .x-top .x-dock .bar .brand { position: fixed; left: calc(var(--evp-left, 0px) + 30px); top: calc(var(--evp-top, 0px) + 32px); z-index: 31; color: var(--x-ink); }
   :host([look="evp"]) .x-top .x-dock .bar .brand span { font-size: 21px !important; opacity: 1 !important; }
   :host([look="evp"]) .x-top .x-dock .bar .brand .x-mark { width: 34px !important; height: 34px !important; }
   /* Forside: tonight and the departures side by side, the cars and the house beneath. */
@@ -19874,7 +19937,7 @@ const NEXT_STYLE = `
   :host([look="evp"]) .x-home { grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; }
   :host([look="evp"]) .x-home > .x-scene-card { grid-column: span 2; grid-row: span 2; }
   /* The quick button lives in the rail, beside Mere. */
-  :host([look="evp"]) .app > .qfab { left: 184px; right: auto; bottom: 22px; width: 52px; height: 52px; border-radius: 17px; z-index: 32; box-shadow: 0 0 0 5px color-mix(in oklab, var(--n-amber) 12%, transparent), 0 10px 24px -8px var(--n-glow), inset 0 1px 0 rgba(255, 255, 255, .55); }
+  :host([look="evp"]) .app > .qfab { left: calc(var(--evp-left, 0px) + 184px); right: auto; bottom: 22px; width: 52px; height: 52px; border-radius: 17px; z-index: 32; box-shadow: 0 0 0 5px color-mix(in oklab, var(--n-amber) 12%, transparent), 0 10px 24px -8px var(--n-glow), inset 0 1px 0 rgba(255, 255, 255, .55); }
   :host([look="evp"]) .app > .qfab .xi { width: 24px; height: 24px; }
   :host([look="evp"]) .x-tabs nav.tabs.docked button[data-tab="more"] { width: 156px; }
 }
@@ -19934,7 +19997,13 @@ const X_STYLE = `
 
 /* Home Assistant lets the panel handle the safe areas (2.5.0b49): the top runs up under the phone's status
    bar, as in Hverdagsro, and the tab bar floats over the home indicator. */
-:host(ev-planner-panel[safe]:not([app]):not([embed])) { --evp-safe-top: env(safe-area-inset-top, 0px); --evp-safe-bottom: env(safe-area-inset-bottom, 0px); height: 100dvh !important; }
+/* The Android app (GitHub #40): the system's bar at the bottom is told by Home Assistant's own inset variables, not
+   always by env() in its web view; the larger of them keeps the tab bar above it. */
+:host(ev-planner-panel[safe]:not([app]):not([embed])) {
+  --evp-safe-top: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px), var(--app-safe-area-inset-top, 0px));
+  --evp-safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px), var(--app-safe-area-inset-bottom, 0px));
+  height: 100dvh !important;
+}
 
 /* ---------- the shell: the content scrolls, every page brings its own top */
 .content { padding: 0 0 calc(110px + var(--evp-safe-bottom)); }

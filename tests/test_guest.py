@@ -333,6 +333,14 @@ async def test_guest_lookup(hass: HomeAssistant, guest_household: MockConfigEntr
     assert household.guest.results["car_brand"] == "Kia"
     assert household.guest.inputs["battery_capacity"] == 77.4
     assert _state(hass, "sensor.guest_car_car").state == "Kia EV6"
+    # What the lookup found, for automations (GitHub #42): never the VIN.
+    attributes = _state(hass, "sensor.guest_car_car").attributes
+    assert attributes["variant"] == "GT"
+    assert attributes["fuel_type"] == "El"
+    assert attributes["model_year"] == 2024
+    assert attributes["match_score"] == 92
+    assert attributes["battery_source"] == "data"
+    assert "vin" not in attributes
 
     with (
         patch(

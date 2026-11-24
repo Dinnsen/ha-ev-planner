@@ -2349,3 +2349,99 @@ test("a Fast day the plan cannot reach says so", async () => {
     assert.match(text, /planen når kun ≈37 %/, "the wish and what the plan gets");
   });
 });
+
+test("on a PC in Home Assistant the pages' rail lies beside its sidebar, not under it (2.5.0b90)", async () => {
+  await withPanel("two-cars", { size: { width: 1920, height: 1000 } }, async ({ page }) => {
+    // Home Assistant's own sidebar: fixed at the left, the panel's box beside it.
+    await page.evaluate(() => {
+      const side = document.createElement("div");
+      side.style.cssText = "position:fixed;left:0;top:0;bottom:0;width:256px;z-index:6;background:#1c1c1e";
+      document.body.appendChild(side);
+      const p = window.harness.panel;
+      p.parentNode.style.paddingLeft = "256px";
+      p.parentNode.style.boxSizing = "border-box";
+      p._tab = "settings";
+      p._render();
+    });
+    await page.waitForTimeout(400);
+    const box = await page.evaluate(() => {
+      const r = window.harness.panel.shadowRoot;
+      const nav = r.querySelector("nav.tabs").getBoundingClientRect();
+      const brand = r.querySelector(".bar .brand")?.getBoundingClientRect();
+      return { nav: Math.round(nav.left), brand: brand ? Math.round(brand.left) : null, buttons: r.querySelectorAll("nav.tabs button").length };
+    });
+    assert.equal(box.nav, 256, "the rail begins where the panel begins");
+    assert.ok(box.brand >= 256, "the brand is beside the sidebar");
+    assert.ok(box.buttons >= 4);
+  });
+});
+
+test("opened without a page in the address, the panel shows Forside, not a remembered Settings (2.5.0b90)", async () => {
+  const state = fixture("two-cars");
+  const opened = await openPage(browser, server.url, { now: state.now });
+  try {
+    const tab = await opened.page.evaluate(async (s) => {
+      const h = window.harness;
+      await h.mountPanel(s, { lang: "en" });
+      h.panel.remove();
+      localStorage.setItem("ev-planner-tab", "settings");
+      const panel = document.createElement("ev-planner-panel");
+      panel.panel = { config: { static_url: "/frontend", app_url: "/ev_planner_app", version: "test" } };
+      panel.route = { prefix: "/ev-planner", path: "" };
+      panel.hass = h.makeHass(s, { lang: "en" });
+      document.body.appendChild(panel);
+      h.panel = panel;
+      return panel._tab;
+    }, state);
+    assert.equal(tab, "front");
+  } finally {
+    await opened.context.close();
+  }
+});
+
+test("Hjælp og log is one place: a log package to send or save, with a name if one likes (2.5.0b90)", async () => {
+  const state = fixture("two-cars");
+  state.config = { ...state.config, help_send: true };
+  await withPanel(state, { size: PHONE, lang: "da" }, async ({ page, tap, read, calls, waitForCall }) => {
+    await page.evaluate(() => window.harness.panel._xSetOpen("help"));
+    await page.waitForFunction(() => window.harness.panel.shadowRoot.querySelector("#help-name"));
+    assert.match(await read('[data-act="help-make"]'), /Lav logpakke/);
+    await page.evaluate(() => {
+      const r = window.harness.panel.shadowRoot;
+      for (const [id, value] of [["help-text", "Lader ikke"], ["help-name", "Frank"]]) {
+        const el = r.querySelector(`#${id}`);
+        el.value = value;
+        el.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
+      }
+    });
+    await tap('[data-act="help-make"]');
+    await waitForCall("help_bundle");
+    assert.equal((await calls("help_bundle"))[0].message, "Lader ikke\n\n— Frank");
+    await page.waitForFunction(() => window.harness.panel.shadowRoot.querySelector('[data-act="help-send"]'));
+    assert.match(await read('[data-act="help-send"]'), /Send logpakke til udvikleren/);
+    assert.match(await read('[data-act="help-share"]'), /Gem logpakke som fil/);
+    // The big support file only with the full log ticked.
+    assert.equal(await page.evaluate(() => !!window.harness.panel.shadowRoot.querySelector('[data-act="support-export"]')), false);
+    // One tile in Settings, not two.
+    const tiles = await page.evaluate(() => Object.keys(window.harness.panel._settingsSections?.() || {}));
+    assert.ok(!tiles.includes("support"));
+  });
+});
+
+test("on Pause the clock does not say it charges now, and the quick menu offers the departure's target (2.5.0b90)", async () => {
+  const state = fixture("two-cars");
+  const car = state.vehicles[0];
+  car.mode = "pause";
+  car.charging = false;
+  await withPanel(state, { size: PHONE, lang: "da" }, async ({ page }) => {
+    await page.evaluate((id) => { const p = window.harness.panel; p._tab = "cars"; p._carId = id; p._render(); }, car.id);
+    await page.waitForTimeout(600);
+    const text = await page.evaluate(() => {
+      const host = window.harness.panel.shadowRoot.querySelector("ev-planner-wheel");
+      return host?.shadowRoot?.textContent || "";
+    });
+    assert.doesNotMatch(text, /lader nu/);
+    const to = await page.evaluate((id) => { const p = window.harness.panel; p._quick = { to: {} }; return p._xQuickTo(p._cars.find((v) => v.id === id)); }, car.id);
+    assert.equal(to, Math.round(car.target));
+  });
+});

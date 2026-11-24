@@ -381,6 +381,19 @@ class GuestSensor(GuestEntity, SensorEntity):
                 "raw_two_days": guest.results.get("raw_two_days", []),
                 "license_plate_looked_up": guest.results.get("last_lookup"),
             }
+        if key == "guest_car":
+            # What the number plate lookup found (2.5.0b90, GitHub #42): an automation can tell an EV from a car
+            # that is not one, a misread plate from a good match, and a looked-up battery from an estimated one.
+            # Never the VIN or the plate.
+            results = guest.results
+            return {
+                "variant": results.get("car_variant"),
+                "fuel_type": results.get("fuel_type"),
+                "model_year": results.get("model_year"),
+                "match_score": results.get("match_score"),
+                "battery_source": results.get("battery_from"),
+                "looked_up": results.get("last_lookup"),
+            }
         if key == "guest_charger_control":
             release = guest.release_info()
             charger = guest.charger

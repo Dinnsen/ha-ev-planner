@@ -908,7 +908,9 @@ class EvPlannerWheel extends HTMLElement {
   _price(p) { return p == null ? "–" : this.m.money(p); }
   _short(c) { return String(c.name).split(" ")[0]; }
 
-  _charging(c, h) { return c.charges.some((x) => h >= x.a && h < x.b) || (c.charging && h < this.st.T + .25 && h >= this.st.T - .01); }
+  /* Charging at hour h: now, only when it really does (2.5.0b90: a planned hour on Pause, or with the charger off, is
+     not "lader nu"); later, when a charge is planned then. */
+  _charging(c, h) { const now = h < this.st.T + .25 && h >= this.st.T - .01; return now ? !!c.charging : c.charges.some((x) => h >= x.a && h < x.b); }
   _home(c, h) { return this._charging(c, h) || (c.here && h < c.leave); }
   _plugged(c, h) { return this._charging(c, h) || (c.plugged && c.here && h < c.leave && h < this.st.T + 18); }
   _level(c, h) { const P = c.pts; if (h <= P[0][0]) return P[0][1]; for (let i = 0; i < P.length - 1; i++) if (h >= P[i][0] && h <= P[i + 1][0]) return lerp(P[i][1], P[i + 1][1], (h - P[i][0]) / (P[i + 1][0] - P[i][0] || 1)); return P[P.length - 1][1]; }
@@ -995,9 +997,9 @@ class EvPlannerWheel extends HTMLElement {
   _away(c, kind) { return c.place ? this._t(`${kind}_at`, { place: c.place }) : this._t(`${kind}_out`); }
   _next(c, V, short = false) {
     if (!this._home(c, V)) return this._away(c, "st");
-    const now = c.charges.find((x) => x.a <= V && x.b > V);
+    const now = c.charging ? c.charges.find((x) => x.a <= V && x.b > V) : null;
     if (now) return this._t("n_charging", { pct: Number.isFinite(now.level) ? this._pct(now.level) : "–", t: this._tt(now.b) });
-    const next = c.charges.find((x) => x.a > V && x.a < V + 24);
+    const next = c.charges.find((x) => x.b > V && x.a < V + 24);
     if (next) return this._t(Number.isFinite(next.level) ? "n_charges" : "n_charges_plain", { span: this._span(next.a, next.b), pct: Number.isFinite(next.level) ? this._pct(next.level) : "" });
     const d = c.deps.find((x) => x.h > V);
     if (d && short) return this._t("n_ready_plain", { when: this._when(d.h) });

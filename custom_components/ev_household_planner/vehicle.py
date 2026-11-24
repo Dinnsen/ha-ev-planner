@@ -882,6 +882,14 @@ class Vehicle:
         """Plan in one period: the setting, or a car that does not charge again after a pause."""
         return self.continuous or self.learned.resumes is False
 
+    def own_deadline(self, now: datetime) -> datetime | None:
+        """The household's own next ready-by time, without the week plan's: what "Næste afgang" shows (2.5.0b90)."""
+        week, self.week_deadline = self.week_deadline, None
+        try:
+            return self.next_deadline(now)
+        finally:
+            self.week_deadline = week
+
     def next_deadline(self, now: datetime) -> datetime | None:
         """The ready-by time: a one-off trip (a preset) before the week plan; a calendar trip before both."""
         trip = self.trip
