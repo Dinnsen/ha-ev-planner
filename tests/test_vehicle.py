@@ -335,13 +335,20 @@ def test_a_charge_teaches_the_car_once_it_rose_enough() -> None:
     assert vehicle.learned.power == pytest.approx(9.6)
     assert vehicle.meter.rise == 0
 
+    # Unplugged after a charge of 12 points (from the 50s to 80 %, Frank's Elroq): its speed is learned too (2.5.0b93).
+    for minute in range(1, 46):
+        vehicle.meter.tick(60, True, 9.6)
+        if minute % 5 == 0:
+            vehicle.meter.reading(60 + 17 * minute / 60)
+    assert vehicle.finish_measurement(unplugged=True) is True
+    assert vehicle.learned.speed_count == 2
     # Unplugged after a short charge: the power is learned, the speed is not.
-    for minute in range(1, 31):
+    for minute in range(1, 21):
         vehicle.meter.tick(60, True, 10.0)
         if minute % 5 == 0:
             vehicle.meter.reading(60 + 17 * minute / 60)
     assert vehicle.finish_measurement(unplugged=True) is True
-    assert vehicle.learned.speed_count == 1 and vehicle.learned.power_count == 2
+    assert vehicle.learned.speed_count == 2 and vehicle.learned.power_count == 3
     assert vehicle.finish_measurement(unplugged=True) is False
 
 
@@ -642,11 +649,13 @@ def test_a_learned_speed_is_never_faster_than_the_charger() -> None:
     """GitHub #39 (2.5.0b93): 17.4 %/h of 80 kWh on an 11 kW charger planned 56 kWh in 4 h 15 min."""
     vehicle = make()
     vehicle.config["battery_capacity"] = 80.0
-    vehicle.learned.speed = 17.4
+    vehicle.learned.speed = 11.1
     vehicle.learned.curve = {"0-50": 17.4, "50-80": 12.0}
-    speed, source = vehicle.charge_speed(11.0)
-    assert source == "learned" and speed == pytest.approx(11.0 / 80 * 100)
-    assert dict(((low, high), s) for low, high, s in vehicle.speeds(11.0)) == {
-        (0.0, 50.0): pytest.approx(13.75),
+    assert vehicle.charge_speed(11.0) == (11.1, "learned")
+    assert {(low, high): s for low, high, s in vehicle.speeds(11.0)} == {
+        (0.0, 50.0): pytest.approx(11.0 / 80 * 100 * 1.15),
         (50.0, 80.0): 12.0,
     }
+    # A speed that no charger of 11 kW could give is planned at the most it could, with room for a smaller battery.
+    vehicle.learned.speed = 40.0
+    assert vehicle.charge_speed(11.0)[0] == pytest.approx(11.0 / 80 * 100 * 1.25)

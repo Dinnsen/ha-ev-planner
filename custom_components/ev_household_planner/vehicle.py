@@ -191,6 +191,10 @@ def elapsed(later: datetime, earlier: datetime) -> timedelta:
 
 
 @dataclass(slots=True)
+# A battery may be a bit smaller than set, and a band a bit faster than the whole charge (2.5.0b93, GitHub #39).
+SPEED_ROOM = 1.25
+BAND_ROOM = 1.15
+
 class Period:
     """A stretch of charging inside a session; ``end`` is None while it charges."""
 
@@ -536,17 +540,20 @@ class Vehicle:
             return min(speed, top), SOURCE_IMPORTED
         return estimated_speed(self.capacity, power * CHARGE_EFFICIENCY), SOURCE_ESTIMATED
 
-    def most_speed(self, power: float) -> float:
-        """The fastest the charger can fill the battery (% per hour): all its power, nothing lost on the way.
-
-        A learned speed above it is a reading gone wrong, or a band learned at another charger (GitHub #39: 17.4 %/h
-        of 80 kWh on 11 kW, a plan of 4 h 15 min for 56 kWh; 2.5.0b93).
-        """
+    def full_speed(self, power: float) -> float:
+        """What all of the charger's power fills of the battery as it is set (% per hour), nothing lost."""
         return power / self.capacity * 100 if self.capacity and power > 0 else float("inf")
 
+    def most_speed(self, power: float) -> float:
+        """The fastest a car is planned to charge (% per hour): the charger's power, with room for a battery that
+        is a bit smaller than set (2.5.0b93). A speed above it is a reading gone wrong."""
+        return self.full_speed(power) * SPEED_ROOM
+
     def speeds(self, power: float) -> tuple[tuple[float, float, float], ...]:
-        """The learned bands as (from %, to %, speed), each no faster than the charger can give (GitHub #39)."""
-        top = self.most_speed(power)
+        """The learned bands as (from %, to %, speed), none much faster than the car charges, nor than the charger
+        gives (GitHub #39: a band of 17.4 %/h for a car that charges 11.1 %/h on 11 kW of 80 kWh planned 56 kWh in
+        4 h 15 min; 2.5.0b93)."""
+        top = max(self.charge_speed(power)[0], self.full_speed(power)) * BAND_ROOM
         return tuple((low, high, min(speed, top)) for low, high, speed in self.learned.speeds())
 
     def finish_measurement(self, *, unplugged: bool = False) -> bool:
@@ -559,7 +566,7 @@ class Vehicle:
         if self.meter.speed is None and not unplugged:
             return False
         learned_power = self.meter.power is not None and not self.meter.throttled
-        learned_speed = self.learned.add(self.meter)
+        learned_speed = self.learned.add(self.meter, ended=unplugged)
         self.meter = ChargeMeter()
         return learned_speed or learned_power
 

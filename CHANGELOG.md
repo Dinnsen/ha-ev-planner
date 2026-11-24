@@ -5,11 +5,11 @@ All notable changes to EV Planner. The version is the one in `custom_components/
 ## [2.5.0b93] - 2026-11-24
 
 ### Changed
-- **The charging speed is learned from 10 points** (was 30): a car that charges from the 50s to 80 % (Frank's Elroq) learns its own speed, as the bands already did from 5 points.
+- **The charging speed is learned from a charge of 10 points** once it has ended (30 before): a car that charges from the 50s to 80 % (Frank's Elroq) learns its own speed. While a charge goes on it is still followed from 30 points.
 - **Insight's hard day is held to how often it held lately** (with Insight): Insight tests itself on the car's last 30 days. When a level held less often than it says (the Tesla: 80 % held on 63 % of the days), the days are asked a higher one, found between the levels tested; never a lower one.
 
 ### Fixed
-- **A learned speed faster than the charger can give** (GitHub #39): 17.4 %/h of 80 kWh on an 11 kW charger planned 56 kWh in 4 h 15 min. A speed, and each band's, is never planned faster than the charger's power fills the battery.
+- **A learned speed faster than the charger can give** (GitHub #39): 17.4 %/h of 80 kWh on an 11 kW charger planned 56 kWh in 4 h 15 min. A band is never planned much faster than the car's own speed or the charger's power (15 % room), and no speed more than 25 % over what the charger's power fills of the battery as set.
 
 ## [2.5.0b92] - 2026-11-24
 

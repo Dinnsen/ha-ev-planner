@@ -31,7 +31,10 @@ from dataclasses import dataclass, field
 from typing import Any
 
 # A measurement counts from a rise of this many percentage points.
-MIN_RISE = 10.0
+MIN_RISE = 30.0
+# A charge that has ended teaches its speed from a rise of this many points (2.5.0b93): a car charged from the 50s
+# to 80 % learns too. While it charges, the speed is still followed from ``MIN_RISE``.
+END_RISE = 10.0
 # The weight a new measurement gets against what was learned before.
 NEW_WEIGHT = 0.3
 # The charging power counts from this much charging time with readings (hours).
@@ -182,8 +185,12 @@ class ChargeMeter:
     @property
     def speed(self) -> float | None:
         """The measured speed (% per hour), once the level has risen ``MIN_RISE``."""
+        return self.speed_from(MIN_RISE)
+
+    def speed_from(self, least: float) -> float | None:
+        """The measured speed (% per hour), once the level has risen ``least``."""
         hours = (self.last_seconds - self.first_seconds) / 3600
-        if self.rise + 1e-9 < MIN_RISE or hours <= 0:
+        if self.rise + 1e-9 < least or hours <= 0:
             return None
         speed = self.rise / hours
         return speed if SPEED_RANGE[0] <= speed <= SPEED_RANGE[1] else None
@@ -249,12 +256,15 @@ class Learned:
     margin: int = 0
     on_time: int = 0
 
-    def add(self, meter: ChargeMeter) -> bool:
-        """Fold in a measurement; True when the speed was part of it. A turned-down charge teaches nothing."""
+    def add(self, meter: ChargeMeter, *, ended: bool = False) -> bool:
+        """Fold in a measurement; True when the speed was part of it. A turned-down charge teaches nothing.
+
+        ``ended``: the charge is over (the car unplugged): its speed counts from ``END_RISE``.
+        """
         learned_speed = False
         if meter.throttled:
             return False
-        if (speed := meter.speed) is not None:
+        if (speed := meter.speed_from(END_RISE if ended else MIN_RISE)) is not None:
             self.speed = blend(self.speed, speed)
             self.speed_count += 1
             learned_speed = True
