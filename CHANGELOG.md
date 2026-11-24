@@ -2,6 +2,11 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
+## [2.5.0b94] - 2026-11-24
+
+### Fixed (with Insight steering)
+- **A plan from before was charged on beside the week plan**: a car charging in a plan made before the week plan steered (or before a restart) kept that plan until its period ended, and the guard said "Planerne er uenige" (the Tesla, 22.14–03.29 against the week's 23–00 and 02–06). The week plan is the plan also while the car charges. A part of an hour ends when it is charged; it does not move on with the clock.
+
 ## [2.5.0b93] - 2026-11-24
 
 ### Changed

@@ -74,6 +74,7 @@ def lay_out(
     continuous: bool = False,
     latest: datetime | None = None,
     avoid: Sequence[tuple[datetime, datetime]] = (),
+    made: datetime | None = None,
 ) -> Layout:
     """Lay out ``parts`` ((hour's start, kWh into the battery)) from ``now``; ``soc`` is the battery now (kWh).
 
@@ -87,11 +88,17 @@ def lay_out(
     for start, kwh in sorted(parts):
         if kwh <= EPSILON or start + HOUR <= begin:
             continue
-        first = max(start, begin)
+        # The hour under way begins when the week plan was made (``made``), not at each new minute: a part of an
+        # hour ends when it is charged, it does not move on with the clock (2.5.0b94).
+        first = (
+            max(start, made.replace(second=0, microsecond=0))
+            if made is not None and made < begin
+            else max(start, begin)
+        )
         room = start + HOUR - first
         speed = max(rate(level), 0.1)
         length = min(_quarters(kwh / speed), room)
-        if length <= timedelta(0):
+        if length <= timedelta(0) or first + length <= begin:
             continue
         pieces.append((first, first + length))
         level += kwh

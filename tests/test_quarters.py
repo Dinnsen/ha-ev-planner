@@ -43,6 +43,16 @@ def test_a_part_hour_begins_at_its_start_and_a_started_hour_at_now() -> None:
     )
 
 
+def test_a_part_of_an_hour_does_not_move_on_with_the_clock() -> None:
+    """2.5.0b94: planned again each minute while it charges, a quarter's charge still ends after its quarter."""
+    parts = [(NIGHT + timedelta(hours=1), 2.0)]
+    made = NIGHT + timedelta(hours=1)
+    kw = {"soc": 10.0, "power": 9.6, "rate": lambda level: 9.6, "price_at": price, "made": made}
+    plan = lay_out(parts, NIGHT + timedelta(hours=1, minutes=10), **kw)
+    assert plan.segments == [(NIGHT + timedelta(hours=1), NIGHT + timedelta(hours=1, minutes=15))]
+    assert lay_out(parts, NIGHT + timedelta(hours=1, minutes=20), **kw).segments == []
+
+
 def test_one_period_when_the_car_is_set_to_it() -> None:
     """GitHub #33: "Sammenhængende" is one period, also when Insight steers."""
     parts = [(NIGHT + timedelta(hours=h), 9.6) for h in (2, 4)]

@@ -1518,6 +1518,7 @@ class Insight:
             continuous=vehicle.plan_continuous,
             latest=latest,
             avoid=[(span["start"], span["end"]) for span in self._others(vehicle, now)],
+            made=dt_util.parse_datetime(str(self.week.get("at"))) if self.week.get("at") else None,
         )
         if not laid.segments:
             raise PlanError(ERROR_LIMIT_NOT_ABOVE_SOC)

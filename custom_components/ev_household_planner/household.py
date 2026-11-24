@@ -2052,7 +2052,11 @@ class Household(DataUpdateCoordinator[None]):
             charging_in_plan = vehicle.decision.control == CONTROL_CHARGE or (
                 vehicle.plan_restored and vehicle.last_sent == CONTROL_CHARGE
             )
-            if force or not active or not charging_in_plan:
+            # Steered, the week plan is the plan also while the car charges (2.5.0b94): a plan from before it steered
+            # (or from before a restart) is not charged on beside it.
+            # (One period is kept while it charges: it is laid where it is cheapest, and is not moved under the car.)
+            steered = self.insight.steers(vehicle) and not vehicle.plan_continuous
+            if force or not active or not charging_in_plan or steered:
                 self.plan_one(vehicle, now, blocked, stable=not force)
             else:
                 # The plan is kept, but the ready-by time is read again: after a restart it is not known
