@@ -190,11 +190,12 @@ def elapsed(later: datetime, earlier: datetime) -> timedelta:
     return later.astimezone(UTC) - earlier.astimezone(UTC)
 
 
-@dataclass(slots=True)
 # A battery may be a bit smaller than set, and a band a bit faster than the whole charge (2.5.0b93, GitHub #39).
 SPEED_ROOM = 1.25
 BAND_ROOM = 1.15
 
+
+@dataclass(slots=True)
 class Period:
     """A stretch of charging inside a session; ``end`` is None while it charges."""
 
