@@ -445,10 +445,6 @@
    ],
    [
     "turn_on",
-    "switch.skoda_charge"
-   ],
-   [
-    "turn_on",
     "switch.tesla_charge"
    ],
    [

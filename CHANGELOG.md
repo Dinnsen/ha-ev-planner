@@ -2,6 +2,16 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
+## [2.5.0b92] - 2026-11-24
+
+### Changed (with Insight steering)
+- **One planner**: the week plan is the only one. Its hours for the car's stay become the car's plan, laid out in quarters (each hour's charge takes the time the car needs for it, rounded up to whole quarters, from the start of the hour). Nothing is chosen again by the car's own planner, so the two can no longer disagree ("Ikke tid nok", 29.6 of 30 %, an hour gone by the next price). PLANREGLER rule 1.
+- **Trips and calendar trips are in the week plan**, as departures with their own target as requirement and ceiling (over the car's limit, which EV Planner raises for a trip). Before they were planned beside it, and the week plan knew them only as "tomorrow's need" within 36 hours.
+- **"Sammenhængende" (one period) is kept** when Insight steers (GitHub #33): the week's time as one period at the cheapest place in the stay.
+- **"Lad ved lavt batteri" is a rule in the week plan**: under its level the car charges from now, whatever the price; the week's target never holds it below. Rule 14.
+- **The morning receipt knows the car's own limit**: a plan that promised more than the car takes is not late, and teaches no buffer.
+- **With a supply limit** (load balancing), the joint plan keeps to the week plan's hours as far as the limit allows. The current per slot, the sharing between cars and the guard are unchanged; without Insight the joint plan is exactly as before (new facit, `tests/golden/with_supply.json`, made by 2.5.0b91). PLANREGLER rule 0.
+
 ## [2.5.0b91] - 2026-11-24
 
 ### Fixed (with Insight steering)

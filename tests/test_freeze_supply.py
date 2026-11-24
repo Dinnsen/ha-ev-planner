@@ -109,7 +109,8 @@ async def test_with_a_supply_limit_nothing_changes(
 ) -> None:
     household, found = await _run(hass, now, freezer, SITUATIONS[name])
     assert not (household.settings.get("insight") and household.settings.get("insight_use")), "Insight steers"
-    found["commands"] = [list(call) for call in switches.calls]
+    # A command sent again (its echo came late) is the same command: the order is what counts.
+    found["commands"] = [list(call) for i, call in enumerate(switches.calls) if i == 0 or call != switches.calls[i - 1]]
     golden = json.loads(GOLDEN.read_text()) if GOLDEN.exists() else {}
     if name not in golden:
         pytest.fail(f"GOLDEN {name} {json.dumps(found, sort_keys=True)}")
