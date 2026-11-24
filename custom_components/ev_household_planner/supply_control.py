@@ -704,7 +704,7 @@ class SupplyControl:
             return None
         power = self.household.vehicle_power(vehicle)
         speed = vehicle.charge_speed(power)[0]
-        curve = vehicle.learned.speeds()
+        curve = vehicle.speeds(power)
 
         def grid_kwh(level: float) -> float:
             """Energy from the wall to ``level`` (0 when the car is there already)."""

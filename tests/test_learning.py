@@ -29,7 +29,7 @@ def test_a_rise_below_the_minimum_is_not_a_speed() -> None:
     meter = ChargeMeter()
     meter.reading(13)  # plugged in, not charging yet: left out
     assert meter.first_soc is None
-    charge(meter, 100, 13, 17)  # about 28 %
+    charge(meter, 30, 13, 17)  # about 8 %: under the 10 points a speed is learned from (2.5.0b93; 30 before)
     assert meter.rise < MIN_RISE
     assert meter.speed is None
 

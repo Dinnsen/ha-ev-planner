@@ -31,7 +31,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 # A measurement counts from a rise of this many percentage points.
-MIN_RISE = 30.0
+MIN_RISE = 10.0
 # The weight a new measurement gets against what was learned before.
 NEW_WEIGHT = 0.3
 # The charging power counts from this much charging time with readings (hours).

@@ -69,6 +69,7 @@ from .insight_model import (
     CarOutlook,
     back_home,
     backtest,
+    calibrated,
     choose,
     efficiency,
     fitted_styles,
@@ -288,6 +289,8 @@ class Insight:
         self.tonight: dict[str, Any] = {}
         # The careful steps fitted to the cars' own days, made again each day.
         self._styles: tuple[date | None, list[dict[str, Any]]] = (None, list(STYLES))
+        # How often each level held lately, per car, worked out once a day (2.5.0b93).
+        self._held: dict[str, tuple[date, list[dict[str, float]], int]] = {}
         # The week plan, for the screens and the cars' targets; made each hour and when a car comes or goes.
         self.week: dict[str, Any] = {}
         self._rhythm: tuple[date | None, list[list[float | None]]] = (None, [[None] * 24 for _ in range(7)])
@@ -1117,6 +1120,16 @@ class Insight:
             return sum(known) / len(known) * (1 + rules.ceiling_above / 100) if known else None
         return rules.ceiling
 
+    def _calibrated(self, vehicle_id: str, history: Sequence[tuple[date, float]], today: date, level: float) -> float:
+        """The level asked of the car's days, held to how often it held lately (once a day per car)."""
+        cache = self._held
+        kept = cache.get(vehicle_id)
+        if kept is None or kept[0] != today:
+            rows, held = backtest(history, today)
+            kept = (today, held, len(rows))
+            cache[vehicle_id] = kept
+        return calibrated(level, kept[1], kept[2])
+
     def _week_car(
         self, vehicle: Vehicle, now: datetime, style: Mapping[str, Any], hours: Sequence[Hour], day_of: Sequence[int]
     ) -> WeekCar | None:
@@ -1135,7 +1148,9 @@ class Insight:
         outlook = CarOutlook(vehicle.vehicle_id, soc / 100 * capacity, capacity, capacity, history, today)
         ripe = outlook.ripe
         span = max(day_of) + 2 if day_of else 8
-        hard = [outlook.need(day, style["level"]) for day in range(span)]
+        # As careful as chosen, held to what the car's own last days show (2.5.0b93).
+        level = self._calibrated(vehicle.vehicle_id, history, today, style["level"])
+        hard = [outlook.need(day, level) for day in range(span)]
         typical = [outlook.need(day, style["rest"]) for day in range(span)]
         # What the car has driven today already is not needed again: the rest of today's driving is
         # (PLANREGLER.md, rule 9; 2.5.0b84).
@@ -1225,7 +1240,7 @@ class Insight:
         """What an hour puts in the battery at a level (kWh): the car's own learned speed, band by band, as its own
         planner has it; never more than the charger gives (PLANREGLER.md, rule 11; 2.5.0b91)."""
         speed = vehicle.charge_speed(power)[0]
-        bands = vehicle.learned.speeds()
+        bands = vehicle.speeds(power)
 
         def rate(level: float) -> float:
             pct = level / capacity * 100 if capacity else 0.0

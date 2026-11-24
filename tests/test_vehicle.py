@@ -636,3 +636,17 @@ def test_charges_kept_away_before_are_taken_out_of_the_month() -> None:
     # Loaded again: taken out once only.
     vehicle.load(vehicle.to_store())
     assert vehicle.months[month] == {"energy": 30.0, "cost": 60.0, "sessions": 2.0}
+
+
+def test_a_learned_speed_is_never_faster_than_the_charger() -> None:
+    """GitHub #39 (2.5.0b93): 17.4 %/h of 80 kWh on an 11 kW charger planned 56 kWh in 4 h 15 min."""
+    vehicle = make()
+    vehicle.config["battery_capacity"] = 80.0
+    vehicle.learned.speed = 17.4
+    vehicle.learned.curve = {"0-50": 17.4, "50-80": 12.0}
+    speed, source = vehicle.charge_speed(11.0)
+    assert source == "learned" and speed == pytest.approx(11.0 / 80 * 100)
+    assert dict(((low, high), s) for low, high, s in vehicle.speeds(11.0)) == {
+        (0.0, 50.0): pytest.approx(13.75),
+        (50.0, 80.0): 12.0,
+    }

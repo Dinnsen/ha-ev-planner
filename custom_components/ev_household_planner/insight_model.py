@@ -16,6 +16,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
+from itertools import pairwise
 from math import erf, sqrt
 from statistics import pstdev
 from typing import Any
@@ -428,6 +429,32 @@ def backtest(
         for level in levels:
             hits[level] += actual <= (quantile(before, day.weekday(), level, day) or 0.0) + 0.05
     return rows, [{"said": level, "hit": round(hits[level] / len(rows), 3)} for level in levels] if rows else []
+
+
+# A correction counts from this many days tested.
+CALIBRATE_DAYS = 20
+CALIBRATE_TOP = 0.99
+
+
+def calibrated(level: float, held: Sequence[Mapping[str, float]], tested: int) -> float:
+    """The level to ask the car's days for, so a hard day holds as often as ``level`` promises (2.5.0b93).
+
+    ``held``: how often each level held over the last days, played as the day before had it (``backtest``). When a
+    level holds less often than it says (the Tesla: 80 % held on 63 % of the days), the days are asked a higher one,
+    found between the levels tested. Never a lower one: a level that holds more often than it says is kept.
+    """
+    if tested < CALIBRATE_DAYS or len(held) < 2:
+        return level
+    points = sorted((float(row["said"]), float(row["hit"])) for row in held)
+    for (s0, h0), (s1, h1) in pairwise(points):
+        if h0 <= level <= h1 and h1 > h0:
+            return max(level, min(CALIBRATE_TOP, s0 + (level - h0) * (s1 - s0) / (h1 - h0)))
+    (s0, h0), (s1, h1) = points[-2], points[-1]
+    if level > h1:
+        if h1 <= h0:
+            return max(level, CALIBRATE_TOP)
+        return max(level, min(CALIBRATE_TOP, s1 + (level - h1) * (s1 - s0) / (h1 - h0)))
+    return level
 
 
 # ----------------------------------------------------------------------

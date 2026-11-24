@@ -527,13 +527,27 @@ class Vehicle:
         charging power against the battery capacity, less 10 % lost on the
         way (the speeds a car shows have their losses in them already).
         """
+        top = self.most_speed(power)
         if (speed := self.meter.speed) is not None:
-            return speed, SOURCE_MEASURING
+            return min(speed, top), SOURCE_MEASURING
         if self.learned.speed is not None:
-            return self.learned.speed, SOURCE_LEARNED
+            return min(self.learned.speed, top), SOURCE_LEARNED
         if (speed := self.imported_speed) is not None:
-            return speed, SOURCE_IMPORTED
+            return min(speed, top), SOURCE_IMPORTED
         return estimated_speed(self.capacity, power * CHARGE_EFFICIENCY), SOURCE_ESTIMATED
+
+    def most_speed(self, power: float) -> float:
+        """The fastest the charger can fill the battery (% per hour): all its power, nothing lost on the way.
+
+        A learned speed above it is a reading gone wrong, or a band learned at another charger (GitHub #39: 17.4 %/h
+        of 80 kWh on 11 kW, a plan of 4 h 15 min for 56 kWh; 2.5.0b93).
+        """
+        return power / self.capacity * 100 if self.capacity and power > 0 else float("inf")
+
+    def speeds(self, power: float) -> tuple[tuple[float, float, float], ...]:
+        """The learned bands as (from %, to %, speed), each no faster than the charger can give (GitHub #39)."""
+        top = self.most_speed(power)
+        return tuple((low, high, min(speed, top)) for low, high, speed in self.learned.speeds())
 
     def finish_measurement(self, *, unplugged: bool = False) -> bool:
         """Learn from what the car has shown, once it is enough or the car is unplugged.

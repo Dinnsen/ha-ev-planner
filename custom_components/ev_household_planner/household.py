@@ -1702,7 +1702,7 @@ class Household(DataUpdateCoordinator[None]):
             power=(power := min(full_kw := self.vehicle_power(vehicle), held_kw or full_kw)),
             # Held below its full current for the house: done when it is done at that.
             speed=vehicle.charge_speed(full_kw)[0] * (power / full_kw if full_kw > 0 else 1.0),
-            curve=vehicle.learned.speeds(),
+            curve=vehicle.speeds(full_kw),
         )
         every = self.vehicle_prices(vehicle, now)
         known = [slot for slot in every if not slot.forecast]
