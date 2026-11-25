@@ -224,6 +224,8 @@ Per charger: `sensor.<charger>_charger_control` (what the charger should do, and
 
 - `ev_household_planner.set_mode` – set a car's mode (`vehicle`: the car's device, `mode`).
 - `ev_household_planner.recalculate` – plan every car again now.
+- `ev_household_planner.guest_lookup` with a `license_plate` looks that plate up and returns the result as response data (`brand`, `model`, `variant`, `model_year`, `fuel_type`, `fuel_type_text`, `battery_capacity`, `battery_source`, `match_score`, `source`), without writing anything to the guest car. Without it, the guest car's own plate is looked up and the guest car updated, as before.
+- `fuel_type`, in that response and as an attribute of the guest car sensor, is one of `electric`, `plug_in_hybrid`, `hybrid`, `petrol`, `diesel`, `other` (or empty when the registers say nothing), whichever register it came from. `fuel_type_text` is the register's own word. A car with both a fuel and electricity is `plug_in_hybrid` only when a register says plug-in; otherwise it is `hybrid`.
 - `ev_household_planner.guest_lookup`, `ev_household_planner.guest_plan`, `ev_household_planner.guest_charge_now`, `ev_household_planner.guest_stop`, `ev_household_planner.new_guest` – the guest car. *Charge now* charges right away to the target, whatever the price, and is saved in the history like a plan. *Stop* ends a charge that is running: the history gets what was charged, and the charger stays paused until the guest car is unplugged (without a plugged-in sensor: until the charge would have ended).
 
 ## Photos

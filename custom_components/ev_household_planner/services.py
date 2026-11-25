@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from homeassistant.core import HomeAssistant, ServiceCall, callback
+from homeassistant.core import HomeAssistant, ServiceCall, ServiceResponse, SupportsResponse, callback
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import config_validation as cv, device_registry as dr, service
 
@@ -27,6 +27,20 @@ from .household import EVPlannerConfigEntry, Household
 from .schema import vol
 
 ENTRY_SCHEMA = vol.Schema({vol.Optional(ATTR_CONFIG_ENTRY_ID): cv.string})
+LOOKUP_SCHEMA = ENTRY_SCHEMA.extend({vol.Optional("license_plate"): vol.All(cv.string, vol.Length(min=1, max=20))})
+# What a lookup answers with (GitHub #42). Never the VIN.
+LOOKUP_ANSWER = {
+    "brand": "car_brand",
+    "model": "car_model",
+    "variant": "car_variant",
+    "model_year": "model_year",
+    "fuel_type": "fuel_type",
+    "fuel_type_text": "fuel_type_text",
+    "battery_capacity": "car_battery_capacity",
+    "battery_source": "battery_from",
+    "match_score": "match_score",
+    "source": "last_source",
+}
 MODE_SCHEMA = vol.Schema({vol.Required(ATTR_VEHICLE): cv.string, vol.Required(ATTR_MODE): vol.In(MODES)})
 TRIP_SCHEMA = vol.Schema(
     {
@@ -85,8 +99,18 @@ async def _async_climate(call: ServiceCall) -> None:
     await household.async_climate(vehicle_id, call.data["on"], call.data.get("temperature"))
 
 
-async def _async_guest_lookup(call: ServiceCall) -> None:
-    await _household(call).guest.async_lookup()
+async def _async_guest_lookup(call: ServiceCall) -> ServiceResponse:
+    """Look the guest car up; with a ``license_plate``, look that plate up and write nothing to the guest car."""
+    guest = _household(call).guest
+    plate = call.data.get("license_plate")
+    if plate:
+        found = await guest.async_find(plate)
+    else:
+        await guest.async_lookup()
+        found = guest.results
+    if not call.return_response:
+        return None
+    return {name: found.get(key) for name, key in LOOKUP_ANSWER.items()}
 
 
 async def _async_guest_plan(call: ServiceCall) -> None:
@@ -111,7 +135,13 @@ def async_setup_services(hass: HomeAssistant) -> None:
     hass.services.async_register(DOMAIN, SERVICE_SET_MODE, _async_set_mode, schema=MODE_SCHEMA)
     hass.services.async_register(DOMAIN, SERVICE_SET_TRIP, _async_set_trip, schema=TRIP_SCHEMA)
     hass.services.async_register(DOMAIN, SERVICE_CLIMATE, _async_climate, schema=CLIMATE_SCHEMA)
-    hass.services.async_register(DOMAIN, SERVICE_GUEST_LOOKUP, _async_guest_lookup, schema=ENTRY_SCHEMA)
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_GUEST_LOOKUP,
+        _async_guest_lookup,
+        schema=LOOKUP_SCHEMA,
+        supports_response=SupportsResponse.OPTIONAL,
+    )
     hass.services.async_register(DOMAIN, SERVICE_GUEST_PLAN, _async_guest_plan, schema=ENTRY_SCHEMA)
     hass.services.async_register(DOMAIN, SERVICE_GUEST_CHARGE_NOW, _async_guest_charge_now, schema=ENTRY_SCHEMA)
     hass.services.async_register(DOMAIN, SERVICE_GUEST_STOP, _async_guest_stop, schema=ENTRY_SCHEMA)

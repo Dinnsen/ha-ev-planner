@@ -16,11 +16,14 @@ import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.ev_household_planner.api import (
+    FUEL_KINDS,
     BatteryLookupResult,
     PlateAuthError,
     PlateLookupFailed,
     VehicleLookupResult,
+    fuel_kind,
 )
+from custom_components.ev_household_planner.const import DOMAIN
 
 from .conftest import (
     CARPORT,
@@ -336,7 +339,9 @@ async def test_guest_lookup(hass: HomeAssistant, guest_household: MockConfigEntr
     # What the lookup found, for automations (GitHub #42): never the VIN.
     attributes = _state(hass, "sensor.guest_car_car").attributes
     assert attributes["variant"] == "GT"
-    assert attributes["fuel_type"] == "El"
+    # The same words whatever register said it; the register's own word beside it.
+    assert attributes["fuel_type"] == "electric"
+    assert attributes["fuel_type_text"] == "El"
     assert attributes["model_year"] == 2024
     assert attributes["match_score"] == 92
     assert attributes["battery_source"] == "data"
@@ -875,3 +880,53 @@ async def test_the_guest_waits_for_room_after_the_guard_like_a_car_of_the_househ
     hass.states.async_set(meter, "8", {"unit_of_measurement": "A"})
     await move(hass, freezer, dt_util.now() + timedelta(seconds=15))
     assert ("turn_on", CHARGER_SWITCH) in switches.calls
+
+
+def test_what_a_car_runs_on_in_the_same_words() -> None:
+    """GitHub #42 (2.5.0b95): the Danish register and NHTSA say it differently; an automation gets one set."""
+    assert fuel_kind("El") == "electric"
+    assert fuel_kind("Electric", None, "BEV (Battery Electric Vehicle)") == "electric"
+    assert fuel_kind("Benzin") == "petrol"
+    assert fuel_kind("Gasoline") == "petrol"
+    assert fuel_kind("Diesel") == "diesel"
+    assert fuel_kind("Gasoline", "Electric", "PHEV (Plug-in Hybrid)") == "plug_in_hybrid"
+    assert fuel_kind("Plug-in hybrid") == "plug_in_hybrid"
+    assert fuel_kind("Gasoline", "Electric", "Mild HEV (Hybrid Electric Vehicle)") == "hybrid"
+    assert fuel_kind("Benzin", "El") == "hybrid"
+    assert fuel_kind("Brint") == "other"
+    assert fuel_kind(None, "") is None
+    # What it gives is read the same way again (a stored value).
+    for kind in FUEL_KINDS:
+        assert fuel_kind(kind) == kind
+
+
+async def test_a_plate_is_looked_up_as_response_data_and_nothing_is_written(
+    hass: HomeAssistant, guest_household: MockConfigEntry
+) -> None:
+    """GitHub #42 (2.5.0b95): a plate from a camera is checked before anything goes to the guest car."""
+    guest = guest_household.runtime_data.guest
+    before = (dict(guest.results), dict(guest.inputs))
+    car = VehicleLookupResult(
+        plate="AB12345",
+        vin="VIN1",
+        brand="Kia",
+        model="EV6",
+        variant="GT",
+        model_year=2024,
+        fuel_type="El",
+        source="m",
+        raw={},
+    )
+    battery = BatteryLookupResult(battery_capacity=77.4, source="open", match_score=92, raw={})
+    module = "custom_components.ev_household_planner.guest"
+    with (
+        patch(f"{module}.async_lookup_vehicle", AsyncMock(return_value=car)),
+        patch(f"{module}.async_decode_vin_nhtsa", AsyncMock(return_value=None)),
+        patch(f"{module}.async_lookup_battery_open_ev_data", AsyncMock(return_value=battery)),
+    ):
+        answer = await hass.services.async_call(
+            DOMAIN, "guest_lookup", {"license_plate": "AB12345"}, blocking=True, return_response=True
+        )
+    assert answer["brand"] == "Kia" and answer["model"] == "EV6" and answer["fuel_type"] == "electric"
+    assert answer["battery_capacity"] and "vin" not in answer
+    assert (dict(guest.results), dict(guest.inputs)) == before

@@ -76,6 +76,9 @@ guest_lookup:
       selector:
         config_entry:
           integration: ev_household_planner
+    license_plate:
+      selector:
+        text:
 guest_plan:
   fields:
     config_entry_id:

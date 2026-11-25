@@ -2,6 +2,14 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
+## [2.5.0b95] - 2026-11-25
+
+### Added
+- **`guest_lookup` with a `license_plate`** (GitHub #42): looks that plate up and returns the result as response data, without writing anything to the guest car. Without the field it works as before.
+
+### Changed
+- **`fuel_type` is a fixed set** (GitHub #42): `electric`, `plug_in_hybrid`, `hybrid`, `petrol`, `diesel` or `other`, whichever register it came from (the Danish register says "El", NHTSA "Electric"). The register's own word is in `fuel_type_text`. Documented in the README.
+
 ## [2.5.0b94] - 2026-11-24
 
 ### Fixed (with Insight steering)

@@ -22,6 +22,7 @@ from homeassistant.util import dt as dt_util
 
 from . import departures
 from .api import (
+    NHTSA_FUEL_KEYS,
     PlateAuthError,
     PlateLookupFailed,
     VehicleLookupResult,
@@ -32,6 +33,7 @@ from .api import (
     battery_from_vin,
     clean_identifier,
     fits_drive,
+    fuel_kind,
     tesla_vin,
 )
 from .const import (
@@ -111,6 +113,7 @@ CAR_RESULTS = (
     "vin",
     "model_year",
     "fuel_type",
+    "fuel_type_text",
     "match_score",
     "last_source",
     "last_lookup",
@@ -377,7 +380,15 @@ class GuestSession:
 
     async def async_lookup(self) -> None:
         """Look up the guest car from its license plate (MotorAPI, NHTSA, Open EV Data)."""
-        plate = str(self.inputs.get(GUEST_PLATE) or "").strip()
+        found = await self.async_find(str(self.inputs.get(GUEST_PLATE) or ""))
+        self.results.update(found)
+        if found["car_battery_capacity"]:
+            self.inputs[GUEST_BATTERY] = found["car_battery_capacity"]
+        self._changed()
+
+    async def async_find(self, plate: str) -> dict[str, Any]:
+        """What a license plate's car is, without writing anything to the guest car (GitHub #42; 2.5.0b95)."""
+        plate = plate.strip()
         if not plate:
             self._fail(ERROR_LICENSE_PLATE_REQUIRED)
         api_key = self.household.motorapi_key
@@ -434,25 +445,25 @@ class GuestSession:
         if kept is not None:
             capacity, score, origin = kept, 100.0, "chosen"
         options = [] if origin == "vin" else options
-        self.results.update(
-            {
-                "car_brand": normalized.brand,
-                "car_model": normalized.model,
-                "car_variant": normalized.variant,
-                "car_battery_capacity": capacity,
-                "vin": normalized.vin,
-                "model_year": normalized.model_year,
-                "fuel_type": normalized.fuel_type,
-                "match_score": score,
-                "last_source": f"{normalized.source} + {source}",
-                "last_lookup": dt_util.now().isoformat(),
-                "battery_options": options if len(options) > 1 else [],
-                "battery_from": origin,
-            }
-        )
-        if capacity:
-            self.inputs[GUEST_BATTERY] = capacity
-        self._changed()
+        return {
+            "car_brand": normalized.brand,
+            "car_model": normalized.model,
+            "car_variant": normalized.variant,
+            "car_battery_capacity": capacity,
+            "vin": normalized.vin,
+            "model_year": normalized.model_year,
+            # One of api.FUEL_KINDS, whatever register said it; the register's own words beside it.
+            "fuel_type": fuel_kind(
+                motor.fuel_type,
+                *((decoded.raw.get(key) for key in NHTSA_FUEL_KEYS) if decoded is not None else ()),
+            ),
+            "fuel_type_text": normalized.fuel_type,
+            "match_score": score,
+            "last_source": f"{normalized.source} + {source}",
+            "last_lookup": dt_util.now().isoformat(),
+            "battery_options": options if len(options) > 1 else [],
+            "battery_from": origin,
+        }
 
     @staticmethod
     def _merge(primary: VehicleLookupResult, fallback: VehicleLookupResult | None) -> VehicleLookupResult:

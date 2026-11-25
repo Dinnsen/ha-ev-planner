@@ -55,6 +55,39 @@ class VehicleLookupResult:
     raw: dict[str, Any]
 
 
+# What a car runs on, the same words whatever register said it (GitHub #42; 2.5.0b95).
+NHTSA_FUEL_KEYS: tuple[str, ...] = ("FuelTypePrimary", "FuelTypeSecondary", "ElectrificationLevel")
+FUEL_KINDS: tuple[str, ...] = ("electric", "plug_in_hybrid", "hybrid", "petrol", "diesel", "other")
+_ELECTRIC = {"el", "electric", "elektrisk", "elektricitet", "electricity", "bev", "ev"}
+_PETROL = {"benzin", "petrol", "gasoline", "bensin", "benzine"}
+_DIESEL = {"diesel"}
+
+
+def fuel_kind(*texts: object) -> str | None:
+    """One of ``FUEL_KINDS`` from what the registers say (a fuel, a second fuel, an electrification level).
+
+    None when nothing is said. A car with both a fuel and electricity is a hybrid; it is a plug-in hybrid only when
+    a register says so ("plug-in", "PHEV"): a mild hybrid has both too.
+    """
+    said = " ".join(str(text) for text in texts if text).lower()
+    if not said.strip():
+        return None
+    words = set(re.findall(r"[a-zæøå]+", said))
+    if "phev" in words or "plug" in words or "plugin" in words or "pluginhybrid" in words:
+        return "plug_in_hybrid"
+    fuel = bool(words & (_PETROL | _DIESEL))
+    electric = bool(words & _ELECTRIC)
+    if "hybrid" in words or "hev" in words or "mhev" in words or (fuel and electric):
+        return "hybrid"
+    if electric:
+        return "electric"
+    if words & _DIESEL:
+        return "diesel"
+    if words & _PETROL:
+        return "petrol"
+    return "other"
+
+
 @dataclass(slots=True)
 class BatteryLookupResult:
     """Battery lookup result."""

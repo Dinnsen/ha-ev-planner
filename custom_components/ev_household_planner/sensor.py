@@ -14,6 +14,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.typing import StateType
 from homeassistant.util import dt as dt_util
 
+from .api import fuel_kind
 from .const import CONTROL_OPTIONS, GUEST_STATUS_OPTIONS, VEHICLE_STATUS_OPTIONS
 from .entity import ChargerEntity, GuestEntity, VehicleEntity
 from .guest import GuestSession, serialize_segments
@@ -388,7 +389,10 @@ class GuestSensor(GuestEntity, SensorEntity):
             results = guest.results
             return {
                 "variant": results.get("car_variant"),
-                "fuel_type": results.get("fuel_type"),
+                # One of electric, plug_in_hybrid, hybrid, petrol, diesel, other (a lookup from before 2.5.0b95 kept
+                # the register's own word: it is read the same way).
+                "fuel_type": fuel_kind(results.get("fuel_type")),
+                "fuel_type_text": results.get("fuel_type_text") or results.get("fuel_type"),
                 "model_year": results.get("model_year"),
                 "match_score": results.get("match_score"),
                 "battery_source": results.get("battery_from"),

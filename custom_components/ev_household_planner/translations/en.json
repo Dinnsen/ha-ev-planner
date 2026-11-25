@@ -1047,11 +1047,15 @@
     },
     "guest_lookup": {
       "name": "Look up guest car",
-      "description": "Look up the guest car from its license plate.",
+      "description": "Look up the guest car from its license plate, or any plate as response data.",
       "fields": {
         "config_entry_id": {
           "name": "Household",
           "description": "The EV Planner to use."
+        },
+        "license_plate": {
+          "name": "License plate",
+          "description": "A plate to look up without writing anything to the guest car; the result comes back as the action's response. Left out: the guest car's own plate is looked up and the guest car updated."
         }
       }
     },

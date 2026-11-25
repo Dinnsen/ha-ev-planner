@@ -1047,11 +1047,15 @@
     },
     "guest_lookup": {
       "name": "Slå gæstebil op",
-      "description": "Slå gæstebilen op ud fra nummerpladen.",
+      "description": "Slå gæstebilen op ud fra nummerpladen, eller en vilkårlig plade som svardata.",
       "fields": {
         "config_entry_id": {
           "name": "Husstand",
           "description": "Den EV Planner, der skal bruges."
+        },
+        "license_plate": {
+          "name": "Nummerplade",
+          "description": "En plade, der slås op uden at skrive noget til gæstebilen; resultatet kommer tilbage som handlingens svar. Udeladt: gæstebilens egen plade slås op, og gæstebilen opdateres."
         }
       }
     },
