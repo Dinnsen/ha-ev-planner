@@ -159,6 +159,8 @@ SPOT_WAIT_MAX = 600.0
 # The household's price over spot plus tariffs (VAT), when no day is known both ways.
 DEFAULT_FACTOR = 1.25
 
+# A week plan nothing has happened to is kept this long, not made again each hour (PLANREGLER.md, rule 6; 2.5.0b98).
+WEEK_KEPT_HOURS = 6
 OUTSIDE_WORDS = ("outside", "outdoor", "exterior", "ambient")
 ODOMETER_WORDS = ("odometer", "mileage")
 MISSING = (None, STATE_UNKNOWN, STATE_UNAVAILABLE, "")
@@ -295,6 +297,10 @@ class Insight:
         self.week: dict[str, Any] = {}
         self._rhythm: tuple[date | None, list[list[float | None]]] = (None, [[None] * 24 for _ in range(7)])
         self._seen: tuple[Any, ...] | None = None
+        # Rule 15 (2.5.0b98): the plan the cars charge on while a new one is made, and the cars whose own choice
+        # made it (their period under way is kept only when the choice was not about the stay it is for).
+        self._before: dict[str, Any] = {}
+        self._free: set[str] = set()
         # The week plan played over the last 90 days at every step, for «Have enough for»: made once a day.
         self._runs: tuple[date | None, list[dict[str, Any]]] = (None, [])
         self._running = False
@@ -445,9 +451,13 @@ class Insight:
                 vehicle.week_target = vehicle.week_deadline = None
             await self.household.async_recalculate()
 
-    async def async_week(self, now: datetime) -> None:
+    async def async_week(self, now: datetime, vehicle_id: str | None = None) -> None:
         """A car's own choices changed: the week plan again."""
-        await self._async_hold(now)
+        self._free = {vehicle_id} if vehicle_id else set()
+        try:
+            await self._async_hold(now)
+        finally:
+            self._free = set()
 
     async def async_start(self, now: datetime) -> None:
         """Started (or reloaded): the week plan before the first command, with the cars' hours at home read first.
@@ -478,7 +488,8 @@ class Insight:
                 self._prices(now)
                 self._prune(now)
                 await self._async_home_history(now)
-                await self._async_decide(now)
+                # Not a new week plan each hour: only when something has happened (rule 6; 2.5.0b98).
+                await self._async_decide(now, hourly=True)
                 await self._async_runs(now)
                 self._changed()
             elif self._minute(SET_INSIGHT_NOTIFY_AT, "19:30") == (local.hour, local.minute):
@@ -867,7 +878,9 @@ class Insight:
             shared.setdefault(vehicle.fixed_charger or f"own {vehicle.vehicle_id}", []).append(vehicle)
         return list(shared.values())
 
-    async def _async_decide(self, now: datetime, *, tell: bool = False, again: bool = False) -> None:
+    async def _async_decide(
+        self, now: datetime, *, tell: bool = False, again: bool = False, hourly: bool = False
+    ) -> None:
         """Tonight's expectation: kept in the ledger from the evening on, and not changed in the window.
 
         ``again``: the household changed how careful it is, so tonight is looked at again even in the window.
@@ -901,17 +914,26 @@ class Insight:
             self.tonight = entry
             if local.hour >= 12 or key in self.data["ledger"]:
                 self.data["ledger"][key] = entry
-        await self._async_hold(now)
+        if not hourly or self._due(now):
+            await self._async_hold(now)
         if tell and self.household.settings.get(SET_INSIGHT_NOTIFY):
             await self._async_tell(now)
 
     async def _async_hold(self, now: datetime) -> None:
         """The week plan, and its part for each car's stay handed on as a target and a time to be done by."""
+        self._before = self.week
         try:
             self.week = self.make_week(now)
+            # The car whose own choice this was: its period under way is kept too, when the stay it is for still
+            # has its departure and a target above the battery (rule 15).
+            kept = {vid for vid in self._free if self._same_stay(self._before, self.week, vid)}
+            if kept:
+                self._free = self._free - kept
+                self.week = self.make_week(now)
         except Exception:  # the week plan must never stop the charging
             _LOGGER.exception("The week plan could not be made")
             self.week = {}
+        self._before = {}
         use = bool(self.household.settings.get(SET_INSIGHT_USE)) and bool(self.week)
         changed = False
         for vehicle in self.household.vehicles.values():
@@ -926,6 +948,59 @@ class Insight:
                 )
         if changed:
             await self.household.async_recalculate()
+
+    def _due(self, now: datetime) -> bool:
+        """The hour has turned: is there a reason for a new week plan (PLANREGLER.md, rule 6; 2.5.0b98)?
+
+        New prices, no plan yet, or a plan six hours old. A car that moves, a choice that is changed and a departure
+        that has passed make their own.
+        """
+        made = dt_util.parse_datetime(str(self.week.get("at"))) if self.week.get("at") else None
+        if made is None or now - made >= timedelta(hours=WEEK_KEPT_HOURS):
+            return True
+        hours, _day_of = self.week_hours(now)
+        return self._known_to(hours) != self.week.get("known_to")
+
+    @staticmethod
+    def _known_to(hours: Sequence[Hour]) -> str | None:
+        known = [hour.start for hour in hours if hour.kind == "known"]
+        return max(known).isoformat() if known else None
+
+    def _same_stay(self, before: Mapping[str, Any], after: Mapping[str, Any], vehicle_id: str) -> bool:
+        old = (before.get("cars") or {}).get(vehicle_id) or {}
+        new = (after.get("cars") or {}).get(vehicle_id) or {}
+        vehicle = self.household.vehicles.get(vehicle_id)
+        soc = vehicle.current_soc if vehicle is not None else None
+        target = number(new.get("target"))
+        return bool(
+            old.get("deadline")
+            and new.get("deadline") == old.get("deadline")
+            and target is not None
+            and (soc is None or target > soc + 0.5)
+        )
+
+    def _held(self, vehicle: Vehicle, now: datetime, hours: Sequence[Hour]) -> tuple[float, ...]:
+        """A period under way (rule 15): what the plan the car charges on has left of it, hour by hour from now."""
+        old = (self._before.get("cars") or {}).get(vehicle.vehicle_id) or {}
+        soc, capacity, was = vehicle.current_soc, vehicle.capacity, number(old.get("soc"))
+        if vehicle.charging is not True or vehicle.vehicle_id in self._free or not hours:
+            return ()
+        if soc is None or not capacity or was is None:
+            return ()
+        parts = [
+            (moment, float(kwh))
+            for start, kwh in old.get("parts") or []
+            if (moment := dt_util.parse_datetime(str(start))) is not None and number(kwh)
+        ]
+        done = max(0.0, (soc - was) / 100 * capacity)
+        out: list[float] = []
+        expect = hours[0].start
+        for start, kwh in remaining(parts, sum(kwh for _moment, kwh in parts) - done, now):
+            if start != expect:
+                break
+            out.append(kwh)
+            expect += timedelta(hours=1)
+        return tuple(out)
 
     # ------------------------------------------------------------------
     # The week plan
@@ -1233,6 +1308,7 @@ class Insight:
             ripe=ripe,
             lift=lift,
             urgent=None if urgent is None else min(100.0, urgent) / 100 * capacity,
+            held=self._held(vehicle, now, hours),
         )
 
     @staticmethod
@@ -1282,6 +1358,7 @@ class Insight:
         out: dict[str, Any] = {
             "at": now.isoformat(),
             "start": hours[0].start.isoformat(),
+            "known_to": self._known_to(hours),
             "step": chosen,
             "prices": [hour.price for hour in hours],
             "kinds": [hour.kind for hour in hours],

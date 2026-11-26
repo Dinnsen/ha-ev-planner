@@ -55,10 +55,11 @@ Vejrudsigten hentes allerede time for time i `supply_control` (husets forbrug).
 | b96 | Stopfejlen fra b94 (`quarters.remaining`), de sidste minutter af en time, 99 % = nået. |
 | b97 | FÆRDIG: funktionslisten (`handoff/FUNKTIONER.md`). Bilernes uge og bilens Afgange: mandag–søndag og ugeskift (`_xFrom`, `_xWeekNo`, `_xDepAt` i panelet). |
 | b97 (fortsat) | FÆRDIG: Læring · Opladning (`ugeplan()` i `ev-planner-insight.js`): mandag–søndag med ugeskift (`S.wkNo`, `PLAN.weekly`), en nat står under den dag, den ender. Tidslinjen under er uændret. |
-| b98 | Dagens vælger: ✦ Insight, Ingen afgang, Afgang. |
-| b99 | Låst periode. Ny plan kun, når noget sker. Én besked pr. ophold. |
-| b100 | Ugeplanen i kvarterer, direkte til laderen, med forsyningsgrænsen. Mellemleddene fjernes. Nyt facit fra rigtige nætter. |
-| b101 | Vejrudsigt i Insights behov, klima i planen (spørg først). |
+| b98 | FÆRDIG: låst periode (regel 15: `WeekCar.held`, `Insight._held`, `_same_stay`, `_free`) og ny plan kun, når noget sker (regel 6: `Insight._due`, `WEEK_KEPT_HOURS`). Ikke bygget: at en ny plan kun vinder, hvis den er 1 kr. billigere; ændringer samlet i 20 s; én besked pr. ophold. |
+| b99 | Dagens vælger: ✦ Insight, Ingen afgang, Afgang. **Venter på brugerens svar** om batteriets håndtag (A: dagen bliver en Afgang med Insights tid, kun den dag; B: bliver på ✦ Insight med brugerens mål). Billedet blev sendt 26/11 kl. 11. |
+| b100 | Én besked pr. ophold (regel 7). Ny plan vinder kun, hvis den er 1 kr. billigere eller redder en afgang. |
+| b101 | Ugeplanen i kvarterer, direkte til laderen, med forsyningsgrænsen. Mellemleddene fjernes. Nyt facit fra rigtige nætter. |
+| b102 | Vejrudsigt i Insights behov, klima i planen (spørg først). |
 
 ## Tests fra modellen, der skal ind i koden (skrives først, skal fejle først)
 

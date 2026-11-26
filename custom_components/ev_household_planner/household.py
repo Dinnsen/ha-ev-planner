@@ -3427,7 +3427,7 @@ class Household(DataUpdateCoordinator[None]):
         self.async_save()
         if self.insight.enabled:
             # The week plan goes by the car's targets and its own choices: made again with them.
-            await self.insight.async_week(dt_util.now())
+            await self.insight.async_week(dt_util.now(), vehicle.vehicle_id)
         await self.async_recalculate(force=True)
 
     # ------------------------------------------------------------------
@@ -3631,7 +3631,7 @@ class Household(DataUpdateCoordinator[None]):
         self.async_save()
         if self.insight.enabled:
             # The trip is a need the week plan goes by: made again with it, not at the next hour.
-            await self.insight.async_week(now)
+            await self.insight.async_week(now, vehicle.vehicle_id)
         await self.async_recalculate(force=True)
         return at
 
@@ -3653,7 +3653,7 @@ class Household(DataUpdateCoordinator[None]):
         self.events.add(now, "trip", vehicle=vehicle.name, preset=trip.get("kind"), deadline=at, target=target)
         self.async_save()
         if self.insight.enabled:
-            await self.insight.async_week(now)
+            await self.insight.async_week(now, vehicle.vehicle_id)
         await self.async_recalculate(force=True)
         return at
 

@@ -2,6 +2,14 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
+## [2.5.0b98] - 2026-11-26
+
+Only when Insight steers.
+
+### Changed
+- **A period under way is charged to its end** (PLANREGLER.md, rule 15): a new week plan is for the periods after it. A change on the other car, new prices or the hour turning no longer stop a charge that runs. Pause, Off, Charge now and the cable taken out stop it as before, and so does the car's own choice when it was about the stay the charge is for: its departure taken away, or a target under what the battery has.
+- **The week plan is no longer made again each hour** (rule 6): only when something has happened: new prices, a car that comes, goes or is plugged in, a choice that is changed, a departure that has passed. A plan nothing has happened to is made again after six hours. On 26/11 at 00:00 the hourly plan lowered the Mercedes' target from 36 to 33 %, and its charge at 03:00 was gone.
+
 ## [2.5.0b97] - 2026-11-26
 
 Only when Insight steers. Without Insight the week views are as they were: seven days from today.

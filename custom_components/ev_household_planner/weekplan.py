@@ -96,6 +96,8 @@ class WeekCar:
         None  # departures that are a trip or a calendar's: its target goes over the car's limit
     )
     urgent: float | None = None  # "Lad straks": below this it charges at once, whatever the price (kWh)
+    # 2.5.0b98 (PLANREGLER.md, rule 15). Left out, the plan is as before.
+    held: Sequence[float] = ()  # a period under way: what it charges on in the hours from now (kWh each)
 
 
 @dataclass
@@ -451,6 +453,17 @@ def plan_week(
     """
     plan = _Plan(cars, hours, day_of, window, holder, owners)
     _nights_by_need(plan, cars)
+
+    # A period under way is charged to its end: a new plan is for the periods after it (rule 15).
+    for car in cars:
+        level = car.soc
+        for hour, kwh in enumerate(car.held):
+            if kwh <= EPSILON or hour >= plan.count or not car.home[hour]:
+                break
+            level += kwh
+            give = plan.room(car, hour, level, plan.context(car), displace=True, dear=True)
+            if give > EPSILON:
+                plan.add(car, hour, min(give, kwh), WHY_NEED, level)
 
     # 0. "Lad straks": under its level the car charges from now, hour by hour, whatever the price (rule 14).
     for car in cars:

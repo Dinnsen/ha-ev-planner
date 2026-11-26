@@ -549,6 +549,24 @@ def test_the_night_goes_to_the_car_that_lacks_the_most() -> None:
     assert sum(plan["mercedes"].charge[h] for h in night) == 0
 
 
+def test_a_period_under_way_is_charged_to_its_end() -> None:
+    """PLANREGLER.md, rule 15 (2.5.0b98): a new plan does not stop the charge that runs; it is for what comes after."""
+    hours, day_of = week()
+    gone = [False] * len(hours)
+    gone[11] = True
+    kw = {"soc": 0.3, "gone": gone, "ready": list(gone), "ceiling": 1.0}
+    # Tuesday 20:00 is dear and over the ceiling: nothing is planned there by itself.
+    assert plan_week([car("one", hours, lambda m: True, **kw)], hours, day_of)["one"].charge[0] == 0
+    # It charges now, with 6 kWh left of this hour and 4 of the next: they stay, whatever the new plan would choose.
+    held = plan_week([car("one", hours, lambda m: True, held=[6.0, 4.0], **kw)], hours, day_of)["one"]
+    assert abs(held.charge[0] - 6.0) < 1e-6 and abs(held.charge[1] - 4.0) < 1e-6
+    # Never over the car's own limit, and not in an hour it is away.
+    full = plan_week([car("one", hours, lambda m: True, held=[60.0], top=0.35 * 60, **kw)], hours, day_of)["one"]
+    assert full.charge[0] <= 0.05 * 60 + 1e-6
+    away = plan_week([car("one", hours, lambda m: m.hour != 20, held=[6.0], **kw)], hours, day_of)["one"]
+    assert away.charge[0] == 0
+
+
 def test_lad_straks_charges_from_now_whatever_the_price() -> None:
     """PLANREGLER.md, rule 14 (2.5.0b92): under "Lad ved lavt batteri" it charges at once, inside the week plan."""
     hours, day_of = week()

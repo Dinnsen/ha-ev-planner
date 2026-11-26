@@ -106,10 +106,12 @@ ladning ("billigst" når ingen bil lader om natten).
 
 - Test: `tests_frontend/behaviour.test.mjs` – "I aften tells the night, each car its next departure, and today's goal after the morning (2.5.0b84)"
 
-## Regel 6 – Ny plan ved ændringer
+## Regel 6 – Ny plan, når noget sker
 
 Ugeplanen laves om, når en bil kommer hjem, kører, sættes i eller tages ud (inden for et minut), når et mål eller en
-indstilling ændres, og hver time.
+indstilling ændres, når der er kommet nye priser, og når en afgang er passeret. Ikke hver time (2.5.0b98, godkendt af
+brugeren 25/11: timens plan sænkede 26/11 kl. 00.00 Mercedesens mål fra 36 til 33 %, og ladningen kl. 03 forsvandt).
+En plan, intet er sket med, laves om efter seks timer.
 
 - Test: `tests/test_insight.py::test_the_week_plan_hour_by_hour_and_what_it_hands_on`
 
@@ -198,6 +200,16 @@ Under "Lad ved lavt batteri" lader bilen fra nu, time for time, uanset pris, til
 ugeplanen, så ugeplanens mål aldrig holder bilen under det (2.5.0b92).
 
 - Test: `tests/test_weekplan.py::test_lad_straks_charges_from_now_whatever_the_price`
+
+## Regel 15 – En periode i gang er låst
+
+En periode, der er gået i gang, køres til sin planlagte slutning; en ny ugeplan gælder fra næste periode (2.5.0b98,
+godkendt af brugeren 25/11). Ændringer på den anden bil, nye priser og tiden, der går, stopper den ikke. Det går
+forud: Pause, Sluk, Lad straks, kablet ud og forsyningsvagten, og bilens eget valg, når det handler om det ophold,
+ladningen er til: afgangen er taget væk (Ingen afgang), eller målet er sat under det, bilen har.
+
+- Test: `tests/test_weekplan.py::test_a_period_under_way_is_charged_to_its_end`
+- Test: `tests/test_insight.py::test_the_week_plan_hour_by_hour_and_what_it_hands_on`
 
 ## Vagten
 

@@ -874,6 +874,43 @@ async def test_the_week_plan_hour_by_hour_and_what_it_hands_on(
     with patch.object(insight, "_wants_backfill", return_value=False):
         await insight.async_tick(now)
     assert insight.week
+    # The hour turns and nothing has happened: the week plan is kept (rule 6; 2.5.0b98). New prices, or a plan six
+    # hours old, make it again.
+    insight.week["kept"] = True
+    assert insight._due(now) is False
+    await insight._async_decide(now, hourly=True)
+    assert insight.week.get("kept") is True
+    insight.week["known_to"] = "an earlier hour"
+    assert insight._due(now) is True
+    await insight._async_decide(now, hourly=True)
+    assert "kept" not in insight.week
+    assert insight._due(now) is False
+    insight.week["at"] = (now - timedelta(hours=7)).isoformat()
+    assert insight._due(now) is True
+    insight.week["at"] = now.isoformat()
+    # Rule 15: a period under way is kept. The plan the Tesla charges on had 6 kWh in this hour and 4 in the next;
+    # two points are charged since, so that much less is left of this hour. The car's own choice sets it free.
+    span, _days = insight.week_hours(now)
+    first = span[0].start
+    was = tesla.charging
+    insight._before = {
+        "cars": {
+            TESLA: {
+                "soc": tesla.current_soc - 2,
+                "parts": [[first.isoformat(), 6.0], [(first + timedelta(hours=1)).isoformat(), 4.0]],
+            }
+        }
+    }
+    tesla.charging = True
+    held = insight._held(tesla, now, span)
+    assert [round(kwh, 2) for kwh in held] == [round(6.0 - 0.02 * tesla.capacity, 2), 4.0]
+    insight._free = {TESLA}
+    assert insight._held(tesla, now, span) == ()
+    insight._free = set()
+    tesla.charging = False
+    assert insight._held(tesla, now, span) == ()
+    tesla.charging = was
+    insight._before = {}
     # Before its trips are enough, a car's hours at home come from Home Assistant's history of its tracker.
     assert insight.home_hours(TESLA, now) is None
     begin = dt_util.start_of_local_day(now) - timedelta(days=10)
