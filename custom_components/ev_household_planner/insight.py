@@ -82,7 +82,7 @@ from .insight_model import (
     score,
 )
 from .planner import PlanError, PriceSlot
-from .quarters import lay_out
+from .quarters import lay_out, remaining
 from .rules import VehiclePlan, parse_hhmm
 from .support import async_history
 from .weekplan import HOURS, PATTERN_ERROR, Hour, WeekCar, plan_week, replay, spans, stay_end, stretches, summary
@@ -1493,14 +1493,9 @@ class Insight:
         if soc is None or not capacity or not parts:
             raise PlanError(ERROR_LIMIT_NOT_ABOVE_SOC)
         if want is not None:
-            # No more than the stay still needs: the car may have charged since the week plan was made.
-            left, kept = want, []
-            for moment, kwh in sorted(parts):
-                if moment + timedelta(hours=1) <= now or left <= 1e-6:
-                    continue
-                kept.append((moment, min(kwh, left)))
-                left -= min(kwh, left)
-            parts = kept
+            # No more than the stay still needs: what the car has charged since the week plan was made is taken
+            # from the first hours, not from the hour's start (2.5.0b96).
+            parts = remaining(parts, want, now)
 
         def price_at(moment: datetime) -> float | None:
             return next((slot.price for slot in prices if slot.start <= moment < slot.end), None)
@@ -1518,7 +1513,7 @@ class Insight:
             continuous=vehicle.plan_continuous,
             latest=latest,
             avoid=[(span["start"], span["end"]) for span in self._others(vehicle, now)],
-            made=dt_util.parse_datetime(str(self.week.get("at"))) if self.week.get("at") else None,
+            running=vehicle.charging is True,
         )
         if not laid.segments:
             raise PlanError(ERROR_LIMIT_NOT_ABOVE_SOC)

@@ -38,6 +38,11 @@ def _quarters(hours: float) -> timedelta:
     return QUARTER * max(0, ceil(hours * 4 - EPSILON))
 
 
+def _minutes(hours: float) -> timedelta:
+    """A length rounded up to whole minutes."""
+    return timedelta(minutes=max(0, ceil(hours * 60 - EPSILON)))
+
+
 def _merge(segments: list[tuple[datetime, datetime]]) -> list[tuple[datetime, datetime]]:
     out: list[tuple[datetime, datetime]] = []
     for start, end in sorted(segments):
@@ -74,35 +79,42 @@ def lay_out(
     continuous: bool = False,
     latest: datetime | None = None,
     avoid: Sequence[tuple[datetime, datetime]] = (),
-    made: datetime | None = None,
+    running: bool = False,
 ) -> Layout:
     """Lay out ``parts`` ((hour's start, kWh into the battery)) from ``now``; ``soc`` is the battery now (kWh).
 
     ``rate``: what an hour puts in the battery at a level (kWh), as the week plan had it; ``power``: what the charger
     takes from the grid (kW). ``continuous``: as one period, not after ``latest`` and clear of ``avoid``.
+
+    The hour under way is laid from now: what it still has to charge ends when it is charged (``remaining`` takes
+    what was charged since the plan was made from the first hours). ``running``: the car charges now. A period of
+    less than a quarter at the end of an hour is not started for its own sake (2.5.0b96).
     """
     begin = now.replace(second=0, microsecond=0)
     out = Layout()
     level = soc
     pieces: list[tuple[datetime, datetime]] = []
+    energy: list[float] = []
+    tail = False
     for start, kwh in sorted(parts):
         if kwh <= EPSILON or start + HOUR <= begin:
             continue
-        # The hour under way begins when the week plan was made (``made``), not at each new minute: a part of an
-        # hour ends when it is charged, it does not move on with the clock (2.5.0b94).
-        first = (
-            max(start, made.replace(second=0, microsecond=0))
-            if made is not None and made < begin
-            else max(start, begin)
-        )
+        first = max(start, begin)
         room = start + HOUR - first
         speed = max(rate(level), 0.1)
-        length = min(_quarters(kwh / speed), room)
-        if length <= timedelta(0) or first + length <= begin:
+        # The hour under way to the minute: in whole quarters it would move on with the clock (2.5.0b94).
+        length = min(_minutes(kwh / speed) if first > start else _quarters(kwh / speed), room)
+        if length <= timedelta(0):
             continue
+        if not pieces:
+            tail = first > start and room < QUARTER
         pieces.append((first, first + length))
+        energy.append(kwh)
         level += kwh
-        out.battery_kwh += kwh
+    if pieces and not running and tail and not (len(pieces) > 1 and pieces[1][0] == pieces[0][1]):
+        # Three minutes at the end of an hour, with nothing after them: a start and a stop for nothing.
+        pieces, energy = pieces[1:], energy[1:]
+    out.battery_kwh = sum(energy)
     if continuous and pieces:
         whole = sum((end - start for start, end in pieces), timedelta(0))
         one = _one_period(whole, begin, latest or max(end for _s, end in pieces), power, price_at, avoid)
@@ -113,6 +125,24 @@ def lay_out(
         out.grid_kwh += power * (end - start).total_seconds() / 3600
         out.cost += _cost(start, end, power, price_at) or 0.0
     out.grid_kwh, out.battery_kwh, out.cost = round(out.grid_kwh, 3), round(out.battery_kwh, 3), round(out.cost, 2)
+    return out
+
+
+def remaining(parts: Sequence[tuple[datetime, float]], want: float, now: datetime) -> list[tuple[datetime, float]]:
+    """The hours still to charge, when the stay still needs ``want`` kWh into the battery.
+
+    What was charged since the plan was made is taken from the first hours, the hour under way among them: the
+    hours to come keep theirs. (2.5.0b94 cut the last hours and laid the rest from the hour's start: a charge
+    under way ended before its target. 2.5.0b96.)
+    """
+    done = max(0.0, sum(kwh for _start, kwh in parts) - max(want, 0.0))
+    out: list[tuple[datetime, float]] = []
+    for start, kwh in sorted(parts):
+        used = min(kwh, done)
+        done -= used
+        if start + HOUR <= now or kwh - used <= EPSILON:
+            continue
+        out.append((start, kwh - used))
     return out
 
 

@@ -2,6 +2,15 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
+## [2.5.0b96] - 2026-11-26
+
+Only when Insight steers. Without Insight nothing is changed.
+
+### Fixed
+- **A charge under way stopped before its target** (from 2.5.0b94): what the car had charged was taken from the hour's start, so the plan ended earlier the more it charged. On 25/11 the Mercedes stopped at 22 % of 28 % and at 33 % of 36 %, and on 26/11 the Tesla at 26 % of 30 %. What is charged is now taken from the first hours of the week plan, and the hour under way ends when it is charged.
+- **Three minutes of charging at the end of an hour**: the last minutes of an hour are not started for their own sake. A car that charges keeps them, and so do minutes that run on into the next hour.
+- **"Does not reach it" at 99 % of 100 %**: a car that is full at 99 % has reached its target and is not started again.
+
 ## [2.5.0b95] - 2026-11-25
 
 ### Added

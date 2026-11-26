@@ -38,6 +38,14 @@ EV Planner hæver til turen). Med "Sammenhængende" lægges samme tid som én pe
 - Test: `tests/test_quarters.py::test_the_week_plans_hours_in_quarters_and_nothing_chosen_again`
 - Test: `tests/test_quarters.py::test_one_period_when_the_car_is_set_to_it`
 
+En ladning i gang ender, når den er ladet: det, bilen har ladet, siden ugeplanen blev lagt, trækkes fra de første
+timer, ikke fra timens start (2.5.0b96; b94 stoppede Mercedesen ved 22 % af 28 % og Teslaen ved 26 % af 30 %). De
+sidste minutter af en time startes ikke for deres egen skyld.
+
+- Test: `tests/test_quarters.py::test_what_was_charged_is_taken_from_the_hour_under_way_not_from_its_start`
+- Test: `tests/test_quarters.py::test_the_hours_to_come_keep_theirs`
+- Test: `tests/test_quarters.py::test_three_minutes_at_the_end_of_an_hour_are_not_started`
+
 - Test: `tests/test_one_plan.py::test_tonights_case_one_plan_and_no_charge_in_the_other_cars_night`
 - Test: `tests/test_one_plan.py::test_the_guard_finds_each_disagreement`
 

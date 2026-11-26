@@ -1,5 +1,7 @@
 # Kommende opgaver efter 2.5.0b68
 
+> **26/11: ugeplanen bygges om.** Det aftalte står i `handoff/UGEPLAN.md` (b96–b101). Læs den først.
+
 Gemt 2026-11-23. Brugeren har valgt rækkefølgen **6 → 1 → 2 → 5 → 4 → 7**. 3D-bilen (punkt 0) er en separat
 opgave, som tages, når brugeren beder om den. Hvert punkt udgives som sin egen beta (b69, b70 …) efter
 release-workflowet i `handoff/HANDOFF.md`. De stående regler dér gælder: svar på dansk, lidt tekst i UI'et og

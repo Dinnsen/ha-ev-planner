@@ -1,0 +1,76 @@
+# Ugeplanen: det, der er aftalt 25.–26. november 2026
+
+Læs denne før noget bygges på ugeplanen. Artefakten med den levende model: "EV Planner: ugeplanen"
+(slug `54d56898-1486-4373-aad4-153943e10129`, kilde uden for repoet). Brugeren har sagt: **byg det hele i én
+kørsel, én beta ad gangen, og stop og spørg ved tvivl.**
+
+## Rammen
+
+- **Kun når Insight styrer.** Uden Insight ændres intet: hverken planlægning, felter eller vælger (regel 0; facit
+  `tests/golden/without_insight.json` og `with_supply.json` skal bestå uændret).
+- **Tre skærme bygges som i artefaktens model:** Bilernes uge (Biler), Afgange på bilens side, og Læring ·
+  Opladning (oversigt og graf). **Andre kort røres ikke.** Skal noget på et andet kort ændres, stoppes der, og
+  brugeren spørges med et billede af løsningen.
+- **Ingen funktion må gå tabt:** rullemenuen (Week plan, Morning, Midday, Afternoon, Evening, Tomorrow afternoon,
+  Weekend, Holiday), "Use the forecast"/"Known prices", kalenderture, Smart, Lad straks, Pause, Sluk, klima.
+  Før ombygningen laves en funktionsliste fra koden med en test for hver.
+
+## Beslutningerne
+
+1. **Én plan i kvarterer, direkte til laderen** (ændrer beslutningen 25/11 kl. 08.22). Bilens egen planlægger,
+   `PlanGuard` ("planerne er uenige"), `week_target`/`week_deadline` som mellemled og `quarters.lay_out` forsvinder,
+   når Insight styrer.
+2. **Dagen har tre valg: ✦ Insight, Ingen afgang, Afgang.** Et mål hører til en Afgang. På ✦ Insight sætter Insight
+   målet (ingen Mål-række), på Ingen afgang er der intet mål. Under Afgang er målet brugerens eller ✦ Insight.
+   Knapperne Standard og Fast findes ikke i den nye vælger. Et gammelt Fast-mål på en dag uden egen tid gemmes,
+   bruges ikke (som i dag, når Insight styrer), og står i skyderen, når brugeren vælger Afgang.
+   ✦ betyder altid "det har Insight sat". Vælgeren bliver åben, til brugeren trykker Færdig.
+3. **Ingen afgang:** Insight lægger ingen lært afgang ind den dag (regel 10 udvides). Kun minimum holdes. Billig
+   strøm til senere ture må stadig lægges den dag. Egne ture og kalenderaftaler gælder stadig. Et tryk gælder den
+   ene dato; "hver torsdag" vælges ved siden af. Dagen tæller ikke med i det lærte, medmindre bilen kører alligevel.
+   Senere afgange tæller stadig.
+4. **En periode i gang er låst** (regel 6 ændres, ny regel 15): den køres til sin planlagte slutning, og en ny plan
+   gælder fra næste periode. Går forud: Pause, Sluk, Lad straks, kablet ud, forsyningsvagten, og Ingen afgang på
+   den dag, ladningen er til. Sænkes målet til under det, bilen har, stopper den. Ændringer på andre dage eller på
+   den anden bil rører ikke perioden. Ændringer samles i 20 sekunder. Under minimum lades der videre til minimum.
+   "Lader bilen?" læses fra laderen/bilen, ikke fra planen.
+5. **Gamle Ingen-dage (`none`) læses som ✦ Insight, når Insight styrer.** Intet gemt ændres. Kun dage, brugeren
+   sætter til Ingen afgang efter opdateringen, er Ingen afgang (ny gemt værdi).
+6. **Én besked pr. ophold** (regel 7 ændres): én, når bilen sættes i (planen), og én, når opholdet er slut
+   (kvitteringen). Start og stop undervejs sender ingen. Kan slås fra som i dag; stille timer gælder. Fejl og "når
+   ikke målet" straks.
+7. **Mandag–søndag med skift til næste uge** på de tre skærme; engangsdage 14 dage frem (`vehicle.week_days` har
+   `range(7)`). Feltets tekst må ændre sig på Insight-dage, så ✦ Insight og Ingen afgang kan skelnes.
+8. **Ny plan kun, når noget sker:** nye priser, bil hjem/sat i/kørt, en afgang passeret, brugeren har gemt. Ikke
+   hver time. (25/11 kl. 00.00 faldt Mercedesens mål fra 36 til 33 %, og ladningen kl. 03 forsvandt.)
+9. **Regel 2 står.** Den gælder kun natten; om dagen kan kablet flyttes. Appen viser allerede "No cable swap".
+
+Ikke aftalt: **klima ud fra vejrudsigten** (b101) er en ny regel, som brugeren skal spørges om først.
+Vejrudsigten hentes allerede time for time i `supply_control` (husets forbrug).
+
+## Rækkefølge
+
+| Beta | Indhold |
+| --- | --- |
+| b96 | Stopfejlen fra b94 (`quarters.remaining`), de sidste minutter af en time, 99 % = nået. |
+| b97 | Funktionslisten med tests. De tre skærme: mandag–søndag og ugeskift. Engangsdage 14 dage frem. |
+| b98 | Dagens vælger: ✦ Insight, Ingen afgang, Afgang. |
+| b99 | Låst periode. Ny plan kun, når noget sker. Én besked pr. ophold. |
+| b100 | Ugeplanen i kvarterer, direkte til laderen, med forsyningsgrænsen. Mellemleddene fjernes. Nyt facit fra rigtige nætter. |
+| b101 | Vejrudsigt i Insights behov, klima i planen (spørg først). |
+
+## Tests fra modellen, der skal ind i koden (skrives først, skal fejle først)
+
+✦ vises ikke uden Insight · mål kan kun sættes på en Afgang · Ingen afgang fjerner den lærte afgang · dagens felt
+kan altid ændres · en periode i gang er låst, når den anden bil ændres · låsen holder også anden gang · Ingen afgang
+på dagen stopper perioden · en nat har kun én bil · bilen uden kabel lader ikke i den nat, der er i gang · ingen
+løse perioder (1 kr. pr. ny periode gælder på tværs af afgange) · batteriet mellem 0 og 100 % · forsyningsgrænsen
+sænker farten.
+
+## Det, modellen lærte os
+
+- "Lader bilen?" må ikke læses ud af planen: den nye plan kender ikke fortiden.
+- Strøm til en senere afgang skal lægges i forlængelse af en periode, ikke som en løs halv time.
+- Dagens felt skal kunne ændres, også når dagens afgang er passeret.
+- Ved genstart sendes intet, før ugeplanen er læst (`_async_after_start`); linjerne "frigivet … plan mod 100 %" i
+  tidslinjen 25/11 kl. 20.18–22.34 var brugerens genstarter og gav ingen kommandoer.

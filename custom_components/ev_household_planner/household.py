@@ -2162,7 +2162,8 @@ class Household(DataUpdateCoordinator[None]):
             and vehicle.connected is True
             and vehicle.at_home is not False
             and soc is not None
-            and soc < vehicle.target - 1
+            # Steered, a car full at 99 % of 100 has reached it: it is not started again and again (2.5.0b96).
+            and soc < vehicle.target - (2 if vehicle.target >= 99.5 and self.insight.steers(vehicle) else 1)
             # A car left to the sun, that was waiting for it, waits for it still.
             and vehicle.plan_error not in ("solar_only", "solar_expected")
             # Only a car that was plugged in well before: one plugged in at the ready-by time had no plan to keep.
