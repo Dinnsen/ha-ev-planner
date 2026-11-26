@@ -2,6 +2,13 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
+## [2.5.0b97] - 2026-11-26
+
+Only when Insight steers. Without Insight the week views are as they were: seven days from today.
+
+### Changed
+- **The cars' week and a car's departures show Monday to Sunday**, with a step to the next week. A day that has gone is shown and cannot be changed; today's always can. A one-off day can be set up to two weeks ahead.
+
 ## [2.5.0b96] - 2026-11-26
 
 Only when Insight steers. Without Insight nothing is changed.

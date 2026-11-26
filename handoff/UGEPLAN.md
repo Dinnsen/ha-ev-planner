@@ -53,7 +53,8 @@ Vejrudsigten hentes allerede time for time i `supply_control` (husets forbrug).
 | Beta | Indhold |
 | --- | --- |
 | b96 | Stopfejlen fra b94 (`quarters.remaining`), de sidste minutter af en time, 99 % = nået. |
-| b97 | Funktionslisten med tests. De tre skærme: mandag–søndag og ugeskift. Engangsdage 14 dage frem. |
+| b97 | FÆRDIG: funktionslisten (`handoff/FUNKTIONER.md`). Bilernes uge og bilens Afgange: mandag–søndag og ugeskift (`_xFrom`, `_xWeekNo`, `_xDepAt` i panelet). |
+| b97 del 2 | Læring · Opladning (`ev-planner-insight.js`, `ugeplan()` er bygget på ugeplanens 7 nætter fra i aften: "nu", fre …). Skal følge samme uge (mandag–søndag, `_xWeekNo`). Ikke bygget endnu. |
 | b98 | Dagens vælger: ✦ Insight, Ingen afgang, Afgang. |
 | b99 | Låst periode. Ny plan kun, når noget sker. Én besked pr. ophold. |
 | b100 | Ugeplanen i kvarterer, direkte til laderen, med forsyningsgrænsen. Mellemleddene fjernes. Nyt facit fra rigtige nætter. |

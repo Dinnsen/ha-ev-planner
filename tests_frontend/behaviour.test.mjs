@@ -2445,3 +2445,47 @@ test("on Pause the clock does not say it charges now, and the quick menu offers 
     assert.equal(to, Math.round(car.target));
   });
 });
+
+/* 2.5.0b97: the week views begin on Monday and can show the next week, only when Insight steers. */
+const weekDays = (page, where) => page.evaluate((w) => [...window.harness.panel.shadowRoot.querySelectorAll(w)].map((e) => e.textContent.trim()), where);
+
+test("without Insight Bilernes uge is seven days from today, with no week to choose", async () => {
+  await withPanel("two-cars", PHONE, async ({ tap, page, read }) => {
+    await tap('.tabs button[data-tab="cars"]');
+    await page.waitForFunction(() => window.harness.panel.shadowRoot.querySelector(".x-week .x-days"));
+    assert.deepEqual(await weekDays(page, ".x-week .x-days small"), ["10", "11", "12", "13", "14", "15", "16"]);
+    assert.equal(await read(".x-wknav"), null);
+    assert.equal(await page.evaluate(() => window.harness.panel.shadowRoot.querySelectorAll(".x-week .x-cell:disabled").length), 0);
+  });
+});
+
+test("Insight steers: Bilernes uge and a car's departures show Monday to Sunday, and the next week", async () => {
+  const state = fixture("two-cars");
+  state.settings = { ...state.settings, insight: true, insight_use: true };
+  await withPanel(state, PHONE, async ({ tap, page, read }) => {
+    await tap('.tabs button[data-tab="cars"]');
+    await page.waitForFunction(() => window.harness.panel.shadowRoot.querySelector(".x-week .x-wknav"));
+    // Tuesday 10 November 2026: the week is Monday 9 to Sunday 15, week 46.
+    assert.deepEqual(await weekDays(page, ".x-week .x-days small"), ["9", "10", "11", "12", "13", "14", "15"]);
+    assert.equal(await read(".x-week .x-days .today small"), "10");
+    assert.match(await read(".x-week .x-wknav b"), /46/);
+    // Monday has gone: its field is there, and cannot be changed. Today's can.
+    assert.equal(await page.evaluate(() => window.harness.panel.shadowRoot.querySelector('.x-week .x-cell[data-k="-1"]').disabled), true);
+    assert.equal(await page.evaluate(() => window.harness.panel.shadowRoot.querySelector('.x-week .x-cell[data-k="0"]').disabled), false);
+    await tap('.x-week .x-wknav button[data-d="1"]');
+    assert.deepEqual(await weekDays(page, ".x-week .x-days small"), ["16", "17", "18", "19", "20", "21", "22"]);
+    assert.match(await read(".x-week .x-wknav b"), /47/);
+    assert.equal(await page.evaluate(() => window.harness.panel.shadowRoot.querySelector('.x-week .x-wknav button[data-d="1"]').disabled), true);
+    // A day of the next week opens its editor like any other.
+    await tap('.x-week .x-cell[data-k="6"]');
+    assert.ok(await read(".x-week .x-ed"), "the editor of Monday the 16th");
+    await tap('.x-week .x-wknav button[data-d="-1"]');
+    assert.deepEqual(await weekDays(page, ".x-week .x-days small"), ["9", "10", "11", "12", "13", "14", "15"]);
+    // The car's own page shows the same week.
+    await tap(".x-week .x-wname");
+    await page.waitForFunction(() => window.harness.panel.shadowRoot.querySelector(".car-page.view-now .x-deps-body .x-wkstrip"));
+    assert.equal(await page.evaluate(() => window.harness.panel.shadowRoot.querySelectorAll(".x-deps-body .x-wkstrip .x-wk").length), 7);
+    assert.equal(await page.evaluate(() => window.harness.panel.shadowRoot.querySelector(".x-deps-body .x-wkstrip .x-wk").disabled), true);
+    assert.match(await read(".x-deps-body .x-wknav b"), /46/);
+  });
+});

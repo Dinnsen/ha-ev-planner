@@ -109,6 +109,9 @@ const TEXT = {
     x_next_day_prices: "Det næste døgns priser",
     x_cheap_at: "lader kl. {from}–{to}",
     x_free: "fri",
+    x_week_no: "Uge {n}",
+    x_week_prev: "Forrige uge",
+    x_week_next: "Næste uge",
     x_gone: "kørt",
     x_week_help1: "Tallet er bilens mål til den dags afgang. ✦ betyder, at Insight vælger det (Auto).",
     x_week_help2: "Linjerne er batteriet hen over ugen, den hvide linje er prisen.",
@@ -1182,6 +1185,9 @@ const TEXT = {
     x_next_day_prices: "The next day's prices",
     x_cheap_at: "charges {from}–{to}",
     x_free: "Free",
+    x_week_no: "Week {n}",
+    x_week_prev: "Previous week",
+    x_week_next: "Next week",
     x_gone: "gone",
     x_week_help1: "The number is the car's target for that day's departure. ✦ means Insight chooses it (Auto).",
     x_week_help2: "The lines are the battery over the week, the white line is the price.",
@@ -13762,6 +13768,12 @@ class EvPlannerPanel extends HTMLElement {
         this._xPop = this._xPop === button.dataset.pop ? null : button.dataset.pop;
         this._render();
         break;
+      case "x-wkno":
+        this._xWeekNo = clamp((this._xWeekNo || 0) + Number(button.dataset.d), 0, 1);
+        this._xSel = null;
+        this._xDepOpen = null;
+        this._render();
+        break;
       case "x-cell": {
         const k = Number(button.dataset.k);
         this._xSel = this._xSel && this._xSel.car === id && this._xSel.k === k ? null : { car: id, k };
@@ -16457,7 +16469,7 @@ Object.assign(EvPlannerPanel.prototype, {
   },
 
   /* A car's departures in the next seven days, from today: the week plan, a moved one, or none. */
-  _xDeps(v) {
+  _xDeps(v, from = 0) {
     const s = this._vs(v);
     const now = znow();
     const today = ZD();
@@ -16466,7 +16478,8 @@ Object.assign(EvPlannerPanel.prototype, {
     const trip = v.trip;
     const tripAt = trip?.at ? ZD(trip.at) : null;
     const out = [];
-    for (let k = 0; k < 7; k += 1) {
+    // `from`: the first day, counted from today. The week views begin on Monday when Insight steers (2.5.0b97).
+    for (let k = from; k < from + 7; k += 1) {
       const date = new Date(today.getFullYear(), today.getMonth(), today.getDate() + k);
       const wd = WEEKDAYS[(date.getDay() + 6) % 7];
       const iso = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
@@ -16518,7 +16531,39 @@ Object.assign(EvPlannerPanel.prototype, {
     return out;
   },
 
+  /* Insight steers: Bilernes uge and a car's departures show Monday to Sunday, this week or the next (2.5.0b97).
+     Without Insight they are as they were: seven days from today. */
+  _xWeekly() {
+    return !!(this._state?.settings?.insight && this._state?.settings?.insight_use);
+  },
+
+  /* The first day of the week shown, counted from today. */
+  _xFrom() {
+    if (!this._xWeekly()) return 0;
+    return -((ZD().getDay() + 6) % 7) + 7 * (this._xWeekNo || 0);
+  },
+
+  /* One day, counted from today: also a day before today or in the next week. */
+  _xDepAt(v, k) {
+    return this._xDeps(v, k)[0];
+  },
+
+  _xIsoWeek(date) {
+    const d = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
+    d.setUTCDate(d.getUTCDate() + 4 - (d.getUTCDay() || 7));
+    return Math.ceil(((d - Date.UTC(d.getUTCFullYear(), 0, 1)) / 86400000 + 1) / 7);
+  },
+
+  /* This week or the next: only when Insight steers. */
+  _xWeekNav() {
+    if (!this._xWeekly()) return "";
+    const today = ZD(), no = this._xWeekNo || 0;
+    const first = new Date(today.getFullYear(), today.getMonth(), today.getDate() + this._xFrom());
+    return `<div class="x-wknav"><button data-act="x-wkno" data-d="-1" aria-label="${esc(this._t("x_week_prev"))}"${no ? "" : " disabled"}>‹</button><b class="x-num">${esc(this._t("x_week_no", { n: this._xIsoWeek(first) }))}</b><button data-act="x-wkno" data-d="1" aria-label="${esc(this._t("x_week_next"))}"${no ? " disabled" : ""}>›</button></div>`;
+  },
+
   _xPctText(d) {
+    if (d.k < 0) return "·";
     if (d.time === null) return d.weekend && d.value === "none" ? this._t("x_free") : "–";
     if (d.k === 0 && d.past) return this._t("x_gone");
     if (d.stay) return `✦${Math.round(d.stay.pct)}`;
@@ -16532,7 +16577,8 @@ Object.assign(EvPlannerPanel.prototype, {
     const cars = this._cars;
     if (!cars.length) return "";
     const today = ZD();
-    const t0 = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime();
+    const off = this._xFrom();
+    const t0 = new Date(today.getFullYear(), today.getMonth(), today.getDate() + off).getTime();
     const W = 326, H = 156, span = 7 * 24 * 3600e3;
     const X = (t) => clamp(((t - t0) / span) * W, 0, W);
     const prices = (this._state.prices || []).map((p) => [ZD(p.start).getTime(), Number(p.price)]).filter(([t, p]) => Number.isFinite(p) && t >= t0 && t < t0 + span);
@@ -16544,7 +16590,7 @@ Object.assign(EvPlannerPanel.prototype, {
     const levels = [];
     const lines = cars.slice(0, 4).map((v, i) => {
       const color = this._carColor(i);
-      const deps = this._xDeps(v);
+      const deps = this._xDeps(v, off);
       const charges = this._weekCharges(v);
       let pts = [];
       const typical = full?.cars?.[v.id]?.typical;
@@ -16569,6 +16615,7 @@ Object.assign(EvPlannerPanel.prototype, {
       return `<path d="${fills}" fill="${color}" fill-opacity=".2"/><path d="${line}" fill="none" stroke="${color}" stroke-width="2.2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/><path d="${pins}" fill="var(--x-well)" stroke="${color}" stroke-width="2"/>`;
     }).join("");
     const nowX = X(znow());
+    const nowIn = znow() >= t0 && znow() < t0 + span;
     (this._scrubs ||= {}).week = (f) => {
       const at = Math.floor((t0 + f * span) / 3600e3) * 3600e3;
       const p = prices.filter(([t]) => t >= at && t < at + 3600e3);
@@ -16580,19 +16627,19 @@ Object.assign(EvPlannerPanel.prototype, {
       return { x: (at + 1800e3 - t0) / span, html: this._xTipHtml(at, price, extra) };
     };
     const sel = this._xSel && cars.some((v) => v.id === this._xSel.car) ? this._xSel : null;
-    const days = Array.from({ length: 7 }, (_, k) => new Date(today.getFullYear(), today.getMonth(), today.getDate() + k));
-    const head = days.map((d, k) => `<span class="${k === 0 ? "today" : sel && sel.k === k ? "sel" : ""}"><b>${esc(this._xWd(d))}</b><small class="x-num">${d.getDate()}</small></span>`).join("");
-    const cols = days.map((d, k) => `<i class="${sel && sel.k === k ? "sel" : d.getDay() === 0 || d.getDay() === 6 ? "we" : ""}"></i>`).join("");
+    const days = Array.from({ length: 7 }, (_, k) => new Date(today.getFullYear(), today.getMonth(), today.getDate() + off + k));
+    const head = days.map((d, j) => { const k = off + j; return `<span class="${k === 0 ? "today" : sel && sel.k === k ? "sel" : k < 0 ? "before" : ""}"><b>${esc(this._xWd(d))}</b><small class="x-num">${d.getDate()}</small></span>`; }).join("");
+    const cols = days.map((d, j) => `<i class="${sel && sel.k === off + j ? "sel" : d.getDay() === 0 || d.getDay() === 6 ? "we" : ""}"></i>`).join("");
     const legend = cars.slice(0, 4).map((v, i) => `<span><i style="background:${this._carColor(i)}"></i>${esc(v.name.split(" ")[0])}</span>`).join("");
     const grid = cars.map((v, i) => {
-      const deps = this._xDeps(v);
+      const deps = this._xDeps(v, off);
       const cells = deps.map((d) => {
         const on = sel && sel.car === v.id && sel.k === d.k;
         const pct = this._xPctText(d);
-        const cls = [on ? "on" : "", d.k === 0 && d.past ? "past" : "", d.time === null ? "none" : "", d.once ? "once" : "", d.fixed ? "fast" : d.steered ? "auto" : ""].filter(Boolean).join(" ");
-        return `<button class="x-cell ${cls}" data-act="x-cell" data-id="${esc(v.id)}" data-k="${d.k}" aria-pressed="${!!on}" aria-label="${esc(`${v.name} ${this._weekdayName(d.wd).toLowerCase()}: ${d.time ? `${this._hhmm(d.time)}, ${pct}` : this._t("no_deadline")}`)}">
-          <small class="x-num">${d.stay ? esc(this._time(d.stay.iso)) : d.time ? esc(this._hhmm(d.time)) : d.k === 0 && d.past ? esc(this._t("x_gone")) : " "}</small><b class="x-num">${esc(pct)}</b>
-          <span class="x-cellmarks"><i class="x-bolt"${d.charge ? ` style="background:${this._carColor(i)}"` : ""}></i>${d.climate !== null && v.climate ? xi(XD.snow, { w: 10, sw: 2.6 }) : ""}</span></button>`;
+        const cls = [on ? "on" : "", d.k < 0 ? "past before" : d.k === 0 && d.past ? "past" : "", d.time === null ? "none" : "", d.once ? "once" : "", d.fixed ? "fast" : d.steered ? "auto" : ""].filter(Boolean).join(" ");
+        return `<button class="x-cell ${cls}" data-act="x-cell" data-id="${esc(v.id)}" data-k="${d.k}"${d.k < 0 ? " disabled" : ""} aria-pressed="${!!on}" aria-label="${esc(`${v.name} ${this._weekdayName(d.wd).toLowerCase()}: ${d.time ? `${this._hhmm(d.time)}, ${pct}` : this._t("no_deadline")}`)}">
+          <small class="x-num">${d.k < 0 ? " " : d.stay ? esc(this._time(d.stay.iso)) : d.time ? esc(this._hhmm(d.time)) : d.k === 0 && d.past ? esc(this._t("x_gone")) : " "}</small><b class="x-num">${esc(pct)}</b>
+          <span class="x-cellmarks"><i class="x-bolt"${d.charge && d.k >= 0 ? ` style="background:${this._carColor(i)}"` : ""}></i>${d.climate !== null && v.climate ? xi(XD.snow, { w: 10, sw: 2.6 }) : ""}</span></button>`;
       }).join("");
       return `<div class="x-wrow"><button class="x-wname" data-act="open-car" data-id="${esc(v.id)}"><i style="background:${this._carColor(i)}"></i>${esc(v.name)}${xi(XD.chev, { w: 12, sw: 2.4 })}</button><div class="x-cells">${cells}</div></div>`;
     }).join("");
@@ -16601,6 +16648,7 @@ Object.assign(EvPlannerPanel.prototype, {
       <div class="x-head"><span class="x-hl"><h2>${esc(this._t("wk_title"))}</h2><button class="x-q small" data-act="x-pop" data-pop="week" aria-label="${esc(this._t("x_week_about"))}" aria-expanded="${this._xPop === "week"}">?</button></span>
         <span class="x-legend"><span><i class="line"></i>${esc(this._t("x_price"))}</span>${legend}</span></div>
       ${help}
+      ${this._xWeekNav()}
       <div class="x-days">${head}</div>
       <div class="x-graph" data-scrub="week">
         <div class="x-cols">${cols}</div>
@@ -16609,9 +16657,9 @@ Object.assign(EvPlannerPanel.prototype, {
           <line x1="0" y1="111" x2="${W}" y2="111" stroke="var(--x-line2)" stroke-dasharray="2 4" vector-effect="non-scaling-stroke"/>
           ${lines}
           ${price ? `<path d="${price}" fill="none" stroke="var(--x-ink)" stroke-width="1.4" stroke-linejoin="round" opacity=".85" vector-effect="non-scaling-stroke"/>` : ""}
-          <line x1="${nowX.toFixed(1)}" y1="0" x2="${nowX.toFixed(1)}" y2="${H}" stroke="var(--x-ink)" stroke-width="1.5" vector-effect="non-scaling-stroke"/>
+          ${nowIn ? `<line x1="${nowX.toFixed(1)}" y1="0" x2="${nowX.toFixed(1)}" y2="${H}" stroke="var(--x-ink)" stroke-width="1.5" vector-effect="non-scaling-stroke"/>` : ""}
         </svg>
-        <span class="x-nowtag x-num" style="left:${((nowX / W) * 100).toFixed(1)}%">${esc(this._t("x_now"))}</span>
+        ${nowIn ? `<span class="x-nowtag x-num" style="left:${((nowX / W) * 100).toFixed(1)}%">${esc(this._t("x_now"))}</span>` : ""}
         <span class="x-glab" style="top:75px">100 %</span><span class="x-glab" style="top:140px">0 %</span>
       </div>
       ${grid}
@@ -16628,7 +16676,7 @@ Object.assign(EvPlannerPanel.prototype, {
      whether it is that day only or every week, and the climate. */
   _xEditorHtml(v, k, cls = "x-ed") {
     if (!v) return "";
-    const d = this._xDeps(v)[k];
+    const d = this._xDepAt(v, k);
     if (!d) return "";
     const s = this._vs(v);
     const i = this._cars.findIndex((c) => c.id === v.id);
@@ -16716,7 +16764,7 @@ Object.assign(EvPlannerPanel.prototype, {
     const v = this._car(button.dataset.id);
     if (!v) return false;
     const k = Number(button.dataset.k);
-    const d = this._xDeps(v)[k];
+    const d = this._xDepAt(v, k);
     if (!d) return false;
     const s = this._vs(v);
     const schedule = { ...(s.schedule || {}) };
@@ -16829,7 +16877,7 @@ Object.assign(EvPlannerPanel.prototype, {
   _xEditorTime(input) {
     const v = this._car(input.dataset.xTime);
     if (!v || !input.value) return;
-    const d = this._xDeps(v)[Number(input.dataset.k)];
+    const d = this._xDepAt(v, Number(input.dataset.k));
     if (!d) return;
     if (d.once) this._xTrip(v, d, { time: input.value, target: d.fixed ? d.pct : null });
     else this._xSet(v, { use_ready_by: true, schedule: { ...(this._vs(v).schedule || {}), [d.wd]: input.value.slice(0, 5) } });
@@ -17069,14 +17117,14 @@ Object.assign(EvPlannerPanel.prototype, {
 
   /* Afgange: the car's week as a strip, and its departures, each with its own target and climate. */
   _xDepsHtml(v) {
-    const deps = this._xDeps(v);
+    const deps = this._xDeps(v, this._xFrom());
     const open = this._xDepOpen && this._xDepOpen.car === v.id ? this._xDepOpen.k : null;
     const strip = deps.map((d) => {
       const pct = this._xPctText(d);
-      const cls = [open === d.k ? "on" : "", d.k === 0 && d.past ? "past" : "", d.time === null ? "none" : "", d.once ? "once" : "", d.skip ? "skip" : "", d.fixed ? "fast" : d.steered ? "auto" : ""].filter(Boolean).join(" ");
-      return `<button class="x-wk ${cls}" data-act="x-dep" data-id="${esc(v.id)}" data-k="${d.k}" aria-pressed="${open === d.k}" aria-label="${esc(`${this._weekdayName(d.wd)}: ${d.time ? this._hhmm(d.time) : this._t("no_deadline")}`)}"><small>${esc(this._xWd(d.date))}</small><b class="x-num">${esc(pct)}</b><small class="x-num">${d.time ? esc(this._hhmm(d.time)) : " "}</small></button>`;
+      const cls = [open === d.k ? "on" : "", d.k < 0 ? "past before" : d.k === 0 && d.past ? "past" : "", d.time === null ? "none" : "", d.once ? "once" : "", d.skip ? "skip" : "", d.fixed ? "fast" : d.steered ? "auto" : ""].filter(Boolean).join(" ");
+      return `<button class="x-wk ${cls}" data-act="x-dep" data-id="${esc(v.id)}" data-k="${d.k}"${d.k < 0 ? " disabled" : ""} aria-pressed="${open === d.k}" aria-label="${esc(`${this._weekdayName(d.wd)}: ${d.time ? this._hhmm(d.time) : this._t("no_deadline")}`)}"><small>${esc(this._xWd(d.date))}</small><b class="x-num">${esc(pct)}</b><small class="x-num">${d.time ? esc(this._hhmm(d.time)) : " "}</small></button>`;
     }).join("");
-    const rows = deps.filter((d) => d.time !== null && !(d.k === 0 && d.past)).map((d) => {
+    const rows = deps.filter((d) => d.time !== null && !(d.k <= 0 && d.past)).map((d) => {
       const isOpen = open === d.k;
       const pct = d.fixed ? `${Math.round(d.pct)} %` : d.steered ? `✦ ${isNum(d.auto) ? `≈${Math.round(d.auto)} %` : this._t("target_auto")}` : this._pct(d.auto ?? 80);
       const short = d.fixed && isNum(d.reach) && isNum(d.pct) && d.reach < d.pct - 1;
@@ -17098,7 +17146,7 @@ Object.assign(EvPlannerPanel.prototype, {
     const paused = preset
       ? `<p class="x-paused">${xi(XD.pause, { w: 14, sw: 2.2 })}<span>${esc(this._t("x_week_paused", { trip: this._depName((this._state.settings?.departures || []).find((d) => d.id === preset.kind) || { id: preset.kind }), when: `${this._xDayShort(preset.at).toLowerCase()} ${this._time(preset.at)}` }))}</span></p>`
       : "";
-    return `${paused}<div class="x-wkstrip${preset ? " paused" : ""}">${strip}</div>${rows || `<p class="x-soft">${esc(this._t("x_no_departures"))}</p>`}${open !== null && !deps[open]?.time ? this._xEditorHtml(v, open, "x-ed inline") : ""}`;
+    return `${paused}${this._xWeekNav()}<div class="x-wkstrip${preset ? " paused" : ""}">${strip}</div>${rows || `<p class="x-soft">${esc(this._t("x_no_departures"))}</p>`}${open !== null && !deps.find((d) => d.k === open)?.time ? this._xEditorHtml(v, open, "x-ed inline") : ""}`;
   },
 
   /* Historik: the month, its days, and the latest charges. */
@@ -20299,6 +20347,11 @@ button.x-card { font: inherit; text-align: left; cursor: pointer; width: 100%; }
 @keyframes x-grow { from { transform: scaleY(0); } to { transform: none; } }
 .x-ticks20 { display: grid; grid-template-columns: repeat(20, minmax(0, 1fr)); gap: 3px; font-size: 9.5px; color: var(--x-faint); }
 .x-week { gap: 12px; }
+.x-wknav { display: flex; align-items: center; justify-content: flex-end; gap: 2px; margin: 0 0 6px; }
+.x-wknav b { font-size: 12px; min-width: 56px; text-align: center; }
+.x-wknav button { border: 0; background: none; color: inherit; font: inherit; font-size: 18px; line-height: 1; min-width: 36px; min-height: 36px; border-radius: 12px; cursor: pointer; }
+.x-wknav button:disabled { opacity: .25; cursor: default; }
+.x-days .before, .x-cell.before, .x-wk.before { opacity: .45; }
 .x-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
 .x-days span { display: flex; flex-direction: column; align-items: center; padding: 6px 0; border-radius: 12px; }
 .x-days b { font-size: 11.5px; }
