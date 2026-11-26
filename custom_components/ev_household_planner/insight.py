@@ -979,7 +979,7 @@ class Insight:
             and (soc is None or target > soc + 0.5)
         )
 
-    def _held(self, vehicle: Vehicle, now: datetime, hours: Sequence[Hour]) -> tuple[float, ...]:
+    def _under_way(self, vehicle: Vehicle, now: datetime, hours: Sequence[Hour]) -> tuple[float, ...]:
         """A period under way (rule 15): what the plan the car charges on has left of it, hour by hour from now."""
         old = (self._before.get("cars") or {}).get(vehicle.vehicle_id) or {}
         soc, capacity, was = vehicle.current_soc, vehicle.capacity, number(old.get("soc"))
@@ -1308,7 +1308,7 @@ class Insight:
             ripe=ripe,
             lift=lift,
             urgent=None if urgent is None else min(100.0, urgent) / 100 * capacity,
-            held=self._held(vehicle, now, hours),
+            held=self._under_way(vehicle, now, hours),
         )
 
     @staticmethod

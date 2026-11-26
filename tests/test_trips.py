@@ -346,7 +346,7 @@ async def test_a_trip_makes_the_week_plan_again_at_once(
     household.settings[SET_INSIGHT] = True
     made: list[datetime] = []
 
-    async def week(now: datetime) -> None:
+    async def week(now: datetime, vehicle_id: str | None = None) -> None:
         made.append(now)
 
     monkeypatch.setattr(household.insight, "async_week", week)

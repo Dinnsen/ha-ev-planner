@@ -902,13 +902,13 @@ async def test_the_week_plan_hour_by_hour_and_what_it_hands_on(
         }
     }
     tesla.charging = True
-    held = insight._held(tesla, now, span)
+    held = insight._under_way(tesla, now, span)
     assert [round(kwh, 2) for kwh in held] == [round(6.0 - 0.02 * tesla.capacity, 2), 4.0]
     insight._free = {TESLA}
-    assert insight._held(tesla, now, span) == ()
+    assert insight._under_way(tesla, now, span) == ()
     insight._free = set()
     tesla.charging = False
-    assert insight._held(tesla, now, span) == ()
+    assert insight._under_way(tesla, now, span) == ()
     tesla.charging = was
     insight._before = {}
     # Before its trips are enough, a car's hours at home come from Home Assistant's history of its tracker.
