@@ -2570,10 +2570,11 @@ test("Insight steers: the battery's handle on a day Insight has set makes that d
   const state = fixture("two-cars");
   const a = "tesla_model_y";
   const car = state.vehicles.find((v) => v.id === a);
+  // The deadline as the household's clock has it (its own offset is in the text), whatever zone the test runs in.
   const at = new Date(car.deadline);
-  const wd = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"][at.getDay()];
-  const iso = `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, "0")}-${String(at.getDate()).padStart(2, "0")}`;
-  const time = `${String(at.getHours()).padStart(2, "0")}:${String(at.getMinutes()).padStart(2, "0")}`;
+  const iso = car.deadline.slice(0, 10);
+  const time = car.deadline.slice(11, 16);
+  const wd = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"][new Date(`${iso}T12:00:00Z`).getUTCDay()];
   state.settings = { ...state.settings, insight: true, insight_use: true };
   // The day of the car's next departure has no time of its own: the departure is the one Insight has learned.
   car.settings = { ...car.settings, schedule: { ...(car.settings.schedule || {}), [wd]: "none" }, day_targets: {}, day_fixed: [], day_once: {}, day_off: [] };
@@ -2583,7 +2584,7 @@ test("Insight steers: the battery's handle on a day Insight has set makes that d
   await withPanel(state, { size: PHONE, lang: "da" }, async ({ page, tap, read, waitForCall, calls }) => {
     await tap('.tabs button[data-tab="cars"]');
     // Insight's departure stands in the day's field: its time and ✦ with the level.
-    const k = Math.round((new Date(at.getFullYear(), at.getMonth(), at.getDate()) - new Date(2026, 10, 10)) / 86400e3);
+    const k = Math.round((Date.parse(`${iso}T00:00:00Z`) - Date.UTC(2026, 10, 10)) / 86400e3);
     assert.match(await read(`.x-week .x-cell[data-id="${a}"][data-k="${k}"] b`), /^✦/);
     assert.ok(await read(`.x-week .x-cell[data-id="${a}"][data-k="${k}"] small i`), "Insight's time, in italics");
     await tap(`[data-act="open-car"][data-id="${a}"]`);
