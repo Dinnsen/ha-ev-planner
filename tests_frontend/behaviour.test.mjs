@@ -1259,10 +1259,18 @@ test("Insight's page shows the evening, the cars, the prices, the charging, the 
     assert.match(await inside((root) => root.querySelector(".tl-q b").textContent), /Tesla/);
     // The week for the cars: seven days from the week plan, each car's level, and a bolt on the car that charges tonight.
     assert.equal(await inside((root) => root.querySelectorAll("#wkp .wkp-col").length), 7);
-    // A night is named by the day it ends: Tuesday evening's is now, Wednesday evening's is Thursday's.
-    const names = await inside((root) => [...root.querySelectorAll("#wkp .wkp-col b")].map((b) => b.textContent));
-    assert.match(names[0], /^(now|nu)$/);
-    assert.match(names[1], /^(Thu|tor)$/);
+    // Insight steers here: Monday to Sunday (2.5.0b97). A night is named by the day it ends: Tuesday evening's is
+    // Wednesday's, so Monday and Tuesday are empty columns, and the week plan's first night stands under Wednesday.
+    const names = () => inside((root) => [...root.querySelectorAll("#wkp .wkp-col b")].map((b) => b.textContent));
+    assert.deepEqual(await names(), ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]);
+    assert.equal(await inside((root) => root.querySelectorAll("#wkp .wkp-col.off").length), 2);
+    assert.equal(await inside((root) => [...root.querySelectorAll("#wkp .wkp-col")].findIndex((c) => c.dataset.wkp === "0")), 2);
+    assert.match(await inside((root) => root.querySelector("#wkp .wkp-nav b").textContent), /^Week \d+$/);
+    // The next week: the week plan's last two nights on Monday and Tuesday, the rest not planned yet. And back.
+    await tap('ev-planner-insight #wkp [data-wkno="1"]');
+    assert.deepEqual(await inside((root) => [...root.querySelectorAll("#wkp .wkp-col")].map((c) => c.dataset.wkp ?? "")), ["5", "6", "", "", "", "", ""]);
+    assert.equal(await inside((root) => root.querySelector('#wkp [data-wkno="1"]').disabled), true);
+    await tap('ev-planner-insight #wkp [data-wkno="-1"]');
     assert.equal(await inside((root) => root.querySelectorAll('#wkp .wkp-col[data-wkp="0"] .bat.chg').length), 1);
     assert.equal(await inside((root) => root.querySelectorAll("#tl-day .wkfact").length), 3, "both cars and the night's price, on one line");
     await tap('ev-planner-insight #wkp [data-wkp="2"]');

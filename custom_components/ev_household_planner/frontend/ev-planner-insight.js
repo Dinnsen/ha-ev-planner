@@ -195,6 +195,11 @@ table { border-collapse: collapse; width: 100%; font-size: 13px; } th, td { text
 .wkp-lab, .wkp-col { display: grid; grid-template-rows: 18px 20px; grid-auto-rows: 26px; gap: 4px; min-width: 0; padding: 4px 2px; }
 .wkp-col { font: inherit; color: inherit; border: 0; background: transparent; border-radius: 12px; cursor: pointer; text-align: center; }
 .wkp-col.on { background: var(--soc); }
+.wkp-col.off { cursor: default; opacity: .4; }
+.wkp-nav { grid-column: 1 / -1; display: flex; align-items: center; justify-content: flex-end; gap: 2px; }
+.wkp-nav b { font-size: 12px; min-width: 56px; text-align: center; }
+.wkp-nav button { border: 0; background: none; color: inherit; font: inherit; font-size: 18px; line-height: 1; min-width: 36px; min-height: 32px; border-radius: 12px; cursor: pointer; }
+.wkp-nav button:disabled { opacity: .25; cursor: default; }
 .wkp-lab { padding-right: 6px; max-width: clamp(58px, 24vw, 130px); }
 .wkp-lab u { text-decoration: none; display: flex; align-items: center; gap: 6px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .wkp-lab u.unit { color: var(--soft); font-size: 11px; }
@@ -765,7 +770,7 @@ function boot(host, root) {
         const home = span.filter((i) => ids.some((id) => (((WK.cars || {})[id] || {}).home || [])[i]));
         const best = charged.length ? charged : [...(home.length ? home : span)].sort((x, y) => prices[x] - prices[y]).slice(0, 3);
         // A night is named by the day it ends (the charge on Saturday 04–06 is Saturday's), like the text and the timeline.
-        nights.push({ n, wd: new Date(t0 + (b0 + n + 1) * DAY + DAY / 2).getDay(), price: best.length ? mean(best.map((i) => prices[i])) : null, at: best.length ? wkS + Math.min(...best) : null, fc: best.some((i) => (WK.kinds || [])[i] !== "known") });
+        nights.push({ n, end: t0 + (b0 + n + 1) * DAY + DAY / 2, wd: new Date(t0 + (b0 + n + 1) * DAY + DAY / 2).getDay(), price: best.length ? mean(best.map((i) => prices[i])) : null, at: best.length ? wkS + Math.min(...best) : null, fc: best.some((i) => (WK.kinds || [])[i] !== "known") });
       }
       const shown = nights.map((x) => x.price).filter((v) => v != null);
       nights.forEach((x) => { x.tier = tierAt(x.price, shown); });
@@ -777,7 +782,8 @@ function boot(host, root) {
       return { nights, cells, st };
     };
     const { nights, cells, st } = WEEK_FOR(WK.step ?? clamp(Math.round(Number(IN.style ?? DEFAULT_STEP)), 0, LAST_STEP));
-    PLAN = { nights, cells, cars: ids.filter((id) => st[id].kwh != null) };
+    // Insight steers: the overview shows Monday to Sunday, this week or the next, like Bilernes uge (2.5.0b97).
+    PLAN = { nights, cells, cars: ids.filter((id) => st[id].kwh != null), weekly: Object.values(WK.cars || {}).some((c) => c && c.steer), today: t0 };
   }
 
   /* ---------- the page */
@@ -1118,8 +1124,21 @@ function boot(host, root) {
     const priced = P.nights.filter((n) => n.price != null), best = priced.length > 1 ? priced.reduce((a, b) => (b.price < a.price ? b : a)).n : -1;
     const top = Math.max(0.01, ...priced.map((n) => n.price));
     const bolt = '<svg viewBox="0 0 10 14" aria-hidden="true"><path d="M6 0L0 8h4l-1 6 7-9H6Z"/></svg>';
-    el.innerHTML = `<div class="wkp-lab"><u></u><u class="unit">${esc(IN.unit || "")}</u>${P.cars.map((id) => `<u><s style="background:${CARS[id].col}"></s>${esc(CARS[id].name)}</u>`).join("")}</div>
-      ${P.nights.map((n) => `<button class="wkp-col${tlS.day === n.n ? " on" : ""}" data-wkp="${n.n}" aria-pressed="${tlS.day === n.n}" aria-label="${n.n === 0 ? tr("i nat", "tonight") : tr(`natten til ${WDL[n.wd]}`, `the night to ${WDL[n.wd]}`)}"><b class="${n.n === 0 ? "now" : ""}">${n.n === 0 ? tr("nu", "now") : WD[n.wd]}</b><div class="pb">${n.price == null ? "" : `<span class="${tierOf(n.price)}${n.n === best ? " best" : ""}${n.fc ? " fc" : ""}" style="height:${Math.max(5, Math.round((n.price / top) * 18))}px"></span>`}</div>${P.cars.map((id) => { const c = P.cells[id][n.n]; return c.level == null ? '<div class="bat none"></div>' : `<div class="bat${c.charge ? " chg" : ""}" style="--c:${CARS[id].col};--l:${clamp(c.level, 0, 100).toFixed(0)}%" title="${esc(CARS[id].name)}: ${c.level.toFixed(0)} %${c.charge ? ` · ${c.full ? tr("lader til målet", "charges to the target") : tr(`lader ca. ${nf(c.add)} %`, `charges about ${nf(c.add)} %`)}` : ""}">${c.charge ? bolt : ""}</div>`; }).join("")}</button>`).join("")}`;
+    const col = (n) => `<button class="wkp-col${tlS.day === n.n ? " on" : ""}" data-wkp="${n.n}" aria-pressed="${tlS.day === n.n}" aria-label="${n.n === 0 ? tr("i nat", "tonight") : tr(`natten til ${WDL[n.wd]}`, `the night to ${WDL[n.wd]}`)}"><b class="${n.n === 0 ? "now" : ""}">${n.n === 0 && !P.weekly ? tr("nu", "now") : WD[n.wd]}</b><div class="pb">${n.price == null ? "" : `<span class="${tierOf(n.price)}${n.n === best ? " best" : ""}${n.fc ? " fc" : ""}" style="height:${Math.max(5, Math.round((n.price / top) * 18))}px"></span>`}</div>${P.cars.map((id) => { const c = P.cells[id][n.n]; return c.level == null ? '<div class="bat none"></div>' : `<div class="bat${c.charge ? " chg" : ""}" style="--c:${CARS[id].col};--l:${clamp(c.level, 0, 100).toFixed(0)}%" title="${esc(CARS[id].name)}: ${c.level.toFixed(0)} %${c.charge ? ` · ${c.full ? tr("lader til målet", "charges to the target") : tr(`lader ca. ${nf(c.add)} %`, `charges about ${nf(c.add)} %`)}` : ""}">${c.charge ? bolt : ""}</div>`; }).join("")}</button>`;
+    // Each night is named by the day it ends. Insight steers: the seven days of the week shown, with the nights the
+    // week plan has in them; a day before it, or after its seven nights, is an empty column.
+    let cols = P.nights.map((n) => ({ n })), nav = "";
+    if (P.weekly) {
+      const dow = (new Date(P.today + DAY / 2).getDay() + 6) % 7, no = clamp(S.wkNo || 0, 0, 1);
+      const monday = P.today - dow * DAY + no * 7 * DAY;
+      cols = Array.from({ length: 7 }, (_, j) => ({ wd: (j + 1) % 7, n: P.nights.find((x) => Math.floor((x.end - monday) / DAY) === j) || null }));
+      const d = new Date(monday + DAY / 2), u = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+      u.setUTCDate(u.getUTCDate() + 4 - (u.getUTCDay() || 7));
+      const week = Math.ceil(((u - Date.UTC(u.getUTCFullYear(), 0, 1)) / 86400000 + 1) / 7);
+      nav = `<div class="wkp-nav"><button data-wkno="-1" aria-label="${tr("Forrige uge", "Previous week")}"${no ? "" : " disabled"}>‹</button><b>${tr("Uge", "Week")} ${week}</b><button data-wkno="1" aria-label="${tr("Næste uge", "Next week")}"${no ? " disabled" : ""}>›</button></div>`;
+    }
+    el.innerHTML = `${nav}<div class="wkp-lab"><u></u><u class="unit">${esc(IN.unit || "")}</u>${P.cars.map((id) => `<u><s style="background:${CARS[id].col}"></s>${esc(CARS[id].name)}</u>`).join("")}</div>
+      ${cols.map((c) => (c.n ? col(c.n) : `<div class="wkp-col off" aria-hidden="true"><b>${WD[c.wd]}</b><div class="pb"></div>${P.cars.map(() => '<div class="bat none"></div>').join("")}</div>`)).join("")}`;
   }
   // A night's price against the nights around it: cheap, ordinary or dear.
   // A day's price against the week's other days: cheap, ordinary or dear.
@@ -1711,8 +1730,9 @@ function boot(host, root) {
   }
   root.addEventListener("click", (ev) => {
     if (!built) return;
-    const t = ev.target.closest("[data-wkp],[data-tlz],[data-tlnow],[data-day],[data-tlsheet],#tl-close,#tl-sheet,[data-open],[data-tab],[data-car],#view [data-v],[data-trip],[data-name],[data-place],[data-mi],[data-c9q],[data-log]");
+    const t = ev.target.closest("[data-wkno],[data-wkp],[data-tlz],[data-tlnow],[data-day],[data-tlsheet],#tl-close,#tl-sheet,[data-open],[data-tab],[data-car],#view [data-v],[data-trip],[data-name],[data-place],[data-mi],[data-c9q],[data-log]");
     if (!t) return;
+    if (t.dataset.wkno) { S.wkNo = clamp((S.wkNo || 0) + Number(t.dataset.wkno), 0, 1); ugeplan(); return; }
     if (t.dataset.log) { const d = t.dataset.log === "x" ? null : +t.dataset.log; S.logDay = d === S.logDay ? null : d; render(true); return; }
     if (t.dataset.open) { $("#tl-sheet").hidden = true; say("open", t.dataset.open); return; }
     if (t.dataset.mi) { const mi = S.mi || (S.mi = { open: true, tab: "trip" }); if (t.dataset.mi === "tog") mi.open = !mi.open; else { mi.tab = t.dataset.mi; mi.open = true; } render(true); return; }

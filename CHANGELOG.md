@@ -7,7 +7,7 @@ All notable changes to EV Planner. The version is the one in `custom_components/
 Only when Insight steers. Without Insight the week views are as they were: seven days from today.
 
 ### Changed
-- **The cars' week and a car's departures show Monday to Sunday**, with a step to the next week. A day that has gone is shown and cannot be changed; today's always can. A one-off day can be set up to two weeks ahead.
+- **The cars' week, a car's departures and the week under Learning · Charging show Monday to Sunday**, with a step to the next week. A day that has gone is shown and cannot be changed; today's always can. A one-off day can be set up to two weeks ahead. Under Learning a night stands under the day it ends, and a day the week plan has no night for is an empty column.
 
 ## [2.5.0b96] - 2026-11-26
 
