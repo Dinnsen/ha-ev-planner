@@ -2,6 +2,13 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
+## [2.5.0b100] - 2026-11-26
+
+Only when Insight steers.
+
+### Changed
+- **One message for a stay** (PLANREGLER.md, rule 7): a stop between two of the week plan's periods no longer sends "Paused … charges on". The stay has one message when the car is plugged in (the plan) and one when it is charged. A stop the plan does not go on after, errors and "does not reach the target" are sent as before, and each message can still be switched off.
+
 ## [2.5.0b99] - 2026-11-26
 
 Only when Insight steers. Without Insight the day's editor is as it was.

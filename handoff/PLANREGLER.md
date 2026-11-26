@@ -128,6 +128,12 @@ ugeplanen; ubesvaret gælder regel 2.
 - Test: `tests/test_curator.py::test_jeg_vaelger_selv_is_unchanged`
 - Test: `tests/test_curator.py::test_live_answers_and_problems_are_never_held`
 - Test: `tests/test_curator.py::test_nothing_outside_the_households_hours`
+
+Når Insight styrer, uanset hvem der vælger beskederne (2.5.0b100, godkendt af brugeren 25/11): et ophold har én
+besked, når bilen sættes i (planen), og én, når den er ladet. Et stop mellem to af planens perioder sender ingen.
+Et stop, planen ikke fortsætter efter, fejl og "når ikke målet" sendes som før, og hver besked kan slås fra.
+
+- Test: `tests/test_notifications.py::test_a_stop_between_two_of_the_week_plans_periods_sends_nothing`
 - Test: `tests/test_weekplan.py::test_a_night_the_household_gave_a_car`
 
 Insight lærer (2.5.0b85): "I aften" venter på en bil, der plejer at være hjemme inden natten (regel 8's

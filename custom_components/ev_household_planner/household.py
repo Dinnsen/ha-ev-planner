@@ -2898,6 +2898,22 @@ class Household(DataUpdateCoordinator[None]):
         table = TEXT_DA if self._danish else TEXT_EN
         return table.get(key, kind)
 
+    @staticmethod
+    def stop_notice(full: bool, resumes: bool, paused_by_hand: bool, steered: bool) -> str | None:
+        """The message a charge that stopped sends, if any.
+
+        Insight steers (PLANREGLER.md, rule 7; 2.5.0b100): a stop between two of the plan's periods sends nothing.
+        The stay has one message when the car is plugged in (the plan) and one when it is charged. A stop the plan
+        does not go on after is still said.
+        """
+        if full:
+            return "done"
+        if paused_by_hand:
+            return None  # paused by someone in the panel: they know
+        if resumes:
+            return None if steered else "paused_until"
+        return "paused"
+
     async def _async_notify_stopped(self, vehicle: Vehicle, now: datetime) -> None:
         """Charging stopped: done, or paused until the plan goes on."""
         session = vehicle.session
@@ -2917,9 +2933,14 @@ class Household(DataUpdateCoordinator[None]):
             return  # with the week plan steering, a top-up of a few minutes is not "Ladet" (2.5.0b89)
         plan = vehicle.plan
         resume = plan.start if plan is not None and plan.start is not None and plan.start > now else None
-        key = "done" if full else "paused_until" if resume is not None else "paused"
-        if key != "done" and vehicle.settings.get(SET_MODE) == MODE_PAUSE:
-            return  # paused by someone in the panel: they know
+        key = self.stop_notice(
+            full,
+            resume is not None,
+            vehicle.settings.get(SET_MODE) == MODE_PAUSE,
+            self.insight.steers(vehicle),
+        )
+        if key is None:
+            return
         vehicle.pause_notice = key != "done"
         await self.notifier.send(
             title=vehicle.name,

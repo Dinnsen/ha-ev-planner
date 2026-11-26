@@ -586,3 +586,17 @@ async def test_the_evening_status_follows_the_week_plan(
     assert planner._evening_text(tesla).endswith("next charge ")
     planner.insight.week = {}
     assert planner._evening_text(tesla).endswith("no charge needed this week")
+
+
+async def test_a_stop_between_two_of_the_week_plans_periods_sends_nothing(household: MockConfigEntry) -> None:
+    """PLANREGLER.md, rule 7 (2.5.0b100): Insight steers: one message when plugged in, one when charged."""
+    notice = household.runtime_data.stop_notice
+    # The plan goes on later: said without Insight (as before), not when Insight steers.
+    assert notice(False, True, False, False) == "paused_until"
+    assert notice(False, True, False, True) is None
+    # Charged, and a stop the plan does not go on after: said, with or without Insight.
+    assert notice(True, True, False, True) == "done"
+    assert notice(False, False, False, True) == "paused"
+    assert notice(False, False, False, False) == "paused"
+    # Paused by someone in the panel: they know.
+    assert notice(False, True, True, False) is None
