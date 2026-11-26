@@ -109,6 +109,12 @@ const TEXT = {
     x_next_day_prices: "Det næste døgns priser",
     x_cheap_at: "lader kl. {from}–{to}",
     x_free: "fri",
+    x_no_dep: "Ingen afgang",
+    x_dep: "Afgang",
+    x_own: "Dit mål",
+    x_own_pct: "Dit mål · {pct}",
+    x_note_auto: "Insight sætter afgang og mål ud fra det lærte. Vil du selv bestemme, så vælg Afgang.",
+    x_note_off: "Ingen afgang. Insight lægger intet ind for dagen, og kun minimum holdes.",
     x_week_no: "Uge {n}",
     x_week_prev: "Forrige uge",
     x_week_next: "Næste uge",
@@ -1185,6 +1191,12 @@ const TEXT = {
     x_next_day_prices: "The next day's prices",
     x_cheap_at: "charges {from}–{to}",
     x_free: "Free",
+    x_no_dep: "No departure",
+    x_dep: "Departure",
+    x_own: "Your target",
+    x_own_pct: "Yours · {pct}",
+    x_note_auto: "Insight sets the departure and the target from what it has learned. To decide yourself, choose Departure.",
+    x_note_off: "No departure. Insight puts nothing in the day, and only the minimum is kept.",
     x_week_no: "Week {n}",
     x_week_prev: "Previous week",
     x_week_next: "Next week",
@@ -6942,6 +6954,7 @@ class EvPlannerPanel extends HTMLElement {
   /* How a new state reaches the page: in place where people type and drag, else a fresh render. */
   _updateMode() {
     const root = this.shadowRoot;
+    if (this._xTiming()) return "skip";
     if (this._tab === "cars" && this._carId && root.querySelector(`.car-page[data-id="${cssId(this._carId)}"]`)) return "update";
     if (this._tab === "guest" && root.querySelector(".guest-page")) return "update";
     // Settings wait while something is typed or chosen in a field; a switch or a button just tapped is drawn
@@ -7220,7 +7233,15 @@ class EvPlannerPanel extends HTMLElement {
     const changes = { ...this._vdraft };
     if (!id || !Object.keys(changes).length) return;
     this._vcommitting = true;
-    const { trip_target: tripTarget, ...settings } = changes;
+    const { trip_target: tripTarget, day_as_once: asOnce, ...settings } = changes;
+    if (asOnce && isNum(settings.day_targets?.[asOnce.day])) {
+      // 2.5.0b99: the handle's target is the date's own (see _xOnceFor), not the weekday's every week.
+      const car = this._car(id);
+      settings.day_once = { ...(car?.settings?.day_once || {}), [asOnce.iso]: { time: asOnce.time, target: Number(settings.day_targets[asOnce.day]) } };
+      settings.day_off = (car?.settings?.day_off || []).filter((x) => x !== asOnce.iso);
+      delete settings.day_targets;
+      delete settings.day_fixed;
+    }
     try {
       if (tripTarget !== undefined) {
         // The target of the trip that is set: only that, its time is kept.
@@ -7528,6 +7549,10 @@ class EvPlannerPanel extends HTMLElement {
     const content = this.shadowRoot.querySelector(".content");
     content.addEventListener("click", (ev) => this._onClick(ev));
     content.addEventListener("change", (ev) => this._onChange(ev));
+    // A time chosen while Insight steers is drawn when the picker is left (2.5.0b99).
+    content.addEventListener("focusout", (ev) => {
+      if (ev.target?.dataset?.xTime && this._xWeekly()) setTimeout(() => this._render(), 0);
+    });
     content.addEventListener("input", (ev) => this._onInput(ev));
     content.addEventListener("keydown", (ev) => this._onKey(ev));
     this._wireGestures();
@@ -9093,6 +9118,8 @@ class EvPlannerPanel extends HTMLElement {
           const { target_soc: value, ...rest } = changes;
           changes = { ...rest, day_targets: { ...(s.day_targets || {}), [day]: value } };
           if (deadlineDay && !fixed) changes.day_fixed = [...new Set([...(s.day_fixed || []), day])];
+          const as = this._xOnceFor(v);
+          if (as) changes.day_as_once = as;
         }
         this._vchange(changes, opts);
       },
@@ -9482,7 +9509,7 @@ class EvPlannerPanel extends HTMLElement {
     this._patch(root.querySelector(".x-nexthead"), JSON.stringify([shown.deadline, v.own_deadline, this._state.week?.at, planKey, v.mode, v.target, s.day_targets, s.day_fixed, s.target_soc, this._steered(v), this._xPop, this._vdraft, lang]), this._xNextHead(v, shown));
     this._patch(root.querySelector(".x-price-body"), JSON.stringify([planKey, shown.deadline, v.target, v.soc, (this._state.prices || []).length, this._state.prices?.[0]?.start, Math.floor(znow() / 3600e3), lang]), this._xPriceHtml(v, shown));
     // Only what changed is put in (2.5.0b66): the open editor stays the same element at every tap.
-    this._patch(root.querySelector(".x-deps-body"), JSON.stringify([s.schedule, s.ready_by, s.use_ready_by, s.day_targets, s.day_fixed, s.day_climate, s.climate_temperature, s.climate_minutes, s.target_soc, v.trip, v.deadline, v.target, Boolean(v.climate), this._steered(v), this._xDepOpen, Math.floor(znow() / 3600e3), lang]), this._xDepsHtml(v), true);
+    if (!this._xTiming()) this._patch(root.querySelector(".x-deps-body"), JSON.stringify([s.schedule, s.ready_by, s.use_ready_by, s.day_targets, s.day_fixed, s.day_climate, s.climate_temperature, s.climate_minutes, s.target_soc, v.trip, v.deadline, v.target, Boolean(v.climate), this._steered(v), this._xDepOpen, Math.floor(znow() / 3600e3), lang]), this._xDepsHtml(v), true);
     this._renderDial(shown.plan, { deadline: shown.deadline, flow: v.control === "charge", ceiling });
     this._xCar3d(v);
     const [kind, text] = this._carStatus(v, shown);
@@ -16522,8 +16549,22 @@ Object.assign(EvPlannerPanel.prototype, {
       const skip = !!(tripAt && trip.kind !== "once" && at !== null && at > now && at < tripAt.getTime() - 60000);
       // Today, after its departure: the goal the stay is for, when it is later today (2.5.0b84).
       const stay = k === 0 && steered && at !== null && at <= now && v.deadline && ZD(v.deadline).getTime() > now && ZD(v.deadline).toDateString() === date.toDateString() && isNum(v.target) ? { iso: v.deadline, pct: Number(v.target) } : null;
+      // Insight steers and the day has no time of one's own (2.5.0b99): "Ingen afgang", or Insight's day with the
+      // departure the week plan has learned for it, if it has one.
+      let off = false, learned = null;
+      if (time === null && this._xWeekly()) {
+        const list = s.day_off || [];
+        off = once ? list.includes(iso) : list.includes(wd) || list.includes(iso);
+        const wk = this._state.week;
+        const leave = off || !steered || !wk?.start ? null : (wk.cars?.[v.id]?.leaves || []).map((l) => new Date(ZD(wk.start).getTime() + l.hour * 3600e3)).find((t) => t.toDateString() === date.toDateString() && t.getTime() > now);
+        if (leave) {
+          const before = charges.filter((c) => ZD(c.end).getTime() <= leave.getTime()).at(-1);
+          const level = v.deadline && Math.abs(ZD(v.deadline).getTime() - leave.getTime()) < 3600e3 ? Number(v.target) : before && isNum(before.level) ? Number(before.level) : null;
+          learned = { at: leave.getTime(), time: `${String(leave.getHours()).padStart(2, "0")}:${String(leave.getMinutes()).padStart(2, "0")}`, pct: level };
+        }
+      }
       out.push({
-        k, wd, iso, date, value: once ? (time === null ? "none" : "other") : value, tripOnce, time, at, past: at !== null && at <= now && !stay, stay, once, fixed, pct, auto, reach, steered, skip,
+        k, wd, iso, date, value: once ? (time === null ? "none" : "other") : value, tripOnce, time, at, past: at !== null && at <= now && !stay, stay, once, fixed, pct, auto, reach, steered, skip, off, learned,
         climate: isNum(s.day_climate?.[wd]) ? Number(s.day_climate[wd]) : null, charge,
         weekend: (date.getDay() === 0 || date.getDay() === 6),
       });
@@ -16541,6 +16582,30 @@ Object.assign(EvPlannerPanel.prototype, {
   _xFrom() {
     if (!this._xWeekly()) return 0;
     return -((ZD().getDay() + 6) % 7) + 7 * (this._xWeekNo || 0);
+  },
+
+  /* "Ingen afgang" (2.5.0b99): a day Insight puts no learned departure in. A date of its own goes by the date,
+     a day of the week plan by its weekday. */
+  _xOff(v, d) {
+    return !!d.off;
+  },
+
+  /* Insight steers and a time is being chosen: the page is not drawn again under the picker (2.5.0b99). */
+  _xTiming() {
+    return this._xWeekly() && !!this.shadowRoot?.activeElement?.dataset?.xTime;
+  },
+
+  /* The battery's handle on a day Insight has set, or on a date with a departure of its own (2.5.0b99, the user's
+     choice A): the target is that date's own, and a day Insight had set becomes a departure at Insight's time. */
+  _xOnceFor(v) {
+    if (!this._xWeekly() || !this._steered(v)) return null;
+    const at = v.own_deadline || v.deadline;
+    if (!at) return null;
+    const when = ZD(at);
+    const d = this._xDeps(v).find((x) => x.date.getDate() === when.getDate() && x.date.getMonth() === when.getMonth());
+    if (!d || !(d.once || d.value === "none")) return null;
+    const time = d.once && d.time ? d.time.slice(0, 5) : `${String(when.getHours()).padStart(2, "0")}:${String(when.getMinutes()).padStart(2, "0")}`;
+    return { iso: d.iso, day: d.wd, time };
   },
 
   /* One day, counted from today: also a day before today or in the next week. */
@@ -16564,7 +16629,9 @@ Object.assign(EvPlannerPanel.prototype, {
 
   _xPctText(d) {
     if (d.k < 0) return "·";
-    if (d.time === null) return d.weekend && d.value === "none" ? this._t("x_free") : "–";
+    if (d.time === null && d.off) return this._t("sched_none_short");
+    if (d.time === null && d.learned) return `✦${isNum(d.learned.pct) ? Math.round(d.learned.pct) : ""}`;
+    if (d.time === null) return d.weekend && d.value === "none" && !this._xWeekly() ? this._t("x_free") : "–";
     if (d.k === 0 && d.past) return this._t("x_gone");
     if (d.stay) return `✦${Math.round(d.stay.pct)}`;
     if (d.fixed) return `${Math.round(d.pct)}`;
@@ -16638,7 +16705,7 @@ Object.assign(EvPlannerPanel.prototype, {
         const pct = this._xPctText(d);
         const cls = [on ? "on" : "", d.k < 0 ? "past before" : d.k === 0 && d.past ? "past" : "", d.time === null ? "none" : "", d.once ? "once" : "", d.fixed ? "fast" : d.steered ? "auto" : ""].filter(Boolean).join(" ");
         return `<button class="x-cell ${cls}" data-act="x-cell" data-id="${esc(v.id)}" data-k="${d.k}"${d.k < 0 ? " disabled" : ""} aria-pressed="${!!on}" aria-label="${esc(`${v.name} ${this._weekdayName(d.wd).toLowerCase()}: ${d.time ? `${this._hhmm(d.time)}, ${pct}` : this._t("no_deadline")}`)}">
-          <small class="x-num">${d.k < 0 ? " " : d.stay ? esc(this._time(d.stay.iso)) : d.time ? esc(this._hhmm(d.time)) : d.k === 0 && d.past ? esc(this._t("x_gone")) : " "}</small><b class="x-num">${esc(pct)}</b>
+          <small class="x-num">${d.k < 0 ? " " : d.stay ? esc(this._time(d.stay.iso)) : d.time ? esc(this._hhmm(d.time)) : d.learned ? `<i>${esc(this._hhmm(d.learned.time))}</i>` : d.k === 0 && d.past ? esc(this._t("x_gone")) : " "}</small><b class="x-num">${esc(pct)}</b>
           <span class="x-cellmarks"><i class="x-bolt"${d.charge && d.k >= 0 ? ` style="background:${this._carColor(i)}"` : ""}></i>${d.climate !== null && v.climate ? xi(XD.snow, { w: 10, sw: 2.6 }) : ""}</span></button>`;
       }).join("");
       return `<div class="x-wrow"><button class="x-wname" data-act="open-car" data-id="${esc(v.id)}"><i style="background:${this._carColor(i)}"></i>${esc(v.name)}${xi(XD.chev, { w: 12, sw: 2.4 })}</button><div class="x-cells">${cells}</div></div>`;
@@ -16681,7 +16748,9 @@ Object.assign(EvPlannerPanel.prototype, {
     const s = this._vs(v);
     const i = this._cars.findIndex((c) => c.id === v.id);
     const usual = s.ready_by || "07:00";
-    const kind = d.value === "default" ? "default" : d.value === "none" ? "none" : "other";
+    // Insight steers (2.5.0b99; PLANREGLER.md, rule 16): Insight's day, no departure, or a departure of one's own.
+    const weekly = this._xWeekly();
+    const kind = weekly ? (d.value === "none" ? (this._xOff(v, d) ? "off" : "auto") : "other") : d.value === "default" ? "default" : d.value === "none" ? "none" : "other";
     const seg = (act, items, current) => `<div class="x-seg n${items.length}" role="group">${items.map(([key, label]) => `<button data-act="${act}" data-id="${esc(v.id)}" data-k="${k}" data-value="${key}" aria-pressed="${key === current}" class="${key === current ? "on" : ""}">${label}</button>`).join("")}</div>`;
     const dateText = `${this._weekdayName(d.wd).toLowerCase()} ${d.date.getDate()}/${d.date.getMonth() + 1}`;
     const has = d.time !== null;
@@ -16702,14 +16771,17 @@ Object.assign(EvPlannerPanel.prototype, {
     return `<div class="${cls}${fresh ? " x-pop-in" : ""}" data-ed="${esc(v.id)}">
       <div class="x-ed-head"><span><i style="background:${this._carColor(i)}"></i>${esc(`${v.name.split(" ")[0]} · ${dateText}`)}</span><button class="x-round small" data-act="x-ed-close" aria-label="${esc(this._t("close"))}">${xi(XD.close, { w: 16, sw: 2.4 })}</button></div>
       <div class="x-field"><small>${esc(this._t("q_ready"))}</small>
-        ${seg("x-kind", [["none", esc(this._t("sched_none_short"))], ["default", esc(this._t("x_std_time", { time: this._hhmm(usual) }))], ["other", kind === "other" && d.time ? esc(this._hhmm(d.time)) : `${esc(this._t("sched_other_short"))} …`]], kind)}
+        ${weekly
+          ? seg("x-kind", [["auto", `${XSPARK} Insight`], ["off", esc(this._t("x_no_dep"))], ["other", kind === "other" && d.time ? `${esc(this._t("x_dep"))} ${esc(this._hhmm(d.time))}` : esc(this._t("x_dep"))]], kind)
+          : seg("x-kind", [["none", esc(this._t("sched_none_short"))], ["default", esc(this._t("x_std_time", { time: this._hhmm(usual) }))], ["other", kind === "other" && d.time ? esc(this._hhmm(d.time)) : `${esc(this._t("sched_other_short"))} …`]], kind)}
+        ${weekly && kind !== "other" ? `<p class="x-soft">${esc(this._t(kind === "off" ? "x_note_off" : "x_note_auto"))}</p>` : ""}
         ${kind === "other" ? `<div class="x-time-row"><label class="x-time"><span>${esc(this._t("x_time"))}</span><input type="time" step="900" data-x-time="${esc(v.id)}" data-k="${k}" value="${esc(d.time || usual)}" aria-label="${esc(this._t("x_time"))}"></label>${d.once ? "" : `<button class="x-btn ghost${d.time === usual ? " on" : ""}" data-act="x-make-std" data-id="${esc(v.id)}" data-k="${k}">${esc(this._t("x_make_std"))}</button>`}</div>` : ""}
       </div>
       ${has ? `<div class="x-field"><small>${esc(this._t("x_target"))}</small>
-        ${seg("x-mode", [["auto", autoLabel], ["fast", esc(d.fixed ? this._t("x_fast_pct", { pct: `${Math.round(d.pct)} %` }) : this._t("x_fast"))]], d.fixed ? "fast" : "auto")}
+        ${seg("x-mode", [["auto", autoLabel], ["fast", esc(d.fixed ? this._t(weekly ? "x_own_pct" : "x_fast_pct", { pct: `${Math.round(d.pct)} %` }) : this._t(weekly ? "x_own" : "x_fast"))]], d.fixed ? "fast" : "auto")}
         ${d.fixed ? `<div class="x-step"><span>${esc(this._t("x_ready_with"))}</span><div><button class="x-sq" data-act="x-step" data-id="${esc(v.id)}" data-k="${k}" data-d="-5" aria-label="${esc(this._t("x_less"))}">−</button><b class="x-num x-disp">${Math.round(d.pct)} %</b><button class="x-sq" data-act="x-step" data-id="${esc(v.id)}" data-k="${k}" data-d="5" aria-label="${esc(this._t("x_more"))}">+</button></div></div>` : ""}
-      </div>
-      <div class="x-field"><small>${esc(this._t("x_applies"))}</small>
+      </div>` : ""}
+      ${has || weekly ? `<div class="x-field"><small>${esc(this._t("x_applies"))}</small>
         ${seg("x-scope", [["once", esc(this._t("x_only", { day: `${this._xDayShort(d.date)}`.toLowerCase(), date: `${d.date.getDate()}/${d.date.getMonth() + 1}` }))], ["every", esc(this._t("x_every", { day: this._weekdayName(d.wd).toLowerCase() }))]], d.once ? "once" : "every")}
       </div>
       ` : ""}
@@ -16722,7 +16794,7 @@ Object.assign(EvPlannerPanel.prototype, {
   async _xSet(v, changes) {
     if (!v) return;
     this._state = { ...this._state, vehicles: this._cars.map((car) => (car.id === v.id ? { ...car, settings: { ...(car.settings || {}), ...changes } } : car)) };
-    this._render();
+    if (!this._xTiming()) this._render();
     // Saved quietly: the page already shows the change, so it is neither dimmed nor drawn again while it is sent.
     try {
       await this._ws("ev_household_planner/vehicle_set", { vehicle_id: v.id, settings: changes });
@@ -16773,6 +16845,20 @@ Object.assign(EvPlannerPanel.prototype, {
     const value = button.dataset.value;
     switch (act) {
       case "x-kind":
+        if (this._xWeekly() && ["auto", "off", "other"].includes(value)) {
+          // Insight steers: a tap is for this date; "every" is chosen beside it (rule 16).
+          const dayOff = new Set(s.day_off || []);
+          dayOff.delete(d.iso);
+          if (value === "off") dayOff.add(d.iso);
+          if (value === "other") {
+            if ((s.day_off || []).includes(d.iso)) this._xSet(v, { day_off: [...dayOff] });
+            if (d.time === null || !d.once) this._xTrip(v, d, { time: d.time || s.ready_by || "07:00", target: d.fixed ? d.pct : null });
+            return true;
+          }
+          const once = { ...(s.day_once || {}), [d.iso]: { time: "none", target: null } };
+          this._xSet(v, { day_once: once, day_off: [...dayOff] });
+          return true;
+        }
         if (d.once) {
           // Only this date: no departure, the usual time, or its own (the time is set in the row under).
           if (value === "none") this._xTrip(v, d, { time: "none" });
@@ -16818,6 +16904,32 @@ Object.assign(EvPlannerPanel.prototype, {
         return true;
       }
       case "x-scope":
+        if (this._xWeekly()) {
+          const dayOff = new Set(s.day_off || []);
+          const once = { ...(s.day_once || {}) };
+          if (value === "every" && d.once) {
+            // The date's choice becomes the weekday's, every week.
+            schedule[d.wd] = d.time ? d.time.slice(0, 5) : "none";
+            if (d.time && d.fixed) {
+              targets[d.wd] = d.pct;
+              fixed.add(d.wd);
+            } else {
+              delete targets[d.wd];
+              fixed.delete(d.wd);
+            }
+            const off = dayOff.has(d.iso);
+            dayOff.delete(d.iso);
+            if (off) dayOff.add(d.wd);
+            else dayOff.delete(d.wd);
+            delete once[d.iso];
+            this._xSet(v, { use_ready_by: true, schedule, day_targets: targets, day_fixed: WEEKDAYS.filter((day) => fixed.has(day)), day_once: once, day_off: [...dayOff] });
+          } else if (value === "once" && !d.once) {
+            once[d.iso] = { time: d.time ? d.time.slice(0, 5) : "none", target: d.time && d.fixed ? d.pct : null };
+            if (d.value === "none" && dayOff.has(d.wd)) dayOff.add(d.iso);
+            this._xSet(v, { day_once: once, day_off: [...dayOff] });
+          }
+          return true;
+        }
         if (value === "once" && !d.once) this._xTrip(v, d, { target: d.fixed ? d.pct : null });
         else if (value === "every" && d.once) this._xTrip(v, d, { clear: true });
         return true;
@@ -17122,7 +17234,7 @@ Object.assign(EvPlannerPanel.prototype, {
     const strip = deps.map((d) => {
       const pct = this._xPctText(d);
       const cls = [open === d.k ? "on" : "", d.k < 0 ? "past before" : d.k === 0 && d.past ? "past" : "", d.time === null ? "none" : "", d.once ? "once" : "", d.skip ? "skip" : "", d.fixed ? "fast" : d.steered ? "auto" : ""].filter(Boolean).join(" ");
-      return `<button class="x-wk ${cls}" data-act="x-dep" data-id="${esc(v.id)}" data-k="${d.k}"${d.k < 0 ? " disabled" : ""} aria-pressed="${open === d.k}" aria-label="${esc(`${this._weekdayName(d.wd)}: ${d.time ? this._hhmm(d.time) : this._t("no_deadline")}`)}"><small>${esc(this._xWd(d.date))}</small><b class="x-num">${esc(pct)}</b><small class="x-num">${d.time ? esc(this._hhmm(d.time)) : " "}</small></button>`;
+      return `<button class="x-wk ${cls}" data-act="x-dep" data-id="${esc(v.id)}" data-k="${d.k}"${d.k < 0 ? " disabled" : ""} aria-pressed="${open === d.k}" aria-label="${esc(`${this._weekdayName(d.wd)}: ${d.time ? this._hhmm(d.time) : this._t("no_deadline")}`)}"><small>${esc(this._xWd(d.date))}</small><b class="x-num">${esc(pct)}</b><small class="x-num">${d.time ? esc(this._hhmm(d.time)) : d.learned ? `<i>${esc(this._hhmm(d.learned.time))}</i>` : " "}</small></button>`;
     }).join("");
     const rows = deps.filter((d) => d.time !== null && !(d.k <= 0 && d.past)).map((d) => {
       const isOpen = open === d.k;

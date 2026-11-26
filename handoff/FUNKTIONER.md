@@ -12,6 +12,8 @@ et billede af løsningen.
 | Holiday | bilens side | "Holiday waits for its day home: the picker is not drawn away while the car's state comes in" |
 | "Use the forecast" / "Known prices" | bilens side | "a plan on the price forecast says so, and a button makes it from the known prices" |
 | Batteriets håndtag sætter dagens mål (Fast), Auto indtil det flyttes | bilens side | "the battery's handle moves the week plan's own target of the day, and says so"; "a car Insight steers: the target is Auto until it is moved, then Fast for that day…"; "the handle goes below the battery…" |
+| Batteriets håndtag på en dag, Insight har sat (valg A, 2.5.0b99): datoen bliver en Afgang med Insights tid | bilens side | "Insight steers: the battery's handle on a day Insight has set makes that date a departure of one's own, at Insight's time" |
+| Dagens tre valg, når Insight styrer: ✦ Insight, Ingen afgang, Afgang | Biler, bilens Afgange | "Insight steers: a day is Insight's, without a departure, or a departure of one's own; a target belongs to a departure"; "without Insight the day's editor is as it was: no departure, the usual time, or another" |
 | Målets trin | bilens side | "the steps of the target move at once when another is chosen" |
 | Dagens editor: klar kl., mål, gælder, klima | Biler, bilens Afgange | "Cars opens with tonight as in Learning and the cars' week; a day opens its editor: ready by, target, applies and climate" |
 | Ugens klima pr. dag og temperatur | bilens Afgange | "the week plan's climate: on or off for the day, and its temperature"; "the climate's sheet is closed by a swipe down…" |

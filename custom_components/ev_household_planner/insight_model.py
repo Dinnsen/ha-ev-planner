@@ -87,6 +87,8 @@ def needs(days: Mapping[str, Mapping[str, Any]], base: float, slope: float) -> l
             moment = date.fromisoformat(key)
         except ValueError:
             continue
+        if day.get("off") and not (day.get("km") or day.get("used")):
+            continue  # "Ingen afgang", and the car stood still: not a day to learn from (rule 16)
         if day.get("km") is not None:
             out.append((moment, float(day["km"]) * cost_per_km(base, slope, day.get("temp"))))
         elif day.get("used") is not None:

@@ -2,6 +2,16 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
+## [2.5.0b99] - 2026-11-26
+
+Only when Insight steers. Without Insight the day's editor is as it was.
+
+### Changed
+- **The day has three choices: ✦ Insight, No departure, Departure** (PLANREGLER.md, rule 16). On Insight's day Insight sets the departure and the target, and its departure stands in the day's field: the time in italics and ✦ with the level. A target belongs to a departure: it is set under Departure, as your own or left to Insight. A tap is for that date; "every Thursday" is chosen beside it.
+- **No departure** keeps Insight from putting a learned departure in the day: nothing is needed that day, and only the minimum is kept. A day the car stood still on is not learned from. Your own trips and calendar still count. Days that had no time before are Insight's days; nothing stored is changed.
+- **The battery's handle on a day Insight has set** makes that date a departure of your own, at Insight's time and with your target, for that date only.
+- **The time picker stays open** while a time is chosen: the page is drawn again when the picker is left.
+
 ## [2.5.0b98] - 2026-11-26
 
 Only when Insight steers.

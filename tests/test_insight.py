@@ -1087,3 +1087,12 @@ def test_a_car_on_pause_is_not_in_the_week_plan() -> None:
     for mode in ("pause", "off"):
         car = SimpleNamespace(current_soc=40.0, capacity=60.0, mode=mode)
         assert Insight._week_car(SimpleNamespace(), car, dt_util.now(), {}, [], []) is None  # type: ignore[arg-type]
+
+
+def test_no_departure_is_a_weekday_or_a_date_and_a_date_of_its_own_goes_by_the_date() -> None:
+    """PLANREGLER.md, rule 16 (2.5.0b99): "Ingen afgang" every Thursday, or on one date."""
+    first = date(2026, 11, 26)  # a Thursday
+    car = SimpleNamespace(settings={"day_off": ["thu", "2026-11-28"], "day_once": {"2026-12-03": {"time": "none"}}})
+    # Thursday 3 December has a choice of its own (Insight's day again): the weekday's is not its.
+    assert Insight._off(car, first, 9) == {date(2026, 11, 26), date(2026, 11, 28)}
+    assert Insight._off(SimpleNamespace(settings={}), first, 9) == set()

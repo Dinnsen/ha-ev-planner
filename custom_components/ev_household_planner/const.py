@@ -329,6 +329,10 @@ SET_DAY_FIXED: Final = "day_fixed"
 # "target": 90 | None}}. Each date has its own, so one does not take another's place; the week plan's
 # other days are as they are. A date gone by is dropped.
 SET_DAY_ONCE: Final = "day_once"
+# "Ingen afgang" (2.5.0b99; PLANREGLER.md, rule 16): the days Insight puts no learned departure in. A weekday
+# ("thu", every week) or a date ("2026-11-26", that day only). The day's ready-by is "none" as before, so without
+# Insight nothing is different.
+SET_DAY_OFF: Final = "day_off"
 # Lad nu to this level (2.5.0b47, the quick menu): only while the mode is Lad nu, then forgotten.
 SET_NOW_TARGET: Final = "now_target"
 # The car's own limit before a trip's higher target raised it (2.5.0b65): put back when the trip is over.
@@ -432,6 +436,7 @@ DEFAULT_VEHICLE_SETTINGS: Final[dict[str, object]] = {
     SET_DAY_TARGETS: {},
     SET_DAY_FIXED: [],
     SET_DAY_ONCE: {},
+    SET_DAY_OFF: [],
     SET_NOW_TARGET: None,
     SET_TRIP_LIMIT_FROM: None,
     SET_LOW_PRICE_SOC: 0.0,

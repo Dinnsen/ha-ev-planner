@@ -20,7 +20,7 @@ of spot prices from Energi Data Service (when the price sensor says which price 
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from datetime import date, datetime, timedelta
 import itertools
 import logging
@@ -47,6 +47,8 @@ from .const import (
     SCHEDULE_DEFAULT,
     SCHEDULE_NONE,
     SET_AMOUNT,
+    SET_DAY_OFF,
+    SET_DAY_ONCE,
     SET_FULL_DAYS,
     SET_FULL_ENABLED,
     SET_FULL_LEVEL,
@@ -650,6 +652,13 @@ class Insight:
             "temp": round(live["temp_sum"] / count, 1) if count else None,
             "out": live.get("out"),
         }
+        vehicle = self.household.vehicles.get(vehicle_id)
+        try:
+            if vehicle is not None and date.fromisoformat(day) in self._off(vehicle, date.fromisoformat(day), 1):
+                # "Ingen afgang": a day the car stood still on does not teach that it never drives (rule 16).
+                self.data["days"][vehicle_id][day]["off"] = True
+        except ValueError:
+            pass
 
     def _prices(self, now: datetime) -> None:
         """Keep the published prices of today and tomorrow, and today's forecast once it reaches past them."""
@@ -1069,6 +1078,7 @@ class Insight:
         now: datetime,
         sure: float,
         gone: list[bool] | None = None,
+        off: Collection[date] = (),
     ) -> list[bool]:
         """Whether the car is expected home each hour: as it is now, then as it usually is on that weekday.
 
@@ -1092,6 +1102,10 @@ class Insight:
 
         out = [usual(hour.start) for hour in hours]
         left = [away(hour.start) for hour in hours]
+        # "Ingen afgang": no learned departure that day, the car is home (rule 16). Its own times and trips are below.
+        for index, hour in enumerate(hours):
+            if dt_util.as_local(hour.start).date() in off:
+                out[index], left[index] = True, False
         # The household's own ready-by times are departures it knows of: the car is gone in that hour.
         for index in self._ready_hours(vehicle, hours):
             out[index] = False
@@ -1117,6 +1131,20 @@ class Insight:
                         break
                     out[index] = False
         return out
+
+    @staticmethod
+    def _off(vehicle: Any, first: date, days: int) -> set[date]:
+        """The days set to "Ingen afgang" among ``days`` from ``first``: a weekday, every week, or one date."""
+        raw = vehicle.settings.get(SET_DAY_OFF)
+        chosen = {str(item) for item in raw} if isinstance(raw, list | tuple) else set()
+        once = vehicle.settings.get(SET_DAY_ONCE)
+        dated = set(once) if isinstance(once, Mapping) else set()
+        # A date with a choice of its own goes by the date alone: the weekday's "Ingen afgang" is not its.
+        return {
+            day
+            for day in (first + timedelta(days=offset) for offset in range(days))
+            if day.isoformat() in chosen or (WEEKDAYS[day.weekday()] in chosen and day.isoformat() not in dated)
+        }
 
     @staticmethod
     def _left_today(need: list[float], live: Mapping[str, Any], today: date) -> list[float]:
@@ -1231,6 +1259,10 @@ class Insight:
         # (PLANREGLER.md, rule 9; 2.5.0b84).
         live = (self.data.get("live") or {}).get(vehicle.vehicle_id) or {}
         hard, typical = self._left_today(hard, live, today), self._left_today(typical, live, today)
+        # "Ingen afgang": the day needs nothing, and Insight puts no learned departure in it (rule 16; 2.5.0b99).
+        off = self._off(vehicle, today, span + 1)
+        hard = [0.0 if today + timedelta(days=day) in off else kwh for day, kwh in enumerate(hard)]
+        typical = [0.0 if today + timedelta(days=day) in off else kwh for day, kwh in enumerate(typical)]
         _schedule, targets, fixed = vehicle.week_days(now)
         plain = number(settings.get(SET_TARGET_SOC)) or 80.0
         # A Fast day's own target is a requirement on the day it leaves (PLANREGLER.md, rule 4; 2.5.0b82).
@@ -1264,7 +1296,7 @@ class Insight:
                 full_due = max(0, next((h for h, day in enumerate(day_of) if day >= ahead), len(hours)))
         power = max(0.5, self.household.vehicle_power(vehicle))
         gone: list[bool] = []
-        home = self._home(vehicle, hours, now, style["level"], gone)
+        home = self._home(vehicle, hours, now, style["level"], gone, off)
         ready_at = self._ready_times(vehicle, hours)
         # A trip's and a calendar's own target: a requirement and the ceiling at its departure, over the car's limit.
         lift = [False] * len(hours)
@@ -1891,7 +1923,19 @@ class Insight:
         week = self.week
         if not week:
             return {}
-        keep = ("charges", "target", "deadline", "stay", "steer", "short", "full_at", "cost", "soc", "learning")
+        keep = (
+            "charges",
+            "target",
+            "deadline",
+            "stay",
+            "steer",
+            "short",
+            "full_at",
+            "cost",
+            "soc",
+            "learning",
+            "leaves",
+        )
         return {
             "at": week.get("at"),
             "start": week.get("start"),

@@ -56,7 +56,7 @@ Vejrudsigten hentes allerede time for time i `supply_control` (husets forbrug).
 | b97 | FÆRDIG: funktionslisten (`handoff/FUNKTIONER.md`). Bilernes uge og bilens Afgange: mandag–søndag og ugeskift (`_xFrom`, `_xWeekNo`, `_xDepAt` i panelet). |
 | b97 (fortsat) | FÆRDIG: Læring · Opladning (`ugeplan()` i `ev-planner-insight.js`): mandag–søndag med ugeskift (`S.wkNo`, `PLAN.weekly`), en nat står under den dag, den ender. Tidslinjen under er uændret. |
 | b98 | FÆRDIG: låst periode (regel 15: `WeekCar.held`, `Insight._under_way`, `_same_stay`, `_free`) og ny plan kun, når noget sker (regel 6: `Insight._due`, `WEEK_KEPT_HOURS`). Ikke bygget: at en ny plan kun vinder, hvis den er 1 kr. billigere; ændringer samlet i 20 s; én besked pr. ophold. |
-| b99 | Dagens vælger: ✦ Insight, Ingen afgang, Afgang. **Venter på brugerens svar** om batteriets håndtag (A: dagen bliver en Afgang med Insights tid, kun den dag; B: bliver på ✦ Insight med brugerens mål). Billedet blev sendt 26/11 kl. 11. |
+| b99 | FÆRDIG: dagens vælger (regel 16). Ny indstilling `day_off` (ugedag eller dato); ✦ Insight = `none` uden `day_off`. Panelet: `_xEditorHtml`/`_xEditorAct` har en gren for `_xWeekly()`, `d.off`/`d.learned` i `_xDeps`, `_xOnceFor` + `day_as_once` i `_vcommit` (batteriets håndtag, valg A), `_xTiming` (tidsvælgeren bliver åben). `week_brief` har `leaves`. Ikke bygget: at `_home` lærer hjemme-timer uden om Ingen afgang-dage (kun kørslen springes over). |
 | b100 | Én besked pr. ophold (regel 7). Ny plan vinder kun, hvis den er 1 kr. billigere eller redder en afgang. |
 | b101 | Ugeplanen i kvarterer, direkte til laderen, med forsyningsgrænsen. Mellemleddene fjernes. Nyt facit fra rigtige nætter. |
 | b102 | Vejrudsigt i Insights behov, klima i planen (spørg først). |

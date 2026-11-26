@@ -211,6 +211,19 @@ ladningen er til: afgangen er taget væk (Ingen afgang), eller målet er sat und
 - Test: `tests/test_weekplan.py::test_a_period_under_way_is_charged_to_its_end`
 - Test: `tests/test_insight.py::test_the_week_plan_hour_by_hour_and_what_it_hands_on`
 
+## Regel 16 – Dagen er Insights, uden afgang, eller en afgang man selv har sat
+
+Når Insight styrer, har hver dag tre valg (2.5.0b99, godkendt af brugeren 26/11): **✦ Insight** (Insight sætter
+afgang og mål), **Ingen afgang** og **Afgang**. Et mål hører til en Afgang; ✦ betyder altid "det har Insight sat".
+Ingen afgang: Insight lægger ingen lært afgang ind den dag, dagen kræver intet, og kun minimum holdes; billig strøm
+til senere ture må stadig lægges den dag. Egne ture og kalenderaftaler gælder stadig. Et tryk gælder den ene dato;
+"hver torsdag" vælges ved siden af. En dag uden afgang, hvor bilen stod stille, tæller ikke med i det lærte. Dage, der
+før stod uden tid, er Insights dage; intet gemt ændres. Batteriets håndtag på en dag, Insight har sat, gør den dato
+til en Afgang med Insights klokkeslæt og brugerens mål (brugerens valg A, 26/11). Uden Insight er alt som før.
+
+- Test: `tests/test_insight.py::test_no_departure_is_a_weekday_or_a_date_and_a_date_of_its_own_goes_by_the_date`
+- Test: `tests/test_calibration.py::test_a_day_without_a_departure_that_the_car_stood_still_on_teaches_nothing`
+
 ## Vagten
 
 Efter hver planlægning ser `guard_plans.PlanGuard` efter, at bilens plan og ugeplanen er enige (regel 1-3). Er de

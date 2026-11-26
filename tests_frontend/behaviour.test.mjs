@@ -2497,3 +2497,103 @@ test("Insight steers: Bilernes uge and a car's departures show Monday to Sunday,
     assert.match(await read(".x-deps-body .x-wknav b"), /46/);
   });
 });
+
+/* 2.5.0b99 (PLANREGLER.md, rule 16): Insight steers: the day is Insight's, without a departure, or a departure of
+   one's own. A target belongs to a departure. */
+test("Insight steers: a day is Insight's, without a departure, or a departure of one's own; a target belongs to a departure", async () => {
+  const state = fixture("two-cars");
+  state.settings = { ...state.settings, insight: true, insight_use: true };
+  const car = state.vehicles.find((v) => v.id === "tesla_model_y");
+  // Thursday 12 November has no time of its own.
+  car.settings = { ...car.settings, schedule: { ...(car.settings.schedule || {}), thu: "none" }, day_off: [], day_once: {} };
+  await withPanel(state, { size: PHONE, lang: "da" }, async ({ page, tap, read, calls }) => {
+    const sets = () => page.evaluate(() => window.harness.calls.filter((c) => c.type.endsWith("vehicle_set")).length);
+    const last = async () => (await calls("vehicle_set")).at(-1).settings;
+    const kinds = () => page.evaluate(() => [...window.harness.panel.shadowRoot.querySelectorAll('.x-week .x-ed [data-act="x-kind"]')].map((b) => [b.dataset.value, b.textContent.trim(), b.classList.contains("on")]));
+    const labels = () => page.evaluate(() => [...window.harness.panel.shadowRoot.querySelectorAll(".x-week .x-ed .x-field > small")].map((el) => el.textContent));
+    await tap('.tabs button[data-tab="cars"]');
+    await page.waitForFunction(() => window.harness.panel.shadowRoot.querySelector(".x-week .x-wknav"));
+    await tap('[data-act="x-cell"][data-id="tesla_model_y"][data-k="2"]');
+    // Insight's day: three choices, no target to set, and the scope beside them.
+    assert.deepEqual((await kinds()).map((k) => [k[0], k[2]]), [["auto", true], ["off", false], ["other", false]]);
+    assert.match((await kinds())[0][1], /Insight/);
+    assert.equal((await kinds())[1][1], "Ingen afgang");
+    assert.equal((await kinds())[2][1], "Afgang");
+    assert.deepEqual(await labels(), ["Klar kl.", "Gælder"]);
+    // No departure: for this date only, and Insight is told.
+    await tap('.x-ed [data-act="x-kind"][data-value="off"]');
+    await page.waitForFunction(() => window.harness.calls.some((c) => c.type.endsWith("vehicle_set") && c.settings.day_off));
+    let sent = await last();
+    assert.deepEqual(sent.day_off, ["2026-11-12"]);
+    assert.deepEqual(sent.day_once["2026-11-12"], { time: "none", target: null });
+    assert.equal(await read('.x-week .x-cell[data-id="tesla_model_y"][data-k="2"] b'), "Ingen");
+    assert.deepEqual((await kinds()).map((k) => k[2]), [false, true, false]);
+    assert.deepEqual(await labels(), ["Klar kl.", "Gælder"]);
+    // Every Thursday: the date's choice becomes the weekday's.
+    let n = await sets();
+    await tap('.x-ed [data-act="x-scope"][data-value="every"]');
+    await page.waitForFunction((k) => window.harness.calls.filter((c) => c.type.endsWith("vehicle_set")).length > k, n);
+    sent = await last();
+    assert.deepEqual(sent.day_off, ["thu"]);
+    assert.equal(sent.schedule.thu, "none");
+    assert.equal(sent.day_once["2026-11-12"], undefined);
+    // A departure of one's own: a time, and now a target can be set. It is the date's.
+    n = await sets();
+    await tap('.x-ed [data-act="x-kind"][data-value="other"]');
+    await page.waitForFunction(() => window.harness.calls.some((c) => c.type.endsWith("vehicle_set") && /^\d\d:\d\d$/.test(c.settings.day_once?.["2026-11-12"]?.time || "")));
+    assert.deepEqual(await labels(), ["Klar kl.", "Mål", "Gælder"]);
+    assert.deepEqual((await kinds()).map((k) => k[2]), [false, false, true]);
+    const own = await page.evaluate(() => [...window.harness.panel.shadowRoot.querySelectorAll('.x-week .x-ed [data-act="x-mode"]')].map((b) => b.textContent.trim()));
+    assert.equal(own.length, 2);
+    assert.equal(own[1], "Dit mål");
+    // Back to Insight's day: the date is Insight's again, and not "Ingen afgang".
+    n = await sets();
+    await tap('.x-ed [data-act="x-kind"][data-value="auto"]');
+    await page.waitForFunction((k) => window.harness.calls.filter((c) => c.type.endsWith("vehicle_set")).length > k, n);
+    sent = await last();
+    assert.deepEqual(sent.day_once["2026-11-12"], { time: "none", target: null });
+    assert.ok(!sent.day_off.includes("2026-11-12"));
+  });
+});
+
+test("without Insight the day's editor is as it was: no departure, the usual time, or another", async () => {
+  await withPanel("two-cars", { size: PHONE, lang: "da" }, async ({ page, tap }) => {
+    await tap('.tabs button[data-tab="cars"]');
+    await tap('[data-act="x-cell"][data-id="tesla_model_y"][data-k="2"]');
+    const kinds = await page.evaluate(() => [...window.harness.panel.shadowRoot.querySelectorAll('.x-week .x-ed [data-act="x-kind"]')].map((b) => b.dataset.value));
+    assert.deepEqual(kinds, ["none", "default", "other"]);
+    assert.equal(await page.evaluate(() => window.harness.panel.shadowRoot.querySelector(".x-week").textContent.includes("Ingen afgang")), false);
+  });
+});
+
+test("Insight steers: the battery's handle on a day Insight has set makes that date a departure of one's own, at Insight's time", async () => {
+  const state = fixture("two-cars");
+  const a = "tesla_model_y";
+  const car = state.vehicles.find((v) => v.id === a);
+  const at = new Date(car.deadline);
+  const wd = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"][at.getDay()];
+  const iso = `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, "0")}-${String(at.getDate()).padStart(2, "0")}`;
+  const time = `${String(at.getHours()).padStart(2, "0")}:${String(at.getMinutes()).padStart(2, "0")}`;
+  state.settings = { ...state.settings, insight: true, insight_use: true };
+  // The day of the car's next departure has no time of its own: the departure is the one Insight has learned.
+  car.settings = { ...car.settings, schedule: { ...(car.settings.schedule || {}), [wd]: "none" }, day_targets: {}, day_fixed: [], day_once: {}, day_off: [] };
+  car.own_deadline = null;
+  const start = new Date("2026-11-10T21:00:00+01:00");
+  state.week = { start: "2026-11-10T21:00:00+01:00", groups: [[a]], cars: { [a]: { charges: [], target: 70, steer: true, deadline: car.deadline, leaves: [{ hour: Math.round((at - start) / 3600e3), day: 1, need: 12 }] } } };
+  await withPanel(state, { size: PHONE, lang: "da" }, async ({ page, tap, read, waitForCall, calls }) => {
+    await tap('.tabs button[data-tab="cars"]');
+    // Insight's departure stands in the day's field: its time and ✦ with the level.
+    const k = Math.round((new Date(at.getFullYear(), at.getMonth(), at.getDate()) - new Date(2026, 10, 10)) / 86400e3);
+    assert.match(await read(`.x-week .x-cell[data-id="${a}"][data-k="${k}"] b`), /^✦/);
+    assert.ok(await read(`.x-week .x-cell[data-id="${a}"][data-k="${k}"] small i`), "Insight's time, in italics");
+    await tap(`[data-act="open-car"][data-id="${a}"]`);
+    await page.evaluate(() => window.harness.panel.shadowRoot.querySelector(".handle.target").focus());
+    await page.keyboard.press("ArrowLeft");
+    await waitForCall("vehicle_set");
+    const sent = (await calls("vehicle_set")).at(-1).settings;
+    assert.equal(sent.day_targets, undefined);
+    assert.equal(sent.day_fixed, undefined);
+    assert.equal(sent.day_once[iso].time, time);
+    assert.ok(isFinite(sent.day_once[iso].target), "the date's own target");
+  });
+});
