@@ -21,7 +21,7 @@ Nothing here reads Home Assistant: it is fed plain numbers, so it can be tested 
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -98,6 +98,8 @@ class WeekCar:
     urgent: float | None = None  # "Lad straks": below this it charges at once, whatever the price (kWh)
     # 2.5.0b98 (PLANREGLER.md, rule 15). Left out, the plan is as before.
     held: Sequence[float] = ()  # a period under way: what it charges on in the hours from now (kWh each)
+    # 2.5.0b101 (PLANREGLER.md, rule 17). Left out, the plan is as before.
+    plugged: bool | None = None  # False: known not to be plugged in, so it cannot charge in the hour that is now
 
 
 @dataclass
@@ -282,6 +284,8 @@ class _Plan:
             return 0.0
         if car.blocked is not None and car.blocked[hour]:
             return 0.0
+        if hour == 0 and car.plugged is False:
+            return 0.0  # no cable in it: the hour that is now is not its (rule 17)
         if not dear and car.ceiling is not None and here.price is not None and here.price > car.ceiling + EPSILON:
             return 0.0
         holder = self.holder[hour]
@@ -444,13 +448,44 @@ def plan_week(
     window: Sequence[int | None] | None = None,
     holder: str | None = None,
     owners: Mapping[int, str] | None = None,
+    keep: bool = False,
 ) -> dict[str, CarWeek]:
     """The cheapest week for cars that share one charger (or one car alone).
 
     ``always``: every stay is filled to the preferred level (the old "every night"), for every car.
     ``window``: for each hour, the stretch it belongs to of hours the cable is not moved in (None: it may be);
     at a shared charger each stretch is one car's, the ``holder`` (plugged in now) keeping the one it is in.
+    ``keep``: the holder keeps the charger for all it would charge while it is home (rule 17; when Insight steers).
     """
+    if keep and holder is not None and len(cars) > 1:
+        # The car in the charger keeps it until the plug is moved (rule 17; 2.5.0b101): what it would charge by itself
+        # while it is home is its own, and the other cars are planned around those hours. (27/11: the Mercedes was
+        # plugged in under its minimum for five hours and never charged; each hour went to the Tesla, which was not.)
+        mine = next((car for car in cars if car.vehicle_id == holder), None)
+        if mine is not None:
+            own = plan_week([mine], hours, day_of, always=always, window=window, holder=holder, owners=owners)[holder]
+            until = next((index for index in range(1, len(hours)) if not mine.home[index]), len(hours))
+            given = owners or {}
+
+            def another(index: int) -> bool:
+                """The hour is in a night that was given to another car (rule 2)."""
+                key = window[index] if window is not None else None
+                return key is not None and given.get(key, holder) != holder
+
+            kept = {index for index in range(until) if own.charge[index] > EPSILON and not another(index)}
+            if kept:
+                cars = [
+                    car
+                    if car.vehicle_id == holder
+                    else replace(
+                        car,
+                        blocked=[
+                            bool(car.blocked[index] if car.blocked is not None else False) or index in kept
+                            for index in range(len(hours))
+                        ],
+                    )
+                    for car in cars
+                ]
     plan = _Plan(cars, hours, day_of, window, holder, owners)
     _nights_by_need(plan, cars)
 

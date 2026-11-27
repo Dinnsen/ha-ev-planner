@@ -2,6 +2,19 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
+## [2.5.0b101] - 2026-11-27
+
+Only when Insight steers. Without Insight nothing is changed.
+
+### Fixed
+- **The cable decides** (PLANREGLER.md, rule 17): a car that is not plugged in is no longer given the hour that is now. It is asked to be plugged in, and its hours stand as waiting. When its hour comes and it still has no cable, the plan is made again around it.
+- **The car in the charger keeps it until the plug is moved**: the hours it would charge in while it is home are its own, and the other car is planned around them. On 27 November a Mercedes plugged in at 13 % with a minimum of 20 % stood for five hours and never charged: each hour went to the other car, which had no cable in it.
+- **No invented departure** (rule 10): a car at home in hours it is usually out in is no longer said to leave "in the next hour", hour after hour. Your own times, trips and calendar are still departures. This also stops the week plan from being made again each hour for that reason.
+- **One plan on every screen** (rule 1): the front page, The cars' week, the car's page and Learning now get the periods the charger follows. The stay the car is in is the car's plan itself, to the minute; later stays are laid out in quarters. Before, the front page showed the week plan's whole hours and the car's page the plan in quarters.
+
+### Good to know
+- Whether a car under its minimum charges at once is your own choice: the rule "Charge at low battery" under the car's rules. It is in the week plan (rule 14) and now goes to the car in the charger. Off, the minimum is charged in the cheapest hours before the departure.
+
 ## [2.5.0b100] - 2026-11-26
 
 Only when Insight steers.

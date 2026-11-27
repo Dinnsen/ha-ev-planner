@@ -28,6 +28,7 @@ from custom_components.ev_household_planner.insight import (
 )
 from custom_components.ev_household_planner.insight_model import STYLES
 from custom_components.ev_household_planner.planner import PriceSlot
+from custom_components.ev_household_planner.rules import VehiclePlan
 from custom_components.ev_household_planner.weekplan import Hour
 
 from .conftest import MERCEDES, PRICE_ENTITY, SOC, TESLA, NotifyCalls, set_tesla
@@ -752,6 +753,90 @@ def trips_out(insight: Insight, now: datetime, vehicle_id: str, leave: int, back
             )
 
 
+async def test_the_cable_decides_who_charges_now_and_every_screen_has_the_cars_own_periods(
+    hass: HomeAssistant, init_integration: MockConfigEntry, now: datetime, hass_ws_client: WebSocketGenerator
+) -> None:
+    """PLANREGLER.md, rule 17 and rule 1 (2.5.0b101). 27/11: the front page had the Tesla charging in an hour it had
+    no cable in, the car's page another time, and the Mercedes, plugged in under its minimum, never charged."""
+    planner = init_integration.runtime_data
+    insight = insight_of(init_integration)
+    tesla, mercedes = planner.vehicles[TESLA], planner.vehicles[MERCEDES]
+    await planner.async_update_settings({"insight": True})
+    seed(insight, now)
+    insight._styles = (dt_util.now().date(), list(STYLES))
+    # "Lad ved lavt batteri" is on for both (the household's own choice, rule 14): each would charge at once.
+    await planner.async_set_vehicle(TESLA, {"low_soc_charging": True, "low_soc_level": 20})
+    await planner.async_set_vehicle(MERCEDES, {"low_soc_charging": True, "low_soc_level": 20, "manual_soc": 13})
+    set_tesla(hass, soc=15, cable=False)
+    await hass.async_block_till_done()
+    assert tesla.connected is False
+    mercedes.connected = True
+    await insight._async_hold(now)
+    cars = insight.week["cars"]
+    # No cable in the Tesla: the hour that is now is not its. The Mercedes is in the charger, and charges.
+    assert cars[TESLA]["kwh"][0] == 0
+    assert cars[MERCEDES]["kwh"][0] > 0
+    assert not any(a > 0 and b > 0 for a, b in zip(cars[TESLA]["kwh"], cars[MERCEDES]["kwh"], strict=True))
+    # The hour of a car without a cable comes: the plan is made again around it, not left standing.
+    assert insight._due(now) is False
+    cars[TESLA]["kwh"][0] = 1.0
+    assert insight._due(now) is True
+    cars[TESLA]["kwh"][0] = 0
+    # One plan on every screen: the stay the car is in is the car's plan itself, to the minute; a later stay's
+    # hours are laid out in quarters, as the car's plan will have them.
+    start = dt_util.parse_datetime(insight.week["start"])
+    assert start is not None
+    first = start + timedelta(minutes=20)
+    mercedes.week_target, mercedes.week_deadline = 24.0, start + timedelta(hours=5)
+    mercedes.plan = VehiclePlan(
+        segments=[{"start": first, "end": first + timedelta(minutes=45)}],
+        cost=9.0,
+        energy=8.0,
+        battery_energy=7.2,
+        minutes=45,
+        mode="continuous",
+        speed=14.0,
+        end_soc=24.0,
+    )
+    week_car = {
+        "steer": True,
+        "soc": 13.0,
+        "kwh": [5.0, 2.2] + [0.0] * 28 + [9.9, 2.0] + [0.0] * 136,
+        "typical": [20.0] * 168,
+        "charges": [
+            {"start": "", "end": "", "from": 0, "to": 2, "kwh": 7.2, "cost": 9.0, "why": "need", "level": 24.0},
+            {"start": "", "end": "", "from": 30, "to": 32, "kwh": 11.9, "cost": 6.0, "why": "cheap", "level": 38.0},
+        ],
+    }
+    periods = insight._periods(mercedes, week_car, start, start + timedelta(minutes=5))
+    assert [(item["start"], item["end"]) for item in periods[:1]] == [
+        (first.isoformat(), (first + timedelta(minutes=45)).isoformat())
+    ]
+    assert (periods[0]["from"], periods[0]["to"], periods[0]["kwh"], periods[0]["level"]) == (0, 2, 7.2, 24.0)
+    later = periods[1:]
+    assert later[0]["start"] == (start + timedelta(hours=30)).isoformat()
+    ends = dt_util.parse_datetime(later[-1]["end"])
+    assert ends is not None and start + timedelta(hours=31) < ends < start + timedelta(hours=32)
+    assert ends.minute % 15 == 0 and later[-1]["level"] == 38.0
+    assert sum(item["kwh"] for item in later) == pytest.approx(11.9, abs=0.11)
+    # The panel and the home screen get those periods.
+    insight.week["cars"][MERCEDES].update(week_car)
+    client = await hass_ws_client(hass)
+    await client.send_json({"id": 1, "type": "ev_household_planner/state"})
+    brief = (await client.receive_json())["result"]["week"]["cars"][MERCEDES]["charges"]
+    assert brief[0]["start"] == first.isoformat()
+    await client.send_json({"id": 2, "type": "ev_household_planner/insight"})
+    assert (await client.receive_json())["result"]["week"]["cars"][MERCEDES]["charges"][0]["start"] == first.isoformat()
+    # No plan laid for the stay (it is charged, or waits): the week plan's own hours stand.
+    mercedes.plan = None
+    whole = insight._periods(mercedes, week_car, start, start + timedelta(minutes=5))
+    assert (whole[0]["from"], whole[0]["to"], whole[0]["level"]) == (0, 2, 24.0)
+    assert whole[0]["end"] == (start + timedelta(hours=2)).isoformat()
+    # Without Insight steering the week plan is shown as it was (rule 0).
+    await planner.async_update_settings({"insight_use": False})
+    assert insight.week_live() is insight.week
+
+
 async def test_the_days_prices_count_at_the_hours_the_car_is_home(
     hass: HomeAssistant, init_integration: MockConfigEntry, now: datetime
 ) -> None:
@@ -1068,6 +1153,37 @@ def test_a_car_home_now_stays_until_it_is_known_to_leave() -> None:
     assert not gone[1] and gone[4]
     # Asked without departures, as before (the curator and the screens).
     assert Insight._home(fake, car, hours, now, 0.9)[1] is False  # type: ignore[arg-type]
+
+
+def test_a_car_home_when_it_is_usually_out_is_not_said_to_leave_in_the_next_hour() -> None:
+    """PLANREGLER.md, rule 10 (2.5.0b101). 27/11: the Tesla stood at home on a day it is usually out, and got a
+    departure "in the next hour" at 10, 11, 12, 13 and 14; each time it took the charger from the Mercedes."""
+    now = datetime(2026, 11, 27, 9, 20, tzinfo=dt_util.DEFAULT_TIME_ZONE)  # a Friday
+    hours = [Hour(now.replace(minute=0) + timedelta(hours=h), 1.0) for h in range(48)]
+    out = [[0.0 if 8 <= hour < 16 else 1.0 for hour in range(24)] for _ in range(7)]
+    car = SimpleNamespace(vehicle_id="tesla", home=True, home_entity="device_tracker.tesla", settings={})
+
+    def insight(use: bool, ready: tuple[int, ...] = ()) -> SimpleNamespace:
+        return SimpleNamespace(
+            home_hours=lambda vid, at: out,
+            window=(21, 7),
+            _ready_hours=lambda vehicle, span: list(ready),
+            household=SimpleNamespace(settings={"insight_use": use}),
+        )
+
+    gone: list[bool] = []
+    home = Insight._home(insight(True), car, hours, now, 0.9, gone)  # type: ignore[arg-type]
+    # Home now, in the hours it is usually out in: no departure before tomorrow's at 8, and home until then.
+    assert gone.index(True) == 23
+    assert all(home[:23]) and not home[23]
+    # A time of the household's own in those hours is still a departure.
+    gone = []
+    Insight._home(insight(True, ready=(3,)), car, hours, now, 0.9, gone)  # type: ignore[arg-type]
+    assert gone.index(True) == 3
+    # Without Insight steering it is as it was (rule 0).
+    gone = []
+    Insight._home(insight(False), car, hours, now, 0.9, gone)  # type: ignore[arg-type]
+    assert gone.index(True) == 1
 
 
 def test_the_buffer_is_taken_off_the_hours_before_a_departure() -> None:

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import datetime, timedelta
 
 from custom_components.ev_household_planner.weekplan import (
@@ -547,6 +548,47 @@ def test_the_night_goes_to_the_car_that_lacks_the_most() -> None:
     night = [h for h in range(len(hours)) if window[h] == window[5]]
     assert sum(plan["tesla"].charge[h] for h in night) > 30
     assert sum(plan["mercedes"].charge[h] for h in night) == 0
+
+
+def test_the_car_in_the_charger_keeps_it_until_the_plug_is_moved() -> None:
+    """PLANREGLER.md, rule 17 (2.5.0b101). 27/11: the Mercedes was plugged in under its minimum from 08:23 to 13:44
+    and never charged: each hour was given to the Tesla, which had no cable in it and "left in the next hour"."""
+    hours, day_of = week()
+
+    def leaves(at: int) -> list[bool]:
+        gone = [False] * len(hours)
+        gone[at] = True
+        return gone
+
+    def both(**cable) -> dict:
+        mercedes = car("mercedes", hours, lambda m: True, soc=0.13, gone=leaves(5), ready=[False] * len(hours))
+        tesla = car("tesla", hours, lambda m: True, soc=0.148, gone=leaves(1), ready=[False] * len(hours))
+        if cable:
+            mercedes, tesla = replace(mercedes, plugged=True), replace(tesla, plugged=False)
+        return plan_week([tesla, mercedes], hours, day_of, **({"holder": "mercedes", "keep": True} if cable else {}))
+
+    # As it was: the hour that is now goes to the Tesla, which leaves first.
+    before = both()
+    assert before["tesla"].charge[0] > 0
+    # With the cable known: nothing for the Tesla now, and the Mercedes has its minimum before it leaves.
+    after = both(cable=True)
+    assert after["tesla"].charge[0] == 0
+    assert sum(after["mercedes"].charge[:5]) >= (0.2 - 0.13) * 60 - 1e-6
+    assert all(not (after["tesla"].charge[h] > 0 and after["mercedes"].charge[h] > 0) for h in range(len(hours)))
+    # "Lad ved lavt batteri" is the household's own choice (rule 14): with it the car in the charger charges at once,
+    # and a car without a cable still does not.
+    low = plan_week(
+        [
+            replace(car("tesla", hours, lambda m: True, soc=0.148, urgent=0.2 * 60), plugged=False),
+            replace(car("mercedes", hours, lambda m: True, soc=0.13, urgent=0.2 * 60), plugged=True),
+        ],
+        hours,
+        day_of,
+        holder="mercedes",
+        keep=True,
+    )
+    assert low["mercedes"].charge[0] > 0
+    assert low["tesla"].charge[0] == 0
 
 
 def test_a_period_under_way_is_charged_to_its_end() -> None:

@@ -60,6 +60,12 @@ udløbet, lægges den næste, før bilen planlægges, så den ikke stoppes og st
 ingen "Ladet"-besked, når ugeplanen styrer.
 
 - Test: `tests/test_one_plan.py::test_no_start_for_less_than_one_percent_and_a_new_part_before_the_old_runs_out`
+
+Skærmene viser de perioder, laderen følger (2.5.0b101): Forside, Bilernes uge, bilens side og Læring får ugeplanens
+ladninger som perioder (`Insight.week_live`). Opholdet, bilen er i, er bilens plan selv, på minuttet; senere ophold er
+lagt ud i kvarterer, som bilens plan vil lægge dem. Ingen skærm regner timerne om for sig selv.
+
+- Test: `tests/test_insight.py::test_the_cable_decides_who_charges_now_and_every_screen_has_the_cars_own_periods`
 - Test: `tests_frontend/behaviour.test.mjs` – "a warning on Forside lies under the clock, not hidden behind it (2.5.0b86)"
 
 ## Regel 2 – Kablet flyttes ikke i natten
@@ -174,6 +180,13 @@ ladede til 3,71 kr.; Teslaen fik et nyt "krav" hver time en tirsdag, den var hje
 - Test: `tests/test_insight.py::test_a_car_home_now_stays_until_it_is_known_to_leave`
 - Test: `tests/test_weekplan.py::test_only_known_departures_and_a_car_home_now_stays`
 
+Er bilen hjemme i timer, hvor den plejer at være væk, er den ikke kørt som den plejer: resten af den blok er ikke en
+afgang (2.5.0b101, godkendt af brugeren 27/11). Egne tider, ture og kalenderaftaler er stadig afgange. (Baggrund:
+27/11 stod Teslaen hjemme en fredag og fik en afgang "i næste time" kl. 10, 11, 12, 13 og 14; hver time tog den
+laderen fra Mercedesen og fik lagt en ny ugeplan.) Kun når Insight styrer.
+
+- Test: `tests/test_insight.py::test_a_car_home_when_it_is_usually_out_is_not_said_to_leave_in_the_next_hour`
+
 ## Regel 11 – Fast og bilens grænse er lofter, og ugeplanen regner som bilen
 
 Et Fast-mål er både krav og loft ved dagens klar-tid; når klar-tiden er passeret, er dagens krav slut. Bilens egen
@@ -229,6 +242,20 @@ til en Afgang med Insights klokkeslæt og brugerens mål (brugerens valg A, 26/1
 
 - Test: `tests/test_insight.py::test_no_departure_is_a_weekday_or_a_date_and_a_date_of_its_own_goes_by_the_date`
 - Test: `tests/test_calibration.py::test_a_day_without_a_departure_that_the_car_stood_still_on_teaches_nothing`
+
+## Regel 17 – Kablet bestemmer
+
+Når Insight styrer (2.5.0b101, godkendt af brugeren 27/11): en bil, der vides ikke at være sat til, får ikke den
+time, der er nu; den får besked om at blive sat til og står som ventende, ikke som ladende. Kommer dens time, og
+kablet stadig ikke sidder i, lægges planen igen uden om den. Bilen i laderen beholder laderen, til brugeren flytter
+stikket: de timer, den selv ville lade i, mens den er hjemme, er dens, og den anden bil planlægges uden om dem. Om
+en bil under sit minimum skal lade med det samme, vælger brugeren selv under bilens regler ("Lad ved lavt batteri",
+regel 14); ellers lades minimum i de billigste timer før afgangen. Natten er stadig regel 2. (Baggrund: 27/11 sad
+Mercedesen i laderen på 13 % med minimum 20 % fra 08.23 til 13.44 og ladede aldrig; timen gik hver gang til Teslaen,
+som ikke var sat til.)
+
+- Test: `tests/test_weekplan.py::test_the_car_in_the_charger_keeps_it_until_the_plug_is_moved`
+- Test: `tests/test_insight.py::test_the_cable_decides_who_charges_now_and_every_screen_has_the_cars_own_periods`
 
 ## Vagten
 

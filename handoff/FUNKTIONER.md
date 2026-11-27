@@ -22,6 +22,7 @@ et billede af løsningen.
 | Lyn-menuen | alle sider | "the quick menu: Lad nu to a level for one car, the climate and the next departure a tap away"; "the quick button is on every page…" |
 | Ugeplanens næste ladninger | Forside, bilens side | "the week plan's next charges on Home and on a car without a plan of its own" |
 | Ugen mandag–søndag og næste uge (kun når Insight styrer) | Biler, bilens Afgange | "without Insight Bilernes uge is seven days from today, with no week to choose"; "Insight steers: Bilernes uge and a car's departures show Monday to Sunday, and the next week" |
+| Samme perioder på alle skærme, når Insight styrer (2.5.0b101): ugeplanens ladninger er dem, laderen følger | Forside, Biler, bilens side, Læring | `tests/test_insight.py::test_the_cable_decides_who_charges_now_and_every_screen_has_the_cars_own_periods` |
 
 Planlægningen bag funktionerne er dækket af `tests/` (bl.a. `test_one_plan.py`, `test_insight.py`,
 `test_weekplan.py`, `test_quarters.py`, `test_freeze_without_insight.py`, `test_freeze_supply.py`).
