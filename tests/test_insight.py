@@ -796,7 +796,7 @@ async def test_the_cable_decides_who_charges_now_and_every_screen_has_the_cars_o
         tuple(seg) for seg in laid["segments"]
     ]
     # What the car charges after that changes nothing in its periods: it stops when it has its target.
-    await planner.async_set_vehicle(MERCEDES, {"manual_soc": 17})
+    mercedes.settings["manual_soc"] = 17
     assert insight.lay_out(mercedes, now, power, [], want=1.0).segments == followed.segments
     # Its periods used, short of its target, the plan is made again once (it charged slower than planned).
     end = dt_util.parse_datetime(laid["segments"][-1][1])

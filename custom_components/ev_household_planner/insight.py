@@ -2126,7 +2126,7 @@ class Insight:
             index = int((moment - start).total_seconds() // 3600)
             return number(prices[index]) if 0 <= index < len(prices) else None
 
-        laid = car.get("laid") or {}
+        stay = car.get("laid") or {}
         out: list[dict[str, Any]] = []
 
         def share(charge: Mapping[str, Any], pieces: Sequence[tuple[datetime, datetime]], base: float | None) -> None:
@@ -2183,24 +2183,24 @@ class Insight:
             share(charge, laid.segments or whole(charge), before)
         pieces = [
             (begin, finish)
-            for first, last in laid.get("segments") or []
+            for first, last in stay.get("segments") or []
             if (begin := dt_util.parse_datetime(str(first))) is not None
             and (finish := dt_util.parse_datetime(str(last))) is not None
         ]
         if deadline is not None and pieces:
             # The stay the car is in: the periods the charger follows.
             shown: Mapping[str, Any] = own[-1] if own else {"why": WHY_NEED, "guess": False}
-            cost, grid = number(laid.get("cost")) or 0.0, number(laid.get("grid_kwh")) or 0.0
+            cost, grid = number(stay.get("cost")) or 0.0, number(stay.get("grid_kwh")) or 0.0
             share(
                 {
                     **shown,
-                    "kwh": round(number(laid.get("battery_kwh")) or 0.0, 1),
+                    "kwh": round(number(stay.get("battery_kwh")) or 0.0, 1),
                     "cost": round(cost, 2),
                     "price": round(cost / grid, 3) if cost and grid else shown.get("price"),
-                    "level": number(laid.get("end_soc")),
+                    "level": number(stay.get("end_soc")),
                 },
                 pieces,
-                number(laid.get("soc")),
+                number(stay.get("soc")),
             )
         else:
             for charge in own:
