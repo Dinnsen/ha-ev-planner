@@ -1201,6 +1201,7 @@ def test_a_car_home_when_it_is_usually_out_is_not_said_to_leave_in_the_next_hour
             home_hours=lambda vid, at: out,
             window=(21, 7),
             _ready_hours=lambda vehicle, span: list(ready),
+            _back=lambda vehicle, at: None,
             household=SimpleNamespace(settings={"insight_use": use}),
         )
 
