@@ -2,6 +2,13 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
+## [2.5.0b102] - 2026-11-27
+
+Only when Insight steers.
+
+### Fixed
+- **A stay over several days keeps its first hours** (PLANREGLER.md, rule 1): the driving the week plan counts on within the stay is charged for too. Before, that energy was taken for "charged already" and removed from the stay's first hours, so the car's plan left out a cheap hour the week plan had (found right after 2.5.0b101: a Tesla to be full on Sunday lost Saturday noon and a quarter of its evening).
+
 ## [2.5.0b101] - 2026-11-27
 
 Only when Insight steers. Without Insight nothing is changed.

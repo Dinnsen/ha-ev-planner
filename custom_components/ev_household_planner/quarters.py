@@ -146,6 +146,17 @@ def remaining(parts: Sequence[tuple[datetime, float]], want: float, now: datetim
     return out
 
 
+def driven(parts: Sequence[tuple[datetime, float]], gain: float) -> float:
+    """What the stay's hours charge for driving the week plan counts on within the stay (kWh).
+
+    ``gain``: from the battery when the plan was made to the stay's target (kWh). A stay over several days has the
+    days' driving in it, so its hours hold more than that: the rest is not "charged already", and is not taken from
+    the first hours. (27/11: the Tesla's cheap hour on Saturday noon and a quarter of its evening were left out of
+    the car's plan, while every screen had them in the week plan. 2.5.0b102.)
+    """
+    return max(0.0, sum(kwh for _start, kwh in parts) - max(gain, 0.0))
+
+
 def _one_period(
     length: timedelta,
     begin: datetime,

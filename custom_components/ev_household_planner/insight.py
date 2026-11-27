@@ -84,7 +84,7 @@ from .insight_model import (
     score,
 )
 from .planner import PlanError, PriceSlot
-from .quarters import lay_out, remaining
+from .quarters import driven, lay_out, remaining
 from .rules import VehiclePlan, parse_hhmm
 from .support import async_history
 from .weekplan import (
@@ -1646,6 +1646,10 @@ class Insight:
         if want is not None:
             # No more than the stay still needs: what the car has charged since the week plan was made is taken
             # from the first hours, not from the hour's start (2.5.0b96).
+            was, aim = number(car.get("soc")), number(car.get("target"))
+            if was is not None and aim is not None:
+                # The driving the week plan counts on within the stay is charged for too (2.5.0b102).
+                want += driven(parts, (aim - was) / 100 * capacity)
             parts = remaining(parts, want, now)
 
         def price_at(moment: datetime) -> float | None:

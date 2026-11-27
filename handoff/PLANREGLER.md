@@ -46,6 +46,12 @@ sidste minutter af en time startes ikke for deres egen skyld.
 - Test: `tests/test_quarters.py::test_the_hours_to_come_keep_theirs`
 - Test: `tests/test_quarters.py::test_three_minutes_at_the_end_of_an_hour_are_not_started`
 
+Et ophold over flere dage har dagenes kørsel i sig, så dets timer rummer mere end fra batteriet til målet. Det
+ekstra er ikke "allerede ladet" og trækkes ikke fra de første timer (2.5.0b102; 27/11 manglede Teslaens billige time
+lørdag middag og et kvarter af aftenen i bilens plan, mens ugeplanen havde dem).
+
+- Test: `tests/test_quarters.py::test_the_driving_within_a_stay_is_charged_for_and_not_taken_from_the_first_hours`
+
 - Test: `tests/test_one_plan.py::test_tonights_case_one_plan_and_no_charge_in_the_other_cars_night`
 - Test: `tests/test_one_plan.py::test_the_guard_finds_each_disagreement`
 

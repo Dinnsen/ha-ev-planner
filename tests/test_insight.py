@@ -832,6 +832,17 @@ async def test_the_cable_decides_who_charges_now_and_every_screen_has_the_cars_o
     whole = insight._periods(mercedes, week_car, start, start + timedelta(minutes=5))
     assert (whole[0]["from"], whole[0]["to"], whole[0]["level"]) == (0, 2, 24.0)
     assert whole[0]["end"] == (start + timedelta(hours=2)).isoformat()
+    # The driving the week plan counts on within a stay is charged for too (2.5.0b102): the stay's first hour is
+    # not taken for charged already, and the car's plan has the hours the week plan has.
+    hour = start + timedelta(hours=3)
+    gain = (65.0 - 15.0) / 100 * tesla.capacity
+    insight.week["cars"][TESLA].update(
+        soc=15.0,
+        target=65.0,
+        taken=[],
+        parts=[[hour.isoformat(), 3.0], [(hour + timedelta(hours=5)).isoformat(), gain]],
+    )
+    assert insight.lay_out(tesla, now, 11.0, [], want=gain).segments[0]["start"] == hour
     # Without Insight steering the week plan is shown as it was (rule 0).
     await planner.async_update_settings({"insight_use": False})
     assert insight.week_live() is insight.week

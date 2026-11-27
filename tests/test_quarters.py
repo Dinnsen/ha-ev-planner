@@ -4,7 +4,9 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta
 
-from custom_components.ev_household_planner.quarters import lay_out, remaining
+import pytest
+
+from custom_components.ev_household_planner.quarters import driven, lay_out, remaining
 
 NIGHT = datetime(2026, 11, 25, 0, 0)
 
@@ -123,3 +125,25 @@ def test_one_period_when_the_car_is_set_to_it() -> None:
         avoid=[(NIGHT + timedelta(hours=3), NIGHT + timedelta(hours=4))],
     )
     assert all(not (s < NIGHT + timedelta(hours=4) and NIGHT + timedelta(hours=3) < e) for s, e in plan.segments)
+
+
+def test_the_driving_within_a_stay_is_charged_for_and_not_taken_from_the_first_hours() -> None:
+    """PLANREGLER.md, rule 1 (2.5.0b102). 27/11: the Tesla at 14.8 % of 60 kWh, to be full on Sunday at 10, with
+    Saturday's driving (6.35 kWh) inside the stay. The car's plan left out Saturday noon and a part of the evening."""
+    saturday = datetime(2026, 11, 28, 12)
+    parts = [(saturday, 3.384), (saturday + timedelta(hours=11), 9.058)] + [
+        (saturday + timedelta(hours=14 + h), kwh) for h, kwh in enumerate((7.936, 9.058, 9.058, 9.058, 9.913))
+    ]
+    at = datetime(2026, 11, 27, 14, 34)
+    want = (100 - 14.8) / 100 * 60
+    # As it was: what the hours hold over the battery's gain was taken for charged, from the first hours.
+    assert remaining(parts, want, at)[0][0] == saturday + timedelta(hours=11)
+    extra = driven(parts, want)
+    assert extra == pytest.approx(6.345, abs=0.01)
+    assert remaining(parts, want + extra, at) == parts
+    # What the car has charged since the plan was made is still taken from the first hours (2.5.0b96).
+    charged = 2.0
+    left = remaining(parts, want - charged + extra, at)
+    assert left[0] == (saturday, pytest.approx(1.384)) and left[1:] == parts[1:]
+    # A stay with no driving in it: nothing more than the battery's gain.
+    assert driven(parts[:2], 12.442) == 0.0
