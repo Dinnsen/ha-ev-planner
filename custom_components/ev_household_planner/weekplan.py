@@ -98,7 +98,7 @@ class WeekCar:
     urgent: float | None = None  # "Lad straks": below this it charges at once, whatever the price (kWh)
     # 2.5.0b98 (PLANREGLER.md, rule 15). Left out, the plan is as before.
     held: Sequence[float] = ()  # a period under way: what it charges on in the hours from now (kWh each)
-    # 2.5.0b101 (PLANREGLER.md, rule 17). Left out, the plan is as before.
+    # 2.5.0b101 (PLANREGLER.md, rule 2). Left out, the plan is as before.
     plugged: bool | None = None  # False: known not to be plugged in, so it cannot charge in the hour that is now
 
 
@@ -285,7 +285,7 @@ class _Plan:
         if car.blocked is not None and car.blocked[hour]:
             return 0.0
         if hour == 0 and car.plugged is False:
-            return 0.0  # no cable in it: the hour that is now is not its (rule 17)
+            return 0.0  # no cable in it: the hour that is now is not its (rule 2)
         if not dear and car.ceiling is not None and here.price is not None and here.price > car.ceiling + EPSILON:
             return 0.0
         holder = self.holder[hour]
@@ -387,17 +387,18 @@ class _Plan:
         return out[::-1]
 
 
-def _nights_by_need(plan: _Plan, cars: Sequence[WeekCar]) -> None:
+def _nights_by_need(plan: _Plan, cars: Sequence[WeekCar], free: frozenset[int] = frozenset()) -> set[int]:
     """A night not begun goes to the car that lacks the most when it next leaves (PLANREGLER.md, rule 2; 2.5.0b91).
 
     The car plugged in keeps the night it is in, and a night the household gave a car stays that car's. A car that
     lacks nothing, or is not home for most of the night, does not get it this way.
     """
+    given: set[int] = set()
     if len(cars) < 2:
-        return
+        return given
     days = {(car.vehicle_id, hour): day for car in cars for hour, day, _need in plan.leaves[car.vehicle_id]}
     for key, members in plan.stretch.items():
-        if key in plan.owner or not members:
+        if key in plan.owner or key in free or not members:
             continue
         first = members[0]
         best: tuple[float, str] | None = None
@@ -414,6 +415,8 @@ def _nights_by_need(plan: _Plan, cars: Sequence[WeekCar]) -> None:
                 best = (lack, car.vehicle_id)
         if best is not None:
             plan.owner[key] = best[1]
+            given.add(key)
+    return given
 
 
 def _wanted(plan: _Plan, car: WeekCar, hour: int, day: int, need: float) -> tuple[float, float]:
@@ -449,16 +452,19 @@ def plan_week(
     holder: str | None = None,
     owners: Mapping[int, str] | None = None,
     keep: bool = False,
+    free: frozenset[int] = frozenset(),
 ) -> dict[str, CarWeek]:
     """The cheapest week for cars that share one charger (or one car alone).
 
     ``always``: every stay is filled to the preferred level (the old "every night"), for every car.
     ``window``: for each hour, the stretch it belongs to of hours the cable is not moved in (None: it may be);
     at a shared charger each stretch is one car's, the ``holder`` (plugged in now) keeping the one it is in.
-    ``keep``: the holder keeps the charger for all it would charge while it is home (rule 17; when Insight steers).
+    ``keep``: the car in the charger has the charger (rule 2; when Insight steers): the hours it would charge in
+    while it is home are its own, and so are the nights they are in. A night that went to a car by need, and that
+    the car then charges nothing in, is free for the other car (``free``: those nights, the plan is made again).
     """
     if keep and holder is not None and len(cars) > 1:
-        # The car in the charger keeps it until the plug is moved (rule 17; 2.5.0b101): what it would charge by itself
+        # The car in the charger keeps it until the plug is moved (rule 2; 2.5.0b101): what it would charge by itself
         # while it is home is its own, and the other cars are planned around those hours. (27/11: the Mercedes was
         # plugged in under its minimum for five hours and never charged; each hour went to the Tesla, which was not.)
         mine = next((car for car in cars if car.vehicle_id == holder), None)
@@ -474,6 +480,10 @@ def plan_week(
 
             kept = {index for index in range(until) if own.charge[index] > EPSILON and not another(index)}
             if kept:
+                # A night it charges in is its night: not given to another car by need (rule 2), which had the
+                # car in the charger wait for the morning while the night stood unused (27/11, 2.5.0b103).
+                nights = {window[index] for index in kept} if window is not None else set()
+                owners = {**{key: holder for key in nights if key is not None}, **given}
                 cars = [
                     car
                     if car.vehicle_id == holder
@@ -487,7 +497,7 @@ def plan_week(
                     for car in cars
                 ]
     plan = _Plan(cars, hours, day_of, window, holder, owners)
-    _nights_by_need(plan, cars)
+    needed = _nights_by_need(plan, cars, free)
 
     # A period under way is charged to its end: a new plan is for the periods after it (rule 15).
     for car in cars:
@@ -641,6 +651,15 @@ def plan_week(
                 for h in range(count)
             ],
         )
+    if keep or free:
+        # A night given by need to a car that charges nothing in it serves nobody: the other car may have it.
+        unused = {
+            key for key in needed if sum(plan.charge[plan.owner[key]][hour] for hour in plan.stretch[key]) <= EPSILON
+        }
+        if unused:
+            return plan_week(
+                cars, hours, day_of, always=always, window=window, holder=holder, owners=owners, free=free | unused
+            )
     return out
 
 
@@ -745,7 +764,16 @@ def summary(week: CarWeek, car: WeekCar, hours: Sequence[Hour]) -> dict[str, Any
         "hard": [round(v / car.capacity * 100, 1) for v in week.soc_hard] if car.capacity else [],
         "typical": [round(v / car.capacity * 100, 1) for v in week.soc_typical] if car.capacity else [],
         "home": [bool(v) for v in car.home],
-        "leaves": [{"hour": h, "day": d, "need": round(n, 1)} for h, d, n in week.leaves],
+        # ``level``: what the car has when it leaves then, before the day's driving (2.5.0b103).
+        "leaves": [
+            {
+                "hour": h,
+                "day": d,
+                "need": round(n, 1),
+                "level": round(week.soc_typical[h - 1] / car.capacity * 100, 1) if car.capacity and h > 0 else None,
+            }
+            for h, d, n in week.leaves
+        ],
         "short": week.short,
         "full_at": week.full_at,
         "cost": round(sum(c["cost"] for c in charges), 2),

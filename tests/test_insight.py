@@ -756,7 +756,7 @@ def trips_out(insight: Insight, now: datetime, vehicle_id: str, leave: int, back
 async def test_the_cable_decides_who_charges_now_and_every_screen_has_the_cars_own_periods(
     hass: HomeAssistant, init_integration: MockConfigEntry, now: datetime, hass_ws_client: WebSocketGenerator
 ) -> None:
-    """PLANREGLER.md, rule 17 and rule 1 (2.5.0b101). 27/11: the front page had the Tesla charging in an hour it had
+    """PLANREGLER.md, rules 1 and 2 (2.5.0b101). 27/11: the front page had the Tesla charging in an hour it had
     no cable in, the car's page another time, and the Mercedes, plugged in under its minimum, never charged."""
     planner = init_integration.runtime_data
     insight = insight_of(init_integration)

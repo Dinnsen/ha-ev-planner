@@ -16505,6 +16505,15 @@ Object.assign(EvPlannerPanel.prototype, {
     const trip = v.trip;
     const tripAt = trip?.at ? ZD(trip.at) : null;
     const out = [];
+    // What the week plan has the car at when it leaves then (2.5.0b103): the level at the departure itself, not
+    // the level after the last charge before it. (A car charged to 100 % on Sunday stood with 100 on every day
+    // after, though it drives in between.)
+    const wk0 = steered && this._state.week?.start ? ZD(this._state.week.start).getTime() : null;
+    const leaves = wk0 === null ? [] : this._state.week.cars?.[v.id]?.leaves || [];
+    const levelAt = (t) => {
+      const leave = leaves.find((l) => isNum(l.level) && Math.abs(wk0 + l.hour * 3600e3 - t) < 3600e3);
+      return leave ? Number(leave.level) : null;
+    };
     // `from`: the first day, counted from today. The week views begin on Monday when Insight steers (2.5.0b97).
     for (let k = from; k < from + 7; k += 1) {
       const date = new Date(today.getFullYear(), today.getMonth(), today.getDate() + k);
@@ -16529,6 +16538,7 @@ Object.assign(EvPlannerPanel.prototype, {
       let auto = null;
       if (!fixed && at !== null) {
         if (v.deadline && Math.abs(ZD(v.deadline).getTime() - at) < 60000) auto = Number(v.target);
+        else if (levelAt(at) !== null) auto = levelAt(at);
         else {
           const before = charges.filter((c) => ZD(c.end).getTime() <= at).at(-1);
           auto = before && isNum(before.level) ? Number(before.level) : steered ? null : Number(s.target_soc) || 80;
@@ -16539,6 +16549,7 @@ Object.assign(EvPlannerPanel.prototype, {
       let reach = null;
       if (fixed && steered && at !== null && at > now) {
         if (v.deadline && Math.abs(ZD(v.deadline).getTime() - at) < 60000) reach = Number(v.target);
+        else if (levelAt(at) !== null) reach = levelAt(at);
         else {
           const before = charges.filter((c) => ZD(c.end).getTime() <= at).at(-1);
           reach = before && isNum(before.level) ? Number(before.level) : null;
@@ -16559,7 +16570,7 @@ Object.assign(EvPlannerPanel.prototype, {
         const leave = off || !steered || !wk?.start ? null : (wk.cars?.[v.id]?.leaves || []).map((l) => new Date(ZD(wk.start).getTime() + l.hour * 3600e3)).find((t) => t.toDateString() === date.toDateString() && t.getTime() > now);
         if (leave) {
           const before = charges.filter((c) => ZD(c.end).getTime() <= leave.getTime()).at(-1);
-          const level = v.deadline && Math.abs(ZD(v.deadline).getTime() - leave.getTime()) < 3600e3 ? Number(v.target) : before && isNum(before.level) ? Number(before.level) : null;
+          const level = v.deadline && Math.abs(ZD(v.deadline).getTime() - leave.getTime()) < 3600e3 ? Number(v.target) : levelAt(leave.getTime()) !== null ? levelAt(leave.getTime()) : before && isNum(before.level) ? Number(before.level) : null;
           learned = { at: leave.getTime(), time: `${String(leave.getHours()).padStart(2, "0")}:${String(leave.getMinutes()).padStart(2, "0")}`, pct: level };
         }
       }

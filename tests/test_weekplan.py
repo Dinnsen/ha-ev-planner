@@ -551,7 +551,7 @@ def test_the_night_goes_to_the_car_that_lacks_the_most() -> None:
 
 
 def test_the_car_in_the_charger_keeps_it_until_the_plug_is_moved() -> None:
-    """PLANREGLER.md, rule 17 (2.5.0b101). 27/11: the Mercedes was plugged in under its minimum from 08:23 to 13:44
+    """PLANREGLER.md, rule 2 (2.5.0b101). 27/11: the Mercedes was plugged in under its minimum from 08:23 to 13:44
     and never charged: each hour was given to the Tesla, which had no cable in it and "left in the next hour"."""
     hours, day_of = week()
 
@@ -589,6 +589,56 @@ def test_the_car_in_the_charger_keeps_it_until_the_plug_is_moved() -> None:
     )
     assert low["mercedes"].charge[0] > 0
     assert low["tesla"].charge[0] == 0
+
+
+def test_the_car_in_the_charger_has_the_night_it_charges_in() -> None:
+    """PLANREGLER.md, rule 2 (2.5.0b103). 27/11 at 18.50: the Mercedes sat in the charger at 5 %, to leave
+    at 10 the next morning. The night was given to the Tesla, which lacked more, had no cable in it and was planned
+    at noon; the Mercedes was left with 7 to 8, dearer than the night nobody charged in."""
+    hours, day_of = week()
+    window = stretches(hours, (22, 7))
+    assert window is not None and window[0] is None  # the night has not begun
+    quiet = [False] * len(hours)
+
+    def leaves(at: int) -> list[bool]:
+        gone = [False] * len(hours)
+        gone[at] = True
+        return gone
+
+    mercedes = replace(
+        car("mercedes", hours, lambda m: True, soc=0.05, capacity=66.5, hard=[4.0] * 8, typical=[3.4] * 8,
+            gone=leaves(14), ready=quiet),
+        plugged=True,
+    )  # fmt: skip
+    tesla = replace(car("tesla", hours, lambda m: True, soc=0.1, gone=leaves(28), ready=quiet), plugged=False)
+    night = [hour for hour, key in enumerate(window) if key == window[2]]
+    lacks = (0.2 - 0.05) * 66.5
+
+    # As it was: the night is the Tesla's by need, and neither car charges in it.
+    before = plan_week([tesla, mercedes], hours, day_of, window=window, holder="mercedes")
+    assert sum(before["mercedes"].charge[hour] + before["tesla"].charge[hour] for hour in night) == 0
+    assert sum(before["mercedes"].charge[:14]) >= lacks - 1e-6
+    # The car in the charger keeps it: the night it charges in is its own, at the night's price.
+    after = plan_week([tesla, mercedes], hours, day_of, window=window, holder="mercedes", keep=True)
+    assert sum(after["mercedes"].charge[hour] for hour in night) >= lacks - 1e-6
+    assert {hours[hour].price for hour in range(14) if after["mercedes"].charge[hour] > 0} == {1.05}
+    assert sum(after["tesla"].charge[hour] for hour in night) == 0
+    # A night the household gave the other car stays that car's (rule 2).
+    given = plan_week(
+        [tesla, mercedes], hours, day_of, window=window, holder="mercedes", keep=True, owners={window[2]: "tesla"}
+    )
+    assert sum(given["mercedes"].charge[hour] for hour in night) == 0
+    # Nobody in the charger: the night still goes to the car that lacks the most, but only if it charges in it.
+    # The Tesla is planned at noon, so the night is free, and the Mercedes is planned in it.
+    loose = [replace(tesla, plugged=None), replace(mercedes, plugged=None)]
+    as_was = plan_week(loose, hours, day_of, window=window)
+    assert sum(as_was["mercedes"].charge[hour] for hour in night) == 0
+    nobody = plan_week(loose, hours, day_of, window=window, keep=True)
+    assert sum(nobody["mercedes"].charge[hour] for hour in night) >= lacks - 1e-6
+    assert all(not (nobody["tesla"].charge[h] > 0 and nobody["mercedes"].charge[h] > 0) for h in range(len(hours)))
+    # What the screens get of a departure: the level the car has when it leaves, not the level after the last charge.
+    shown = summary(after["mercedes"], mercedes, hours)["leaves"][0]
+    assert shown["hour"] == 14 and shown["level"] == round(after["mercedes"].soc_typical[13] / 66.5 * 100, 1)
 
 
 def test_a_period_under_way_is_charged_to_its_end() -> None:

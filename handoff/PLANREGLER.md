@@ -74,17 +74,35 @@ lagt ud i kvarterer, som bilens plan vil lægge dem. Ingen skærm regner timerne
 - Test: `tests/test_insight.py::test_the_cable_decides_who_charges_now_and_every_screen_has_the_cars_own_periods`
 - Test: `tests_frontend/behaviour.test.mjs` – "a warning on Forside lies under the clock, not hidden behind it (2.5.0b86)"
 
-## Regel 2 – Kablet flyttes ikke i natten
+## Regel 2 – Bilen i laderen har laderen
 
-Ved en delt lader er natten (det tidsrum, brugeren selv har sat under Insight) én bils. Inde i natten beholder den bil,
-der sidder i laderen, den. Før natten begynder, går den til den bil, der mangler mest, når den næste gang kører
-(2.5.0b91, godkendt af brugeren 24/11: før gik den til den bil, der kørte først). En nat, husstanden har givet en bil
-(Insights spørgsmål), er dens. Den anden bil får ingen ladetid i den nat, heller ikke af bilens egen planlægger.
+Ved en delt lader. Når Insight styrer (godkendt af brugeren 27/11; 2.5.0b103 samler den gamle regel 2 og regel 17):
+
+- **Bilen i laderen har laderen, også natten, til brugeren flytter stikket.** De timer, den selv ville lade i, mens
+  den er hjemme, er dens, og den anden bil planlægges uden om dem.
+- **En bil uden kabel lader ikke nu.** Vides den ikke at være sat til, får den ikke den time, der er nu; den får
+  besked om at blive sat til og står som ventende, ikke som ladende. Kommer dens time, og kablet stadig ikke sidder
+  i, lægges planen igen uden om den.
+- **Kablet flyttes ikke i natten** (det tidsrum, brugeren har sat under Insight): en nat er én bils. Lader bilen i
+  laderen ikke i natten, eller sidder ingen bil i, foreslår planen natten til den bil, der mangler mest, når den
+  næste gang kører, men kun hvis den lader i den. Ellers er natten fri for den anden. En nat, husstanden selv har
+  givet en bil (Insights spørgsmål), er dens.
+
+Om en bil under sit minimum skal lade med det samme, vælger brugeren under bilens regler ("Lad ved lavt batteri",
+regel 14); ellers lades minimum i de billigste timer før afgangen. Uden Insight er det som før (regel 0): inde i
+natten beholder bilen i laderen den, og før natten går den til den bil, der mangler mest.
+
+Baggrund: 27/11 sad Mercedesen i laderen på 13 % med minimum 20 % fra 08.23 til 13.44 og ladede aldrig, fordi timen
+hver gang gik til Teslaen, som ikke var sat til. Samme aften fik Teslaen natten, uden kabel og uden at lade i den,
+og Mercedesen i laderen stod til kl. 7, dyrere end natten. (Regel 17 findes ikke længere; den står her.)
 
 - Test: `tests/test_weekplan.py::test_the_cable_is_not_moved_at_night`
 - Test: `tests/test_weekplan.py::test_the_hours_that_are_another_cars`
 - Test: `tests/test_weekplan.py::test_the_night_goes_to_the_car_that_lacks_the_most`
 - Test: `tests/test_one_plan.py::test_tonights_case_one_plan_and_no_charge_in_the_other_cars_night`
+- Test: `tests/test_weekplan.py::test_the_car_in_the_charger_keeps_it_until_the_plug_is_moved`
+- Test: `tests/test_insight.py::test_the_cable_decides_who_charges_now_and_every_screen_has_the_cars_own_periods`
+- Test: `tests/test_weekplan.py::test_the_car_in_the_charger_has_the_night_it_charges_in`
 
 ## Regel 3 – Ingen ladetid, der ikke kan ske
 
@@ -248,20 +266,6 @@ til en Afgang med Insights klokkeslæt og brugerens mål (brugerens valg A, 26/1
 
 - Test: `tests/test_insight.py::test_no_departure_is_a_weekday_or_a_date_and_a_date_of_its_own_goes_by_the_date`
 - Test: `tests/test_calibration.py::test_a_day_without_a_departure_that_the_car_stood_still_on_teaches_nothing`
-
-## Regel 17 – Kablet bestemmer
-
-Når Insight styrer (2.5.0b101, godkendt af brugeren 27/11): en bil, der vides ikke at være sat til, får ikke den
-time, der er nu; den får besked om at blive sat til og står som ventende, ikke som ladende. Kommer dens time, og
-kablet stadig ikke sidder i, lægges planen igen uden om den. Bilen i laderen beholder laderen, til brugeren flytter
-stikket: de timer, den selv ville lade i, mens den er hjemme, er dens, og den anden bil planlægges uden om dem. Om
-en bil under sit minimum skal lade med det samme, vælger brugeren selv under bilens regler ("Lad ved lavt batteri",
-regel 14); ellers lades minimum i de billigste timer før afgangen. Natten er stadig regel 2. (Baggrund: 27/11 sad
-Mercedesen i laderen på 13 % med minimum 20 % fra 08.23 til 13.44 og ladede aldrig; timen gik hver gang til Teslaen,
-som ikke var sat til.)
-
-- Test: `tests/test_weekplan.py::test_the_car_in_the_charger_keeps_it_until_the_plug_is_moved`
-- Test: `tests/test_insight.py::test_the_cable_decides_who_charges_now_and_every_screen_has_the_cars_own_periods`
 
 ## Vagten
 

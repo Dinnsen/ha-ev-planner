@@ -2566,6 +2566,28 @@ test("without Insight the day's editor is as it was: no departure, the usual tim
   });
 });
 
+test("Insight steers: a day shows what the car has when it leaves, not what the last charge before it ended at", async () => {
+  // 27/11: a Tesla charged to 100 % on Sunday stood with 100 on the days after, though it drives in between.
+  const state = fixture("two-cars");
+  const a = "tesla_model_y";
+  const car = state.vehicles.find((v) => v.id === a);
+  state.settings = { ...state.settings, insight: true, insight_use: true };
+  car.settings = { ...car.settings, schedule: { ...(car.settings.schedule || {}), fri: "none" }, day_targets: {}, day_fixed: [], day_once: {}, day_off: [] };
+  // Friday 13 November at noon (the household's clock): 63 hours into the week plan, three days from today.
+  state.week = {
+    start: "2026-11-10T21:00:00+01:00",
+    groups: [[a]],
+    cars: { [a]: {
+      charges: [{ start: "2026-11-11T02:00:00+01:00", end: "2026-11-11T05:00:00+01:00", from: 5, to: 8, kwh: 30, cost: 20, price: 0.7, why: "need", level: 100, guess: false }],
+      target: 100, steer: true, deadline: car.deadline, leaves: [{ hour: 63, day: 3, need: 12, level: 78.4 }],
+    } },
+  };
+  await withPanel(state, { size: PHONE, lang: "da" }, async ({ tap, read }) => {
+    await tap('.tabs button[data-tab="cars"]');
+    assert.equal(await read(`.x-week .x-cell[data-id="${a}"][data-k="3"] b`), "✦78");
+  });
+});
+
 test("Insight steers: the battery's handle on a day Insight has set makes that date a departure of one's own, at Insight's time", async () => {
   const state = fixture("two-cars");
   const a = "tesla_model_y";

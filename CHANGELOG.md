@@ -2,6 +2,17 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
+## [2.5.0b103] - 2026-11-27
+
+Only when Insight steers.
+
+### Changed
+- **One rule for the charger** (PLANREGLER.md, rule 2, which now holds the former rule 17): the car in the charger has the charger, the night too, until you move the plug. A night it charges in is its own. With no car in the charger, the plan still suggests the night to the car that lacks the most, but only if that car charges in it; otherwise the night is free for the other car. A night you have given a car yourself is still that car's.
+
+### Fixed
+- A car in the charger was left with the first hours of the morning, dearer than the night, because the night had been given to the other car, which had no cable in it and did not charge in it (27 November).
+- **A day shows what the car has when it leaves**: The cars' week and the car's departures showed the level after the last charge before the day, so a car charged to 100 % on Sunday stood with 100 on every day after it.
+
 ## [2.5.0b102] - 2026-11-27
 
 Only when Insight steers.

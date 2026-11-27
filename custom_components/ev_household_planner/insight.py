@@ -982,7 +982,7 @@ class Insight:
         hours, _day_of = self.week_hours(now)
         if self._known_to(hours) != self.week.get("known_to"):
             return True
-        # The hour of a car with no cable in it has come: the plan is made again around it (rule 17; 2.5.0b101).
+        # The hour of a car with no cable in it has come: the plan is made again around it (rule 2; 2.5.0b101).
         start = dt_util.parse_datetime(str(self.week.get("start"))) if self.week.get("start") else None
         if start is None or not self.household.settings.get(SET_INSIGHT_USE):
             return False
@@ -1376,7 +1376,7 @@ class Insight:
             lift=lift,
             urgent=None if urgent is None else min(100.0, urgent) / 100 * capacity,
             held=self._under_way(vehicle, now, hours),
-            # No cable in it: the hour that is now is not its (rule 17; 2.5.0b101). Unknown is as before.
+            # No cable in it: the hour that is now is not its (rule 2; 2.5.0b101). Unknown is as before.
             plugged=(
                 vehicle.connected
                 if self.household.settings.get(SET_INSIGHT_USE) and isinstance(vehicle.connected, bool)
