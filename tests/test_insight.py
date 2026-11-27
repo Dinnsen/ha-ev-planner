@@ -28,7 +28,6 @@ from custom_components.ev_household_planner.insight import (
 )
 from custom_components.ev_household_planner.insight_model import STYLES
 from custom_components.ev_household_planner.planner import PriceSlot
-from custom_components.ev_household_planner.rules import VehiclePlan
 from custom_components.ev_household_planner.weekplan import Hour
 
 from .conftest import MERCEDES, PRICE_ENTITY, SOC, TESLA, NotifyCalls, set_tesla
@@ -782,25 +781,47 @@ async def test_the_cable_decides_who_charges_now_and_every_screen_has_the_cars_o
     cars[TESLA]["kwh"][0] = 1.0
     assert insight._due(now) is True
     cars[TESLA]["kwh"][0] = 0
-    # One plan on every screen: the stay the car is in is the car's plan itself, to the minute; a later stay's
-    # hours are laid out in quarters, as the car's plan will have them.
+    # One plan (2.5.0b104): the stay is laid out in quarters once, when the plan is made, and the charger and every
+    # screen follow those periods.
+    laid = cars[MERCEDES]["laid"]
+    assert laid and laid["segments"]
+    assert [(c["start"], c["end"]) for c in cars[MERCEDES]["charges"][: len(laid["segments"])]] == [
+        tuple(seg) for seg in laid["segments"]
+    ]
+    mercedes.week_target = cars[MERCEDES]["target"]
+    mercedes.week_deadline = dt_util.parse_datetime(cars[MERCEDES]["deadline"])
+    power = planner.vehicle_power(mercedes)
+    followed = insight.lay_out(mercedes, now, power, [], want=5.0)
+    assert [(seg["start"].isoformat(), seg["end"].isoformat()) for seg in followed.segments] == [
+        tuple(seg) for seg in laid["segments"]
+    ]
+    # What the car charges after that changes nothing in its periods: it stops when it has its target.
+    await planner.async_set_vehicle(MERCEDES, {"manual_soc": 17})
+    assert insight.lay_out(mercedes, now, power, [], want=1.0).segments == followed.segments
+    # Its periods used, short of its target, the plan is made again once (it charged slower than planned).
+    end = dt_util.parse_datetime(laid["segments"][-1][1])
+    assert end is not None
+    assert insight.ran_out(end - timedelta(minutes=1)) is False
+    mercedes.week_deadline = end + timedelta(hours=1)
+    assert insight.ran_out(end) is True
+    assert insight.ran_out(end) is False
+    # A later stay's hours are laid out in quarters the same way, for the screens.
     start = dt_util.parse_datetime(insight.week["start"])
     assert start is not None
     first = start + timedelta(minutes=20)
-    mercedes.week_target, mercedes.week_deadline = 24.0, start + timedelta(hours=5)
-    mercedes.plan = VehiclePlan(
-        segments=[{"start": first, "end": first + timedelta(minutes=45)}],
-        cost=9.0,
-        energy=8.0,
-        battery_energy=7.2,
-        minutes=45,
-        mode="continuous",
-        speed=14.0,
-        end_soc=24.0,
-    )
     week_car = {
         "steer": True,
         "soc": 13.0,
+        "deadline": (start + timedelta(hours=5)).isoformat(),
+        "laid": {
+            "segments": [[first.isoformat(), (first + timedelta(minutes=45)).isoformat()]],
+            "battery_kwh": 7.2,
+            "grid_kwh": 8.0,
+            "cost": 9.0,
+            "soc": 13.0,
+            "end_soc": 24.0,
+            "power": 11.0,
+        },
         "kwh": [5.0, 2.2] + [0.0] * 28 + [9.9, 2.0] + [0.0] * 136,
         "typical": [20.0] * 168,
         "charges": [
@@ -808,7 +829,8 @@ async def test_the_cable_decides_who_charges_now_and_every_screen_has_the_cars_o
             {"start": "", "end": "", "from": 30, "to": 32, "kwh": 11.9, "cost": 6.0, "why": "cheap", "level": 38.0},
         ],
     }
-    periods = insight._periods(mercedes, week_car, start, start + timedelta(minutes=5))
+    prices = insight.week["prices"]
+    periods = insight._periods(mercedes, week_car, start, start + timedelta(minutes=5), prices)
     assert [(item["start"], item["end"]) for item in periods[:1]] == [
         (first.isoformat(), (first + timedelta(minutes=45)).isoformat())
     ]
@@ -820,16 +842,15 @@ async def test_the_cable_decides_who_charges_now_and_every_screen_has_the_cars_o
     assert ends.minute % 15 == 0 and later[-1]["level"] == 38.0
     assert sum(item["kwh"] for item in later) == pytest.approx(11.9, abs=0.11)
     # The panel and the home screen get those periods.
-    insight.week["cars"][MERCEDES].update(week_car)
+    insight.week["cars"][MERCEDES].update(week_car, charges=periods)
     client = await hass_ws_client(hass)
     await client.send_json({"id": 1, "type": "ev_household_planner/state"})
     brief = (await client.receive_json())["result"]["week"]["cars"][MERCEDES]["charges"]
     assert brief[0]["start"] == first.isoformat()
     await client.send_json({"id": 2, "type": "ev_household_planner/insight"})
     assert (await client.receive_json())["result"]["week"]["cars"][MERCEDES]["charges"][0]["start"] == first.isoformat()
-    # No plan laid for the stay (it is charged, or waits): the week plan's own hours stand.
-    mercedes.plan = None
-    whole = insight._periods(mercedes, week_car, start, start + timedelta(minutes=5))
+    # Nothing laid for the stay (it is charged, or waits): the week plan's own hours stand.
+    whole = insight._periods(mercedes, {**week_car, "laid": None}, start, start + timedelta(minutes=5), prices)
     assert (whole[0]["from"], whole[0]["to"], whole[0]["level"]) == (0, 2, 24.0)
     assert whole[0]["end"] == (start + timedelta(hours=2)).isoformat()
     # The driving the week plan counts on within a stay is charged for too (2.5.0b102): the stay's first hour is
@@ -840,6 +861,7 @@ async def test_the_cable_decides_who_charges_now_and_every_screen_has_the_cars_o
         soc=15.0,
         target=65.0,
         taken=[],
+        laid=None,  # a week plan from before 2.5.0b104: the stay is laid out from its hours
         parts=[[hour.isoformat(), 3.0], [(hour + timedelta(hours=5)).isoformat(), gain]],
     )
     assert insight.lay_out(tesla, now, 11.0, [], want=gain).segments[0]["start"] == hour

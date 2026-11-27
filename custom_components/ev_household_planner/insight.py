@@ -314,6 +314,7 @@ class Insight:
         # Rule 15 (2.5.0b98): the plan the cars charge on while a new one is made, and the cars whose own choice
         # made it (their period under way is kept only when the choice was not about the stay it is for).
         self._before: dict[str, Any] = {}
+        self._ran_out: str | None = None
         self._free: set[str] = set()
         # The week plan played over the last 90 days at every step, for «Have enough for»: made once a day.
         self._runs: tuple[date | None, list[dict[str, Any]]] = (None, [])
@@ -1518,7 +1519,62 @@ class Insight:
                 if index == chosen:
                     out["groups"].append([car.vehicle_id for car in cars])
             out["steps"].append(steps)
+        if self.household.settings.get(SET_INSIGHT_USE):
+            # One plan (PLANREGLER.md, rule 1; 2.5.0b104): each car's stay is laid out in quarters once, here, and the
+            # charger and every screen follow those periods until the plan is made again. Later stays are laid out
+            # the same way for the screens.
+            for vid, car in out["cars"].items():
+                steered = self.household.vehicles.get(vid)
+                if steered is None:
+                    continue
+                try:
+                    car["laid"] = self._lay_stay(steered, car, now)
+                    car["charges"] = self._periods(steered, car, hours[0].start, now, out["prices"])
+                except Exception:  # the week plan must never stop the charging
+                    _LOGGER.exception("The week plan's periods could not be laid out")
         return out
+
+    def _lay_stay(self, vehicle: Vehicle, car: Mapping[str, Any], now: datetime) -> dict[str, Any] | None:
+        """The stay the car is in, laid out in quarters once: the periods the charger follows (2.5.0b104)."""
+        soc, capacity = vehicle.current_soc, vehicle.capacity
+        parts = [
+            (moment, float(kwh))
+            for start, kwh in car.get("parts") or []
+            if (moment := dt_util.parse_datetime(str(start))) is not None and number(kwh)
+        ]
+        if soc is None or not capacity or not parts:
+            return None
+        power = self.household.vehicle_power(vehicle)
+        prices = self.household.vehicle_prices(vehicle, now)
+        deadline = dt_util.parse_datetime(str(car["deadline"])) if car.get("deadline") else None
+        avoid = []
+        for begin, finish in car.get("taken") or []:
+            first, last = dt_util.parse_datetime(str(begin)), dt_util.parse_datetime(str(finish))
+            if first is not None and last is not None and last > now:
+                avoid.append((first, last))
+        laid = lay_out(
+            parts,
+            now,
+            soc=soc / 100 * capacity,
+            power=power,
+            rate=self._rate(vehicle, power, capacity),
+            price_at=lambda moment: next((slot.price for slot in prices if slot.start <= moment < slot.end), None),
+            continuous=vehicle.plan_continuous,
+            latest=deadline - timedelta(minutes=vehicle.learned.margin or 0) if deadline is not None else None,
+            avoid=avoid,
+            running=vehicle.charging is True,
+        )
+        if not laid.segments:
+            return None
+        return {
+            "segments": [[begin.isoformat(), finish.isoformat()] for begin, finish in laid.segments],
+            "grid_kwh": round(laid.grid_kwh, 3),
+            "battery_kwh": round(laid.battery_kwh, 3),
+            "cost": round(laid.cost, 3),
+            "soc": round(soc, 1),
+            "end_soc": round(min(100.0, soc + laid.battery_kwh / capacity * 100), 1),
+            "power": round(power, 2),
+        }
 
     async def _async_tell(self, now: datetime) -> None:
         """The evening's message: which car should have the charger, when it is not the one plugged in."""
@@ -1636,6 +1692,12 @@ class Insight:
         car = (self.week.get("cars") or {}).get(vehicle.vehicle_id) or {}
         soc = vehicle.current_soc
         capacity = vehicle.capacity
+        laid_week = car.get("laid") or {}
+        made_at = number(laid_week.get("power"))
+        if soc is not None and capacity and laid_week.get("segments") and made_at and abs(made_at - power) <= 0.5:
+            # Laid out at this power when the plan was made: followed as it is. (Held lower for the house, the stay is
+            # laid out again at the power there is, below.)
+            return self._follow(vehicle, laid_week, now, soc, capacity)
         parts = [
             (moment, float(kwh))
             for start, kwh in car.get("parts") or []
@@ -1686,6 +1748,60 @@ class Insight:
             end_soc=round(end_soc, 1),
             short=week_short and end_soc < (vehicle.week_target or 0) - 0.5,
         )
+
+    def _follow(
+        self, vehicle: Vehicle, laid: Mapping[str, Any], now: datetime, soc: float, capacity: float
+    ) -> VehiclePlan:
+        """The car's plan is the periods the week plan laid out when it was made: nothing is laid out again
+        (PLANREGLER.md, rule 1; 2.5.0b104). The car stops when it has its target; what is left of a period then is not
+        charged."""
+        pieces = [
+            (begin, finish)
+            for first, last in laid.get("segments") or []
+            if (begin := dt_util.parse_datetime(str(first))) is not None
+            and (finish := dt_util.parse_datetime(str(last))) is not None
+        ]
+        left = [(begin, finish) for begin, finish in pieces if finish > now]
+        if not left:
+            raise PlanError(ERROR_LIMIT_NOT_ABOVE_SOC)
+        total = sum((finish - begin).total_seconds() for begin, finish in pieces) or 1.0
+        rest = sum((finish - max(begin, now)).total_seconds() for begin, finish in left)
+        share = min(1.0, rest / total)
+        battery = (number(laid.get("battery_kwh")) or 0.0) * share
+        end_soc = number(laid.get("end_soc")) or min(100.0, soc + battery / capacity * 100)
+        minutes = round(rest / 60)
+        car = (self.week.get("cars") or {}).get(vehicle.vehicle_id) or {}
+        return VehiclePlan(
+            segments=[{"start": begin, "end": finish} for begin, finish in left],
+            cost=round((number(laid.get("cost")) or 0.0) * share, 2),
+            energy=round((number(laid.get("grid_kwh")) or 0.0) * share, 2),
+            battery_energy=round(battery, 2),
+            minutes=minutes,
+            mode="continuous" if len(left) == 1 else "split",
+            speed=round(max(0.0, end_soc - soc) / (minutes / 60), 1) if minutes > 0 else 0.0,
+            end_soc=round(end_soc, 1),
+            short=bool(car.get("short")) and end_soc < (vehicle.week_target or 0) - 0.5,
+        )
+
+    def ran_out(self, now: datetime) -> bool:
+        """A car's periods for its stay are used, and it has not reached its target: the plan is made again, once
+        (PLANREGLER.md, rule 1; 2.5.0b104). It charged slower than the week plan had it."""
+        at = self.week.get("at")
+        if not at or at == self._ran_out or not self.household.settings.get(SET_INSIGHT_USE):
+            return False
+        for vid, car in (self.week.get("cars") or {}).items():
+            vehicle = self.household.vehicles.get(vid)
+            laid = car.get("laid") or {}
+            if vehicle is None or not laid.get("segments") or vehicle.connected is not True:
+                continue
+            last = dt_util.parse_datetime(str(laid["segments"][-1][1]))
+            soc, target, deadline = vehicle.current_soc, vehicle.week_target, vehicle.week_deadline
+            if last is None or last > now or soc is None or target is None or soc >= target - 1:
+                continue
+            if deadline is not None and deadline > now:
+                self._ran_out = at
+                return True
+        return False
 
     def _others(self, vehicle: Vehicle, now: datetime) -> list[dict[str, datetime]]:
         """The other car's hours at the charger (it charges, or has the night): never this car's (rule 2)."""
@@ -1991,43 +2107,26 @@ class Insight:
         }
 
     def week_live(self) -> dict[str, Any]:
-        """The week plan with each car's charges as the periods the charger follows (2.5.0b101).
-
-        One plan on every screen: the stay the car is in is the car's plan itself, and the charges after it are laid
-        out in quarters as the car's plan will lay them out when their stay comes. The hours are the week plan's.
-        """
-        week = self.week
-        start = dt_util.parse_datetime(str(week.get("start"))) if week.get("start") else None
-        if not week or start is None or not self.household.settings.get(SET_INSIGHT_USE):
-            return week  # without Insight steering the week plan is shown as before (rule 0)
-        now = dt_util.now()
-        cars: dict[str, Any] = {}
-        for vid, car in (week.get("cars") or {}).items():
-            vehicle = self.household.vehicles.get(vid)
-            cars[vid] = car
-            if vehicle is None or not car.get("steer") or not car.get("charges"):
-                continue
-            try:
-                cars[vid] = {**car, "charges": self._periods(vehicle, car, start, now)}
-            except Exception:  # what the screens show must never stop the charging
-                _LOGGER.exception("The week plan's periods could not be laid out")
-        return {**week, "cars": cars}
+        """The week plan as the screens get it: its charges are the periods the charger follows (2.5.0b104: laid out
+        once, when the plan is made)."""
+        return self.week
 
     def _periods(
-        self, vehicle: Vehicle, car: Mapping[str, Any], start: datetime, now: datetime
+        self, vehicle: Vehicle, car: Mapping[str, Any], start: datetime, now: datetime, prices: Sequence[Any]
     ) -> list[dict[str, Any]]:
+        """Each charge of the week plan as the periods it is charged in: the stay the car is in as laid out for the
+        charger (``laid``), later stays laid out in quarters the same way."""
         capacity = vehicle.capacity or 0.0
         power = max(0.5, self.household.vehicle_power(vehicle))
         rate = self._rate(vehicle, power, capacity)
         kwh, typical = car.get("kwh") or [], car.get("typical") or []
-        prices = self.week.get("prices") or []
-        deadline = vehicle.week_deadline if self.steers(vehicle) else None
+        deadline = dt_util.parse_datetime(str(car["deadline"])) if car.get("deadline") else None
 
         def price_at(moment: datetime) -> float | None:
             index = int((moment - start).total_seconds() // 3600)
             return number(prices[index]) if 0 <= index < len(prices) else None
 
-        plan = vehicle.plan
+        laid = car.get("laid") or {}
         out: list[dict[str, Any]] = []
 
         def share(charge: Mapping[str, Any], pieces: Sequence[tuple[datetime, datetime]], base: float | None) -> None:
@@ -2082,21 +2181,27 @@ class Insight:
                 latest=start + timedelta(hours=last),
             )
             share(charge, laid.segments or whole(charge), before)
-        if deadline is not None and plan is not None and plan.segments:
-            # The stay the car is in: the car's plan itself, as the charger follows it.
+        pieces = [
+            (begin, finish)
+            for first, last in laid.get("segments") or []
+            if (begin := dt_util.parse_datetime(str(first))) is not None
+            and (finish := dt_util.parse_datetime(str(last))) is not None
+        ]
+        if deadline is not None and pieces:
+            # The stay the car is in: the periods the charger follows.
             shown: Mapping[str, Any] = own[-1] if own else {"why": WHY_NEED, "guess": False}
+            cost, grid = number(laid.get("cost")) or 0.0, number(laid.get("grid_kwh")) or 0.0
             share(
                 {
                     **shown,
-                    "kwh": round(plan.battery_energy or 0.0, 1),
-                    "cost": round(plan.cost or 0.0, 2),
-                    "price": round(plan.cost / plan.energy, 3) if plan.cost and plan.energy else shown.get("price"),
-                    "level": plan.end_soc,
+                    "kwh": round(number(laid.get("battery_kwh")) or 0.0, 1),
+                    "cost": round(cost, 2),
+                    "price": round(cost / grid, 3) if cost and grid else shown.get("price"),
+                    "level": number(laid.get("end_soc")),
                 },
-                [(seg["start"], seg["end"]) for seg in plan.segments],
-                vehicle.current_soc,
+                pieces,
+                number(laid.get("soc")),
             )
-            out[:] = [item for item in out if (dt_util.parse_datetime(item["end"]) or now) > now]
         else:
             for charge in own:
                 share(charge, whole(charge), None)

@@ -28,49 +28,30 @@ den sætter, som før. Med Insight holder grænsen altid, huset først (2.5.0b92
 
 ## Regel 1 – Én plan
 
-Når Insight styrer, er ugeplanen den eneste planlægger (2.5.0b92, godkendt af brugeren 24/11). Den regner med bilens
-egen lærte hastighed og buffer (regel 11), og dens timer for det aktuelle ophold lægges ud i kvarterer som bilens plan:
-hver times ladning tager den tid, bilen skal bruge til den, rundet op til hele kvarterer, fra timens start. Intet vælges
-igen. En tur og en kalenderaftale er afgange i ugeplanen med deres eget mål som krav og loft (over bilens grænse, som
-EV Planner hæver til turen). Med "Sammenhængende" lægges samme tid som én periode, det billigste sted i opholdet
-(GitHub #33). Ingen må bruge en anden bils timer (regel 2).
+Når Insight styrer, er ugeplanen den eneste plan (godkendt af brugeren 24/11 og 27/11; samlet til ét afsnit i
+2.5.0b104). Den vælger de billigste timer med bilens lærte hastighed og buffer (regel 11), krav før ønsker (regel 4) og
+prisloftet brugt én gang. Når den lægges, lægges hver bils ophold ud i kvarterer **én gang**, og laderen og alle
+skærme (Forside, Bilernes uge, bilens side, Læring, beskeder) følger de perioder, til planen lægges igen (regel 6).
+Intet regnes om imellem. Bilen stopper, når den har sit mål, og under 1 % fra målet startes den ikke. Er periodene
+brugt, og bilen ikke nået målet, fordi den ladede langsommere, lægges planen igen én gang. En tur og en kalenderaftale
+er afgange i ugeplanen med deres eget mål. Med "Sammenhængende" lægges tiden som én periode. Holdes laderen nede for
+huset (forsyningsgrænsen), lægges opholdet ud igen ved den strøm, der er. De sidste minutter af en time startes ikke
+for deres egen skyld. En ladning under 1 kWh giver ingen "Ladet"-besked. En advarsel om, at bilen ikke når målet,
+står under Forside-uret.
+
+Baggrund: 24/11 viste tre skærme tre planer; 26/11 stoppede ladninger før målet; 27/11 manglede en time i bilens plan,
+og skærmene var uenige. Alle kom af, at bilens plan blev regnet om fra ugeplanens timer hvert minut.
 
 - Test: `tests/test_quarters.py::test_the_week_plans_hours_in_quarters_and_nothing_chosen_again`
 - Test: `tests/test_quarters.py::test_one_period_when_the_car_is_set_to_it`
-
-En ladning i gang ender, når den er ladet: det, bilen har ladet, siden ugeplanen blev lagt, trækkes fra de første
-timer, ikke fra timens start (2.5.0b96; b94 stoppede Mercedesen ved 22 % af 28 % og Teslaen ved 26 % af 30 %). De
-sidste minutter af en time startes ikke for deres egen skyld.
-
 - Test: `tests/test_quarters.py::test_what_was_charged_is_taken_from_the_hour_under_way_not_from_its_start`
 - Test: `tests/test_quarters.py::test_the_hours_to_come_keep_theirs`
 - Test: `tests/test_quarters.py::test_three_minutes_at_the_end_of_an_hour_are_not_started`
-
-Et ophold over flere dage har dagenes kørsel i sig, så dets timer rummer mere end fra batteriet til målet. Det
-ekstra er ikke "allerede ladet" og trækkes ikke fra de første timer (2.5.0b102; 27/11 manglede Teslaens billige time
-lørdag middag og et kvarter af aftenen i bilens plan, mens ugeplanen havde dem).
-
 - Test: `tests/test_quarters.py::test_the_driving_within_a_stay_is_charged_for_and_not_taken_from_the_first_hours`
-
 - Test: `tests/test_one_plan.py::test_tonights_case_one_plan_and_no_charge_in_the_other_cars_night`
 - Test: `tests/test_one_plan.py::test_the_guard_finds_each_disagreement`
-
-Prisloftet bruges én gang: i ugeplanen. Bilens egen planlægger skærer ikke ugeplanens timer til igen (ellers
-"kun minimum under prisloftet" for timer, ugeplanen har givet bilen). En advarsel om, at bilen ikke når målet,
-står under Forside-uret, aldrig bag det.
-
 - Test: `tests/test_one_plan.py::test_the_week_plans_hours_are_not_cut_again_by_the_price_ceiling`
-
-Ro på (2.5.0b89): en bil under 1 % fra ugeplanens mål startes ikke (den er der). Er ugeplanens del for et ophold
-udløbet, lægges den næste, før bilen planlægges, så den ikke stoppes og startes igen. En ladning under 1 kWh giver
-ingen "Ladet"-besked, når ugeplanen styrer.
-
 - Test: `tests/test_one_plan.py::test_no_start_for_less_than_one_percent_and_a_new_part_before_the_old_runs_out`
-
-Skærmene viser de perioder, laderen følger (2.5.0b101): Forside, Bilernes uge, bilens side og Læring får ugeplanens
-ladninger som perioder (`Insight.week_live`). Opholdet, bilen er i, er bilens plan selv, på minuttet; senere ophold er
-lagt ud i kvarterer, som bilens plan vil lægge dem. Ingen skærm regner timerne om for sig selv.
-
 - Test: `tests/test_insight.py::test_the_cable_decides_who_charges_now_and_every_screen_has_the_cars_own_periods`
 - Test: `tests_frontend/behaviour.test.mjs` – "a warning on Forside lies under the clock, not hidden behind it (2.5.0b86)"
 

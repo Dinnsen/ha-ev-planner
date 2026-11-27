@@ -2025,7 +2025,11 @@ class Household(DataUpdateCoordinator[None]):
             self._started
             and not self._rehold
             and self.insight.enabled
-            and any(v.week_deadline is not None and v.week_deadline <= now for v in self.vehicles.values())
+            and (
+                any(v.week_deadline is not None and v.week_deadline <= now for v in self.vehicles.values())
+                # A car's periods are used and it has not reached its target: the plan is made again (2.5.0b104).
+                or self.insight.ran_out(now)
+            )
         ):
             # The week's part for a stay has run out: its next part first, so the car is not stopped at the hour
             # and started again a moment later (2.5.0b89).

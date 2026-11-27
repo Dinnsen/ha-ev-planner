@@ -2,6 +2,14 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
+## [2.5.0b104] - 2026-11-27
+
+Only when Insight steers.
+
+### Changed
+- **One plan** (PLANREGLER.md, rule 1, now one section): when the week plan is made, each car's stay is laid out in quarters once. The charger and every screen follow those periods until the plan is made again. Before, the car's plan was worked out again from the week plan's hours every minute, which is where the early stops, the missing hour and the screens that disagreed came from.
+- The car stops when it has its target. If its periods are used and it has not reached the target (it charged slower than planned), the plan is made again once.
+
 ## [2.5.0b103] - 2026-11-27
 
 Only when Insight steers.
