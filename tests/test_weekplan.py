@@ -639,6 +639,25 @@ def test_the_car_in_the_charger_has_the_night_it_charges_in() -> None:
     # What the screens get of a departure: the level the car has when it leaves, not the level after the last charge.
     shown = summary(after["mercedes"], mercedes, hours)["leaves"][0]
     assert shown["hour"] == 14 and shown["level"] == round(after["mercedes"].soc_typical[13] / 66.5 * 100, 1)
+    # A day it is home all day takes its driving at the day's end: told to the screens as not a departure (2.5.0b104).
+    assert shown["end_of_day"] is False
+    home_all_day = summary(after["tesla"], tesla, hours)["leaves"]
+    assert any(leave["end_of_day"] for leave in home_all_day)
+
+
+def test_the_car_in_the_charger_keeps_what_it_needs_not_cheap_top_ups() -> None:
+    """PLANREGLER.md, rules 2 and 4 (2.5.0b104). The car in the charger at 60 % needs nothing all week; the other car,
+    under its minimum, leaves every morning. Cheap top-ups for the first must not keep the second from its minimum."""
+    hours, day_of = week()
+    window = stretches(hours, (21, 7))
+    quiet = [False] * len(hours)
+    gone = [h.start.hour == 7 for h in hours]
+    full = replace(car("t", hours, lambda m: True, soc=0.6, preferred=1.0, gone=quiet, ready=quiet), plugged=True)
+    low = car("m", hours, lambda m: not 7 <= m.hour < 21, soc=0.15, gone=gone, ready=quiet)
+    plan = plan_week([full, low], hours, day_of, window=window, holder="t", keep=True)
+    first = next(h for h in range(len(hours)) if gone[h])
+    assert sum(plan["m"].charge[:first]) >= (0.2 - 0.15) * 60 - 1e-6
+    assert not plan["m"].short
 
 
 def test_a_period_under_way_is_charged_to_its_end() -> None:

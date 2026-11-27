@@ -504,7 +504,8 @@ class Insight:
                 self._prune(now)
                 await self._async_home_history(now)
                 # Not a new week plan each hour: only when something has happened (rule 6; 2.5.0b98).
-                await self._async_decide(now, hourly=True)
+                # A car that moved in the same minute makes a new plan all the same (2.5.0b104).
+                await self._async_decide(now, hourly=not moved)
                 await self._async_runs(now)
                 self._changed()
             elif self._minute(SET_INSIGHT_NOTIFY_AT, "19:30") == (local.hour, local.minute):
@@ -943,7 +944,7 @@ class Insight:
 
     async def _async_hold(self, now: datetime) -> None:
         """The week plan, and its part for each car's stay handed on as a target and a time to be done by."""
-        self._before = self.week
+        self._before = before = self.week
         try:
             self.week = self.make_week(now)
             # The car whose own choice this was: its period under way is kept too, when the stay it is for still
@@ -960,6 +961,10 @@ class Insight:
         changed = False
         for vehicle in self.household.vehicles.values():
             car = ((self.week.get("cars") or {}) if use else {}).get(vehicle.vehicle_id) or {}
+            was = ((before.get("cars") or {}).get(vehicle.vehicle_id) or {}).get("laid") or {}
+            if use and (car.get("laid") or {}).get("segments") != was.get("segments"):
+                # The stay's periods moved (new prices, the other car): the car follows the new ones now (2.5.0b104).
+                changed = True
             target = car.get("target") if car.get("steer") else None
             deadline = dt_util.parse_datetime(car["deadline"]) if target is not None and car.get("deadline") else None
             if vehicle.week_target != target or vehicle.week_deadline != deadline:
@@ -1080,7 +1085,8 @@ class Insight:
         hours: list[Hour] = []
         day_of: list[int] = []
         for index in range(HOURS):
-            start = dt_util.as_local(first + timedelta(hours=index))
+            # Counted in real hours (2.5.0b104): over a change of summer time an hour is not doubled or lost.
+            start = dt_util.as_local(dt_util.as_utc(first) + timedelta(hours=index))
             share = 1.0 if index else max(0.05, 1 - (local - first).total_seconds() / 3600)
             ahead = (start.date() - local.date()).days
             if start in known:
@@ -1143,6 +1149,9 @@ class Insight:
                 gone[0] = False
         if out:
             out[0] = bool(vehicle.home if vehicle.home_entity is not None else True)
+            if not out[0] and gone is not None and self.household.settings.get(SET_INSIGHT_USE):
+                # Out now: it has left, and does not leave again "in the next hour" (2.5.0b104).
+                gone[0] = True
             if out[0] and gone is not None:
                 if usual_out and 0 not in own and self.household.settings.get(SET_INSIGHT_USE):
                     # Home in hours it is usually out in: it has not left as usual, and it is not said to leave
@@ -1273,6 +1282,9 @@ class Insight:
         self, vehicle: Vehicle, now: datetime, style: Mapping[str, Any], hours: Sequence[Hour], day_of: Sequence[int]
     ) -> WeekCar | None:
         soc = vehicle.current_soc
+        if soc is None and self.household.settings.get(SET_INSIGHT_USE):
+            # The sensor is gone for a moment: the last level seen, so the car is not left out (2.5.0b104).
+            soc = vehicle.last_soc_seen
         capacity = vehicle.capacity
         if soc is None or not capacity:
             return None
@@ -1344,6 +1356,11 @@ class Insight:
             if wanted is not None and 0 <= day_of[index] < len(required):
                 required[day_of[index]] = max(required[day_of[index]], min(100.0, wanted) / 100 * capacity)
         urgent = vehicle.rules().low_soc_level
+        margin = number(settings.get("low_soc_margin")) or 0.0
+        if urgent is not None and margin > 0 and soc < urgent and self.household.settings.get(SET_INSIGHT_USE):
+            # "Lad ved lavt batteri" charges to the level and the margin (rule 14; 2.5.0b104), also when the plan is
+            # made at the plug-in, before the car's decision says so.
+            urgent += margin
         top = None
         if vehicle.target_entity and vehicle.target_from_car is not None and vehicle.own_step is None:
             # The car stops at its own limit: never planned over it (EV Planner raises it only for a trip).
@@ -1452,7 +1469,11 @@ class Insight:
                     (
                         v.vehicle_id
                         for v in group
-                        if v.connected is True and any(c.vehicle_id == v.vehicle_id for c in cars)
+                        # In the charger at home: a cable at another place is not this charger's (2.5.0b104).
+                        if v.connected is True
+                        and v.home is not False
+                        and not v.elsewhere
+                        and any(c.vehicle_id == v.vehicle_id for c in cars)
                     ),
                     None,
                 )
@@ -1489,7 +1510,11 @@ class Insight:
                     leave = stay_end(car.home, end) if end is not None else None
                     stay = range(end, leave if leave is not None else len(hours)) if end is not None else range(0)
                     charged = [h for h in stay if week.charge[h] > 1e-6]
-                    target = round(week.soc_typical[stay[-1]] / car.capacity * 100, 1) if charged else None
+                    # What the car holds after the stay's charging (2.5.0b104): a stay over several days has its days'
+                    # driving taken inside it, so the level at its end is lower, and the car stopped there.
+                    target = (
+                        round(max(week.soc_typical[h] for h in charged) / car.capacity * 100, 1) if charged else None
+                    )
                     finish = leave if leave is not None else (charged[-1] + 1 if charged else None)
                     # The departure's own time (07.30), not the hour it falls in, where the household has set one.
                     ready = self._ready_times(vehicle, hours)
@@ -1863,6 +1888,27 @@ class Insight:
         cars = self.week.get("cars") or {}
         horizon = now + timedelta(hours=18)
         best: tuple[float, str] | None = None
+        if self.household.settings.get(SET_INSIGHT_USE) and self.window:
+            # The car that charges in tonight's night has the cable (rule 2; 2.5.0b104), not the one that charges most.
+            local = dt_util.as_local(now)
+            opens = local.replace(hour=self.window[0], minute=0, second=0, microsecond=0)
+            if local.hour < self.window[1]:
+                opens -= timedelta(days=1)
+            closes = opens + timedelta(hours=(self.window[1] - self.window[0]) % 24 or 24)
+            for vid in ids:
+                night = 0.0
+                for charge in (cars.get(vid) or {}).get("charges") or []:
+                    begin = dt_util.parse_datetime(str(charge.get("start")))
+                    end = dt_util.parse_datetime(str(charge.get("end")))
+                    if begin is None or end is None or end <= begin:
+                        continue
+                    inside = (min(end, closes) - max(begin, opens)).total_seconds()
+                    if inside > 0:
+                        night += float(charge.get("kwh") or 0.0) * inside / (end - begin).total_seconds()
+                if night > 0.5 and (best is None or night > best[0]):
+                    best = (night, vid)
+            if best is not None:
+                return best[1]
         for vid in ids:
             kwh = sum(
                 float(charge.get("kwh") or 0.0)
@@ -2097,6 +2143,7 @@ class Insight:
             "soc",
             "learning",
             "leaves",
+            "typical",
         )
         cars = self.week_live().get("cars") or {}
         return {
@@ -2140,6 +2187,8 @@ class Insight:
                 out.append(
                     {
                         **charge,
+                        # The periods of one charge share it: the screens tell them as one (rule 5; 2.5.0b104).
+                        "run": charge.get("run", charge.get("from")),
                         "start": begin.isoformat(),
                         "end": end.isoformat(),
                         "from": int((begin - start).total_seconds() // 3600),
@@ -2182,10 +2231,10 @@ class Insight:
             )
             share(charge, laid.segments or whole(charge), before)
         pieces = [
-            (begin, finish)
+            (opens, closes)
             for first, last in stay.get("segments") or []
-            if (begin := dt_util.parse_datetime(str(first))) is not None
-            and (finish := dt_util.parse_datetime(str(last))) is not None
+            if (opens := dt_util.parse_datetime(str(first))) is not None
+            and (closes := dt_util.parse_datetime(str(last))) is not None
         ]
         if deadline is not None and pieces:
             # The stay the car is in: the periods the charger follows.

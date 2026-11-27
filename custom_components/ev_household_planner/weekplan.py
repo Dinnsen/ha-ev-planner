@@ -464,6 +464,10 @@ def plan_week(
     the car then charges nothing in, is free for the other car (``free``: those nights, the plan is made again).
     """
     if keep and holder is not None and len(cars) > 1:
+        # One charger, one cable: a car whose cable is not known is not in it, when another car is (2.5.0b104).
+        cars = [
+            replace(car, plugged=False) if car.vehicle_id != holder and car.plugged is None else car for car in cars
+        ]
         # The car in the charger keeps it until the plug is moved (rule 2; 2.5.0b101): what it would charge by itself
         # while it is home is its own, and the other cars are planned around those hours. (27/11: the Mercedes was
         # plugged in under its minimum for five hours and never charged; each hour went to the Tesla, which was not.)
@@ -478,7 +482,13 @@ def plan_week(
                 key = window[index] if window is not None else None
                 return key is not None and given.get(key, holder) != holder
 
-            kept = {index for index in range(until) if own.charge[index] > EPSILON and not another(index)}
+            # What it must have (its minimum, a Fast day, its needs, a low battery, a period under way): not a cheap
+            # top-up, which would keep the other car from its own minimum night after night (rule 4; 2.5.0b104).
+            kept = {
+                index
+                for index in range(until)
+                if own.charge[index] > EPSILON and own.why[index] == WHY_NEED and not another(index)
+            }
             if kept:
                 # A night it charges in is its night: not given to another car by need (rule 2), which had the
                 # car in the charger wait for the morning while the night stood unused (27/11, 2.5.0b103).
@@ -771,6 +781,8 @@ def summary(week: CarWeek, car: WeekCar, hours: Sequence[Hour]) -> dict[str, Any
                 "day": d,
                 "need": round(n, 1),
                 "level": round(week.soc_typical[h - 1] / car.capacity * 100, 1) if car.capacity and h > 0 else None,
+                # Not a departure: a day it is home all day takes its driving at the day's end (2.5.0b104).
+                "end_of_day": not (car.gone[h] if car.gone is not None else not car.home[h]),
             }
             for h, d, n in week.leaves
         ],

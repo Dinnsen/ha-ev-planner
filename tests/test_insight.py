@@ -1217,6 +1217,11 @@ def test_a_car_home_when_it_is_usually_out_is_not_said_to_leave_in_the_next_hour
     gone = []
     Insight._home(insight(False), car, hours, now, 0.9, gone)  # type: ignore[arg-type]
     assert gone.index(True) == 1
+    # Out now: it has left, and does not leave again "in the next hour" (2.5.0b104).
+    away = SimpleNamespace(vehicle_id="tesla", home=False, home_entity="device_tracker.tesla", settings={})
+    gone = []
+    Insight._home(insight(True), away, hours, now, 0.9, gone)  # type: ignore[arg-type]
+    assert gone[0] is True and not (gone[1] and not gone[0])
 
 
 def test_the_buffer_is_taken_off_the_hours_before_a_departure() -> None:

@@ -7969,8 +7969,15 @@ class EvPlannerPanel extends HTMLElement {
     // A one-off departure (Klar kl.) or a calendar trip: the car's own plan, which follows it – the week plan
     // does not know it (it charged the car after the departure).
     const own = (v.trip && v.trip.at === v.deadline) || (v.calendar && v.calendar.start === v.deadline);
-    const week = own ? null : this._weekCharges(v)[0];
-    if (week && this._state.settings?.insight_use) return { start: week.start, end: week.end, kwh: week.kwh, cost: week.cost, soc: week.soc };
+    const list = own ? [] : this._weekCharges(v);
+    const week = list[0];
+    if (week && this._state.settings?.insight_use) {
+      // The periods of one charge are told as one: first start, last end, all of it (rule 5; 2.5.0b104).
+      const run = week.run ?? week.from;
+      const same = list.filter((c) => (c.run ?? c.from) === run);
+      const last = same.at(-1);
+      return { start: week.start, end: last.end, kwh: same.reduce((a, c) => a + (Number(c.kwh) || 0), 0), cost: same.reduce((a, c) => a + (Number(c.cost) || 0), 0), soc: last.level ?? week.soc };
+    }
     const plan = this._livePlan(v);
     const seg = plan && hasSegments(plan) ? plan.segments.find((g) => ZD(g.end).getTime() > znow()) : null;
     return seg ? { start: seg.start, end: plan.segments[plan.segments.length - 1].end, kwh: plan.energy, cost: plan.cost, soc: plan.end_soc } : null;
@@ -8124,7 +8131,9 @@ class EvPlannerPanel extends HTMLElement {
     const a = ZD(c.start), b = ZD(c.end), now = ZD(znow());
     // Whole hours read best ("lader 02–05"); a charge within one hour needs its minutes (Frank, 2.5.0b65: a
     // quarter 00.15–00.30 read "lader 00–00").
-    const exact = a.getHours() === b.getHours() || b - a < 3600e3;
+    // Insight steers: the periods are the charger's, to the quarter, and are said as they are (2.5.0b104).
+    const quarter = !!this._state.settings?.insight_use && (a.getMinutes() !== 0 || b.getMinutes() !== 0);
+    const exact = quarter || a.getHours() === b.getHours() || b - a < 3600e3;
     const hh = (d, iso) => (exact ? this._time(iso) : String(d.getHours()).padStart(2, "0"));
     const same = a.toDateString() === now.toDateString() || (a - now < 12 * 3600e3 && a.getHours() < 7);
     const day = new Intl.DateTimeFormat(this._locale, { weekday: "short" }).format(a).replace(".", "");
@@ -16384,7 +16393,7 @@ Object.assign(EvPlannerPanel.prototype, {
       const [v, c] = night[0];
       const plugged = v.connected === true || v.charging;
       const dep = this._xDeps(v).find((d) => d.at !== null && d.at >= ZD(c.end).getTime() && !d.skip);
-      const until = dep ? this._t("x_until", { what: this._readyText(new Date(dep.at).toISOString()) }) : "";
+      const until = dep ? this._t("x_until", { what: this._readyText(unwall(new Date(dep.at)).toISOString()) }) : "";
       const key = plugged ? "x_tn_a" : here.includes(v) ? "x_tn_a_plug" : "x_tn_a_away";
       head = `<h2 class="x-tn-h">${esc(this._t(key, { car: v.name }))}<span>${esc(this._t("x_tn_night", { span: hoursOf(c) }))}</span>${esc(until)}.</h2>`;
       sub = isNum(c.level) ? this._t("x_tn_reach", { pct: this._pct(c.level) }) : "";
@@ -16450,7 +16459,8 @@ Object.assign(EvPlannerPanel.prototype, {
       const dep = steered(v) ? this._xDeps(v).find((d) => d.at !== null && d.at > now && d.time !== null && !d.skip) : null;
       const level = dep ? (dep.fixed ? dep.pct : dep.auto) : null;
       if (dep && isNum(level)) {
-        const at = new Date(dep.at).toISOString();
+        // dep.at is the household's wall time already: back to the instant before it is read again (2.5.0b104).
+        const at = unwall(new Date(dep.at)).toISOString();
         tag = `${dep.fixed ? "" : "✦ "}${this._pct(level)} · ${this._day(at).toLowerCase()} ${this._time(at)}`;
         if (v.deadline && ZD(v.deadline).getTime() < dep.at - 60000 && isNum(v.target)) first = this._t("x_first", { pct: this._pct(v.target), time: this._time(v.deadline) });
       }
@@ -16509,8 +16519,12 @@ Object.assign(EvPlannerPanel.prototype, {
     // the level after the last charge before it. (A car charged to 100 % on Sunday stood with 100 on every day
     // after, though it drives in between.)
     const wk0 = steered && this._state.week?.start ? ZD(this._state.week.start).getTime() : null;
-    const leaves = wk0 === null ? [] : this._state.week.cars?.[v.id]?.leaves || [];
+    const typical = wk0 === null ? [] : this._state.week.cars?.[v.id]?.typical || [];
+    const leaves = wk0 === null ? [] : (this._state.week.cars?.[v.id]?.leaves || []).filter((l) => !l.end_of_day);
     const levelAt = (t) => {
+      // The week plan's level in the hour before the departure (2.5.0b104: hour by hour, wherever it falls).
+      const index = Math.floor((t - wk0) / 3600e3) - 1;
+      if (index >= 0 && index < typical.length && isNum(typical[index])) return Number(typical[index]);
       const leave = leaves.find((l) => isNum(l.level) && Math.abs(wk0 + l.hour * 3600e3 - t) < 3600e3);
       return leave ? Number(leave.level) : null;
     };
@@ -16567,7 +16581,7 @@ Object.assign(EvPlannerPanel.prototype, {
         const list = s.day_off || [];
         off = once ? list.includes(iso) : list.includes(wd) || list.includes(iso);
         const wk = this._state.week;
-        const leave = off || !steered || !wk?.start ? null : (wk.cars?.[v.id]?.leaves || []).map((l) => new Date(ZD(wk.start).getTime() + l.hour * 3600e3)).find((t) => t.toDateString() === date.toDateString() && t.getTime() > now);
+        const leave = off || !steered || !wk?.start ? null : (wk.cars?.[v.id]?.leaves || []).filter((l) => !l.end_of_day).map((l) => new Date(ZD(wk.start).getTime() + l.hour * 3600e3)).find((t) => t.toDateString() === date.toDateString() && t.getTime() > now);
         if (leave) {
           const before = charges.filter((c) => ZD(c.end).getTime() <= leave.getTime()).at(-1);
           const level = v.deadline && Math.abs(ZD(v.deadline).getTime() - leave.getTime()) < 3600e3 ? Number(v.target) : levelAt(leave.getTime()) !== null ? levelAt(leave.getTime()) : before && isNum(before.level) ? Number(before.level) : null;

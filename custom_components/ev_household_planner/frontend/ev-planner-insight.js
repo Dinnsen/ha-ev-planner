@@ -562,7 +562,9 @@ function boot(host, root) {
   const nightOf = (d) => { const [w0, w1] = IN.window || [21, 7], span = mod(w1 - w0, 24) || 10, list = []; for (let h = d * 24 + w0; h < d * 24 + w0 + span; h += 1) { const p = priceH.get(h); if (p != null) list.push(p); } list.sort((a, b) => a - b); return list.length >= 3 ? (list[0] + list[1] + list[2]) / 3 : (PD[isoOf(N + d)] || {}).night ?? null; };
   // A car's next charge in the week plan (from this hour on), and how it is said.
   const nextOf = (id) => { const c = TL && TL.cars[id]; return c && c.plan.length ? c.plan[0] : null; };
-  const whenOf = (x) => { const day = Math.floor(x.h / 24), h0 = mod(Math.floor(x.h), 24), h1 = mod(Math.round(x.h + x.len), 24), span = `${pad(h0)}–${pad(h1)}`; if (x.h < NOWH + 0.01) return tr(`nu, til kl. ${pad(h1)}`, `now, until ${pad(h1)}:00`); const name = (day === 0 && h0 >= 21) || (day === 1 && h0 < 7) ? tr("i nat", "tonight") : day === 0 ? tr("i dag", "today") : day === 1 ? tr("i morgen", "tomorrow") : WDL[mod(TODAY.getDay() + day, 7)]; return `${name} ${tr("kl.", "")} ${span}`.replace("  ", " "); };
+  // A time of day from hours since today's midnight: "14" on the hour, "14.40" otherwise (2.5.0b104).
+  const hourAt = (t) => { const m = Math.round(t * 60), h = mod(Math.floor(m / 60), 24), mm = mod(m, 60); return mm ? `${pad(h)}.${pad(mm)}` : pad(h); };
+  const whenOf = (x) => { const day = Math.floor(x.h / 24), h0 = mod(Math.floor(x.h), 24), h1 = hourAt(x.h + x.len), span = `${hourAt(x.h)}–${h1}`; if (x.h <= NOWH + 0.01) return tr(`nu, til kl. ${h1}`, `now, until ${h1}`); const name = (day === 0 && h0 >= 21) || (day === 1 && h0 < 7) ? tr("i nat", "tonight") : day === 0 ? tr("i dag", "today") : day === 1 ? tr("i morgen", "tomorrow") : WDL[mod(TODAY.getDay() + day, 7)]; return `${name} ${tr("kl.", "")} ${span}`.replace("  ", " "); };
   const whyOf = (x) => ({ need: tr("Så har den nok til næste tur.", "So it has enough for the next trip."), cheap: tr("Det er ugens billigste timer.", "These are the week's cheapest hours."), full: tr("En fuld opladning, som du har bedt om.", "A full charge, as you asked for."), low_price: tr("Strømmen er under din billig-grænse.", "Power is under your low-price limit."), fill: tr("Den fyldes op, hver gang den er hjemme.", "It is filled up each time it is home.") })[x.why] || "";
   const inWindow = (hod) => { const [a, b] = IN.window || [21, 7]; return a < b ? hod >= a && hod < b : hod >= a || hod < b; };
 
@@ -751,7 +753,9 @@ function boot(host, root) {
       // and the charges it plans. Every part of this page draws that one plan.
       const wk = (WK.cars || {})[id], exp = [], hard = [];
       for (const x of hours) { const i = x.h - wkS, ok = wk && x.h >= hNow && i >= 0 && i < (wk.typical || []).length; exp.push(ok ? wk.typical[i] : x.h === hNow ? lvl : null); hard.push(ok ? wk.hard[i] : x.h === hNow ? lvl : null); }
-      const plan = (wk ? wk.charges || [] : []).map((s) => ({ h: wkS + s.from, len: s.to - s.from, kwh: s.kwh, why: s.why, level: s.level, price: s.price, cost: s.cost, start: s.start })).filter((s) => s.h + s.len > NOWH && s.h < H1);
+      // Each period at its own time to the minute (2.5.0b104), not the whole hours it falls in.
+      const at = (iso, fallback) => (iso && WK.start ? wkS + (Date.parse(iso) - Date.parse(WK.start)) / 3600000 : fallback);
+      const plan = (wk ? wk.charges || [] : []).map((s) => ({ h: at(s.start, wkS + s.from), len: at(s.end, wkS + s.to) - at(s.start, wkS + s.from), kwh: s.kwh, why: s.why, level: s.level, price: s.price, cost: s.cost, start: s.start })).filter((s) => s.h + s.len > NOWH && s.h < H1);
       cars[id] = { id, name: c.name, cap: c.cap, soc, exp, hard, level: lvl, min: Number((c.live || {}).min_soc) || 0, plan, trips: trips.filter((t) => t.car === id && t.d >= N - 21).map((t) => ({ ...t, h: (t.d - N) * 24 + t.dep / 60 })), charges: charges.filter((x) => x.car === id && x.h >= H0) };
     }
     TL = { hours, cars, H0, H1, now: NOWH, kn, errors };

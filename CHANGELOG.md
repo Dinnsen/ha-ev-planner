@@ -10,6 +10,18 @@ Only when Insight steers.
 - **One plan** (PLANREGLER.md, rule 1, now one section): when the week plan is made, each car's stay is laid out in quarters once. The charger and every screen follow those periods until the plan is made again. Before, the car's plan was worked out again from the week plan's hours every minute, which is where the early stops, the missing hour and the screens that disagreed came from.
 - The car stops when it has its target. If its periods are used and it has not reached the target (it charged slower than planned), the plan is made again once.
 
+### Fixed (found by reading the whole planner through three times)
+- A stay over several days handed on the level at its end as the target, so the car stopped below what the plan charged it to, or got no plan at all. It now gets the level its charging reaches.
+- The car in the charger keeps the hours it needs, not cheap top-ups that could keep the other car from its minimum night after night (rule 4).
+- A car whose cable is not known is not in the charger when another car is; a car with a cable at another place does not hold the charger at home.
+- A car that is out now no longer "leaves in the next hour".
+- The evening message names the car that charges in tonight's night, not the car that charges the most within 18 hours.
+- A plug-in at the turn of the hour, a trip added to the calendar and periods that moved with new prices now make a new plan, and the car follows it at once.
+- A battery sensor that drops out for a moment no longer stops a charge or takes the car out of the week plan.
+- "Charge at low battery" charges to the level and its margin in the week plan.
+- Summer time: the week's hours are counted in real hours.
+- Screens: a charge split in periods is told as one on the front page (rule 5); times are shown to the quarter when Insight steers; the Learning page no longer says "now" for a charge that has not begun and shows its minutes; a day's level comes from the week plan hour by hour; a day without a known departure no longer shows "✦ 00.00"; the tonight card no longer shifts the time on a phone in another time zone.
+
 ## [2.5.0b103] - 2026-11-27
 
 Only when Insight steers.

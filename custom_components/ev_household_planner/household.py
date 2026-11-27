@@ -1678,6 +1678,9 @@ class Household(DataUpdateCoordinator[None]):
             vehicle.night = None
         soc = vehicle.current_soc
         if soc is None:
+            if self.insight.steers(vehicle) and vehicle.plan is not None and vehicle.has_soc_sensor:
+                # The sensor is gone for a moment: the week plan's periods stand (2.5.0b104), not a stop and a start.
+                return
             vehicle.plan, vehicle.plan_error = None, None
             return
         if vehicle.elsewhere:
@@ -3273,6 +3276,9 @@ class Household(DataUpdateCoordinator[None]):
 
     async def _async_calendar_tick(self) -> None:
         if await self._async_refresh_calendars():
+            if self.insight.enabled and self.settings.get("insight_use"):
+                # A trip in the calendar is a departure in the week plan: the plan again (rule 6; 2.5.0b104).
+                await self.insight.async_week(dt_util.now())
             await self.async_recalculate(force=True)
 
     def calendars(self) -> list[str]:
