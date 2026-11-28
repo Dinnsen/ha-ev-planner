@@ -2,6 +2,13 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
+## [2.5.0b106] - 2026-11-28
+
+Only when Insight steers.
+
+### Fixed
+- A Fast target is a ceiling again away from its own time (rule 11): 2.5.0b105 let a day with Fast 30 % and no time of its own be filled to the car's limit of 100 % on cheap power. It now stops at 30 %, as before. A Fast target still does not lift the day after it.
+
 ## [2.5.0b105] - 2026-11-28
 
 Only when Insight steers.

@@ -1337,6 +1337,9 @@ def test_the_level_a_stay_is_filled_to_is_its_departures() -> None:
     # A learned departure on Saturday, or a trip, is not held to Saturday's Fast target; no departure: the day's own.
     assert level(17, 15) == 0.8 and level(13, 5, {13: 90.0}) == 0.8
     assert level(None, 40) == 0.6 and level(None, 15) == 0.8
+    # A Fast target below the usual level is still a ceiling away from its time (2.5.0b106): Saturday Fast 30 %.
+    low = Insight._preferred(hours, ready, {}, lambda ahead: ({"sat": 30.0}, ["sat"]), today, 17, 15, 100.0)
+    assert low == 0.3
 
 
 def test_a_car_on_pause_is_not_in_the_week_plan() -> None:

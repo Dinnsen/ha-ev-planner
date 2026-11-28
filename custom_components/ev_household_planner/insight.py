@@ -1512,8 +1512,12 @@ class Insight:
         name = WEEKDAYS[at.weekday()]
         own = leave is not None and leave in ready_at and leave not in trips
         value = number(targets.get(name))
-        if value is None or (name in fixed and not own):
+        if value is None:
             value = plain
+        elif name in fixed and not own:
+            # Away from its ready-by time a Fast target does not lift the stay, but it is still a ceiling (rule 11;
+            # 2.5.0b106): Thursday Fast 30 % with no time of its own is not filled to the car's 100 % on cheap power.
+            value = min(plain, value)
         return min(100.0, value) / 100
 
     @staticmethod
