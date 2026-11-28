@@ -2588,6 +2588,25 @@ test("Insight steers: a day shows what the car has when it leaves, not what the 
   });
 });
 
+test("Insight steers: the front page's departures show the week plan's learned departure, in italics with ✦", async () => {
+  const state = fixture("two-cars");
+  const a = "tesla_model_y";
+  const car = state.vehicles.find((v) => v.id === a);
+  state.settings = { ...state.settings, insight: true, insight_use: true };
+  car.settings = { ...car.settings, use_ready_by: true, schedule: { mon: "none", tue: "none", wed: "none", thu: "none", fri: "none", sat: "none", sun: "none" }, day_targets: {}, day_fixed: [], day_once: {}, day_off: [] };
+  state.week = {
+    start: "2026-11-10T21:00:00+01:00",
+    groups: [[a]],
+    cars: { [a]: { charges: [], target: 80, steer: true, deadline: null, leaves: [{ hour: 63, day: 3, need: 12, level: 78.4, end_of_day: false }] } },
+  };
+  await withPanel(state, { size: PHONE, lang: "da" }, async ({ tap, read }) => {
+    await tap('.tabs button[data-tab="front"]');
+    const shown = await read(`.x-deps-card .x-dep[data-id="${a}"] i`);
+    assert.ok(shown && shown.startsWith("12"), `expected the learned 12.00, got ${shown}`);
+    assert.ok((await read(`.x-deps-card .x-dep[data-id="${a}"] em`)).startsWith("✦"));
+  });
+});
+
 test("Insight steers: the battery's handle on a day Insight has set makes that date a departure of one's own, at Insight's time", async () => {
   const state = fixture("two-cars");
   const a = "tesla_model_y";

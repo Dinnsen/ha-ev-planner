@@ -15608,7 +15608,7 @@ Object.assign(EvPlannerPanel.prototype, {
     const now = znow();
     const all = [];
     this._cars.forEach((v, i) => {
-      for (const d of this._xDeps(v)) if (d.at !== null && d.at > now) all.push({ v, i, d });
+      for (const d of this._xDeps(v).map((x) => this._xShown(x))) if (d.at !== null && d.at > now) all.push({ v, i, d });
     });
     all.sort((a, b) => a.d.at - b.d.at);
     const next = all.slice(0, 6);
@@ -15616,7 +15616,7 @@ Object.assign(EvPlannerPanel.prototype, {
     const day = (date) => new Intl.DateTimeFormat(this._locale, { weekday: "short", day: "numeric" }).format(date).replace(".", "");
     const tiles = next.map(({ v, i, d }, k) => {
       const pct = this._xPctText(d);
-      return `<button class="x-dep${k === 0 ? " on" : ""}" data-act="open-car" data-id="${esc(v.id)}" style="--car:${this._carColor(i)}"><small>${esc(day(d.date))}</small><b class="x-num x-disp">${esc(this._hhmm(d.time))}</b><span>${esc(String(v.name).split(" ")[0])}</span>${pct ? `<em class="x-num${d.fixed || d.once ? "" : " auto"}">${esc(pct)}</em>` : ""}</button>`;
+      return `<button class="x-dep${k === 0 ? " on" : ""}" data-act="open-car" data-id="${esc(v.id)}" style="--car:${this._carColor(i)}"><small>${esc(day(d.date))}</small><b class="x-num x-disp">${d.isLearned ? `<i>${esc(this._hhmm(d.time))}</i>` : esc(this._hhmm(d.time))}</b><span>${esc(String(v.name).split(" ")[0])}</span>${pct ? `<em class="x-num${d.fixed || d.once ? "" : " auto"}">${esc(pct)}</em>` : ""}</button>`;
     }).join("");
     return `<section class="x-card x-deps-card"><div class="x-head"><h2>${esc(this._t("x_front_deps"))}</h2><button class="x-go" data-act="x-tab" data-tab="cars">${esc(this._t("x_front_week"))}${xi(XD.chev, { w: 14, sw: 2.4 })}</button></div><div class="x-deps-row">${tiles}</div></section>`;
   },
@@ -15746,7 +15746,7 @@ Object.assign(EvPlannerPanel.prototype, {
         if (plan && hasSegments(plan)) plan.segments.forEach((g, k) => ahead.push({ a: H(iso(g.start)), b: H(iso(g.end)), level: k === plan.segments.length - 1 && isNum(plan.end_soc) ? Number(plan.end_soc) : null, kwh: k === 0 ? plan.energy : 0, cost: k === 0 ? plan.cost : 0 }));
       }
       const pctOf = (d) => { const x = d.fixed ? d.pct : d.auto ?? d.pct; return isNum(x) ? Number(x) : null; };
-      const deps = (this._xDeps(v) || []).filter((d) => d.time && isNum(d.at)).map((d) => ({ h: H(d.at), pct: pctOf(d) }));
+      const deps = (this._xDeps(v) || []).map((d) => this._xShown(d)).filter((d) => d.time && isNum(d.at)).map((d) => ({ h: H(d.at), pct: pctOf(d) }));
       const settings = v.settings || {};
       const charger = atIndex[n];
       return {
@@ -16456,7 +16456,7 @@ Object.assign(EvPlannerPanel.prototype, {
       // Steered: the next departure in the week plan, as its day there says it; a goal before it (a short trip the
       // stay is for) under it (2.5.0b84).
       let first = "";
-      const dep = steered(v) ? this._xDeps(v).find((d) => d.at !== null && d.at > now && d.time !== null && !d.skip) : null;
+      const dep = steered(v) ? this._xDeps(v).map((d) => this._xShown(d)).find((d) => d.at !== null && d.at > now && d.time !== null && !d.skip) : null;
       const level = dep ? (dep.fixed ? dep.pct : dep.auto) : null;
       if (dep && isNum(level)) {
         // dep.at is the household's wall time already: back to the instant before it is read again (2.5.0b104).
@@ -16652,8 +16652,16 @@ Object.assign(EvPlannerPanel.prototype, {
     return `<div class="x-wknav"><button data-act="x-wkno" data-d="-1" aria-label="${esc(this._t("x_week_prev"))}"${no ? "" : " disabled"}>‹</button><b class="x-num">${esc(this._t("x_week_no", { n: this._xIsoWeek(first) }))}</b><button data-act="x-wkno" data-d="1" aria-label="${esc(this._t("x_week_next"))}"${no ? " disabled" : ""}>›</button></div>`;
   },
 
+  /* A day as the front page shows it (2.5.0b105): when Insight steers, a day of Insight's with no time of its own shows
+     the departure the week plan has learned for it, as Bilernes uge does. */
+  _xShown(d) {
+    if (d.time !== null || !d.learned || d.off || !this._xWeekly()) return d;
+    return { ...d, time: d.learned.time, at: d.learned.at, auto: d.learned.pct, pct: d.learned.pct, fixed: false, isLearned: true, past: d.learned.at <= znow() };
+  },
+
   _xPctText(d) {
     if (d.k < 0) return "·";
+    if (d.isLearned) return `✦${isNum(d.learned.pct) ? Math.round(d.learned.pct) : ""}`;
     if (d.time === null && d.off) return this._t("sched_none_short");
     if (d.time === null && d.learned) return `✦${isNum(d.learned.pct) ? Math.round(d.learned.pct) : ""}`;
     if (d.time === null) return d.weekend && d.value === "none" && !this._xWeekly() ? this._t("x_free") : "–";
