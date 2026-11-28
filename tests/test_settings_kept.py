@@ -86,6 +86,12 @@ def _contains(found: dict[str, Any], kept: dict[str, Any]) -> list[str]:
     return [key for key, value in kept.items() if found.get(key) != value]
 
 
+# 2.5.0b112 (the owner's decision, 28/11): learning is switched on once for every household. Where it was off, only
+# learning comes on: steering, Insight's evening message and who chooses the messages stay as they worked (off).
+LEARNING_ON = {"insight": True, "insight_use": False, "insight_notify": False}
+KEPT = {key: value for key, value in HOUSEHOLD.items() if key not in LEARNING_ON}
+
+
 async def test_every_setting_is_kept(
     hass: HomeAssistant,
     now: datetime,
@@ -111,14 +117,16 @@ async def test_every_setting_is_kept(
     await hass.async_block_till_done()
     await settle(hass, freezer)
     household = mock_config_entry.runtime_data
-    assert _contains(household.settings, HOUSEHOLD) == []
+    assert _contains(household.settings, KEPT) == []
+    assert _contains(household.settings, LEARNING_ON) == []
     assert _contains(household.vehicles[TESLA].settings, TESLA_SETTINGS) == []
     assert _contains(household.vehicles[MERCEDES].settings, MERCEDES_SETTINGS) == []
     # Saved again: still there.
     household.async_save()
     await hass.async_block_till_done()
     stored = hass_storage[key]["data"]
-    assert _contains(stored["settings"], HOUSEHOLD) == []
+    assert _contains(stored["settings"], KEPT) == []
+    assert _contains(stored["settings"], LEARNING_ON) == []
     assert _contains(stored["vehicles"][TESLA]["settings"], TESLA_SETTINGS) == []
     assert _contains(stored["vehicles"][MERCEDES]["settings"], MERCEDES_SETTINGS) == []
     assert DOMAIN in key

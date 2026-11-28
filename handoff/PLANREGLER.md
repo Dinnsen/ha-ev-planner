@@ -23,6 +23,15 @@ Efter aftale med brugeren 28/11 lader "Lad ved lav pris" også uden Insight til 
 2.5.0b110). Før stoppede målet ladningen. Facit fik ingen ny linje, for ingen af dets situationer har "Til" over målet
 ved en lav pris.
 
+Efter brugerens beslutning 28/11 (2.5.0b112) slås Læring ("Log og lær", `insight`) til én gang for alle husstande,
+også dem, hvor den var slået fra. Kun læringen: hvor den var fra, sættes "Lad ugeplanen styre" fra, Insights
+aftenbesked fra og "Hvem vælger" til husstanden selv, som de virkede, mens læringen var fra. Ugeplanen styrer altså
+ikke, og planerne er de samme. Slår husstanden læringen fra igen, bliver den fra (markøren `learning_on`). Beskeder,
+der er fra som standard for nye husstande, skrives ind med den værdi, en husstand fra før havde (`messages_defaults_kept`).
+
+- Test: `tests/test_messages_defaults.py::test_a_household_from_before_keeps_its_messages_and_a_car_added_later_gets_the_new_defaults`
+- Test: `tests/test_messages_defaults.py::test_a_household_with_learning_and_steering_keeps_them`
+
 Med en forsyningsgrænse (load balancing) gælder det samme: uden Insight er den fælles plan under grænsen og den strøm,
 den sætter, som før. Med Insight holder grænsen altid, huset først (2.5.0b92).
 

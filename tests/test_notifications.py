@@ -459,7 +459,7 @@ async def test_no_messages_about_a_car_that_is_away_when_that_is_turned_off(
     await settle(hass, freezer)
     assert [c for c in notify.calls[before:] if c.get("message") != "clear_notification"] == []
 
-    # Turned on again (as it is from the start): away is not muted.
+    # Turned on again (as a car a household had before 2.5.0b112 keeps it): away is not muted.
     await household.async_set_vehicle(TESLA, {"notify_away": True})
     assert household.notify_muted(tesla) is False
 
@@ -469,6 +469,8 @@ async def test_a_message_says_where_the_car_is_plugged_in_and_when_it_charges(
 ) -> None:
     """Frank: plugged in, the phone says which charger, when it is to be ready and when it charges."""
     planner = household.runtime_data
+    # Off for a new car since 2.5.0b112: turned on, as a household that had it keeps it.
+    planner.vehicles[TESLA].settings["notify_plug"] = True
     hass.states.async_set(CABLE, "off")
     await settle(hass, freezer)
     notify.calls.clear()
@@ -555,7 +557,8 @@ async def test_the_evening_status_goes_at_its_time_also_when_the_car_is_plugged_
     hass: HomeAssistant, household: MockConfigEntry, notify: NotifyCalls
 ) -> None:
     planner = household.runtime_data
-    await planner.async_update_settings({"messages": {"evening": {"at": "21:30", "live": True}}})
+    # Off for a new household since 2.5.0b112: turned on.
+    await planner.async_update_settings({"messages": {"evening": {"on": True, "at": "21:30", "live": True}}})
     tesla = planner.vehicles[TESLA]
     set_tesla(hass, soc=54, cable=True)
     await hass.async_block_till_done()

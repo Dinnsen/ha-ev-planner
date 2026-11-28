@@ -276,6 +276,9 @@ test("modes: Insight steering is switched on in Classic's Indstillinger", async 
     await tap('.sheet .switch[data-act="hh-steer"]');
     await page.waitForFunction((t) => window.harness.calls.some((c) => c.type === t), `${DOMAIN}/settings`);
     assert.deepEqual((await calls("settings")).at(-1).settings, { insight: true, insight_use: true }, "steering needs learning: both on");
+    // What Insight is comes up (2.5.0b112; steer-info.test.mjs): closed, steering stays on.
+    await page.waitForFunction(() => window.harness.panel.shadowRoot.querySelector(".steer-info-root .steer-info"));
+    await tap('.steer-info [data-f="steer-info-ok"]');
     await push({ ...state, settings: { ...state.settings, insight: true, insight_use: true } });
     await page.waitForFunction(() => window.harness.panel.shadowRoot.querySelector('nav.tabs button[data-tab="history"]'));
     assert.ok((await tabs()).includes("history"));

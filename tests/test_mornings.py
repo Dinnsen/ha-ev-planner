@@ -40,6 +40,8 @@ async def _setup(hass: HomeAssistant, freezer: FrozenDateTimeFactory) -> MockCon
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
     await settle(hass, freezer)
+    # The receipt is off for a new car since 2.5.0b112: on here, as a household that had it keeps it.
+    entry.runtime_data.vehicles[TESLA].settings["notify_receipt"] = True
     return entry
 
 

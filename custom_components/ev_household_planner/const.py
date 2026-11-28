@@ -412,9 +412,11 @@ DEFAULT_VEHICLE_SETTINGS: Final[dict[str, object]] = {
     SET_NOTIFY_TARGETS: [],
     SET_LIVE: False,
     SET_NOTIFY_DONE: False,
-    SET_NOTIFY_PLUG: True,
-    SET_NOTIFY_RECEIPT: True,
-    SET_NOTIFY_AWAY: True,
+    # Off for a new car since 2.5.0b112 (the owner's decision: fewer messages); a car a household had before keeps
+    # what it had (household.OLD_CAR_MESSAGES, written once).
+    SET_NOTIFY_PLUG: False,
+    SET_NOTIFY_RECEIPT: False,
+    SET_NOTIFY_AWAY: False,
     SET_EARLY_ENABLED: False,
     SET_KNOWN_PRICES: False,
     SET_CHARGE_ON_LATE: True,

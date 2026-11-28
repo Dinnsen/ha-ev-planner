@@ -252,6 +252,18 @@ const TEXT = {
     mode_ask_simple_sub: "Enkel og manuel",
     mode_ask_modern_sub: "Som nu",
     mode_ask_help: "Classic: Biler, Hjem, Gæst, Historik og Indstillinger. Bilen lader i de billigste kendte timer til de mål, du sætter, inden klar kl. Insight kan slås til under Indstillinger. Modern: siderne, som du har dem nu. Du kan altid skifte under Look. Intet slettes.",
+    // 2.5.0b112: what Insight is, when its week plan is made to steer.
+    steer_info_title: "Insight styrer nu opladningen",
+    steer_info_what: "Insight lærer bilernes vaner: hvornår de plejer at køre, og hvor langt. Ud fra det lægger den en ugeplan, der lader i de billigste timer.",
+    steer_info_use: "Laderen følger nu ugeplanen, så bilerne er klar, når de plejer at køre, og strømmen er så billig som muligt.",
+    steer_info_learned: "Det har den lært",
+    steer_info_from: "Dage: {days} · opladninger: {charges}",
+    steer_info_none: "Intet endnu. Den lærer fra i dag, og planen bliver bedre for hver dag.",
+    steer_info_weekdays: "hverdage ca. kl. {time}",
+    steer_info_weekend: "weekend ca. kl. {time}",
+    steer_info_no_leaves: "ingen faste afgange endnu",
+    steer_info_beta: "Insight er eksperimentel og bliver udviklet hele tiden.",
+    steer_info_report: "Ser noget forkert ud? Send en logpakke fra appen og fortæl, hvad der skete. Det hjælper os med at gøre den bedre.",
     x_top_house: "Toppen · huset",
     x_top_cars: "Toppen · bilerne",
     x_own_picture: "Bilens eget billede",
@@ -1347,6 +1359,18 @@ const TEXT = {
     mode_ask_simple_sub: "Simple and manual",
     mode_ask_modern_sub: "As now",
     mode_ask_help: "Classic: Cars, Home, Guest, History and Settings. The car charges in the cheapest known hours to the targets you set, by the ready-by time. Insight can be turned on under Settings. Modern: the pages as you have them now. You can always switch under Look. Nothing is deleted.",
+    // 2.5.0b112: what Insight is, when its week plan is made to steer.
+    steer_info_title: "Insight now steers the charging",
+    steer_info_what: "Insight learns the cars' habits: when they usually leave and how far they drive. From that it lays out a week plan that charges in the cheapest hours.",
+    steer_info_use: "The charger now follows the week plan, so the cars are ready when they usually leave, at the lowest price.",
+    steer_info_learned: "What it has learned",
+    steer_info_from: "Days: {days} · charges: {charges}",
+    steer_info_none: "Nothing yet. It learns from today, and the plan gets better every day.",
+    steer_info_weekdays: "weekdays at about {time}",
+    steer_info_weekend: "weekends at about {time}",
+    steer_info_no_leaves: "no usual departures yet",
+    steer_info_beta: "Insight is experimental and is being developed all the time.",
+    steer_info_report: "Something looks wrong? Send a log package from the app and tell us what happened. It helps us make it better.",
     x_top_house: "The top · the house",
     x_top_cars: "The top · the cars",
     x_own_picture: "The car's own picture",
@@ -6842,6 +6866,99 @@ class EvPlannerPanel extends HTMLElement {
     if (pick === "simple") this._setLayout("simple");
   }
 
+  /* What Insight is, when its week plan is made to steer (2.5.0b112, the owner's decision): from every place, every
+     time, and behind "?" by the switch. Information, not a question: closed, steering stays on. Over everything, in
+     every mode, like the question of the mode. */
+  _steerInfoOpen() {
+    const app = this.shadowRoot?.querySelector(".app");
+    if (!app) return;
+    let root = app.querySelector(":scope > .steer-info-root");
+    if (!root) {
+      root = document.createElement("div");
+      root.className = "steer-info-root";
+      root.addEventListener("click", (ev) => {
+        const act = ev.target.closest("[data-steer-info]")?.dataset.steerInfo;
+        if (act === "close") this._steerInfoClose();
+        else if (act === "help") { this._steerInfoClose(); this._openHelpLog(); }
+      });
+      root.addEventListener("keydown", (ev) => { if (ev.key === "Escape") { ev.stopPropagation(); this._steerInfoClose(); } });
+      app.appendChild(root);
+    }
+    this._steerInfoDraw(root);
+    root.querySelector('[data-f="steer-info-ok"]')?.focus({ preventScroll: true });
+    // What is learned comes with Insight's figures (fetched at most once a minute): drawn again when they are in.
+    this._insightLoad(() => {
+      const open = this.shadowRoot?.querySelector(".steer-info-root");
+      if (open) this._steerInfoDraw(open);
+      return false;
+    });
+  }
+
+  _steerInfoClose() {
+    this.shadowRoot?.querySelector(".steer-info-root")?.remove();
+  }
+
+  _steerInfoDraw(root) {
+    const t = (key, values) => esc(this._t(key, values));
+    root.innerHTML = `<div class="scrim stay" data-steer-info="close"></div>
+      <div class="sheet steer-info stay" role="dialog" aria-modal="true" aria-label="${t("steer_info_title")}">
+        <header><h2><span>${t("steer_info_title")}</span></h2><button class="btn ghost small" data-steer-info="close" data-f="steer-info-x" aria-label="${t("close")}">${ICONS.close}</button></header>
+        <p>${t("steer_info_what")}</p>
+        <p>${t("steer_info_use")}</p>
+        <h3 class="sheet-sub">${t("steer_info_learned")}</h3>
+        ${this._steerInfoLearned()}
+        <p class="steer-info-beta">${t("steer_info_beta")}</p>
+        <p class="hint">${t("steer_info_report")}</p>
+        <div class="steer-info-acts">
+          <button class="btn ghost" data-steer-info="help" data-f="steer-info-help">${ICONS.info}<span>${t("prof_help")}</span></button>
+          <button class="btn" data-steer-info="close" data-f="steer-info-ok">${t("close")}</button>
+        </div>
+      </div>`;
+  }
+
+  /* What Insight has learned so far, from its figures: the days and the charges, and each car's usual departures
+     (the middle of the times it first left on a weekday, and on a weekend day, over the days kept). */
+  _steerInfoLearned() {
+    const data = this._insight;
+    if (!data) return `<p class="hint">${esc(this._t("insight_loading"))}</p>`;
+    const days = Math.max(0, ...Object.values(data.cars || {}).map((c) => Number(c.days) || 0));
+    const charges = this._cars.reduce((n, v) => n + (v.history || []).filter((e) => !e.elsewhere).length, 0);
+    if (!days && !charges) return `<p class="hint">${esc(this._t("steer_info_none"))}</p>`;
+    const middle = (list) => {
+      const sorted = [...list].sort((a, b) => a - b);
+      return sorted[Math.floor(sorted.length / 2)];
+    };
+    const time = (hour) => {
+      const quarter = Math.round(hour * 4) / 4;
+      return this._hhmm(`${Math.floor(quarter) % 24}:${(quarter % 1) * 60}`);
+    };
+    const cars = this._cars.map((v) => {
+      const out = { week: [], weekend: [] };
+      for (const [day, row] of Object.entries(data.detail?.[v.id]?.days || {})) {
+        if (!isNum(row?.out)) continue;
+        const weekday = new Date(`${day}T12:00:00`).getDay();
+        out[weekday === 0 || weekday === 6 ? "weekend" : "week"].push(Number(row.out));
+      }
+      const parts = [
+        out.week.length >= 3 && this._t("steer_info_weekdays", { time: time(middle(out.week)) }),
+        out.weekend.length >= 2 && this._t("steer_info_weekend", { time: time(middle(out.weekend)) }),
+      ].filter(Boolean);
+      return `<li><b>${esc(v.name)}</b><span>${esc(parts.join(" · ") || this._t("steer_info_no_leaves"))}</span></li>`;
+    });
+    return `<p>${esc(this._t("steer_info_from", { days, charges }))}</p><ul class="steer-info-cars">${cars.join("")}</ul>`;
+  }
+
+  /* Hjælp og log, as the profile menu opens it: a sheet over the page in Futuristic, Indstillinger's sheet in the
+     older pages (2.5.0b112: from the pop-up about Insight). */
+  _openHelpLog() {
+    if (this._xInsight) this._xInsightClose();
+    if (!this._isClassic()) { this._xSetOpen("help"); return; }
+    this._setTab("settings");
+    this._sheet = "help";
+    this._render();
+    this.shadowRoot.querySelector('[data-f="sheet-close"]')?.focus();
+  }
+
   _setLook(look) {
     if (!this._looks().includes(look)) return;
     this._look = look;
@@ -7444,7 +7561,15 @@ class EvPlannerPanel extends HTMLElement {
   }
 
   async _saveSettings(settings) {
-    if (await this._run("settings", "ev_household_planner/settings", { settings })) this._toast(this._t("saved"));
+    // Insight's week plan made to steer, from whatever place (2.5.0b112): what Insight is comes up once it is saved.
+    // Read before anything is sent, so a switch that shows its new state at once is still seen as switched on.
+    const steers = (s) => Boolean(s?.insight && s?.insight_use);
+    const before = this._state?.settings || {};
+    const steerOn = !steers(before) && steers({ ...before, ...settings });
+    if (await this._run("settings", "ev_household_planner/settings", { settings })) {
+      this._toast(this._t("saved"));
+      if (steerOn) this._steerInfoOpen();
+    }
   }
 
   async _deleteHistory(vehicleId, historyId) {
@@ -10671,10 +10796,10 @@ class EvPlannerPanel extends HTMLElement {
       value="${isNum(value) ? esc(value) : ""}" aria-label="${esc(label)}"><span>${esc(unit)}</span></label>`;
   }
 
-  _ruleRow({ icon, title, hint, help, control = "", extra = "", off = false }) {
+  _ruleRow({ icon, title, hint, help, control = "", extra = "", off = false, after = "" }) {
     return `<div class="rule ${off ? "off" : ""}">
       <span class="rule-icon">${ICONS[icon] || ""}</span>
-      <div class="rule-text"><strong>${esc(title)}${help ? this._helpButton(help.key, title) : ""}</strong>${hint ? `<small>${esc(hint)}</small>` : ""}${help ? this._helpBubble(help.key, help.text) : ""}${extra}</div>
+      <div class="rule-text"><strong>${esc(title)}${help ? this._helpButton(help.key, title) : ""}${after}</strong>${hint ? `<small>${esc(hint)}</small>` : ""}${help ? this._helpBubble(help.key, help.text) : ""}${extra}</div>
       <div class="rule-ctl">${control}</div>
     </div>`;
   }
@@ -10982,7 +11107,7 @@ class EvPlannerPanel extends HTMLElement {
       look: this._t(`body_${ClayScene.BODIES.includes(s.body) || s.body === "photo" ? s.body : "sedan"}`),
       notify: on([
         s.reminder && this._t("sum_reminder", { time: this._hhmm(s.reminder_time || "16:00") }),
-        s.notify_receipt !== false && this._t("sum_receipt"),
+        s.notify_receipt === true && this._t("sum_receipt"),
         s.live_notification && this._t("sum_live"),
         this._state.settings?.quiet_enabled && this._t("quiet_summary", { from: this._hhmm(this._state.settings.quiet_from || "22:00"), to: this._hhmm(this._state.settings.quiet_to || "06:00") }),
       ]),
@@ -11106,11 +11231,11 @@ class EvPlannerPanel extends HTMLElement {
         extra: reminderExtra,
         control: this._switchHtml("reminder", s.reminder, this._t("reminder")),
       })}
-      ${this._ruleRow({ icon: "receipt", title: this._t("notify_receipt"), hint: this._t("notify_receipt_hint"), off: s.notify_receipt === false, control: this._switchHtml("notify_receipt", s.notify_receipt !== false, this._t("notify_receipt")) })}
+      ${this._ruleRow({ icon: "receipt", title: this._t("notify_receipt"), hint: this._t("notify_receipt_hint"), off: s.notify_receipt !== true, control: this._switchHtml("notify_receipt", s.notify_receipt === true, this._t("notify_receipt")) })}
       ${this._ruleRow({ icon: "charge", title: this._t("live"), off: !s.live_notification, control: this._switchHtml("live_notification", s.live_notification, this._t("live")) })}
-      ${this._ruleRow({ icon: "charge", title: this._t("notify_plug"), hint: this._t("notify_plug_hint"), off: s.notify_plug === false, control: this._switchHtml("notify_plug", s.notify_plug !== false, this._t("notify_plug")) })}
+      ${this._ruleRow({ icon: "charge", title: this._t("notify_plug"), hint: this._t("notify_plug_hint"), off: s.notify_plug !== true, control: this._switchHtml("notify_plug", s.notify_plug === true, this._t("notify_plug")) })}
       ${this._ruleRow({ icon: "depart", title: this._t("notify_done"), off: !s.notify_done, control: this._switchHtml("notify_done", s.notify_done, this._t("notify_done")) })}
-      ${this._ruleRow({ icon: "home", title: this._t("notify_away"), hint: this._t("notify_away_hint"), off: s.notify_away === false, control: this._switchHtml("notify_away", s.notify_away !== false, this._t("notify_away")) })}
+      ${this._ruleRow({ icon: "home", title: this._t("notify_away"), hint: this._t("notify_away_hint"), off: s.notify_away !== true, control: this._switchHtml("notify_away", s.notify_away === true, this._t("notify_away")) })}
       ${targets}
       ${inSettings ? "" : this._householdNotifyLink()}`;
   }
@@ -12927,6 +13052,8 @@ class EvPlannerPanel extends HTMLElement {
     // steering both on); switched on, it turns learning on with it, as steering needs what is learned.
     const simple = this._isSimple();
     const steers = on && Boolean(settings.insight_use);
+    // What Insight is, as when steering is switched on (2.5.0b112).
+    const why = `<button class="help-q steer-q" data-act="steer-info" data-f="steer-info-q" aria-label="${esc(`${this._t("help")}: ${t("use")}`)}">?</button>`;
     if ((this._sheet || this._xSetKey) === "insight" && on) this._insightLoad(() => (this._sheet || this._xSetKey) === "insight");
     const data = this._insight;
     const names = Object.fromEntries((this._state.vehicles || []).map((v) => [v.id, v.name]));
@@ -12975,10 +13102,10 @@ class EvPlannerPanel extends HTMLElement {
       summary: on ? t("on") : t("off"),
       body: `<p class="hint">${esc(t("hint"))}</p>
         ${this._ruleRow({ icon: "history", title: t("log"), hint: t("log_hint"), off: !on, control: sw("insight") })}
-        ${simple ? this._ruleRow({ icon: "sun", title: t("use"), hint: t("use_hint"), off: !steers, control: `<button class="switch" role="switch" data-act="hh-steer" data-f="hh-steer" aria-checked="${steers}" aria-label="${esc(t("use"))}"><i></i></button>` }) : ""}
+        ${simple ? this._ruleRow({ icon: "sun", title: t("use"), hint: t("use_hint"), off: !steers, after: why, control: `<button class="switch" role="switch" data-act="hh-steer" data-f="hh-steer" aria-checked="${steers}" aria-label="${esc(t("use"))}"><i></i></button>` }) : ""}
         ${on ? `${this._ruleRow({ icon: "bell", title: t("notify"), hint: t("notify_hint"), off: !settings.insight_notify, control: `${settings.insight_notify ? time("insight-at", "insight_notify_at", "19:30") : ""}${sw("insight_notify")}` })}
         ${this._ruleRow({ icon: "car", title: t("window"), hint: t("window_hint"), off: !settings.insight_window, control: `${settings.insight_window ? `${time("insight-from", "insight_from", "21:00")}<span class="dash">–</span>${time("insight-to", "insight_to", "07:00")}` : ""}${sw("insight_window")}` })}
-        ${simple ? "" : this._ruleRow({ icon: "sun", title: t("use"), hint: t("use_hint"), off: !settings.insight_use, control: sw("insight_use") })}
+        ${simple ? "" : this._ruleRow({ icon: "sun", title: t("use"), hint: t("use_hint"), off: !settings.insight_use, after: why, control: sw("insight_use") })}
         <div class="field col"><span>${esc(t("style"))} · <b>${esc(t(`style_${style}`))}</b></span><input type="range" min="0" max="10" step="1" value="${style}" data-insight-style="1" data-f="insight-style" aria-label="${esc(t("style"))}" aria-valuetext="${esc(t(`style_${style}`))}"><div class="c9ends"><small>${esc(t("style_0"))}</small><small>${esc(t("style_10"))}</small></div><p class="hint">${esc(t("style_hint"))}</p></div>
         ${figures}` : ""}`,
     };
@@ -13806,9 +13933,9 @@ class EvPlannerPanel extends HTMLElement {
         const on = this._ncarOpen === v.id;
         const summary = lines([
           s.reminder && this._t("sum_reminder", { time: this._hhmm(s.reminder_time || "16:00") }),
-          s.notify_receipt !== false && this._t("sum_receipt"),
+          s.notify_receipt === true && this._t("sum_receipt"),
           s.live_notification && this._t("sum_live"),
-          s.notify_plug !== false && this._t("sum_plug"),
+          s.notify_plug === true && this._t("sum_plug"),
           s.notify_done && this._t("sum_done"),
         ]) || this._t("tile_off");
         return `<div class="ncar${on ? " open" : ""}">
@@ -14298,6 +14425,9 @@ class EvPlannerPanel extends HTMLElement {
         break;
       case "hh-set":
         this._saveSettings({ [button.dataset.key]: button.dataset.value });
+        break;
+      case "steer-info":
+        this._steerInfoOpen();
         break;
       case "hh-steer": {
         // Classic's switch for Insight steering (2.5.0b111): on = learning and steering; off = steering only off.
@@ -18140,11 +18270,13 @@ Object.assign(EvPlannerPanel.prototype, {
       }
       else if (el.dataset.ins === "toggle") {
         const on = !this._state.settings?.insight_use;
-        this._state = { ...this._state, settings: { ...this._state.settings, insight_use: on } };
+        // Sent first: it reads whether steering is switched on from the state before (2.5.0b112).
         this._saveSettings({ insight_use: on });
+        this._state = { ...this._state, settings: { ...this._state.settings, insight_use: on } };
         this._xInsightRender();
         this._render();
       }
+      else if (el.dataset.ins === "why") this._steerInfoOpen();
     };
     root.onkeydown = (ev) => ev.key === "Escape" && this._xInsightClose();
     root.querySelector(".x-insight [data-ins=close]")?.focus({ preventScroll: true });
@@ -18204,6 +18336,7 @@ Object.assign(EvPlannerPanel.prototype, {
         <i class="x-handle" aria-hidden="true"></i>
         <div class="x-inshead"><span class="x-insbadge${on ? " on" : ""}">${XSPARK.replace('width="14" height="14"', 'width="24" height="24"')}</span>
           <div class="x-grow"><b class="x-disp">Insight</b><small class="${on ? "on" : ""}">${esc(this._t(on ? "x_ins_on" : "x_ins_off"))}</small></div>
+          <button class="help-q steer-q" data-ins="why" data-f="ins-why" aria-label="${esc(`${this._t("help")}: ${this._t("insight_use")}`)}">?</button>
           <button class="x-sw big vio${on ? " on" : ""}" data-ins="toggle" role="switch" aria-checked="${on}" aria-label="${esc(this._t("insight_use"))}"><i></i></button>
           <button class="x-round small" data-ins="close" aria-label="${esc(this._t("close"))}">${xi(XD.close, { w: 16, sw: 2.6 })}</button></div>
         <div class="x-insbody${on ? "" : " dim"}">${body}</div>
@@ -19282,6 +19415,21 @@ input[type="range"] { width: 100%; accent-color: var(--evp-a); }
 .mode-pick strong { font-size: 16px; }
 .mode-pick small { color: var(--evp-soft); }
 .mode-pick:hover, .mode-pick:focus-visible { border-color: var(--evp-a); }
+/* What Insight is, when its week plan is made to steer (2.5.0b112): above everything, like the question of the mode. */
+.steer-info-root .scrim { z-index: 40; }
+.steer-info-root .sheet { z-index: 41; display: grid; gap: 10px; color: var(--evp-ink); }
+.steer-info-root .sheet h2 { margin: 0; font-size: 20px; }
+.steer-info-root .sheet p { margin: 0; line-height: 1.45; }
+.steer-info-root header .btn { width: 36px; height: 36px; padding: 0; display: grid; place-items: center; }
+.steer-info-root header .btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.2; }
+.steer-info-cars { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.steer-info-cars li { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; padding: 10px 12px; border-radius: 14px; background: var(--evp-card); border: 1px solid var(--evp-line); }
+.steer-info-cars span { color: var(--evp-soft); font-size: 14px; }
+.steer-info-beta { font-weight: 600; }
+.steer-info-acts { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; margin-top: 4px; }
+.steer-info-acts .btn { display: inline-flex; align-items: center; gap: 6px; }
+.steer-info-acts .btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; }
+.x-inshead .steer-q { margin: 0; flex: none; }
 /* ---------- the climate: the cabin from above (as in Tesla's app) */
 .cabin-pop { display: grid; gap: 10px; margin-top: 8px; --cab-cast: #46506a; --cab-cast-o: .3; }
 :host([dark]) .cabin-pop, .cabin-pop.dark { --cab-cast: #000; --cab-cast-o: .55; }

@@ -125,7 +125,7 @@ Run both for a while with **who starts and stops charging** set to *neither* in 
 - **Modern:** every feature, the pages as the earlier *Classic* layout had them.
 - **Futuristic:** the newer pages with the street, the clock and the 3D cars (earlier called *EV Planner*).
 
-A new household, and one updated from 2.3, starts in Classic with Insight off and the week plan not steering. A household that ran the 2.4/2.5 betas keeps Futuristic, and a person who had chosen the old Classic is asked once whether they want Classic or Modern.
+A new household, and one updated from 2.3, starts in Classic with the week plan not steering. Insight's learning (*Log and learn*) is on for every household from 2.5.0b112, also one that updates (once: turned off, it stays off); learning alone changes no plan and shows nothing in Classic. When the week plan is made to steer, from any place, a short pop-up says what Insight is, what it has learned so far, that it is experimental, and has a button to *Help and log* (also behind "?" by the switch). A household that ran the 2.4/2.5 betas keeps Futuristic, and a person who had chosen the old Classic is asked once whether they want Classic or Modern.
 
 The Home tab and the whole house's history read the Energy dashboard by themselves: the grid's power and energy, the sun, the home battery and the devices with their power.
 
@@ -197,8 +197,10 @@ Everything about messages is in the panel under **Settings → Messages**: at th
 - **Plug-in reminder** (`switch.<car>_plug_in_reminder`): at the reminder time, when the car is home, not plugged in and below the level, with tonight's cheapest window and buttons *Charge now* and *Follow the plan*.
 - **Live notification** (`switch.<car>_live_notification`): while the car charges, a Live Activity (iPhone, iOS 17.2+) or Live Update (Android) with the charge level, the target and a countdown to the end of the charging period. It ends when charging stops. iOS ends Live Activities after 8 hours and may delay frequent updates; EV Planner updates at most every 5 minutes.
 - **Message when charged** (`switch.<car>_notify_when_charged`): what was charged and what it cost.
-- **Morning receipt and warnings** (`switch.<car>_morning_receipt_and_warnings`, on by default): at the ready-by time, the level the car got to, what it cost and whether it was on time; and once per ready-by time a warning (with *Charge now*) when a plugged-in car cannot reach its target in time.
+- **Morning receipt and warnings** (`switch.<car>_morning_receipt_and_warnings`): at the ready-by time, the level the car got to, what it cost and whether it was on time; and once per ready-by time a warning (with *Charge now*) when a plugged-in car cannot reach its target in time.
 - A message when a car should charge but does not, even after trying again.
+
+**Fewer messages from the start** (2.5.0b112): a new household, and a car added later, has *plugged in*, the morning receipt, the messages while the car is away and the evening status (22:00) off, as *charged*, the live message and the reminder already were. Problems, the warning that a car will not reach its target, and the questions about which car is at a charger stay on. A household from before keeps exactly the messages it had.
 
 Notify actions that are not the companion app get the text only.
 

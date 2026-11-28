@@ -114,9 +114,11 @@ async def test_a_household_from_the_last_release_starts_as_it_was(
     state = json.loads(json.dumps(panel_state(hass, household)))
     assert {v["id"] for v in state["vehicles"]} == set(old["settings"])
     assert state["sites"][0]["home"] is True
-    # 2.5.0b111: a household from the last release (no choice of pages) lands on Classic, with Insight off.
+    # 2.5.0b111: a household from the last release (no choice of pages) lands on Classic, without Insight steering.
+    # 2.5.0b112: learning is on for it, and steering is not.
     assert state["mode_default"] == "simple"
-    assert state["settings"]["insight"] is False
+    assert state["settings"]["insight"] is True
+    assert state["settings"]["insight_use"] is False
 
     problems = [
         r for r in caplog.records if r.levelno >= logging.WARNING and r.name.startswith(f"custom_components.{DOMAIN}")

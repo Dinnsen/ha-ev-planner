@@ -86,11 +86,11 @@ async def test_a_new_household_lands_on_classic_without_insight(
     assert household.mode_default == PANEL_MODE_SIMPLE
     state = json.loads(json.dumps(panel_state(hass, household)))
     assert state["mode_default"] == PANEL_MODE_SIMPLE
-    # Insight is off in a new household, and the week plan does not steer even if learning comes on: nothing of it
-    # is shown in Classic until steering is switched on.
-    assert state["settings"]["insight"] is False
+    # A new household learns from the start (2.5.0b112), and the week plan does not steer: nothing of Insight is
+    # shown in Classic until steering is switched on.
+    assert state["settings"]["insight"] is True
     assert state["settings"]["insight_use"] is False
-    assert state["insight"] == {} and state["week"] == {}
+    assert all(vehicle.week_target is None for vehicle in household.vehicles.values())
     # Kept with the household: what this version writes (all of today's settings) does not make it a beta's.
     stored = await _saved(hass, household, hass_storage, key)
     assert stored["mode_default"] == PANEL_MODE_SIMPLE
@@ -115,9 +115,9 @@ async def test_a_household_from_2_3_lands_on_classic_and_keeps_its_settings(
     hass_storage[key] = _file(key, {"settings": SETTINGS_23, "vehicles": {TESLA: CAR_23, MERCEDES: CAR_23}})
     household = await _start(hass, now, mock_config_entry, freezer)
     assert household.mode_default == PANEL_MODE_SIMPLE
-    # Insight did not exist in 2.3: it comes up off, and the week plan does not steer (the switch-on of 2.5.0b35 for a
-    # household without "weekplan_on" is not for it).
-    assert household.settings["insight"] is False
+    # Insight did not exist in 2.3: learning comes on (2.5.0b112), and the week plan does not steer (the switch-on of
+    # 2.5.0b35 for a household without "weekplan_on" is not for it).
+    assert household.settings["insight"] is True
     assert household.settings["insight_use"] is False
     assert panel_state(hass, household)["mode_default"] == PANEL_MODE_SIMPLE
     # Nothing the household set is changed.
@@ -168,6 +168,7 @@ async def test_a_household_from_an_early_2_4_beta_keeps_futuristic(
     hass_storage[key] = _file(key, {"settings": SETTINGS_23, "vehicles": {TESLA: car}})
     household = await _start(hass, now, mock_config_entry, freezer)
     assert household.mode_default == PANEL_MODE_FUTURISTIC
-    assert household.settings["insight"] is False
-    # A beta household's settings go on as before: steering switched on once, as since 2.5.0b35.
-    assert household.settings["insight_use"] is True
+    # Learning comes on (2.5.0b112) and, as it was off, nothing more: the week plan does not take over the charging,
+    # whatever "let the week plan steer" said while learning was off.
+    assert household.settings["insight"] is True
+    assert household.settings["insight_use"] is False

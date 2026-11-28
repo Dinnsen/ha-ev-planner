@@ -2,6 +2,16 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
+## [2.5.0b112] - 2026-11-29
+
+### Changed
+- **Fewer messages for a new household** (the owner's decision): *Plugged in*, the morning receipt, *Messages while the car is away* and the evening status at 22:00 are off from the start, as *Charged*, the live message, the reminder and Insight's evening message already were. Problems, the warning that a car will not reach its target and the questions about which car is at a charger stay on. A car added later gets the same defaults.
+- **A household from before keeps exactly the messages it had**: at the first start of this version the old defaults (on) are written into its settings and each of its cars' settings, once, where nothing of its own was stored.
+- **Insight's learning (*Log and learn*) is on for everyone**: switched on once for a new household and for one that updates. Only learning: where it was off, the week plan does not start steering, Insight's evening message stays off and the household keeps choosing its messages, as before. The plans are the same (PLANREGLER.md, rule 0). Turned off afterwards, it stays off. Learning alone still shows nothing in Classic.
+
+### Added
+- **What Insight is**, when its week plan is made to steer, from any place (Classic's *Settings*, Insight's settings, Insight's pop-up): a short pop-up on what it learns and does, what it has learned so far (days, charges and each car's usual departures), that it is experimental, and a button to *Help and log* to send a log package. Closing it keeps steering on. The same is behind "?" by the switch.
+
 ## [2.5.0b111] - 2026-11-29
 
 ### Added

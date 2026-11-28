@@ -99,6 +99,12 @@ This file is for the next Claude session. Reply to the user in Danish. Do not sp
 - **Next:** nothing pending. (artifact idea 3), when the user says go. – see the plan in the chat of 24/11 (in NEXT.md).
   The car page on its own clock (idea 3 in Forside's style in
   the artifact "Bilen på sit ur" (the user chose 3), waiting for go-ahead to build).
+- **b112 (2.5.0b112):** færre beskeder som standard for nye husstande (`const.DEFAULT_VEHICLE_SETTINGS` notify_plug/
+  receipt/away False, `household.EVENING_DEFAULT["on"]` False; `Household._keep_messages` skriver de gamle værdier ind
+  én gang for en husstand fra før, markør `messages_defaults_kept`); Læring til for alle én gang
+  (`Household._learning_once`, markør `learning_on`; hvor den var fra: `insight_use`, `insight_notify` fra og
+  `messages_by` "self"); pop-up om Insight, når styringen slås til (`_steerInfoOpen`, kaldt fra `_saveSettings`, når
+  `insight && insight_use` går fra falsk til sand; "?" med `data-act="steer-info"`/`data-ins="why"`; `_openHelpLog`).
 - **b64–b68 (2.5.0b64–b68):** b64 quick menu fixed at the bottom, climate panel, wheels in the theme with the picture
   cars, Husets hjul redesigned, house design only in Look. b65 Frank's fixes (handle below the battery, the car's
   limit raised for a trip target: `SET_TRIP_LIMIT_FROM`, `_async_trip_limit`; "lader 00–00" → minutes) and the

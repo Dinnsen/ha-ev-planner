@@ -147,15 +147,22 @@ def test_days_from_statistics() -> None:
     assert days_from_statistics({}, {"odometer": None}, None) == {}
 
 
-async def test_off_until_it_is_turned_on(hass: HomeAssistant, init_integration: MockConfigEntry) -> None:
+async def test_on_in_a_new_household_and_off_until_it_is_turned_on(
+    hass: HomeAssistant, init_integration: MockConfigEntry
+) -> None:
     planner = init_integration.runtime_data
     insight = insight_of(init_integration)
-    assert planner.settings["insight"] is False and not insight.enabled
-    await insight.async_tick(dt_util.now())
-    assert insight.data["live"] == {} and insight.data["prices"] == {}
+    # A new household learns from the start (2.5.0b112); the week plan does not steer.
+    assert planner.settings["insight"] is True and insight.enabled
+    assert planner.settings["insight_use"] is False
     switch = next(
         s.entity_id for s in hass.states.async_all("switch") if s.entity_id.endswith("_insight_log_and_learn")
     )
+    await hass.services.async_call("switch", "turn_off", {"entity_id": switch}, blocking=True)
+    assert not insight.enabled
+    live, prices = dict(insight.data["live"]), dict(insight.data["prices"])
+    await insight.async_tick(dt_util.now())
+    assert insight.data["live"] == live and insight.data["prices"] == prices
     await hass.services.async_call("switch", "turn_on", {"entity_id": switch}, blocking=True)
     assert insight.enabled
     assert planner.vehicles[TESLA].week_target is None

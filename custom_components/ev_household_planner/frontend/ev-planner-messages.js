@@ -30,15 +30,16 @@ const fmt = (m) => `${pad(Math.floor((((m % 1440) + 1440) % 1440) / 60))}:${pad(
 const WEEK = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
 
 // Each card: its name, icon and colour, whether it can be live, whether it goes through the quiet hours unless told
-// otherwise, and the car's own switch it is (or the household's).
+// otherwise, and the car's own switch it is (or the household's). Off unless turned on (2.5.0b112, fewer messages):
+// the evening status, "Plugged in" and the receipt; a household from before has its old choices written for it.
 const KINDS = {
-  evening: { icon: "moon", c: "#5B5BD6", live: true, own: true, isNew: true },
+  evening: { icon: "moon", c: "#5B5BD6", live: true, own: true, isNew: true, offByDefault: true },
   reminder: { icon: "bell", c: "#C98A00", flag: "reminder" },
-  plug: { icon: "plug", c: "#14B47C", flag: "notify_plug", byDefault: true },
+  plug: { icon: "plug", c: "#14B47C", flag: "notify_plug" },
   live: { icon: "bolt", c: "#14B47C", flag: "live_notification" },
   done: { icon: "check", c: "#14B47C", flag: "notify_done" },
   short: { icon: "warn", c: "#D0424F", own: true, important: true },
-  receipt: { icon: "sun", c: "#0FA3A3", flag: "notify_receipt", byDefault: true },
+  receipt: { icon: "sun", c: "#0FA3A3", flag: "notify_receipt" },
   pick: { icon: "cars", c: "#5B5BD6", insight: true },
   problem: { icon: "warn", c: "#D0424F", always: true, important: true },
   pair: { icon: "plug", c: "#E8761E", always: true, important: true },
@@ -191,7 +192,7 @@ export function mountMessages(el, first) {
       r.on = true;
       r.disabled = true;
     } else {
-      r.on = own.on ?? true;
+      r.on = own.on ?? !k.offByDefault;
       r.cars = own.cars || "all";
     }
     if (kind === "evening") Object.assign(r, { at: String(own.at || "22:00").slice(0, 5), days: Array.isArray(own.days) ? own.days : [0, 1, 2, 3, 4, 5, 6], plugged: own.plugged || "all" });

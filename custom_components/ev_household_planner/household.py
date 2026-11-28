@@ -176,7 +176,7 @@ from .const import (
     WEEKDAYS,
     WIDGET_MIN_INTERVAL,
 )
-from .curator import Curator
+from .curator import BY_INSIGHT, BY_SELF, Curator
 from .departures import (
     ceiling as departure_ceiling,
     deadline as departure_deadline,
@@ -191,7 +191,7 @@ from .guest import GuestSession
 from .help import Help
 from .home import HomeInfo
 from .house_meter import INCLUDES_AUTO, MeterWatch, includes
-from .insight import INSIGHT_SETTINGS, SET_INSIGHT_USE, Insight
+from .insight import INSIGHT_SETTINGS, SET_INSIGHT, SET_INSIGHT_NOTIFY, SET_INSIGHT_USE, Insight
 from .layout import clean_layouts
 from .learning import MIN_POWER_KW
 from .notifications import COLOR_CHARGE, COLOR_ERROR, COLOR_WARN, Notifier, tag_for
@@ -242,9 +242,10 @@ LIMIT_REPORT_LAG = timedelta(minutes=15)
 IDLE_END = timedelta(minutes=30)
 # language: the language of notifications; "auto" follows Home Assistant's language.
 # house: which picture of a house the Home tab shows.
-# The evening status, unless the household changed it: every evening at 22, every car.
+# The evening status, unless the household changed it: every evening at 22, every car. Off for a new household since
+# 2.5.0b112 (the owner's decision: fewer messages); a household from before keeps it on (OLD_EVENING_ON, written once).
 EVENING_DEFAULT: dict[str, Any] = {
-    "on": True,
+    "on": False,
     "at": "22:00",
     "days": [0, 1, 2, 3, 4, 5, 6],
     "cars": "all",
@@ -299,6 +300,15 @@ SETTINGS_DEFAULTS: dict[str, Any] = {
     # Insight: the log, the evening's message, the window the cars are not moved in, and the plan following it.
     **INSIGHT_SETTINGS,
 }
+# 2.5.0b112: the message settings whose defaults went off, as they were before. A household that existed before this
+# version gets them written into its settings and each of its cars' settings once (where none was stored), so it
+# keeps exactly the messages it had; a new household, and a car added later, have the new defaults.
+OLD_CAR_MESSAGES: dict[str, bool] = {SET_NOTIFY_PLUG: True, SET_NOTIFY_RECEIPT: True, SET_NOTIFY_AWAY: True}
+OLD_EVENING_ON = True
+# The markers that the steps of 2.5.0b112 are done (kept with the household's settings): the old message defaults
+# written, and learning switched on. Never taken again, so a household that turns learning off keeps it off.
+SET_MESSAGES_KEPT = "messages_defaults_kept"
+SET_LEARNING_ON = "learning_on"
 # What 2.3.x stored (2.3.0 had no choice of pages; 2.5.0b111): the household's settings and the file's own keys. A
 # household whose file has anything else, or a car with "late_target" (stored since 2.4.0b1), ran a 2.4/2.5 beta.
 SETTINGS_23 = frozenset({"bill_price", "payment_text", "language", "house", "houses"})
@@ -958,6 +968,11 @@ class Household(DataUpdateCoordinator[None]):
         if not isinstance(stored, dict):
             if plain:
                 self.settings[SET_INSIGHT_USE] = False
+            # A new household (2.5.0b112, the owner's decision) learns from the start (the week plan does not steer)
+            # and has the new message defaults: both steps below are done for it.
+            self.settings[SET_INSIGHT] = True
+            self.settings[SET_LEARNING_ON] = True
+            self.settings[SET_MESSAGES_KEPT] = True
             return
         if stored.get("mode_default") != self.mode_default:
             self._store.async_delay_save(self._data_to_store, 5)
@@ -1002,6 +1017,8 @@ class Household(DataUpdateCoordinator[None]):
             self.settings["insight_use"] = True
         if plain and SET_INSIGHT_USE not in kept:
             self.settings[SET_INSIGHT_USE] = False
+        self._keep_messages(vehicles)
+        self._learning_once()
         # How hard a day (80/90/95) gave way to the steps of how careful long ago, and is gone (2.5.0b35).
         self.settings.pop("insight_level", None)
         self.settings["weekplan_on"] = True
@@ -1013,6 +1030,54 @@ class Household(DataUpdateCoordinator[None]):
         self.originals = {
             key: value for key, value in self._known_images(stored.get("image_originals")).items() if key in self.images
         }
+
+    def _keep_messages(self, stored_vehicles: Mapping[str, Any]) -> None:
+        """A household from before 2.5.0b112 keeps the messages it had, once (the owner's decision).
+
+        Most messages are off by default for a new household since 2.5.0b112. Here, at the first start of this
+        version, each message setting whose default changed is written with the value it had: into each stored car's
+        settings (where the car had none stored, the old default) and the evening status into the household's. A car
+        added later has nothing stored, and gets the new defaults.
+        """
+        if self.settings.get(SET_MESSAGES_KEPT):
+            return
+        for vehicle_id, vehicle in self.vehicles.items():
+            data = stored_vehicles.get(vehicle_id) if isinstance(stored_vehicles, Mapping) else None
+            if not isinstance(data, Mapping):
+                continue
+            own = data.get("settings")
+            own = own if isinstance(own, Mapping) else {}
+            for key, before in OLD_CAR_MESSAGES.items():
+                if key not in own:
+                    vehicle.settings[key] = before
+        messages = self.settings.get("messages")
+        messages = dict(messages) if isinstance(messages, Mapping) else {}
+        evening = messages.get("evening")
+        evening = dict(evening) if isinstance(evening, Mapping) else {}
+        if "on" not in evening:
+            messages["evening"] = {**evening, "on": OLD_EVENING_ON}
+            self.settings["messages"] = messages
+        self.settings[SET_MESSAGES_KEPT] = True
+        self._store.async_delay_save(self._data_to_store, 5)
+
+    def _learning_once(self) -> None:
+        """Insight's learning ("Log og lær") is switched on once for a household from before 2.5.0b112.
+
+        The owner's decision: learning on for everyone. Only learning: a household where it was off gets nothing more
+        than before from it. The week plan does not steer (PLANREGLER.md, rule 0), Insight's evening message stays
+        off and the messages stay the household's own choice, as they worked while learning was off. A household
+        that had learning on keeps everything. The marker keeps it from being switched on again once turned off.
+        """
+        if self.settings.get(SET_LEARNING_ON):
+            return
+        if not self.settings.get(SET_INSIGHT):
+            self.settings[SET_INSIGHT] = True
+            self.settings[SET_INSIGHT_USE] = False
+            self.settings[SET_INSIGHT_NOTIFY] = False
+            if self.settings.get("messages_by") == BY_INSIGHT:
+                self.settings["messages_by"] = BY_SELF
+        self.settings[SET_LEARNING_ON] = True
+        self._store.async_delay_save(self._data_to_store, 5)
 
     def _adopt_car_calendars(self) -> None:
         """A calendar from a car's setup (before 2.4) becomes one of the household's, with the car's word.
@@ -3061,7 +3126,7 @@ class Household(DataUpdateCoordinator[None]):
         if vehicle.planned_at is not None and vehicle.planned_at < since and not charge_now:
             return
         vehicle.plug_noted = since
-        if not vehicle.settings.get(SET_NOTIFY_PLUG, True) or not self.notifier.enabled or self.notify_muted(vehicle):
+        if not vehicle.settings.get(SET_NOTIFY_PLUG) or not self.notifier.enabled or self.notify_muted(vehicle):
             return
         message = self._plugged_text(vehicle, now, charge_now)
         self.events.add(now, "plugged_note", vehicle=vehicle.name, charger=charger.name, message=message)
