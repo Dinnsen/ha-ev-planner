@@ -707,6 +707,19 @@
           "surplus": "Sol og plan",
           "only": "Kun sol"
         }
+      },
+      "trip": {
+        "name": "Tur",
+        "state": {
+          "none": "Ugeplan",
+          "morning": "Morgen",
+          "midday": "Middag",
+          "afternoon": "Eftermiddag",
+          "evening": "Aften",
+          "tomorrow_afternoon": "I morgen eftermiddag",
+          "weekend": "Weekend",
+          "holiday": "Ferie"
+        }
       }
     },
     "sensor": {

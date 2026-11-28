@@ -26,6 +26,7 @@ et billede af løsningen.
 | Toppen og menuerne fri af telefonens statuslinje, i begge layouts og hver måde panelet åbnes på, aldrig rykket ned to gange (2.5.0b107) | alle sider | "the top bar is never under the phone's status bar, in either layout, and never pushed down twice (2.5.0b107)" |
 | Knappen tilbage til Home Assistant (`?home`) på hver side og fane, også Udseende (2.5.0b107) | alle sider | "the button back to Home Assistant is on every page and tab once it is shown (2.5.0b107)" |
 | I companion-appen kun knappen tilbage til Home Assistant med `?home`; i en browser også med skjult sidebjælke/kiosk (2.5.0b107) | alle sider | "in the companion app the button back to Home Assistant comes only with ?home; elsewhere also with the sidebar hidden (2.5.0b107)" |
+| Rullemenuen som select pr. bil (`select.<bil>_trip`): viser turen fra panelet, og et valg gør det samme som i panelet; Ferie kræver sin dag hjem (2.5.0b108) | Home Assistant | `tests/test_trips.py::test_each_car_has_its_trip_as_a_select_both_ways`; `tests/test_trips.py::test_the_trip_select_has_your_own_departures_and_the_holiday_needs_its_day` |
 
 Planlægningen bag funktionerne er dækket af `tests/` (bl.a. `test_one_plan.py`, `test_insight.py`,
 `test_weekplan.py`, `test_quarters.py`, `test_freeze_without_insight.py`, `test_freeze_supply.py`).

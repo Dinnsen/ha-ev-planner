@@ -208,6 +208,7 @@ Per car (e.g. `tesla`):
 | Entity | |
 | --- | --- |
 | `select.tesla_mode` | Smart, Charge now, Pause, Off. |
+| `select.tesla_trip` | The trip, as the dropdown under *Charging* on the car's page: `none` (the week plan), one of the household's departures (`morning`, `midday`, `afternoon`, `evening`, `tomorrow_afternoon`, `weekend`, `holiday`, or your own by its name). Choosing one does what choosing it in the panel does. The holiday needs its day home: set it with the `set_trip` action and a `date`. |
 | `sensor.tesla_status` | Planned, charging, waiting for prices, not plugged in, charged … Attributes: reason, deadline, calendar trip, ceiling, limited, control error. |
 | `sensor.tesla_charger_control` | `charge`, `pause` or `released`, for automations (see the blueprint). |
 | `binary_sensor.tesla_charge_now` | With `charging_schedule` and `raw_two_days` like EV Smart Charging, so ApexCharts cards keep working. |

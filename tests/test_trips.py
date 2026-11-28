@@ -410,3 +410,95 @@ async def test_each_date_has_its_own_change_of_the_week_plan(
         TESLA, {"day_once": {**once, (today - timedelta(days=2)).isoformat(): {"time": "08:00"}}}
     )
     assert (today - timedelta(days=2)).isoformat() not in tesla.settings["day_once"]
+
+
+# ----------------------------------------------------------------------
+# The trip as a select on each car (2.5.0b108)
+
+
+async def test_each_car_has_its_trip_as_a_select_both_ways(
+    hass: HomeAssistant, init_integration: MockConfigEntry, freezer: FrozenDateTimeFactory
+) -> None:
+    """The dropdown under Charging as a select: it shows the trip set in the panel, and setting it does the same."""
+    household = init_integration.runtime_data
+    tesla = household.vehicles[TESLA]
+    state = hass.states.get("select.tesla_trip")
+    assert state is not None and state.state == "none"
+    assert state.attributes["options"] == [
+        "none",
+        "morning",
+        "midday",
+        "afternoon",
+        "evening",
+        "tomorrow_afternoon",
+        "weekend",
+        "holiday",
+    ]
+    assert hass.states.get("select.mercedes_trip") is not None
+    # Chosen from an automation: as the panel's dropdown does it.
+    await hass.services.async_call(
+        "select", "select_option", {"entity_id": "select.tesla_trip", "option": "weekend"}, blocking=True
+    )
+    await settle(hass, freezer)
+    assert tesla.trip is not None and tesla.trip["kind"] == "weekend"
+    assert tesla.deadline is not None and tesla.deadline.weekday() == 0 and tesla.deadline.hour == 6
+    assert hass.states.get("select.tesla_trip").state == "weekend"
+    # Chosen in the panel (its vehicle_trip command calls the same): the select follows.
+    await household.async_set_trip(TESLA, "afternoon")
+    await settle(hass, freezer)
+    assert hass.states.get("select.tesla_trip").state == "afternoon"
+    # Back to the week plan.
+    await hass.services.async_call(
+        "select", "select_option", {"entity_id": "select.tesla_trip", "option": "none"}, blocking=True
+    )
+    await settle(hass, freezer)
+    assert tesla.trip is None and hass.states.get("select.tesla_trip").state == "none"
+    # A one-off departure moved in the week plan is not one of the list: the week plan, as in the panel.
+    tomorrow = dt_util.now().date() + timedelta(days=1)
+    await household.async_set_trip(TESLA, "once", day=tomorrow, at_time="09:30")
+    await settle(hass, freezer)
+    assert hass.states.get("select.tesla_trip").state == "none"
+
+
+async def test_the_trip_select_has_your_own_departures_and_the_holiday_needs_its_day(
+    hass: HomeAssistant, init_integration: MockConfigEntry, freezer: FrozenDateTimeFactory
+) -> None:
+    household = init_integration.runtime_data
+    tesla = household.vehicles[TESLA]
+    await household.async_update_settings(
+        {
+            "departures": [
+                {"id": "away", "name": "Sommerhus", "day": "tomorrow", "time": "17:00", "target": 90},
+                {"id": "holiday", "day": "date", "time": "06:00", "price": "cheapest", "pct": 10},
+            ]
+        }
+    )
+    await settle(hass, freezer)
+    assert hass.states.get("select.tesla_trip").attributes["options"] == ["none", "Sommerhus", "holiday"]
+    await hass.services.async_call(
+        "select", "select_option", {"entity_id": "select.tesla_trip", "option": "Sommerhus"}, blocking=True
+    )
+    await settle(hass, freezer)
+    assert tesla.trip is not None and tesla.trip["kind"] == "away" and tesla.trip["target"] == 90
+    assert hass.states.get("select.tesla_trip").state == "Sommerhus"
+    # The holiday without its day home: nothing is set, as in the panel, and the action says what it needs.
+    with pytest.raises(ServiceValidationError):
+        await hass.services.async_call(
+            "select", "select_option", {"entity_id": "select.tesla_trip", "option": "holiday"}, blocking=True
+        )
+    assert tesla.trip is not None and tesla.trip["kind"] == "away"
+    # With its day (the set_trip action, or the panel's date): shown, and chosen again it keeps its day.
+    home = dt_util.now().date() + timedelta(days=5)
+    await household.async_set_trip(TESLA, "holiday", day=home)
+    await settle(hass, freezer)
+    assert hass.states.get("select.tesla_trip").state == "holiday"
+    await hass.services.async_call(
+        "select", "select_option", {"entity_id": "select.tesla_trip", "option": "holiday"}, blocking=True
+    )
+    assert tesla.trip is not None and tesla.trip["day"] == home.isoformat()
+    # A trip whose departure is no longer in the list is still shown.
+    await household.async_update_settings({"departures": [{"id": "holiday", "day": "date", "time": "06:00"}]})
+    await household.async_set_trip(TESLA, "morning")
+    await settle(hass, freezer)
+    state = hass.states.get("select.tesla_trip")
+    assert state.state == "morning" and "morning" in state.attributes["options"]

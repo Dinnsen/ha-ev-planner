@@ -123,6 +123,13 @@
         "state": {
           "off": "mdi:solar-power-variant-outline"
         }
+      },
+      "trip": {
+        "default": "mdi:map-marker-path",
+        "state": {
+          "none": "mdi:calendar-week",
+          "holiday": "mdi:palm-tree"
+        }
       }
     },
     "sensor": {

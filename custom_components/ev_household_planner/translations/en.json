@@ -707,6 +707,19 @@
           "surplus": "Sun and plan",
           "only": "Only sun"
         }
+      },
+      "trip": {
+        "name": "Trip",
+        "state": {
+          "none": "Week plan",
+          "morning": "Morning",
+          "midday": "Midday",
+          "afternoon": "Afternoon",
+          "evening": "Evening",
+          "tomorrow_afternoon": "Tomorrow afternoon",
+          "weekend": "Weekend",
+          "holiday": "Holiday"
+        }
       }
     },
     "sensor": {

@@ -2,6 +2,11 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
+## [2.5.0b108] - 2026-11-28
+
+### Added
+- **The trip as a select on each car** (`select.<car>_trip`): the dropdown under *Charging* on the car's page, for dashboards and automations. It shows the trip chosen in the panel (`none` for the week plan) and choosing one does exactly what choosing it in the panel does. The holiday needs its day home, as in the panel: set it with the `set_trip` action and a date.
+
 ## [2.5.0b107] - 2026-11-28
 
 ### Fixed
