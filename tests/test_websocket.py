@@ -182,6 +182,8 @@ async def test_guest_commands(
         "update_widgets": None,
         "weekplan_on": True,
         "places": {},
+        # Off: no charger pauses by its current (2.5.0b109).
+        "pause_by_current": [],
         "quiet_after": "digest",
         "insight_steps": 11,
         "afternoon_added": True,
