@@ -2,6 +2,16 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
+## [2.5.0b107] - 2026-11-28
+
+### Fixed
+- **The top under the iPhone's clock in Classic** (Frank): with Home Assistant 2026.9 or later the panel draws its own safe areas, but the Classic layout never got them. Its top bar (the menu, the button back to Home Assistant, your profile) and the profile's menu lay under the status bar, and on Android its tab bar under the system's bar (GitHub #40). Classic now keeps clear of both, exactly as the EV Planner layout always has; nothing moves in the EV Planner layout.
+- **The button back to Home Assistant on every page**: Look (as a page on a phone) hid the top bar and the button with it. It has the button too.
+- **Husets døgn** keeps clear of Android's status bar as well.
+
+### Changed
+- **In the companion app** the button back to Home Assistant comes only when the panel is opened with `?home`; the app has its own way back. In a browser it still comes by itself when Home Assistant's sidebar is hidden or in kiosk mode.
+
 ## [2.5.0b106] - 2026-11-28
 
 Only when Insight steers.

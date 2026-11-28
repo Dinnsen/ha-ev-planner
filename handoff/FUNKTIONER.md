@@ -23,6 +23,9 @@ et billede af løsningen.
 | Ugeplanens næste ladninger | Forside, bilens side | "the week plan's next charges on Home and on a car without a plan of its own" |
 | Ugen mandag–søndag og næste uge (kun når Insight styrer) | Biler, bilens Afgange | "without Insight Bilernes uge is seven days from today, with no week to choose"; "Insight steers: Bilernes uge and a car's departures show Monday to Sunday, and the next week" |
 | Samme perioder på alle skærme, når Insight styrer (2.5.0b101): ugeplanens ladninger er dem, laderen følger | Forside, Biler, bilens side, Læring | `tests/test_insight.py::test_the_cable_decides_who_charges_now_and_every_screen_has_the_cars_own_periods` |
+| Toppen og menuerne fri af telefonens statuslinje, i begge layouts og hver måde panelet åbnes på, aldrig rykket ned to gange (2.5.0b107) | alle sider | "the top bar is never under the phone's status bar, in either layout, and never pushed down twice (2.5.0b107)" |
+| Knappen tilbage til Home Assistant (`?home`) på hver side og fane, også Udseende (2.5.0b107) | alle sider | "the button back to Home Assistant is on every page and tab once it is shown (2.5.0b107)" |
+| I companion-appen kun knappen tilbage til Home Assistant med `?home`; i en browser også med skjult sidebjælke/kiosk (2.5.0b107) | alle sider | "in the companion app the button back to Home Assistant comes only with ?home; elsewhere also with the sidebar hidden (2.5.0b107)" |
 
 Planlægningen bag funktionerne er dækket af `tests/` (bl.a. `test_one_plan.py`, `test_insight.py`,
 `test_weekplan.py`, `test_quarters.py`, `test_freeze_without_insight.py`, `test_freeze_supply.py`).

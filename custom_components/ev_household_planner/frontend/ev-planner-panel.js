@@ -3415,6 +3415,10 @@ const cssId = (value) =>
   typeof CSS !== "undefined" && CSS.escape ? CSS.escape(value) : String(value).replace(/["\\]/g, "\\$&");
 const isNum = (value) => value !== null && value !== undefined && value !== "" && Number.isFinite(Number(value));
 const hasSegments = (plan) => Boolean(plan && Array.isArray(plan.segments) && plan.segments.length);
+/* Inside Home Assistant's companion app, told the way Home Assistant's own frontend tells it (data/external.ts):
+   the Android app's bridge, or the iOS app's message handler; its external auth too (2.5.0b107). */
+const inCompanionApp = (hass) =>
+  Boolean(globalThis.externalAppV2 || globalThis.externalApp || globalThis.webkit?.messageHandlers?.getExternalAuth || hass?.auth?.external);
 
 /* Price colour: cheap teal, middle sand, expensive coral – relative to the shown prices. */
 function priceColor(t) {
@@ -7530,18 +7534,17 @@ class EvPlannerPanel extends HTMLElement {
       home = false;
     }
     // Home Assistant's sidebar is hidden for this user (or the app runs as a kiosk): its menu button is not shown either.
-    if (this._hass?.dockedSidebar === "always_hidden" || this._hass?.kioskMode) home = true;
+    // Not in the companion app, which has its own way back (2.5.0b107, the owner's wish): there only ?home asks for it.
+    if (!inCompanionApp(this._hass) && (this._hass?.dockedSidebar === "always_hidden" || this._hass?.kioskMode)) home = true;
     const slot = this.shadowRoot.querySelector(".menu");
-    if (home && slot && !this._embed && !this.hasAttribute("card") && !this.hasAttribute("app")) {
+    this._haHome = Boolean(home && slot && !this._embed && !this.hasAttribute("card") && !this.hasAttribute("app"));
+    if (this._haHome) {
       const button = document.createElement("button");
       button.className = "icon home-go";
       button.setAttribute("aria-label", this._t("ha_home"));
       button.title = this._t("ha_home");
       button.innerHTML = ICONS.home;
-      button.addEventListener("click", () => {
-        history.pushState(null, "", "/");
-        window.dispatchEvent(new CustomEvent("location-changed", { bubbles: true, composed: true }));
-      });
+      button.addEventListener("click", () => this._goHaHome());
       slot.appendChild(button);
     }
     if (customElements.get("ha-menu-button")) addMenu();
@@ -7556,6 +7559,17 @@ class EvPlannerPanel extends HTMLElement {
     content.addEventListener("input", (ev) => this._onInput(ev));
     content.addEventListener("keydown", (ev) => this._onKey(ev));
     this._wireGestures();
+  }
+
+  /* Back to Home Assistant's front page (the button of ?home). */
+  _goHaHome() {
+    history.pushState(null, "", "/");
+    window.dispatchEvent(new CustomEvent("location-changed", { bubbles: true, composed: true }));
+  }
+
+  /* The same button where a page's top hides the bar (Look on a phone), so it is on every page (2.5.0b107). */
+  _haHomeButton() {
+    return this._haHome ? `<button class="x-round home-go" data-act="ha-home" aria-label="${esc(this._t("ha_home"))}" title="${esc(this._t("ha_home"))}">${ICONS.home}</button>` : "";
   }
 
   /* Touch: a sheet is closed by a swipe down, the tabs are changed by a swipe to the side, and the
@@ -13871,6 +13885,9 @@ class EvPlannerPanel extends HTMLElement {
         this._xLookNight = button.dataset.value === "night";
         this._render();
         break;
+      case "ha-home":
+        this._goHaHome();
+        break;
       case "x-look-back": {
         // Back to where Look was opened: the profile menu's page, or Settings.
         const from = this._xLookFrom || { tab: "settings" };
@@ -17946,7 +17963,7 @@ Object.assign(EvPlannerPanel.prototype, {
     return `<header class="x-top look ${night ? "night" : "day"}" style="background:${lookSky}" aria-label="${esc(this._t("prof_look"))}">
       <div class="x-in">
         <div class="x-dock"></div>
-        <div class="x-lookrow"><button class="x-round" data-act="x-look-back" aria-label="${esc(this._t("back_label"))}">${xi(XD.back, { sw: 2.4 })}</button><b class="x-disp x-grow">${esc(this._t("x_look"))}</b>
+        <div class="x-lookrow">${this._haHomeButton()}<button class="x-round" data-act="x-look-back" aria-label="${esc(this._t("back_label"))}">${xi(XD.back, { sw: 2.4 })}</button><b class="x-disp x-grow">${esc(this._t("x_look"))}</b>
           <div class="x-daynight" role="group" aria-label="${esc(this._t("x_day_night"))}"><button data-act="x-look-light" data-value="day" class="${night ? "" : "on"}" aria-pressed="${!night}">${esc(this._t("x_day"))}</button><button data-act="x-look-light" data-value="night" class="${night ? "on" : ""}" aria-pressed="${night}">${esc(this._t("x_night"))}</button></div></div>
         <div class="x-lookstage x-look-slot"></div>
         <span class="x-lookname">${esc(this._t(`house_${house}`))}</span>
@@ -18067,8 +18084,20 @@ const classicStyle = () => {
   return CLASSIC_X;
 };
 
+/* The safe areas, in both layouts (2.5.0b107: Classic never had them. Its styles keep only the host's own tokens
+   of the newer sheets, and not this rule, so with Home Assistant leaving the safe areas to the panel the bar lay
+   under the iPhone's clock and the tab bar under Android's system bar). */
+const SAFE_AREA = `
+/* Home Assistant lets the panel handle the safe areas (2.5.0b49): the top runs up under the phone's status
+   bar, as in Hverdagsro, and the tab bar floats over the home indicator. */
+/* The Android app (GitHub #40): the system's bar at the bottom is told by Home Assistant's own inset variables, not
+   always by env() in its web view; the larger of them keeps the tab bar above it. */
+:host(ev-planner-panel[safe]:not([app]):not([embed])) { --evp-safe-top: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px), var(--app-safe-area-inset-top, 0px)); --evp-safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px), var(--app-safe-area-inset-bottom, 0px)); height: 100dvh !important; }
+`;
+
 /* Classic's own few rules: the shell as it was (the brand a plain name, no spacer). */
 const CLASSIC_STYLE = `
+${SAFE_AREA}
 .bar .x-spacer { display: none; }
 .app > .x-profscrim { display: none; }
 .layout-pick { margin: 6px 0 4px; }
@@ -18167,8 +18196,9 @@ code { font-size: 13px; background: color-mix(in srgb, var(--evp-ink) 6%, transp
 .prof:focus-visible { outline: 2px solid var(--evp-accent); outline-offset: 2px; }
 .prof-menu { position: absolute; right: 0; top: calc(100% + 8px); z-index: 20; min-width: 220px; display: grid; gap: 2px; padding: 6px; border-radius: 14px; background: linear-gradient(var(--evp-card), var(--evp-card)), color-mix(in srgb, var(--evp-bg) 90%, transparent); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); border: 1px solid var(--evp-line); box-shadow: 0 12px 32px rgba(0,0,0,.18); }
 .prof-menu .prev { margin-left: auto; font-style: normal; font-size: 10px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; padding: 2px 7px; border-radius: 999px; background: color-mix(in srgb, var(--evp-accent, #14B47C) 16%, transparent); color: var(--evp-accent, #14B47C); }
+/* 2.5.0b107: the larger of the web view's inset and the panel's own (Android's app tells it by Home Assistant's variables). */
 .hd-layer { position: fixed; inset: 0; z-index: 30; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; color-scheme: dark; color: #eef3f0;
-  background: radial-gradient(120% 40% at 50% 0%, #13201b 0%, #070b0a 60%) fixed, #070b0a; padding-top: env(safe-area-inset-top, 0px); animation: fade .2s; }
+  background: radial-gradient(120% 40% at 50% 0%, #13201b 0%, #070b0a 60%) fixed, #070b0a; padding-top: max(env(safe-area-inset-top, 0px), var(--evp-safe-top, 0px)); animation: fade .2s; }
 .hd-wait { margin: 0; padding: 32px 16px; text-align: center; color: #a7b5ad; }
 .prof-menu button { display: flex; align-items: center; gap: 10px; border: 0; background: transparent; color: var(--evp-ink); padding: 10px 12px; border-radius: 10px; cursor: pointer; font: inherit; text-align: left; }
 .prof-menu button:hover, .prof-menu button:focus-visible { background: var(--evp-well, color-mix(in srgb, var(--evp-ink) 6%, transparent)); outline: none; }
@@ -20192,12 +20222,7 @@ const X_STYLE = `
   color-scheme: light;
 }
 
-/* Home Assistant lets the panel handle the safe areas (2.5.0b49): the top runs up under the phone's status
-   bar, as in Hverdagsro, and the tab bar floats over the home indicator. */
-/* The Android app (GitHub #40): the system's bar at the bottom is told by Home Assistant's own inset variables, not
-   always by env() in its web view; the larger of them keeps the tab bar above it. */
-:host(ev-planner-panel[safe]:not([app]):not([embed])) { --evp-safe-top: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px), var(--app-safe-area-inset-top, 0px)); --evp-safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px), var(--app-safe-area-inset-bottom, 0px)); height: 100dvh !important; }
-
+${SAFE_AREA}
 /* ---------- the shell: the content scrolls, every page brings its own top */
 .content { padding: 0 0 calc(110px + var(--evp-safe-bottom)); }
 .content > .loading { padding: 40px 20px; }
@@ -20864,6 +20889,8 @@ button.x-card { font: inherit; text-align: left; cursor: pointer; width: 100%; }
 .x-top.look > .x-in { height: 100%; }
 .x-top.look .x-dock { display: none; }
 .x-lookrow { position: relative; z-index: 3; display: flex; align-items: center; gap: 10px; padding-top: calc(12px + var(--evp-safe-top)); margin-left: -4px; }
+/* The way back to Home Assistant where the bar is hidden (a phone); a PC has the bar's own (2.5.0b107). */
+@media (min-width: 701px) { .x-lookrow .home-go { display: none; } }
 .x-lookrow b { font-size: 22px; font-weight: 800; }
 .x-daynight { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; padding: 3px; border-radius: 999px; background: rgba(0,0,0,.35); }
 .x-top.day .x-daynight { background: rgba(255,255,255,.55); }

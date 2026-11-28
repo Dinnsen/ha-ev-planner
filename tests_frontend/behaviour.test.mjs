@@ -57,7 +57,9 @@ async function withPanel(name, options, run) {
     push: (next) => page.evaluate((s) => window.harness.push(s), next),
   };
   try {
-    await page.evaluate(([s, o]) => window.harness.mountPanel(s, o).then(() => null), [state, { lang: options.lang || "en", dark: !!options.dark }]);
+    // `before` runs on the page before the panel comes (the companion app's bridge, the address, the insets).
+    if (options.before) await page.evaluate(options.before);
+    await page.evaluate(([s, o]) => window.harness.mountPanel(s, o).then(() => null), [state, { lang: options.lang || "en", dark: !!options.dark, hass: options.hass || null, safe: !!options.safe }]);
     await page.waitForFunction(() => window.harness.panel.shadowRoot.querySelector(".tabs button"));
     await run(tools);
     assert.deepEqual(errors, [], "nothing in the console");
@@ -1895,6 +1897,135 @@ test("registered to handle the safe areas, the top runs up under the status bar"
     await page.evaluate(() => { window.harness.panel.panel = { config: { safe_area: true } }; });
     assert.equal(await page.evaluate(() => window.harness.panel.hasAttribute("safe")), true);
   });
+});
+
+/* The phone's insets as Home Assistant's frontend tells them (the companion apps and its own debug tool set these on
+   the page; the test browser's env() is 0). */
+const INSETS = () => {
+  document.documentElement.style.setProperty("--app-safe-area-inset-top", "47px");
+  document.documentElement.style.setProperty("--app-safe-area-inset-bottom", "30px");
+};
+const topOf = (page, selector) =>
+  page.evaluate((s) => {
+    const panel = window.harness.panel;
+    const el = panel.shadowRoot.querySelector(s);
+    if (!el) return null;
+    const box = el.getBoundingClientRect();
+    return box.width ? Math.round(box.top - panel.getBoundingClientRect().top) : null;
+  }, selector);
+
+test("the top bar is never under the phone's status bar, in either layout, and never pushed down twice (2.5.0b107)", async () => {
+  // Registered to handle the safe areas (Home Assistant 2026.9 and later): the panel pads itself, by the inset once.
+  for (const classic of [false, true]) {
+    await withPanel("two-cars", { size: PHONE, safe: true, before: () => { document.documentElement.style.setProperty("--app-safe-area-inset-top", "47px"); document.documentElement.style.setProperty("--app-safe-area-inset-bottom", "30px"); history.replaceState(null, "", "?home"); } }, async ({ page }) => {
+      if (classic) {
+        await page.evaluate(() => window.harness.panel._setLayout("classic"));
+        await page.waitForFunction(() => window.harness.panel.hasAttribute("classic"));
+      }
+      const layout = classic ? "Classic" : "EV Planner";
+      for (const sel of [".bar .brand", ".bar .prof", ".home-go"]) {
+        const top = await topOf(page, sel);
+        assert.ok(top >= 47 && top < 94, `${layout}: ${sel} below the status bar, not twice (${top})`);
+      }
+      if (classic) {
+        // Classic's tab bar on a phone lies at the bottom, above the system's bar (GitHub #40).
+        const pad = await page.evaluate(() => parseFloat(getComputedStyle(window.harness.panel.shadowRoot.querySelector("nav.tabs")).paddingBottom));
+        assert.ok(pad >= 30, `Classic's tabs above the system's bar (${pad})`);
+      }
+      // The profile's menu opens under the status bar's height too.
+      await page.locator("ev-planner-panel .bar .prof").first().click();
+      const menu = await page.evaluate(() => {
+        const m = window.harness.panel.shadowRoot.querySelector(".prof-menu");
+        const first = m.querySelector("button");
+        return Math.round(first.getBoundingClientRect().top);
+      });
+      assert.ok(menu >= 47, `${layout}: the menu's first item below the status bar (${menu})`);
+    });
+  }
+  // Not registered (Home Assistant before 2026.9): Home Assistant pads the panel's box itself, so the panel adds nothing.
+  for (const classic of [false, true]) {
+    const tops = [];
+    for (const insets of [false, true]) {
+      await withPanel("two-cars", { size: PHONE, before: insets ? INSETS : undefined }, async ({ page }) => {
+        if (classic) {
+          await page.evaluate(() => window.harness.panel._setLayout("classic"));
+          await page.waitForFunction(() => window.harness.panel.hasAttribute("classic"));
+        }
+        tops.push(await topOf(page, ".bar .brand"));
+      });
+    }
+    assert.equal(tops[1], tops[0], `${classic ? "Classic" : "EV Planner"} unregistered: the same top with the insets as without`);
+  }
+  // The home-screen app (app.html): its page gives the inset itself; the panel adds nothing to it.
+  await withPanel("two-cars", { size: PHONE, before: INSETS }, async ({ page }) => {
+    await page.evaluate(() => {
+      const panel = window.harness.panel;
+      panel.setAttribute("app", "");
+      panel.style.setProperty("--evp-safe-top", "40px");
+    });
+    const top = await topOf(page, ".bar .brand");
+    assert.ok(top >= 40 && top < 80, `the app: below its own inset, once (${top})`);
+  });
+});
+
+test("the button back to Home Assistant is on every page and tab once it is shown (2.5.0b107)", async () => {
+  const state = fixture("two-chargers");
+  for (const classic of [false, true]) {
+    await withPanel(state, { size: PHONE, safe: true, before: () => history.replaceState(null, "", "?home") }, async ({ page }) => {
+      if (classic) {
+        await page.evaluate(() => window.harness.panel._setLayout("classic"));
+        await page.waitForFunction(() => window.harness.panel.hasAttribute("classic"));
+      }
+      const tappable = () =>
+        page.evaluate(() => {
+          const root = window.harness.panel.shadowRoot;
+          return [...root.querySelectorAll(".home-go")].some((el) => {
+            const box = el.getBoundingClientRect();
+            if (!box.width) return false;
+            const hit = root.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+            return Boolean(hit && el.contains(hit));
+          });
+        });
+      const paths = ["", "/car/" + state.vehicles[0].id, "/charger/" + state.chargers[0].id, "/guest", "/history", "/settings"];
+      for (const path of paths) {
+        await page.evaluate((p) => window.harness.panel._applyPath(p), path);
+        await page.waitForTimeout(150);
+        assert.ok(await tappable(), `${classic ? "Classic" : "EV Planner"}: on ${path || "the first page"}`);
+      }
+      for (const tab of ["front", "home", "cars", "learn", "past", "guest", "settings"]) {
+        await page.evaluate((t) => window.harness.panel._setTab(t), tab);
+        await page.waitForTimeout(150);
+        assert.ok(await tappable(), `${classic ? "Classic" : "EV Planner"}: on the tab ${tab}`);
+      }
+      if (!classic) {
+        // Look as a page: its top hides the bar on a phone, and has the button of its own.
+        await page.evaluate(() => { const p = window.harness.panel; p._setTab("settings"); p._sheet = "look"; p._render(); });
+        await page.waitForFunction(() => window.harness.panel.shadowRoot.querySelector(".x-top.look"));
+        assert.ok(await tappable(), "on Look");
+        await page.locator('ev-planner-panel .x-lookrow [data-act="ha-home"]').click();
+        assert.equal(await page.evaluate(() => location.pathname), "/", "it goes to Home Assistant's front page");
+      }
+    });
+  }
+});
+
+test("in the companion app the button back to Home Assistant comes only with ?home; elsewhere also with the sidebar hidden (2.5.0b107)", async () => {
+  const shown = async (options) => {
+    let out = null;
+    await withPanel("two-cars", { size: PHONE, ...options }, async ({ page }) => {
+      out = await page.evaluate(() => Boolean(window.harness.panel.shadowRoot.querySelector(".home-go")));
+    });
+    return out;
+  };
+  const android = () => { window.externalApp = { getExternalAuth() {} }; };
+  const ios = () => { window.webkit = { messageHandlers: { getExternalAuth: { postMessage() {} } } }; };
+  assert.equal(await shown({ before: android, hass: { dockedSidebar: "always_hidden" } }), false, "Android's app, the sidebar hidden");
+  assert.equal(await shown({ before: ios, hass: { kioskMode: true } }), false, "iOS's app as a kiosk");
+  assert.equal(await shown({ before: () => { window.externalApp = { getExternalAuth() {} }; history.replaceState(null, "", "?home"); } }), true, "Android's app with ?home");
+  assert.equal(await shown({ before: () => { window.webkit = { messageHandlers: { getExternalAuth: { postMessage() {} } } }; history.replaceState(null, "", "?home"); } }), true, "iOS's app with ?home");
+  assert.equal(await shown({ hass: { dockedSidebar: "always_hidden" } }), true, "a browser with the sidebar hidden, as before");
+  assert.equal(await shown({ hass: { kioskMode: true } }), true, "a browser as a kiosk, as before");
+  assert.equal(await shown({}), false, "a browser, nothing asked");
 });
 
 test("the quick button is on every page, opens with the car whose page it is, and Klar kl. can ask for the climate", async () => {

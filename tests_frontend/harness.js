@@ -210,7 +210,7 @@ const harness = {
   },
 
   /* The panel on the page, as Home Assistant shows it at /ev-planner. */
-  async mountPanel(state, { lang = "en", dark = false, path = "", admin = true } = {}) {
+  async mountPanel(state, { lang = "en", dark = false, path = "", admin = true, hass: extra = null, safe = false } = {}) {
     await this.loadPanel();
     this.panel?.remove();
     try {
@@ -219,8 +219,11 @@ const harness = {
       /* no storage */
     }
     const hass = this.makeHass(state, { lang, dark, admin });
+    // What else Home Assistant tells the panel (its sidebar hidden, a kiosk), and whether the panel is registered to
+    // handle the safe areas itself (2.5.0b107).
+    if (extra) Object.assign(hass, extra);
     const panel = document.createElement("ev-planner-panel");
-    panel.panel = { config: { static_url: "/frontend", app_url: "/ev_planner_app", version: "test" } };
+    panel.panel = { config: { static_url: "/frontend", app_url: "/ev_planner_app", version: "test", ...(safe ? { safe_area: true } : {}) } };
     panel.narrow = innerWidth < 870;
     panel.route = { prefix: "/ev-planner", path };
     panel.hass = hass;
