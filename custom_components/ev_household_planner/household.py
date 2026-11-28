@@ -2557,12 +2557,12 @@ class Household(DataUpdateCoordinator[None]):
             return None
         if vehicle.paused_by != PAUSED_BY_CURRENT:
             return False
-        charger = self.chargers.get(vehicle.charger_id or "")
-        entity = self.pause_current_entity(charger) if charger is not None else None
-        if charger is not None and entity is not None:
-            if not await self.supply_of(vehicle).async_resume(vehicle, entity, charger.held_before, now):
+        at = self.chargers.get(vehicle.charger_id or "")
+        knob = self.pause_current_entity(at) if at is not None else None
+        if at is not None and knob is not None:
+            if not await self.supply_of(vehicle).async_resume(vehicle, knob, at.held_before, now):
                 return "current_failed"
-            charger.held, charger.held_before = False, None
+            at.held, at.held_before = False, None
         vehicle.paused_by = None
         self._read_charging(vehicle)
         for _kind, switch in sources:
