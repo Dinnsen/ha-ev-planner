@@ -110,6 +110,7 @@ from .const import (
     PAUSED_BY_CURRENT,
     PLANNING_HORIZON,
     PROBLEM_RECHECK,
+    REASON_LOW_PRICE,
     REASON_NO_ROOM,
     REASON_SOLAR,
     REASON_WAITING,
@@ -2400,6 +2401,9 @@ class Household(DataUpdateCoordinator[None]):
                 decision = Decision(CONTROL_PAUSE, REASON_NO_ROOM)
             changed = decision != vehicle.decision
             vehicle.decision = decision
+            # The step it charges at, for the screens and the live message (rule 18; 2.5.0b110).
+            step = vehicle.low_price_step(price_now) if decision.reason == REASON_LOW_PRICE else None
+            vehicle.low_step = (step[0], step[1], price_now) if step is not None and price_now is not None else None
             self.events.changed(
                 now,
                 "decision",
@@ -3113,12 +3117,20 @@ class Household(DataUpdateCoordinator[None]):
         if vehicle.decision.reason == "planned" and plan is not None:
             until = next((seg["end"] for seg in plan.segments if seg["start"] <= now < seg["end"]), None)
         target = vehicle.target
+        step = vehicle.low_step if vehicle.decision.reason == REASON_LOW_PRICE else None
+        if step is not None:
+            # A low-price step charges to its own level: the message names the price and the step, as every screen
+            # does (PLANREGLER.md, rules 5 and 18; 2.5.0b110).
+            target = max(target, step[1])
         message = self._text(
             f"live_{vehicle.decision.reason}"
-            if vehicle.decision.reason in ("planned", "low_soc", "low_price")
+            if vehicle.decision.reason in ("planned", "low_soc")
+            else "live_low_price"
+            if step is not None
             else "live_charging",
             target=self._num(target, 0),
             deadline=self._time(vehicle.deadline) if vehicle.deadline else "-",
+            **self._low_step_values(step),
         )
         await self.notifier.live(
             tag=tag_for("live", vehicle.vehicle_id),
@@ -3978,6 +3990,12 @@ class Household(DataUpdateCoordinator[None]):
         # An amount ending in «kr.» at the end of a sentence gets one full stop, not two.
         return table[key].format(**values).replace("..", ".")
 
+    def _low_step_values(self, step: tuple[float, float, float] | None) -> dict[str, str]:
+        """The price now, the step's price and its level, for "0,72 kr. er under 0,75: lader til 100 %" (rule 18)."""
+        if step is None:
+            return {}
+        return {"price": self._money(step[2]), "step": self._num(step[0], 2), "level": self._num(step[1], 0)}
+
     def _num(self, value: float | None, digits: int) -> str:
         if value is None:
             return "-"
@@ -4109,7 +4127,7 @@ TEXT_EN: dict[str, str] = {
     "paused_until": "Paused at {soc} % of {target} %: {energy} kWh for {cost} so far. Charges on {window}.",
     "live_planned": "Charging to {target} %, ready by {deadline}",
     "live_low_soc": "Low battery: charging right away",
-    "live_low_price": "Cheap power: charging now",
+    "live_low_price": "{price} is under {step}: charging to {level} %",
     "live_charging": "Charging to {target} %",
     "reminder_title": "Plug in {name}",
     "reminder": "{name} is at {soc} % and not plugged in.",
@@ -4173,7 +4191,7 @@ TEXT_DA: dict[str, str] = {
     "paused_until": "Pause ved {soc} % af {target} %: {energy} kWh for {cost} indtil nu. Lader videre {window}.",
     "live_planned": "Lader til {target} %, klar kl. {deadline}",
     "live_low_soc": "Lavt batteri: lader med det samme",
-    "live_low_price": "Billig strøm: lader nu",
+    "live_low_price": "{price} er under {step}: lader til {level} %",
     "live_charging": "Lader til {target} %",
     "reminder_title": "Sæt {name} til",
     "reminder": "{name} er på {soc} % og ikke tilsluttet.",

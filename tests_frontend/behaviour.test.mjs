@@ -2799,3 +2799,82 @@ test("Insight steers: the battery's handle on a day Insight has set makes that d
     assert.ok(isFinite(sent.day_once[iso].target), "the date's own target");
   });
 });
+
+/* "Lad ved lav pris" in steps (2.5.0b110; PLANREGLER.md, rule 18). */
+function lowPriceTesla(settings = {}) {
+  const state = fixture("two-cars");
+  const tesla = state.vehicles.find((v) => v.id === "tesla_model_y");
+  tesla.settings = { ...tesla.settings, low_price_charging: true, low_price_level: 0.3, low_price_soc: 0, low_price_steps: [], ...settings };
+  return { state, tesla };
+}
+
+test("Lad ved lav pris in steps: Til and the steps under the rule while it is on, a step added and removed, five at most (2.5.0b110)", async () => {
+  const { state } = lowPriceTesla();
+  await withPanel(state, { size: PHONE }, async ({ page, tap, read, calls, waitForCall }) => {
+    await tap('.tabs button[data-tab="cars"]');
+    await tap('[data-act="open-car"][data-id="tesla_model_y"]');
+    await tap('[data-act="car-view"][data-view="rules"]');
+    await tap('[data-act="tile"][data-tile="price"]');
+    const rows = () => page.evaluate(() => window.harness.panel.shadowRoot.querySelectorAll(".sheet [data-low-row]").length);
+    // Home Assistant sends the stored setting back.
+    const stored = () =>
+      page.evaluate(() => {
+        const h = window.harness;
+        const sent = h.calls.filter((c) => c.type.endsWith("vehicle_set")).at(-1);
+        h.push({ ...h.state, vehicles: h.state.vehicles.map((v) => (v.id === sent.vehicle_id ? { ...v, settings: { ...v.settings, ...sent.settings } } : v)) });
+      });
+    // On: the first step's "Til" (also without Insight), no extra step yet, and a button to add one.
+    assert.ok(await read('.sheet [data-set="low_price_soc"]', "data-max"), "Til is shown");
+    assert.equal(await rows(), 0);
+    for (let n = 1; n <= 4; n += 1) {
+      await tap('.sheet [data-act="low-step-add"]');
+      assert.equal(await rows(), n);
+    }
+    // Five steps in all: no more can be added.
+    assert.equal(await read('.sheet [data-act="low-step-add"]'), null);
+    await waitForCall("vehicle_set");
+    assert.deepEqual((await calls("vehicle_set")).at(-1).settings, { low_price_steps: [[0.05, 100], [-0.2, 100], [-0.45, 100], [-0.7, 100]] });
+    await stored();
+    // A step removed, and a step's price and level changed: the list is stored.
+    await tap('.sheet [data-act="low-step-del"][data-i="1"]');
+    assert.equal(await rows(), 3);
+    await page.evaluate(() => {
+      const root = window.harness.panel.shadowRoot;
+      for (const [part, value] of [["0", "0.75"], ["1", "90"]]) {
+        const input = root.querySelector(`.sheet [data-lowstep="0"][data-part="${part}"]`);
+        input.value = value;
+        input.dispatchEvent(new Event("change", { bubbles: true, composed: true }));
+      }
+    });
+    await page.waitForFunction(() => window.harness.calls.filter((c) => c.type.endsWith("vehicle_set")).length >= 2, null, { timeout: 5000 });
+    assert.deepEqual((await calls("vehicle_set")).at(-1).settings, { low_price_steps: [[0.75, 90], [-0.45, 100], [-0.7, 100]] });
+    await stored();
+    assert.ok(await read('.sheet [data-act="low-step-add"]'), "room for one more");
+    // Off: neither Til nor the steps are shown, and the steps are not sent away.
+    await tap('.sheet .switch[data-key="low_price_charging"]');
+    assert.equal(await read('.sheet [data-set="low_price_soc"]', "data-max"), null);
+    assert.equal(await rows(), 0);
+    await page.waitForFunction(() => window.harness.calls.filter((c) => c.type.endsWith("vehicle_set")).length >= 3, null, { timeout: 5000 });
+    assert.deepEqual((await calls("vehicle_set")).at(-1).settings, { low_price_charging: false });
+  });
+});
+
+test("a charge at a low price says the price and the step, the same on Forside and the car's page (2.5.0b110)", async () => {
+  const { state, tesla } = lowPriceTesla({ low_price_steps: [[0.75, 100]] });
+  Object.assign(tesla, { status: "charging_low_price", reason: "low_price", plan: null, low_step: { price: 0.72, step: 0.75, level: 100 } });
+  await withPanel(state, { size: PHONE, lang: "da" }, async ({ page, tap }) => {
+    const said = await page.evaluate((id) => { const p = window.harness.panel; return p._lowPriceText(p._state.vehicles.find((v) => v.id === id)); }, tesla.id);
+    assert.match(said, /^0,72\s?kr\.? er under 0,75: lader til 100 %$/, said);
+    // Forside: the clock's words for the car.
+    await page.waitForFunction(() => window.harness.panel.shadowRoot.querySelector(".x-wheel-card ev-planner-wheel")?.shadowRoot?.querySelector(".tag"));
+    const front = await page.locator("ev-planner-panel .x-wheel-card ev-planner-wheel .tag").allInnerTexts();
+    assert.ok(front.some((text) => text.includes(said)), `Forside: ${front.join(" | ")}`);
+    // The car's page: its clock and its status line say the same.
+    await tap('.tabs button[data-tab="cars"]');
+    await tap(`[data-act="open-car"][data-id="${tesla.id}"]`);
+    await page.waitForFunction(() => window.harness.panel.shadowRoot.querySelector(".x-carwheel ev-planner-wheel")?.shadowRoot?.querySelector(".tag"));
+    const clock = await page.locator("ev-planner-panel .x-carwheel ev-planner-wheel .tag").allInnerTexts();
+    assert.ok(clock.some((text) => text.includes(said)), `the car's clock: ${clock.join(" | ")}`);
+    assert.equal(await page.locator("ev-planner-panel .car-page .status-line").innerText(), said);
+  });
+});

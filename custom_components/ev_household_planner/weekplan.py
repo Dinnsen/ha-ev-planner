@@ -11,9 +11,10 @@ How it is worked out, for each car at a charger:
   that it must have that, the reserve on top, and never less than its own minimum.
 - Those needs are met in order of time with the cheapest hours at home before each departure. Two cars at
   one charger never get the same hour.
-- Then, only in free hours: the hours under the low-price limit up to that level; a full charge when one
-  is due, in the cheapest stay ending in a departure; and with "always cheapest" the week's cheapest hours
-  up to the preferred level when that is a worthwhile charge, or with "fill up" every stay to it.
+- Then, only in free hours: the hours under the low-price limit up to that level (the highest of the steps the
+  hour is at or under); a full charge when one is due, in the cheapest stay ending in a departure; and with
+  "always cheapest" the week's cheapest hours up to the preferred level when that is a worthwhile charge, or
+  with "fill up" every stay to it.
 
 Nothing here reads Home Assistant: it is fed plain numbers, so it can be tested on its own.
 """
@@ -76,6 +77,9 @@ class WeekCar:
     home: Sequence[bool]
     low_price: float | None = None
     low_level: float | None = None
+    # More low-price steps (2.5.0b110; PLANREGLER.md, rule 18): (price, level in kWh), each like the first. Left out,
+    # the plan is as before.
+    low_steps: Sequence[tuple[float, float]] = ()
     full_level: float | None = None
     full_due: int | None = None  # the hour from which a full charge is due; None: none due this week
     fill: bool = False  # fill up every stay instead of "always cheapest"
@@ -576,20 +580,28 @@ def plan_week(
         if missing - got > 0.05:
             short[car.vehicle_id].append(hour)
 
-    # 2. Under the low-price limit: up to that level, at the published prices only.
+    # 2. Under the low-price limit: up to that level, at the published prices only. In steps (rule 18; 2.5.0b110):
+    # each hour up to the highest level of the steps it is at or under, and forecast prices count too (the plan is
+    # made again when the real prices come, rule 6). With the one step it is as before.
     for car in cars:
-        limit_price = car.low_price
-        if limit_price is None or car.low_level is None:
+        steps = list(car.low_steps)
+        if car.low_price is not None and car.low_level is not None:
+            steps.insert(0, (car.low_price, car.low_level))
+        if not steps:
             continue
-        cheap = [
-            h
-            for h in every
-            if hours[h].kind == "known" and (price := hours[h].price) is not None and price <= limit_price + EPSILON
-        ]
-        for hour in sorted(cheap, key=lambda h: (hours[h].cost, h)):
-            room = plan.room(car, hour, car.low_level, plan.context(car))
+        kinds = ("known", "forecast") if car.low_steps else ("known",)
+        under: dict[int, float] = {}
+        for h in every:
+            price = hours[h].price
+            if hours[h].kind not in kinds or price is None:
+                continue
+            levels = [level for limit_price, level in steps if price <= limit_price + EPSILON]
+            if levels:
+                under[h] = max(levels)
+        for hour in sorted(under, key=lambda h: (hours[h].cost, h)):
+            room = plan.room(car, hour, under[hour], plan.context(car))
             if room > EPSILON:
-                plan.add(car, hour, room, WHY_LOW, car.low_level)
+                plan.add(car, hour, room, WHY_LOW, under[hour])
 
     # 3. A full charge when one is due: before the departure whose stay does it cheapest.
     full_at: dict[str, int | None] = {car.vehicle_id: None for car in cars}

@@ -738,3 +738,57 @@ def test_a_day_without_a_departure_asks_only_the_minimum() -> None:
     off = replace(plain, off_days=[True] * 8)
     after = plan_week([off], hours, day_of)["off"]
     assert abs(after.soc_typical[leave - 1] - 0.15 * 60) < 0.05
+
+
+def test_low_prices_in_steps_each_hour_to_its_steps_level() -> None:
+    """PLANREGLER.md, rule 18 (2.5.0b110): each hour at or under a step may charge up to that step's level.
+
+    The highest level of the steps the hour is at or under, in any order; requirements first; under the car's own
+    limit and a Fast target at its ready-by time; forecast prices count with steps. Without steps, as before.
+    """
+
+    def prices(moment: datetime) -> float:
+        return 0.1 if moment.hour == 3 else 0.6 if moment.hour == 13 else 2.0
+
+    def tesla(hours, **kw) -> WeekCar:
+        kw.setdefault("hard", [0.0] * 8)
+        kw.setdefault("typical", [0.0] * 8)
+        # Filled to no more than it has otherwise: what it gets over that is the low price's.
+        return car("tesla", hours, lambda m: True, soc=0.3, preferred=0.3, low_price=0.7, low_level=30.0, **kw)
+
+    hours, day_of = week(known=168, prices=prices)
+    # The first step alone: 0.6 and 0.1 are both under 0.7, up to 30 kWh.
+    assert max(plan_week([tesla(hours)], hours, day_of)["tesla"].soc_typical) == 30.0
+    # A step at 0.1 to 54 kWh: the hours at 0.1 go to 54, the highest of the two.
+    steps = [(0.1, 54.0)]
+    plan = plan_week([tesla(hours, low_steps=steps)], hours, day_of)["tesla"]
+    assert max(plan.soc_typical) == 54.0
+    charged = {hours[h].start.hour for h, kwh in enumerate(plan.charge) if kwh > 0 and plan.why[h] == WHY_LOW}
+    assert 3 in charged
+    # Only the hours at 0.6: they are under the first step only, so 30 kWh, not 54.
+    dear, _days = week(known=168, prices=lambda m: 0.6 if m.hour == 13 else 2.0)
+    assert max(plan_week([tesla(dear, low_steps=steps)], dear, day_of)["tesla"].soc_typical) == 30.0
+    # The steps need not be in order: a step at 2.5 to 18 kWh changes nothing.
+    mixed = plan_week([tesla(hours, low_steps=[(2.5, 18.0), (0.1, 54.0)])], hours, day_of)["tesla"]
+    assert mixed.charge == plan.charge
+    # The car's own limit is the ceiling (rule 11).
+    assert max(plan_week([tesla(hours, low_steps=steps, top=42.0)], hours, day_of)["tesla"].soc_typical) <= 42.05
+    # A Fast target is the ceiling before its ready-by time (Wednesday 07), and a requirement first (rule 4).
+    ready = [False] * len(hours)
+    ready[11] = True
+    fast = tesla(hours, low_steps=steps, gone=list(ready), ready=ready, required=[0.0, 40.0] + [0.0] * 6)
+    week_ = plan_week([fast], hours, day_of)["tesla"]
+    assert abs(week_.soc_typical[10] - 40.0) < 0.05
+    assert max(week_.soc_typical[11:]) == 54.0
+    # Requirements first: what a departure needs is a need, and the low price comes on top.
+    nights, _days = week(known=168, prices=lambda m: 0.1 if m.hour < 6 else 2.0)
+    needy = car("tesla", nights, at_work, soc=0.2, low_price=0.7, low_level=30.0, low_steps=steps)
+    result = plan_week([needy], nights, day_of)
+    enough(result, [needy])
+    assert WHY_NEED in result["tesla"].why
+    assert WHY_LOW in result["tesla"].why
+    # Forecast prices count with steps (the plan is made again when the real prices come, rule 6) …
+    guessed, _days = week(known=0, prices=prices)
+    assert WHY_LOW in plan_week([tesla(guessed, low_steps=steps)], guessed, day_of)["tesla"].why
+    # … and with the first step alone, as before, they do not.
+    assert WHY_LOW not in plan_week([tesla(guessed)], guessed, day_of)["tesla"].why

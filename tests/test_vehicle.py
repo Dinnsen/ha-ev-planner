@@ -138,6 +138,43 @@ def test_rules_from_settings() -> None:
     assert rules.min_soc == 30 and rules.keep_on and rules.opportunistic == "lower_ceiling"
 
 
+def test_the_low_price_steps_and_their_ceilings() -> None:
+    """PLANREGLER.md, rule 18 (2.5.0b110): the steps for the car's own control, under a Fast target and the car's limit.
+
+    Off, the steps stay stored and do nothing; while the week plan steers they are in it, not here.
+    """
+    vehicle = make()
+    steps = [[1.5, 70], [0.75, 100]]
+    vehicle.settings.update({"low_price_level": 2.0, "low_price_soc": 60, "low_price_steps": steps, "target_soc": 40})
+    assert vehicle.rules() == Rules(min_soc=0, ceiling=None, low_price_level=None, low_soc_level=None)
+    assert vehicle.low_price_step(0.5) is None
+    vehicle.settings["low_price_charging"] = True
+    rules = vehicle.rules()
+    assert rules.low_price_soc == 60 and rules.low_price_steps == ((1.5, 70.0), (0.75, 100.0))
+    assert rules.low_price_top is None
+    assert vehicle.low_price_step(1.0) == (1.5, 70.0)
+    assert vehicle.low_price_step(0.5) == (0.75, 100.0)
+    # The car's own limit is a ceiling: EV Planner does not raise it for a step.
+    vehicle.config["target_entity"] = "number.car_limit"
+    vehicle.target_from_car = 90.0
+    vehicle.settings["target_step"] = "5"
+    assert vehicle.low_price_step(0.5) == (0.75, 90.0)
+    # A Fast target at the next ready-by time is a ceiling too.
+    vehicle.deadline = datetime(2026, 10, 21, 7, 0, tzinfo=TZ)  # a Wednesday
+    vehicle.settings.update({"day_targets": {"wed": 85.0}, "day_fixed": ["wed"]})
+    assert vehicle.target == 85 and vehicle.low_price_step(0.5) == (0.75, 85.0)
+    # Auto on that day: only the car's limit.
+    vehicle.settings["day_fixed"] = []
+    assert vehicle.low_price_step(0.5) == (0.75, 90.0)
+    # While the week plan steers: the low price only to its target, as before (rule 1).
+    vehicle.week_target = 55.0
+    assert vehicle.rules().low_price_steps == () and vehicle.rules().low_price_soc == 0
+    assert vehicle.low_price_step(0.5) == (2.0, 55.0)
+    # Turned off: the steps are kept.
+    vehicle.settings["low_price_charging"] = False
+    assert vehicle.low_price_step(0.5) is None and vehicle.settings["low_price_steps"] == steps
+
+
 def test_a_low_battery_charge_goes_on_by_its_margin() -> None:
     """GitHub #38 (2.5.0b91): one charge to the level and the margin, not a minute for each per cent it drops."""
     vehicle = make()

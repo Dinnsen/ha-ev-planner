@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
@@ -16,6 +17,8 @@ from custom_components.ev_household_planner.rules import (
     decide,
     effective_ceiling,
     in_segments,
+    low_price_step,
+    low_price_steps,
     next_deadline,
     no_deadline_end,
     parse_hhmm,
@@ -441,6 +444,72 @@ def _decide(**kwargs):
 def test_decide(kwargs, control, reason) -> None:
     decision = _decide(**kwargs)
     assert (decision.control, decision.reason) == (control, reason)
+
+
+def test_low_price_steps_without_insight() -> None:
+    """ "Lad ved lav pris" in steps (PLANREGLER.md, rule 18; 2.5.0b110), in the car's own control.
+
+    The highest level among the steps the price is at or under (in any order), 0 is the target, the target is the
+    least, and a Fast target or the car's own limit is the ceiling. Before, the target stopped every low-price charge.
+    """
+    steps = Rules(low_price_level=2.0, low_price_soc=60, low_price_steps=((0.75, 100.0), (1.5, 70.0)))
+
+    def at(price: float, soc: float, rules: Rules = steps, target: float = 40.0, **kwargs):
+        decision = _decide(price_now=price, soc=soc, target=target, rules=rules, **kwargs)
+        return decision.control, decision.reason
+
+    # Over every step: the car's own planning, as before.
+    assert at(2.1, 45) == ("pause", "full")
+    assert low_price_step(steps, 2.1, 40) is None
+    # Under the first step only: to 60 %.
+    assert low_price_step(steps, 1.8, 40) == (2.0, 60)
+    assert at(1.8, 45) == ("charge", "low_price")
+    assert at(1.8, 60) == ("pause", "full")
+    # Under two steps: the higher level wins, whichever step comes first.
+    assert low_price_step(steps, 1.0, 40) == (1.5, 70)
+    assert at(1.0, 65) == ("charge", "low_price")
+    assert at(1.0, 70) == ("pause", "full")
+    # Under all three: 100 %; at the step's own price it counts.
+    assert low_price_step(steps, 0.72, 40) == (0.75, 100)
+    assert low_price_step(steps, 0.75, 40) == (0.75, 100)
+    assert at(0.72, 95) == ("charge", "low_price")
+    # "Til" over the target with one step: on to it (it stopped at the target before; the owner agreed 28/11).
+    one = Rules(low_price_level=0.3, low_price_soc=100)
+    assert at(0.2, 85, rules=one, target=80) == ("charge", "low_price")
+    assert at(0.2, 100, rules=one, target=80) == ("pause", "full")
+    # A level of 0 is the target, and a step under the target still charges to the target, as the one step did.
+    zero = Rules(low_price_level=0.3, low_price_steps=((0.2, 0.0),))
+    assert low_price_step(zero, 0.1, 80) == (0.2, 80)
+    assert at(0.1, 70, rules=zero, target=80) == ("charge", "low_price")
+    assert at(0.1, 80, rules=zero, target=80) == ("pause", "full")
+    low = Rules(low_price_level=0.3, low_price_soc=50)
+    assert low_price_step(low, 0.2, 80) == (0.3, 80)
+    assert at(0.2, 60, rules=low, target=80) == ("charge", "low_price")
+    # The ceilings: a Fast target or the car's own limit (rule 11). Never over it, never under the target.
+    capped = Rules(low_price_level=0.3, low_price_soc=100, low_price_top=90)
+    assert low_price_step(capped, 0.2, 80) == (0.3, 90)
+    assert at(0.2, 89, rules=capped, target=80) == ("charge", "low_price")
+    assert at(0.2, 90, rules=capped, target=80) == ("pause", "full")
+    assert low_price_step(Rules(low_price_level=0.3, low_price_soc=100, low_price_top=70), 0.2, 80) == (0.3, 80)
+    # Keep on, Lad nu, Pause, Off and a busy charger as before.
+    keep = replace(one, keep_on=True)
+    assert at(0.2, 85, rules=keep, target=80) == ("charge", "low_price")
+    assert at(0.2, 100, rules=keep, target=80) == ("charge", "keep_on")
+    assert at(0.2, 85, rules=one, target=80, mode="charge_now") == ("pause", "full")
+    assert at(0.2, 50, rules=one, target=80, mode="charge_now") == ("charge", "charge_now")
+    assert at(0.2, 85, rules=one, target=80, mode="pause") == ("pause", "paused")
+    assert at(0.2, 85, rules=one, target=80, mode="off") == ("released", "off")
+    assert at(0.2, 85, rules=one, target=80, charger_free=False) == ("pause", "charger_busy")
+    # The rule off: no step, whatever is stored.
+    assert low_price_step(Rules(low_price_steps=((5.0, 100.0),)), 0.1, 80) is None
+    # The stored steps as they can be read: at most four, the level within 0-100.
+    assert low_price_steps([[1, 70], ["0.5", 120], [1], "x", None, [2, -5], [3, 50], [4, 60]]) == (
+        (1.0, 70.0),
+        (0.5, 100.0),
+        (2.0, 0.0),
+        (3.0, 50.0),
+    )
+    assert low_price_steps(None) == ()
 
 
 def test_the_night_of_28_october_charges_in_whole_blocks_without_creeping() -> None:

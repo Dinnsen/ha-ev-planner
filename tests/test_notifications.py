@@ -289,6 +289,22 @@ async def test_live_notification_while_charging_and_message_when_done(
         assert float(per_kwh.state) == pytest.approx(history[0]["cost"] / history[0]["energy"], abs=0.001)
 
 
+async def test_the_live_message_at_a_low_price_names_the_price_and_the_step(
+    hass: HomeAssistant, notify: NotifyCalls, household: MockConfigEntry, freezer: FrozenDateTimeFactory
+) -> None:
+    """PLANREGLER.md, rules 5 and 18 (2.5.0b110): as the car's page and Forside say it."""
+    planner = household.runtime_data
+    steps = {"low_price_charging": True, "low_price_level": 2.0, "low_price_steps": [[1.9, 0]]}
+    await planner.async_set_vehicle(TESLA, {"live_notification": True, **steps})
+    hass.states.async_set(CHARGING, "on")
+    await settle(hass, freezer)
+    tesla = planner.vehicles[TESLA]
+    assert tesla.decision.reason == "low_price" and tesla.low_step == (1.9, 80.0, 1.8)
+    live = [c for c in notify.calls if c.get("data", {}).get("live_update")]
+    assert live and live[-1]["message"] == "1.80 DKK is under 1.90: charging to 80 %"
+    assert live[-1]["data"]["progress_max"] == 80
+
+
 async def test_a_level_reported_after_the_stop_is_not_a_second_done_message(
     hass: HomeAssistant, notify: NotifyCalls, household: MockConfigEntry, freezer: FrozenDateTimeFactory
 ) -> None:

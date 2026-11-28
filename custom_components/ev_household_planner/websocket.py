@@ -83,6 +83,7 @@ from .const import (
     SET_LOW_PRICE_ENABLED,
     SET_LOW_PRICE_LEVEL,
     SET_LOW_PRICE_SOC,
+    SET_LOW_PRICE_STEPS,
     SET_LOW_SOC_ENABLED,
     SET_LOW_SOC_LEVEL,
     SET_LOW_SOC_MARGIN,
@@ -135,7 +136,7 @@ from .household import EVPlannerConfigEntry, Household
 from .layout import HOUSES
 from .planner import PlanError
 from .prices import price_issue
-from .rules import VehiclePlan, parse_hhmm
+from .rules import LOW_PRICE_STEPS_MAX, VehiclePlan, parse_hhmm
 from .schema import vol
 from .selftest import CHARGER_ROLES
 from .vehicle import Vehicle
@@ -235,6 +236,10 @@ VEHICLE_SCHEMA = vol.Schema(
         vol.Optional(SET_DAY_OFF): [vol.Any(vol.In(WEEKDAYS), vol.Match(r"^\d{4}-\d{2}-\d{2}$"))],
         vol.Optional(SET_NOW_TARGET): vol.Any(None, vol.All(vol.Coerce(float), vol.Range(min=10, max=100))),
         vol.Optional(SET_LOW_PRICE_SOC): vol.All(vol.Coerce(float), vol.Range(min=0, max=100)),
+        # "Lad ved lav pris" in steps (2.5.0b110; PLANREGLER.md, rule 18): at most four more [price, level] pairs.
+        vol.Optional(SET_LOW_PRICE_STEPS): vol.All(
+            [vol.All(vol.ExactSequence([PRICE, PERCENT]), list)], vol.Length(max=LOW_PRICE_STEPS_MAX)
+        ),
         vol.Optional(SET_FULL_ENABLED): cv.boolean,
         vol.Optional(SET_FULL_LEVEL): vol.All(vol.Coerce(float), vol.Range(min=50, max=100)),
         vol.Optional(SET_FULL_DAYS): vol.All(vol.Coerce(int), vol.Range(min=1, max=90)),
@@ -576,6 +581,11 @@ def vehicle_state(household: Household, vehicle: Vehicle) -> dict[str, Any]:
         "plan_forecast": household.plan_on_forecast(vehicle, now),
         "plan_other_cost": _r(vehicle.other_cost),
         "plan_error": vehicle.plan_error,
+        # Charging at a low price: the price now, the step it is at or under and the level it charges to, so the car's
+        # page, Forside and the messages say the same (PLANREGLER.md, rules 5 and 18; 2.5.0b110).
+        "low_step": {"price": step[2], "step": step[0], "level": _r(step[1], 1)}
+        if (step := vehicle.low_step) is not None and vehicle.decision.reason == "low_price"
+        else None,
         "month": vehicle.month(now),
         "months": vehicle.months,
         "history": vehicle.history[:60],

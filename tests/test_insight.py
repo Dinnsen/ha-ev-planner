@@ -1099,6 +1099,37 @@ async def test_the_week_plan_hour_by_hour_and_what_it_hands_on(
     assert insight.week == {} and tesla.week_target is None and mercedes.week_target is None
 
 
+async def test_the_low_price_steps_go_into_the_week_plan(
+    hass: HomeAssistant, init_integration: MockConfigEntry, now: datetime
+) -> None:
+    """PLANREGLER.md, rule 18 (2.5.0b110): the week plan gets every low-price step, each like the first (0: target)."""
+    planner = init_integration.runtime_data
+    insight = insight_of(init_integration)
+    tesla = planner.vehicles[TESLA]
+    await planner.async_update_settings({"insight": True})
+    seed(insight, now)
+    insight._styles = (dt_util.now().date(), list(STYLES))
+    set_tesla(hass, soc=40, cable=True)
+    await hass.async_block_till_done()
+    hours, day_of = insight.week_hours(now)
+    style = insight.styles()[insight.style_index()]
+    steps = [[1.5, 70], [0.75, 0]]
+    await planner.async_set_vehicle(
+        TESLA, {"low_price_charging": True, "low_price_level": 2.0, "low_price_soc": 60, "low_price_steps": steps}
+    )
+    car = insight._week_car(tesla, now, style, hours, day_of)
+    assert car is not None
+    capacity = tesla.capacity
+    assert car.low_price == 2.0 and car.low_level == pytest.approx(0.6 * capacity)
+    # The Tesla's own limit (80 %) is its target: a step at 0 % goes to it.
+    assert [(price, round(level / capacity, 3)) for price, level in car.low_steps] == [(1.5, 0.7), (0.75, 0.8)]
+    # Off: none in the plan, and the steps are kept.
+    await planner.async_set_vehicle(TESLA, {"low_price_charging": False})
+    car = insight._week_car(tesla, now, style, hours, day_of)
+    assert car is not None and car.low_price is None and list(car.low_steps) == []
+    assert tesla.settings["low_price_steps"] == steps
+
+
 def test_home_hours_from_a_trackers_history() -> None:
     start = datetime(2026, 11, 2, tzinfo=dt_util.DEFAULT_TIME_ZONE)  # a Monday
     rows = []

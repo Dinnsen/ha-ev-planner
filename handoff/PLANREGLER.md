@@ -19,6 +19,10 @@ af en ny version. Slår man Insight til og fra igen, er alt som før.
 - Test: `tests/test_settings_kept.py::test_insight_on_and_off_again_leaves_the_plans`
 - Facit: `tests/golden/without_insight.json` (lavet af 2.5.0b81). Ændres kun efter aftale med brugeren.
 
+Efter aftale med brugeren 28/11 lader "Lad ved lav pris" også uden Insight til "Til", når det er over målet (regel 18;
+2.5.0b110). Før stoppede målet ladningen. Facit fik ingen ny linje, for ingen af dets situationer har "Til" over målet
+ved en lav pris.
+
 Med en forsyningsgrænse (load balancing) gælder det samme: uden Insight er den fælles plan under grænsen og den strøm,
 den sætter, som før. Med Insight holder grænsen altid, huset først (2.5.0b92).
 
@@ -200,7 +204,8 @@ laderen fra Mercedesen og fik lagt en ny ugeplan.) Kun når Insight styrer.
 Et Fast-mål er både krav og loft ved dagens klar-tid; når klar-tiden er passeret, er dagens krav slut. Bilens egen
 ladegrænse er loft for ugeplanen (EV Planner hæver den kun til en tur). En tur senere i dag, der ikke er en klar-tid,
 får en typisk dags behov, ikke hele den hårde dags. Ugeplanen regner med bilens egen lærte ladehastighed, bånd for
-bånd, og med dens lærte buffer før hver afgang, som bilens egen planlægger gør (2.5.0b91).
+bånd, og med dens lærte buffer før hver afgang, som bilens egen planlægger gør (2.5.0b91). Trinene i "Lad ved lav pris"
+ligger under lofterne: et Fast-mål ved dets klar-tid og bilens egen ladegrænse (regel 18; 2.5.0b110).
 
 - Test: `tests/test_weekplan.py::test_fast_is_a_ceiling_as_well_as_a_requirement_and_the_cars_own_limit_too`
 - Test: `tests/test_weekplan.py::test_the_cars_own_speed_and_buffer`
@@ -254,6 +259,35 @@ til en Afgang med Insights klokkeslæt og brugerens mål (brugerens valg A, 26/1
 - Test: `tests/test_calibration.py::test_a_day_without_a_departure_that_the_car_stood_still_on_teaches_nothing`
 - Test: `tests/test_insight.py::test_a_dates_own_choice_is_that_dates_only`
 - Test: `tests/test_weekplan.py::test_a_day_without_a_departure_asks_only_the_minimum`
+
+## Regel 18 – Lad ved lav pris i trin
+
+"Lad ved lav pris" har trin (GitHub #37; 2.5.0b110, godkendt af brugeren 28/11). Det første trin er indstillingen
+som før (prisen og "Til"); man kan tilføje op til fire trin mere, hvert "på eller under X kr./kWh → til Y %". Er
+prisen på eller under flere trin, gælder det højeste niveau. Trinene behøver ikke stå i rækkefølge. 0 % er bilens
+mål. Gælder intet trin, planlægger bilen som før. Slås reglen fra, gemmes trinene; intet gammelt flyttes eller slettes
+(regel 0).
+
+- **Uden Insight** (bilens egen planlægger): er prisen nu på eller under et trin, lader bilen til trinnets niveau,
+  også over målet, og aldrig til mindre end målet, som før. Før stoppede målet den (brugerens aftale 28/11, regel 0).
+  Lad nu, Pause, Sluk og "hold laderen tændt" er som før.
+- **Lofter** (regel 11): et trin lader aldrig over et Fast-mål ved dets klar-tid eller over bilens egen ladegrænse.
+  EV Planner hæver ikke bilens grænse for et trin (kun for en tur).
+- **Når Insight styrer**: ugeplanen må i hver time på eller under et trin lade op til det højeste af de trins niveauer,
+  i samme rækkefølge som før (regel 4: krav først, så lav pris, så fyld op og billige timer). Med flere trin tæller
+  prognosepriser også (planen laves om, når de rigtige priser kommer, regel 6). Med kun det første trin er ugeplanen
+  som før: kun kendte priser. Trinene ligger i ugeplanen, ikke ovenpå i bilens egen planlægger (regel 1).
+- **Samme tekst** (regel 5): en ladning ved lav pris siger prisen og trinnet, fx "0,72 kr. er under 0,75: lader til
+  100 %", på bilens side, på Forside og i live-beskeden. Trinene sættes under bilens Regler i "Lad ved lav pris", kun
+  når reglen er slået til; forklaringen står bag "?".
+
+- Test: `tests/test_rules.py::test_low_price_steps_without_insight`
+- Test: `tests/test_vehicle.py::test_the_low_price_steps_and_their_ceilings`
+- Test: `tests/test_weekplan.py::test_low_prices_in_steps_each_hour_to_its_steps_level`
+- Test: `tests/test_insight.py::test_the_low_price_steps_go_into_the_week_plan`
+- Test: `tests/test_websocket.py::test_the_low_price_steps_are_kept_checked_and_said`
+- Test: `tests_frontend/behaviour.test.mjs` – "Lad ved lav pris in steps: Til and the steps under the rule while it is on, a step added and removed, five at most (2.5.0b110)"
+- Test: `tests_frontend/behaviour.test.mjs` – "a charge at a low price says the price and the step, the same on Forside and the car's page (2.5.0b110)"
 
 ## Vagten
 

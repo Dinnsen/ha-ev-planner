@@ -55,6 +55,7 @@ from .const import (
     SET_LOW_PRICE_ENABLED,
     SET_LOW_PRICE_LEVEL,
     SET_LOW_PRICE_SOC,
+    SET_LOW_PRICE_STEPS,
     SET_MIN_SOC,
     SET_READY_BY,
     SET_SCHEDULE,
@@ -85,7 +86,7 @@ from .insight_model import (
 )
 from .planner import PlanError, PriceSlot
 from .quarters import driven, lay_out, remaining
-from .rules import VehiclePlan, parse_hhmm
+from .rules import VehiclePlan, low_price_steps, parse_hhmm
 from .support import async_history
 from .weekplan import (
     HOURS,
@@ -1387,9 +1388,15 @@ class Insight:
             for index, hour in enumerate(hours)
         ]
         low = None
+        low_steps: list[tuple[float, float]] = []
         if settings.get(SET_LOW_PRICE_ENABLED):
             level = number(settings.get(SET_LOW_PRICE_SOC)) or 0.0
             low = (number(settings.get(SET_LOW_PRICE_LEVEL)), (level or plain) / 100 * capacity)
+            # The extra steps, each like the first: 0 is the target (PLANREGLER.md, rule 18; 2.5.0b110).
+            low_steps = [
+                (price, (step or plain) / 100 * capacity)
+                for price, step in low_price_steps(settings.get(SET_LOW_PRICE_STEPS))
+            ]
         full_level = full_due = None
         if settings.get(SET_FULL_ENABLED):
             full_level = min(100.0, number(settings.get(SET_FULL_LEVEL)) or 100.0)
@@ -1464,6 +1471,7 @@ class Insight:
             home=home,
             low_price=low[0] if low else None,
             low_level=low[1] if low else None,
+            low_steps=low_steps,
             full_level=full_level / 100 * capacity if full_level else None,
             full_due=full_due,
             # Until a car's days are known, every stay is filled as before.

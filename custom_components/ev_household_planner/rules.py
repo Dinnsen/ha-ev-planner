@@ -75,6 +75,8 @@ FALLBACK_MARGIN = timedelta(minutes=30)
 FALLBACK_KEEP = timedelta(minutes=15)
 
 WEEKDAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+# "Lad ved lav pris" in steps (2.5.0b110; PLANREGLER.md, rule 18): the first step and at most this many more.
+LOW_PRICE_STEPS_MAX = 4
 SCHEDULE_DEFAULT = "default"
 SCHEDULE_NONE = "none"
 
@@ -96,6 +98,12 @@ class Rules:
     """``follow_end_price``: the ceiling is this share (%) of the last known price."""
     low_price_level: float | None = None
     """Charge right away whenever the price is at or below this."""
+    low_price_soc: float = 0.0
+    """The level the first low-price step charges to (0: the target)."""
+    low_price_steps: tuple[tuple[float, float], ...] = ()
+    """More low-price steps: (price, level), each like the first (rule 18; 2.5.0b110)."""
+    low_price_top: float | None = None
+    """No low-price step charges over this: a Fast target, the car's own limit (rule 11)."""
     low_soc_level: float | None = None
     """Charge right away while the charge level is below this."""
     keep_on: bool = False
@@ -866,6 +874,41 @@ def _plan_topup(
 # What to do now
 
 
+def low_price_steps(value: object) -> tuple[tuple[float, float], ...]:
+    """The extra low-price steps as stored ([price, level] pairs), the ones that can be read (rule 18; 2.5.0b110)."""
+    out: list[tuple[float, float]] = []
+    for entry in value if isinstance(value, (list, tuple)) else ():
+        try:
+            price, level = float(entry[0]), float(entry[1])
+        except (TypeError, ValueError, IndexError, KeyError):
+            continue
+        out.append((price, max(0.0, min(100.0, level))))
+    return tuple(out[:LOW_PRICE_STEPS_MAX])
+
+
+def low_price_step(rules: Rules, price: float | None, target: float) -> tuple[float, float] | None:
+    """The low-price step the price is at or under, and the level it charges to: (its price, the level).
+
+    PLANREGLER.md, rule 18 (2.5.0b110): the highest level among the steps whose price is at or over ``price``
+    (0 is the target), in any order; the step's own price is the lowest of those with that level. A step never
+    charges over ``low_price_top`` (rule 11), and never to less than the target, as the one step did before.
+    None: no step applies (the rule is off, no price, or the price is over every step).
+    """
+    if rules.low_price_level is None or price is None:
+        return None
+    best: tuple[float, float] | None = None
+    for step_price, level in ((rules.low_price_level, rules.low_price_soc), *rules.low_price_steps):
+        if price > step_price + EPSILON:
+            continue
+        to = level if level > 0 else target
+        if rules.low_price_top is not None:
+            to = min(to, rules.low_price_top)
+        to = max(to, target)
+        if best is None or to > best[1] + EPSILON or (to > best[1] - EPSILON and step_price < best[0]):
+            best = (step_price, to)
+    return best
+
+
 def in_segments(segments: Iterable[Segment], now: datetime) -> bool:
     return any(seg["start"] <= now < seg["end"] for seg in segments)
 
@@ -904,6 +947,7 @@ def decide(
     # Full within a tenth or so: a car that shows 99.9 of 100 is not started for a few minutes more
     # (many cars never show the last decimal).
     full = soc is not None and soc + FULL_WITHIN >= target
+    low = low_price_step(rules, price_now, target)
     if mode == MODE_CHARGE_NOW:
         if full:
             return Decision(CONTROL_CHARGE, "keep_on") if rules.keep_on else Decision(CONTROL_PAUSE, "full")
@@ -911,10 +955,14 @@ def decide(
     if not charger_free:
         return Decision(CONTROL_PAUSE, "charger_busy")
     if full:
+        if low is not None and soc is not None and soc + FULL_WITHIN < low[1]:
+            # At the target, but a low-price step goes higher: on to the step's level (rule 18; 2.5.0b110). Before,
+            # the target stopped it, and "Til" over the target only worked in Insight's week plan.
+            return Decision(CONTROL_CHARGE, "low_price")
         return Decision(CONTROL_CHARGE, "keep_on") if rules.keep_on else Decision(CONTROL_PAUSE, "full")
     if rules.low_soc_level is not None and soc is not None and soc < rules.low_soc_level:
         return Decision(CONTROL_CHARGE, "low_soc")
-    if rules.low_price_level is not None and price_now is not None and price_now <= rules.low_price_level + EPSILON:
+    if low is not None:
         return Decision(CONTROL_CHARGE, "low_price")
     if in_segments(segments, now):
         return Decision(CONTROL_CHARGE, "planned")

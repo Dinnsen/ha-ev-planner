@@ -2,6 +2,16 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
+## [2.5.0b110] - 2026-11-28
+
+### Added
+- "Charge at a low price" in steps (GitHub #37): up to four more steps on top of the first, each "at or under a price, to a level". At a price under several steps the highest level applies; 0 % is the car's target. Turned off, the steps are kept. With Insight the week plan charges each cheap hour up to its step's level. Only known prices count, never the forecast, with one step or several.
+- A charge at a low price says the price and the step, e.g. "0.72 kr is under 0.75: charging to 100 %", on the car's page, on Forside and in the live message.
+
+### Changed
+- Without Insight, "Charge at a low price" now charges to its level ("To") also when that is above the car's target; before, the target stopped it. "To" is now shown whenever the rule is on, not only when Insight steers.
+- A step above the car's own charge limit raises the limit while the step charges, and puts it back afterwards, as for a trip. A Fast target at its ready-by time is still a ceiling.
+
 ## [2.5.0b109] - 2026-11-28
 
 ### Added

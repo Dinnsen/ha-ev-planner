@@ -997,6 +997,9 @@ class EvPlannerWheel extends HTMLElement {
   _away(c, kind) { return c.place ? this._t(`${kind}_at`, { place: c.place }) : this._t(`${kind}_out`); }
   _next(c, V, short = false) {
     if (!this._home(c, V)) return this._away(c, "st");
+    // Now, in the panel's own words when it has them: a charge at a low price names the price and the step, as the
+    // car's page does (rules 5 and 18; 2.5.0b110).
+    if (c.say && c.charging && Math.abs(V - this.st.T) < .05) return c.say;
     const now = c.charging ? c.charges.find((x) => x.a <= V && x.b > V) : null;
     if (now) return this._t("n_charging", { pct: Number.isFinite(now.level) ? this._pct(now.level) : "–", t: this._tt(now.b) });
     const next = c.charges.find((x) => x.b > V && x.a < V + 24);

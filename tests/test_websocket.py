@@ -429,3 +429,56 @@ async def test_a_page_that_stops_following_leaves_nothing_behind(
             break
     else:
         raise AssertionError("no reload message")
+
+
+async def test_the_low_price_steps_are_kept_checked_and_said(
+    hass: HomeAssistant,
+    init_integration: MockConfigEntry,
+    hass_ws_client: WebSocketGenerator,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """PLANREGLER.md, rule 18 (2.5.0b110): at most four more steps, price -5..20 and level 0..100.
+
+    Without Insight a step over the target charges on to it, and the car's state says the price, the step and the
+    level (the screens and the live message say it from there).
+    """
+    client = await hass_ws_client(hass)
+    settings = {
+        "manual_soc": 85,
+        "low_price_charging": True,
+        "low_price_level": 0.2,
+        "low_price_soc": 0,
+        "low_price_steps": [[2.0, 100], [1.0, 90]],
+    }
+    msg = await _ws(client, 1, type="ev_household_planner/vehicle_set", vehicle_id=MERCEDES, settings=settings)
+    assert msg["success"]
+    household = init_integration.runtime_data
+    mercedes = household.vehicles[MERCEDES]
+    assert mercedes.settings["low_price_steps"] == [[2.0, 100.0], [1.0, 90.0]]
+    await settle(hass, freezer)
+    # 1.80 kr. now is under the step at 2.00: on from 85 % to 100 %, over the target of 80 %.
+    assert (mercedes.decision.control, mercedes.decision.reason) == ("charge", "low_price")
+    msg = await _ws(client, 2, type="ev_household_planner/state")
+    state = next(v for v in msg["result"]["vehicles"] if v["id"] == MERCEDES)
+    assert state["status"] == "charging_low_price"
+    assert state["low_step"] == {"price": 1.8, "step": 2.0, "level": 100.0}
+    for index, bad in enumerate(
+        ([[1.0, 50]] * 5, [[25.0, 50]], [[-6.0, 50]], [[1.0, 101]], [[1.0, -1]], [[1.0]], [[1.0, 50, 3]], "x"), start=3
+    ):
+        msg = await _ws(
+            client,
+            index,
+            type="ev_household_planner/vehicle_set",
+            vehicle_id=MERCEDES,
+            settings={"low_price_steps": bad},
+        )
+        assert not msg["success"], bad
+    assert mercedes.settings["low_price_steps"] == [[2.0, 100.0], [1.0, 90.0]]
+    # Turned off: no step, and the steps are kept.
+    msg = await _ws(
+        client, 20, type="ev_household_planner/vehicle_set", vehicle_id=MERCEDES, settings={"low_price_charging": False}
+    )
+    assert msg["success"]
+    await settle(hass, freezer)
+    assert mercedes.decision.reason == "full" and mercedes.low_step is None
+    assert mercedes.settings["low_price_steps"] == [[2.0, 100.0], [1.0, 90.0]]

@@ -77,6 +77,8 @@ from .const import (
     SET_KEEP_ON,
     SET_LOW_PRICE_ENABLED,
     SET_LOW_PRICE_LEVEL,
+    SET_LOW_PRICE_SOC,
+    SET_LOW_PRICE_STEPS,
     SET_LOW_SOC_ENABLED,
     SET_LOW_SOC_LEVEL,
     SET_LOW_SOC_MARGIN,
@@ -126,7 +128,7 @@ from .learning import (
     capacity_estimate,
 )
 from .planner import estimated_speed
-from .rules import Decision, Rules, VehiclePlan, next_deadline, parse_hhmm
+from .rules import Decision, Rules, VehiclePlan, low_price_step, low_price_steps, next_deadline, parse_hhmm
 
 # Share of the energy from the wall that reaches the battery when charging on AC:
 # for the estimate before a car has shown its real speed.
@@ -397,6 +399,9 @@ class Vehicle:
     climate_on_at: datetime | None = None
     planned_at: datetime | None = None
     decision: Decision = field(default_factory=lambda: Decision(CONTROL_RELEASED, "off"))
+    # Charging at a low price: the step (its price, the level it charges to) and the price it was decided at, so
+    # every screen and message names the same (PLANREGLER.md, rules 5 and 18; 2.5.0b110).
+    low_step: tuple[float, float, float] | None = None
     plan_done: bool = False
     # The ready-by time came before the target: charging on to this target, while plugged in.
     late_target: float | None = None
@@ -874,12 +879,36 @@ class Vehicle:
             opportunistic_level=to_float(s.get(SET_OPPORTUNISTIC_LEVEL)) or 50.0,
             follow_level=to_float(s.get(SET_FOLLOW_LEVEL)) or 90.0,
             low_price_level=to_float(s.get(SET_LOW_PRICE_LEVEL)) if s.get(SET_LOW_PRICE_ENABLED) else None,
+            **self._low_price_steps(steered),
             low_soc_level=self._low_soc_level(),
             keep_on=bool(s.get(SET_KEEP_ON)) and self.stops_itself,
             join_within=max(0.0, to_float(s.get(SET_JOIN_WITHIN)) or 0.0) if s.get(SET_JOIN_ENABLED) else None,
             early_within=max(0.0, to_float(s.get(SET_EARLY_WITHIN)) or 0.0) if s.get(SET_EARLY_ENABLED) else None,
             topup_level=to_float(s.get(SET_TOPUP_LEVEL)) if s.get(SET_TOPUP_ENABLED) and not steered else None,
         )
+
+    def _low_price_steps(self, steered: bool) -> dict[str, Any]:
+        """The low-price steps for the car's own planner: "Lad ved lav pris" in steps (rule 18; 2.5.0b110).
+
+        The first step's level and the extra steps, under the ceilings of rule 11: the departure's Fast target and the
+        car's own limit (EV Planner does not raise it for a step). While the week plan steers, the steps are in it
+        (insight._week_car), not laid on top here (rule 1): the low price only charges to its target, as before.
+        """
+        s = self.settings
+        if steered or not s.get(SET_LOW_PRICE_ENABLED):
+            return {}
+        top = self.target_from_car if self.target_entity else None
+        if self.day_fixed and (fast := self.day_target) is not None:
+            top = fast if top is None else min(top, fast)
+        return {
+            "low_price_soc": max(0.0, min(100.0, to_float(s.get(SET_LOW_PRICE_SOC)) or 0.0)),
+            "low_price_steps": low_price_steps(s.get(SET_LOW_PRICE_STEPS)),
+            "low_price_top": top,
+        }
+
+    def low_price_step(self, price: float | None) -> tuple[float, float] | None:
+        """The low-price step the price is at or under now, and the level it charges to (rule 18; 2.5.0b110)."""
+        return low_price_step(self.rules(), price, self.target)
 
     def _low_soc_level(self) -> float | None:
         """Charge at once below this: the setting, or where the car cannot be paused anyway (it charges there)."""

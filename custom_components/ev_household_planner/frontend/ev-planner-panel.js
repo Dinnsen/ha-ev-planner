@@ -533,7 +533,7 @@ const TEXT = {
     note_joined: "Lader færdig i ét stræk: {extra} mere end den billigste plan.",
     why_planned: "Lader nu: {price}/kWh er blandt de billigste før {time}.",
     why_planned_plain: "Lader nu i den planlagte periode.",
-    why_low_price: "Lader nu: prisen {price}/kWh er under din grænse på {level}.",
+    why_low_price: "{price} er under {step}: lader til {level}",
     why_low_soc: "Lader nu: batteriet er under {level}.",
     why_charge_now: "Lader nu, fordi du har valgt Lad nu.",
     why_waiting: "Venter: {window} er {diff}/kWh billigere end nu.",
@@ -733,6 +733,10 @@ const TEXT = {
     rule_low_price: "Lad ved lav pris",
     rule_low_price_hint: "Lad, når prisen er på eller under, til det niveau, du vælger (0 % er målet).",
     rule_low_price_to: "Til",
+    rule_low_price_step: "Trin {n}",
+    rule_low_price_add: "Tilføj trin",
+    rule_low_price_remove: "Fjern trin {n}",
+    rule_low_price_help: "Flere trin: ved hver pris lades til trinnets niveau. Er prisen på eller under flere trin, gælder det højeste niveau. 0 % er bilens mål, og målet er altid det mindste. Et Fast-mål og bilens egen ladegrænse er lofter. Højst 5 trin.",
     rule_full: "Fuld opladning",
     rule_full_hint: "Til {level} hver {days}. dag, i ugens billigste timer lige før en afgang. Tesla anbefaler 100 % én gang om ugen.",
     rule_full_level: "Niveau",
@@ -1614,7 +1618,7 @@ const TEXT = {
     note_joined: "Finishing in one go: {extra} more than the cheapest plan.",
     why_planned: "Charging now: {price}/kWh is among the cheapest before {time}.",
     why_planned_plain: "Charging now, in the planned period.",
-    why_low_price: "Charging now: {price}/kWh is below your limit of {level}.",
+    why_low_price: "{price} is under {step}: charging to {level}",
     why_low_soc: "Charging now: the battery is below {level}.",
     why_charge_now: "Charging now because you chose Charge now.",
     why_waiting: "Waiting: {window} is {diff}/kWh cheaper than now.",
@@ -1812,6 +1816,10 @@ const TEXT = {
     rule_low_price: "Charge at a low price",
     rule_low_price_hint: "Charge when the price is at or below, to the level you choose (0 % is the target).",
     rule_low_price_to: "To",
+    rule_low_price_step: "Step {n}",
+    rule_low_price_add: "Add a step",
+    rule_low_price_remove: "Remove step {n}",
+    rule_low_price_help: "More steps: at each price the car charges to that step's level. When the price is at or under several steps, the highest level applies. 0 % is the car's target, and the target is always the least. A Fast target and the car's own charge limit are ceilings. At most 5 steps.",
     rule_full: "Full charge",
     rule_full_hint: "To {level} every {days} days, in the week's cheapest hours just before a departure. Tesla advises 100 % once a week.",
     rule_full_level: "Level",
@@ -2201,6 +2209,7 @@ Object.assign(TEXT.da, {
   sum_ceiling_avg: "Loft gns. +{pct}",
   sum_ceiling_fixed: "Loft {price}",
   sum_low_price: "Lav pris {price}",
+  sum_low_price_steps: "Lav pris i {n} trin",
   sum_early: "Tidligt",
   sum_min: "Mindst {pct}",
   sum_low_soc: "Lad straks under {pct}",
@@ -2315,6 +2324,7 @@ Object.assign(TEXT.en, {
   sum_ceiling_avg: "Ceiling avg +{pct}",
   sum_ceiling_fixed: "Ceiling {price}",
   sum_low_price: "Low price {price}",
+  sum_low_price_steps: "Low price in {n} steps",
   sum_early: "Early",
   sum_min: "At least {pct}",
   sum_low_soc: "Charge at once below {pct}",
@@ -2452,6 +2462,8 @@ const MODES = ["smart", "charge_now", "pause", "off"];
 const WEEKDAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
 const OPPORTUNISTIC = ["off", "lower_ceiling", "follow_end_price"];
 const TABS = ["front", "home", "cars", "guest", "history", "past"];
+// "Lad ved lav pris" in steps (2.5.0b110; PLANREGLER.md, rule 18): the first step and at most this many more.
+const LOW_STEPS_MAX = 4;
 // Two layouts (2.5.0b58): Futuristic, the pages as drawn since 2.5.0b48, and Classic, the pages as they
 // were in 2.5.0b43. What EV Planner does is the same in both; only the pages differ.
 const LAYOUTS = ["futuristic", "classic"];
@@ -8241,6 +8253,8 @@ class EvPlannerPanel extends HTMLElement {
 
   _statusText(v) {
     if (v.elsewhere) return this._t("vstatus_elsewhere");
+    const low = this._lowPriceText(v);
+    if (low) return low;
     return TEXT.en[`vstatus_${v.status}`] ? this._t(`vstatus_${v.status}`) : String(v.status || "–");
   }
 
@@ -10305,7 +10319,7 @@ class EvPlannerPanel extends HTMLElement {
     let text = "";
     if (reason === "charge_now") text = this._t("why_charge_now");
     else if (reason === "low_soc") text = this._t("why_low_soc", { level: this._pct(s.low_soc_level) });
-    else if (reason === "low_price") text = this._t("why_low_price", { price: this._money(now), level: this._money(s.low_price_level) });
+    else if (reason === "low_price") text = this._lowPriceText(v) || this._t("vstatus_charging_low_price");
     else if (reason === "keep_on") text = this._t("why_keep_on");
     else if (reason === "late") text = this._t("why_late", { target: this._pct(v.target) });
     else if (reason === "full") text = this._t("why_full", { target: this._pct(v.target) });
@@ -10473,9 +10487,40 @@ class EvPlannerPanel extends HTMLElement {
       "opportunistic", "opportunistic_level", "follow_level", "keep_charger_on", "charge_on_late", "use_earliest_start", "earliest_start",
       "morning_time", "midday_time", "evening_time", "climate_temperature", "climate_minutes", "climate_auto", "climate_below", "climate_plugged_only",
       "join_period", "join_within", "continuous", "prefer_early", "early_within", "topup", "topup_level",
-      "low_price_soc", "full_charge", "full_level", "full_days", "charge_amount",
+      "low_price_soc", "low_price_steps", "full_charge", "full_level", "full_days", "charge_amount",
       "solar", "body", "paint", "spot", "target_step", "climate_entity",
     ].map((key) => s[key]);
+  }
+
+  /* The extra low-price steps as stored: [price, level] pairs, at most four (rule 18; 2.5.0b110). */
+  _lowSteps(s) {
+    return (Array.isArray(s?.low_price_steps) ? s.low_price_steps : []).filter((x) => Array.isArray(x) && isNum(x[0]) && isNum(x[1])).slice(0, LOW_STEPS_MAX);
+  }
+
+  /* "Lad ved lav pris" in steps: the first step's level, then each extra step's price and level, a step added or
+     removed (five in all at most). */
+  _lowStepsHtml(s, unit) {
+    const steps = this._lowSteps(s);
+    const to = this._t("rule_low_price_to");
+    const rows = steps.map(([price, level], i) => `<div class="rule-under low-step" data-low-row="${i}"><span class="low-step-n">${esc(this._t("rule_low_price_step", { n: i + 2 }))}</span>
+      <label class="unit-input small"><input type="number" inputmode="decimal" data-lowstep="${i}" data-part="0" step="0.01" min="-5" max="20" value="${esc(price)}" aria-label="${esc(`${this._t("rule_low_price_step", { n: i + 2 })}: ${this._t("rule_low_price")}`)}"><span>${esc(unit)}</span></label>
+      <span class="low-step-to">${esc(to)}</span><label class="unit-input small"><input type="number" inputmode="decimal" data-lowstep="${i}" data-part="1" step="1" min="0" max="100" value="${esc(level)}" aria-label="${esc(`${this._t("rule_low_price_step", { n: i + 2 })}: ${to}`)}"><span>%</span></label>
+      <button class="icon low-step-del" data-act="low-step-del" data-i="${i}" data-f="low-step-del-${i}" aria-label="${esc(this._t("rule_low_price_remove", { n: i + 2 }))}">${ICONS.close || "×"}</button></div>`).join("");
+    const add = steps.length < LOW_STEPS_MAX ? `<div class="rule-under"><button class="btn small low-step-add" data-act="low-step-add" data-f="low-step-add">+ ${esc(this._t("rule_low_price_add"))}</button></div>` : "";
+    return `<div class="rule-under low-step first"><span class="low-step-to">${esc(to)}</span>${this._valueHtml("low_price_soc", s.low_price_soc ?? 0, { unit: "%", min: 0, max: 100, label: to })}</div>${rows}${add}`;
+  }
+
+  /* A step added (a quarter below the lowest price, to 100 %), changed or removed: the whole list is stored. */
+  _lowStepsSave(steps) {
+    this._vchange({ low_price_steps: steps.slice(0, LOW_STEPS_MAX).map(([price, level]) => [Number(price), Number(level)]) });
+  }
+
+  /* The reason for a charge at a low price, as every screen says it: "0,72 kr. er under 0,75: lader til 100 %"
+     (PLANREGLER.md, rules 5 and 18; 2.5.0b110). The numbers are the car's own decision's. */
+  _lowPriceText(v) {
+    const step = v?.reason === "low_price" ? v.low_step : null;
+    if (!step || !isNum(step.price) || !isNum(step.step) || !isNum(step.level)) return "";
+    return this._t("why_low_price", { price: this._money(step.price), step: this._num(step.step, 2), level: this._pct(step.level) });
   }
 
   _switchHtml(key, on, label) {
@@ -10546,8 +10591,10 @@ class EvPlannerPanel extends HTMLElement {
         hint: this._t("rule_low_price_hint"),
         off: !s.low_price_charging,
         control: `${s.low_price_charging ? this._valueHtml("low_price_level", s.low_price_level, { unit: price, step: 0.01, min: -5, max: 20, label: this._t("rule_low_price") }) : ""}${this._switchHtml("low_price_charging", s.low_price_charging, this._t("rule_low_price"))}`,
-        // "Up to" belongs to the week plan (2.5.0b90): shown only where Insight's week plan steers.
-        extra: s.low_price_charging && weekSteers ? `<div class="rule-under">${this._valueHtml("low_price_soc", s.low_price_soc ?? 0, { unit: "%", min: 0, max: 100, label: this._t("rule_low_price_to") })}</div>` : "",
+        help: s.low_price_charging ? { key: "low-price-steps", text: this._t("rule_low_price_help") } : null,
+        // In steps (2.5.0b110; PLANREGLER.md, rule 18): "Til" and the extra steps work without Insight too, so they are
+        // shown whenever the rule is on (before, "Til" only where the week plan steered).
+        extra: s.low_price_charging ? this._lowStepsHtml(s, price) : "",
       }),
     );
     if (weekSteers) {
@@ -10782,7 +10829,7 @@ class EvPlannerPanel extends HTMLElement {
       time: on([s.use_earliest_start && this._t("sum_earliest", { time: this._hhmm(s.earliest_start || "18:00") }), s.keep_charger_on && this._t("sum_keep_on")]),
       price: on([
         s.price_ceiling_enabled && (s.price_ceiling_relative ? this._t("sum_ceiling_avg", { pct: pct(s.price_ceiling_above) }) : this._t("sum_ceiling_fixed", { price: money(s.price_ceiling) })),
-        s.low_price_charging && this._t("sum_low_price", { price: money(s.low_price_level) }),
+        s.low_price_charging && (this._lowSteps(s).length ? this._t("sum_low_price_steps", { n: this._lowSteps(s).length + 1 }) : this._t("sum_low_price", { price: money(s.low_price_level) })),
         s.prefer_early && this._t("sum_early"),
         s.join_period && !s.continuous && this._t("sum_join"),
       ]),
@@ -14296,6 +14343,17 @@ class EvPlannerPanel extends HTMLElement {
       case "toggle":
         if (s) this._vchange({ [button.dataset.key]: !s[button.dataset.key] });
         break;
+      case "low-step-add":
+        // A new step a quarter below the lowest price, to 100 %: five steps in all at most (rule 18; 2.5.0b110).
+        if (s && this._lowSteps(s).length < LOW_STEPS_MAX) {
+          const steps = this._lowSteps(s);
+          const lowest = Math.min(isNum(s.low_price_level) ? Number(s.low_price_level) : 0.3, ...steps.map((x) => Number(x[0])));
+          this._lowStepsSave([...steps, [Math.max(-5, Math.round((lowest - 0.25) * 100) / 100), 100]]);
+        }
+        break;
+      case "low-step-del":
+        if (s) this._lowStepsSave(this._lowSteps(s).filter((_x, i) => i !== Number(button.dataset.i)));
+        break;
       case "rem-day":
         if (s) {
           const days = new Set(s.reminder_days || WEEKDAYS);
@@ -14583,6 +14641,15 @@ class EvPlannerPanel extends HTMLElement {
       if (v && isNum(el.value)) {
         const value = clamp(Math.round(Number(el.value)), 10, 100);
         this._vchange({ day_targets: { ...(this._vs(v).day_targets || {}), [el.dataset.daytarget]: value } });
+      }
+    } else if (el.dataset.lowstep !== undefined) {
+      // A step's price (-5 to 20) or level (0 to 100): the whole list is stored (rule 18; 2.5.0b110).
+      const v = this._currentCar;
+      const steps = v ? this._lowSteps(this._vs(v)).map((x) => [...x]) : [];
+      const i = Number(el.dataset.lowstep), part = Number(el.dataset.part);
+      if (steps[i] && el.value !== "" && isNum(el.value)) {
+        steps[i][part] = part ? clamp(Math.round(Number(el.value)), 0, 100) : clamp(Math.round(Number(el.value) * 100) / 100, -5, 20);
+        this._lowStepsSave(steps);
       }
     } else if (el.dataset.dayclimate) {
       const v = this._currentCar;
@@ -15675,7 +15742,7 @@ Object.assign(EvPlannerPanel.prototype, {
   _xCarNote(v) {
     const c = this._nextCharge(v);
     const soon = !!(c && ZD(c.start).getTime() < znow() + 24 * 3600e3);
-    const note = v.charging ? this._t("x_front_charging") : c ? (soon ? this._t("x_charges", { when: this._whenSpan(c) }) : this._t("x_waits_day", { day: this._xDayShort(c.start) })) : this._t("x_enough");
+    const note = v.charging ? this._lowPriceText(v) || this._t("x_front_charging") : c ? (soon ? this._t("x_charges", { when: this._whenSpan(c) }) : this._t("x_waits_day", { day: this._xDayShort(c.start) })) : this._t("x_enough");
     const away = !this._carIsHere(v);
     return { text: away ? this._carPlace(v) || this._t("x_front_away") : v.elsewhere ? this._t("connected_elsewhere") : v.charger_down ? this._t("x_charger_down") : note, on: !away && (soon || !!v.charging), away };
   },
@@ -15810,6 +15877,8 @@ Object.assign(EvPlannerPanel.prototype, {
         soc: isNum(v.soc) ? Number(v.soc) : 0, target: isNum(v.target) ? Number(v.target) : null, here: this._carIsHere(v), plugged: !v.elsewhere && (v.connected === true || (v.connected == null && !!v.charging)), charging: !!v.charging,
         kw: v.charging && isNum(v.charge_power) ? Number(v.charge_power) : null, power: isNum(v.power) ? Number(v.power) : 11,
         charger, climate: !!v.climate, charges: ahead.filter((c) => c.b - c.a > 0.02), deps,
+        // What it does now in the car page's words, when they are the decision's own: a low-price step (rule 18).
+        say: this._lowPriceText(v) || null,
       };
     });
     const model = {
@@ -18858,6 +18927,11 @@ ${CLAY_CSS}
 .home-legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 13px; color: var(--evp-soft); margin-top: 8px; }
 .home-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
   .rule-under { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 10px; }
+.low-step { gap: 8px; }
+.low-step-n, .low-step-to { font-size: 13px; color: var(--evp-soft); }
+.low-step-n { min-width: 46px; }
+.low-step .low-step-del { width: 32px; height: 32px; }
+.low-step .low-step-del svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 .unit-input.small input { width: 56px; flex: none; padding: 6px 0; text-align: right; font-variant-numeric: tabular-nums; -moz-appearance: textfield; }
 .unit-input.small input::-webkit-outer-spin-button, .unit-input.small input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
 .unit-input.small span { font-size: 13px; }

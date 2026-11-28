@@ -345,6 +345,9 @@ SET_TRIP_LIMIT_FROM: Final = "trip_limit_from"
 # many days (Tesla asks for 100 % once a week), and how much a charge takes: "cheapest" (what is needed, and
 # more in the week's cheapest hours) or "fill" (every stay to the target).
 SET_LOW_PRICE_SOC: Final = "low_price_soc"
+# More steps for "Lad ved lav pris" (2.5.0b110; PLANREGLER.md, rule 18): [price, level] pairs on top of the first
+# (low_price_level, low_price_soc). The highest level among the steps at or over the price applies; 0 is the target.
+SET_LOW_PRICE_STEPS: Final = "low_price_steps"
 SET_FULL_ENABLED: Final = "full_charge"
 SET_FULL_LEVEL: Final = "full_level"
 SET_FULL_DAYS: Final = "full_days"
@@ -444,6 +447,7 @@ DEFAULT_VEHICLE_SETTINGS: Final[dict[str, object]] = {
     SET_NOW_TARGET: None,
     SET_TRIP_LIMIT_FROM: None,
     SET_LOW_PRICE_SOC: 0.0,
+    SET_LOW_PRICE_STEPS: [],
     SET_FULL_ENABLED: False,
     SET_FULL_LEVEL: 100.0,
     SET_FULL_DAYS: 7,
