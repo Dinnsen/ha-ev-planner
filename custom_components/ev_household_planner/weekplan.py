@@ -482,13 +482,8 @@ def plan_week(
                 key = window[index] if window is not None else None
                 return key is not None and given.get(key, holder) != holder
 
-            # What it must have (its minimum, a Fast day, its needs, a low battery, a period under way): not a cheap
-            # top-up, which would keep the other car from its own minimum night after night (rule 4; 2.5.0b104).
-            kept = {
-                index
-                for index in range(until)
-                if own.charge[index] > EPSILON and own.why[index] == WHY_NEED and not another(index)
-            }
+            # All it would charge in, its cheap hours too (the user, 28/11: "også de billige timer").
+            kept = {index for index in range(until) if own.charge[index] > EPSILON and not another(index)}
             if kept:
                 # A night it charges in is its night: not given to another car by need (rule 2), which had the
                 # car in the charger wait for the morning while the night stood unused (27/11, 2.5.0b103).
