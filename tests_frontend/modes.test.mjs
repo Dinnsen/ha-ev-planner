@@ -265,18 +265,57 @@ test("modes: Classic's car page has no forecast control and nothing of Insight w
   });
 });
 
-test("modes: Insight is switched on in Classic's Indstillinger", async () => {
-  await withPanel(household("simple"), {}, async ({ tap, page, has, tabs, calls, push, state }) => {
+test("modes: Insight steering is switched on in Classic's Indstillinger", async () => {
+  const checked = (page, s) => page.evaluate((sel) => window.harness.panel.shadowRoot.querySelector(sel)?.getAttribute("aria-checked"), s);
+  await withPanel(household("simple", (s) => { s.settings = { ...s.settings, insight: false, insight_use: false }; return s; }), {}, async ({ tap, page, has, tabs, calls, push, state }) => {
     await tap('nav.tabs button[data-tab="settings"]');
     await tap('[data-act="tile"][data-tile="insight"]');
-    assert.equal(await page.evaluate(() => window.harness.panel.shadowRoot.querySelector('.sheet .switch[data-key="insight"]').getAttribute("aria-checked")), "false");
-    await tap('.sheet .switch[data-key="insight"]');
+    // Both switches: learning, and the week plan steering (the one that shows Insight in Classic).
+    assert.equal(await checked(page, '.sheet .switch[data-key="insight"]'), "false");
+    assert.equal(await checked(page, '.sheet .switch[data-act="hh-steer"]'), "false");
+    await tap('.sheet .switch[data-act="hh-steer"]');
     await page.waitForFunction((t) => window.harness.calls.some((c) => c.type === t), `${DOMAIN}/settings`);
-    assert.deepEqual((await calls("settings")).at(-1).settings, { insight: true });
-    await push({ ...state, settings: { ...state.settings, insight: true } });
+    assert.deepEqual((await calls("settings")).at(-1).settings, { insight: true, insight_use: true }, "steering needs learning: both on");
+    await push({ ...state, settings: { ...state.settings, insight: true, insight_use: true } });
     await page.waitForFunction(() => window.harness.panel.shadowRoot.querySelector('nav.tabs button[data-tab="history"]'));
     assert.ok((await tabs()).includes("history"));
-    assert.ok(await has('.sheet .switch[data-key="insight_use"]'), "and its choices are there, as in Modern");
+    assert.equal(await checked(page, '.sheet .switch[data-act="hh-steer"]'), "true");
+    // Off again: steering only; what is learned goes on.
+    await tap('.sheet .switch[data-act="hh-steer"]');
+    await page.waitForFunction((t) => window.harness.calls.filter((c) => c.type === t).length >= 2, `${DOMAIN}/settings`);
+    assert.deepEqual((await calls("settings")).at(-1).settings, { insight_use: false });
+    assert.equal(await has('.sheet .switch[data-key="insight_use"]'), false, "one switch for steering in Classic");
+  });
+});
+
+test("modes: learning alone shows nothing of Insight in Classic", async () => {
+  const learning = (s) => {
+    insightOn(s);
+    s.settings = { ...s.settings, insight_use: false };
+    for (const car of Object.values(s.week.cars)) car.steer = false;
+    // The Tesla without a plan of its own: a page that showed the week plan would show its 03–06.
+    Object.assign(s.vehicles.find((v) => v.id === "tesla_model_y"), { plan: null, status: "waiting", control: "pause", charging: false, session: null });
+    return s;
+  };
+  await withPanel(household("simple", learning), {}, async ({ tap, page, has, text, tabs }) => {
+    assert.deepEqual(await tabs(), ["cars", "home", "guest", "past", "settings"], "no Læring");
+    for (const tab of ["cars", "home", "guest", "past"]) {
+      await tap(`nav.tabs button[data-tab="${tab}"]`);
+      await page.waitForTimeout(150);
+      assert.doesNotMatch(await text(), INSIGHT_WORDS, `the tab ${tab}`);
+      assert.equal(await has(".hero-pill.ins, .steer-pill"), false, `${tab}: no Insight pill`);
+    }
+    await tap('nav.tabs button[data-tab="cars"]');
+    await tap('[data-act="open-car"][data-id="tesla_model_y"]');
+    await page.waitForTimeout(250);
+    assert.doesNotMatch(await text(), INSIGHT_WORDS, "the car page");
+    assert.doesNotMatch(await text(), /03[.:]00–06[.:]00|03–06/, "nothing of the week plan's charges");
+  });
+  // Modern shows learning as before, and the week plan's charge on the car's card.
+  await withPanel(household(null, learning), { userData: { ev_planner_layout: "classic", ev_planner_mode_asked: "classic" } }, async ({ tabs, tap, text }) => {
+    assert.ok((await tabs()).includes("history"));
+    await tap('nav.tabs button[data-tab="cars"]');
+    assert.match(await text(), /03[.:]00–06[.:]00|03–06/);
   });
 });
 

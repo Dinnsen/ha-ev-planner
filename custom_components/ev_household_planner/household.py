@@ -191,7 +191,7 @@ from .guest import GuestSession
 from .help import Help
 from .home import HomeInfo
 from .house_meter import INCLUDES_AUTO, MeterWatch, includes
-from .insight import INSIGHT_SETTINGS, Insight
+from .insight import INSIGHT_SETTINGS, SET_INSIGHT_USE, Insight
 from .layout import clean_layouts
 from .learning import MIN_POWER_KW
 from .notifications import COLOR_CHARGE, COLOR_ERROR, COLOR_WARN, Notifier, tag_for
@@ -949,7 +949,15 @@ class Household(DataUpdateCoordinator[None]):
         stored = await self._store.async_load()
         # Decided from the file as the earlier version left it, before anything of this version is added to it.
         self.mode_default = mode_default_of(stored)
+        # A new household, or one from 2.3 (Insight did not exist), lands in Classic without Insight steering: the
+        # week plan does not steer until the household switches it on, also if learning comes on (2.5.0b111). Only
+        # decided the first time; a household with Insight's settings stored keeps them.
+        plain = self.mode_default == PANEL_MODE_SIMPLE and (
+            not isinstance(stored, dict) or stored.get("mode_default") not in PANEL_MODE_DEFAULTS
+        )
         if not isinstance(stored, dict):
+            if plain:
+                self.settings[SET_INSIGHT_USE] = False
             return
         if stored.get("mode_default") != self.mode_default:
             self._store.async_delay_save(self._data_to_store, 5)
@@ -990,8 +998,10 @@ class Household(DataUpdateCoordinator[None]):
         if kept and not kept.get("afternoon_added"):
             self.settings["departures"] = with_afternoon(self.settings.get("departures"))
         self.settings["afternoon_added"] = True
-        if kept and not kept.get("weekplan_on"):
+        if kept and not kept.get("weekplan_on") and not plain:
             self.settings["insight_use"] = True
+        if plain and SET_INSIGHT_USE not in kept:
+            self.settings[SET_INSIGHT_USE] = False
         # How hard a day (80/90/95) gave way to the steps of how careful long ago, and is gone (2.5.0b35).
         self.settings.pop("insight_level", None)
         self.settings["weekplan_on"] = True

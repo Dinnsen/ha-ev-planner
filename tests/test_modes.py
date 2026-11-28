@@ -85,15 +85,21 @@ async def test_a_new_household_lands_on_classic_without_insight(
     assert household.mode_default == PANEL_MODE_SIMPLE
     state = json.loads(json.dumps(panel_state(hass, household)))
     assert state["mode_default"] == PANEL_MODE_SIMPLE
-    # Insight is off in a new household: nothing of it is shown in Classic until it is switched on.
+    # Insight is off in a new household, and the week plan does not steer even if learning comes on: nothing of it
+    # is shown in Classic until steering is switched on.
     assert state["settings"]["insight"] is False
+    assert state["settings"]["insight_use"] is False
     assert state["insight"] == {} and state["week"] == {}
     # Kept with the household: what this version writes (all of today's settings) does not make it a beta's.
     stored = await _saved(hass, household, hass_storage, key)
     assert stored["mode_default"] == PANEL_MODE_SIMPLE
+    assert stored["settings"]["insight_use"] is False
+    # Switched on by the household, it stays on: decided once, never again.
+    await household.async_update_settings({"insight": True, "insight_use": True})
     assert await hass.config_entries.async_reload(mock_config_entry.entry_id)
     await hass.async_block_till_done()
     assert mock_config_entry.runtime_data.mode_default == PANEL_MODE_SIMPLE
+    assert mock_config_entry.runtime_data.settings["insight_use"] is True
 
 
 async def test_a_household_from_2_3_lands_on_classic_and_keeps_its_settings(
@@ -108,8 +114,10 @@ async def test_a_household_from_2_3_lands_on_classic_and_keeps_its_settings(
     hass_storage[key] = _file(key, {"settings": SETTINGS_23, "vehicles": {TESLA: CAR_23, MERCEDES: CAR_23}})
     household = await _start(hass, now, mock_config_entry, freezer)
     assert household.mode_default == PANEL_MODE_SIMPLE
-    # Insight did not exist in 2.3: it comes up off.
+    # Insight did not exist in 2.3: it comes up off, and the week plan does not steer (the switch-on of 2.5.0b35 for a
+    # household without "weekplan_on" is not for it).
     assert household.settings["insight"] is False
+    assert household.settings["insight_use"] is False
     assert panel_state(hass, household)["mode_default"] == PANEL_MODE_SIMPLE
     # Nothing the household set is changed.
     assert {k: household.settings[k] for k in SETTINGS_23} == SETTINGS_23
@@ -160,3 +168,5 @@ async def test_a_household_from_an_early_2_4_beta_keeps_futuristic(
     household = await _start(hass, now, mock_config_entry, freezer)
     assert household.mode_default == PANEL_MODE_FUTURISTIC
     assert household.settings["insight"] is False
+    # A beta household's settings go on as before: steering switched on once, as since 2.5.0b35.
+    assert household.settings["insight_use"] is True

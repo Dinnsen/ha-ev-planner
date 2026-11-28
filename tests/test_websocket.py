@@ -197,6 +197,8 @@ async def test_guest_commands(
         "days": {},
         "day_people": [],
         **INSIGHT_SETTINGS,
+        # A new household lands in Classic without the week plan steering (2.5.0b111).
+        "insight_use": False,
     }
     msg = await _ws(client, 90, type="ev_household_planner/settings", settings={"language": "da"})
     assert msg["success"] and init_integration.runtime_data.settings["language"] == "da"

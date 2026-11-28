@@ -14,7 +14,7 @@ import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.ev_household_planner.household import climate_temperature, read_trip
-from custom_components.ev_household_planner.insight import SET_INSIGHT
+from custom_components.ev_household_planner.insight import SET_INSIGHT, SET_INSIGHT_USE
 from custom_components.ev_household_planner.prices import PriceSlot
 from custom_components.ev_household_planner.rules import cheap_ceiling, trip_deadline
 
@@ -344,6 +344,7 @@ async def test_a_trip_makes_the_week_plan_again_at_once(
 ) -> None:
     household = init_integration.runtime_data
     household.settings[SET_INSIGHT] = True
+    household.settings[SET_INSIGHT_USE] = True
     made: list[datetime] = []
 
     async def week(now: datetime, vehicle_id: str | None = None) -> None:

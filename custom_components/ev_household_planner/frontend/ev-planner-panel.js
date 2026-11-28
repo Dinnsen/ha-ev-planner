@@ -6727,9 +6727,12 @@ class EvPlannerPanel extends HTMLElement {
     return this._mode() === "simple" && !this._embed && !this.hasAttribute("card");
   }
 
-  /* Classic without Insight: nothing tells of Insight until it is switched on under Indstillinger (2.5.0b111). */
+  /* Classic without Insight steering: nothing tells of Insight until it is switched on under Indstillinger
+     (2.5.0b111). Learning alone (`insight` without `insight_use`) shows nothing in Classic: the owner's wish, as
+     learning may come on for every household. */
   _simpleBare() {
-    return this._isSimple() && !this._state?.settings?.insight;
+    const s = this._state?.settings || {};
+    return this._isSimple() && !(s.insight && s.insight_use);
   }
 
   /* The tabs of the older pages, in order. */
@@ -8284,6 +8287,8 @@ class EvPlannerPanel extends HTMLElement {
 
   // The car's coming charges in the week plan (Insight's), the one under way first; [] without it.
   _weekCharges(v) {
+    // Classic shows nothing of Insight's week plan until it steers (2.5.0b111).
+    if (this._simpleBare()) return [];
     const now = znow();
     return (this._state.week?.cars?.[v.id]?.charges || []).filter((c) => ZD(c.end).getTime() > now);
   }
@@ -11887,7 +11892,8 @@ class EvPlannerPanel extends HTMLElement {
     const s = this._state.settings || {};
     const night = this._sceneLight() > 0.5;
     const pills = [];
-    if (s.insight) pills.push(`<button class="hero-pill ins${s.insight_use ? " on" : ""}" data-act="hero-insight" data-f="hero-insight">${SPARK}<span>${esc(this._t(s.insight_use ? "hero_insight" : "hero_learning"))}</span>${CHEVRON}</button>`);
+    // Not in Classic until Insight steers (2.5.0b111).
+    if (s.insight && !this._simpleBare()) pills.push(`<button class="hero-pill ins${s.insight_use ? " on" : ""}" data-act="hero-insight" data-f="hero-insight">${SPARK}<span>${esc(this._t(s.insight_use ? "hero_insight" : "hero_learning"))}</span>${CHEVRON}</button>`);
     const day = dayNow(s, now);
     if (day) pills.push(`<span class="hero-pill fest">${esc(this._t(`day_${day}`))}</span>`);
     const stars = night ? `<div class="hero-stars" aria-hidden="true">${[[6, 9], [16, 17], [30, 6], [43, 15], [55, 7], [67, 13], [77, 5], [90, 16], [23, 27], [61, 25], [86, 31], [4, 36], [48, 33]].map(([x, y], i) => `<i style="left:${x}%;top:${y}%;--d:${(i * 0.37).toFixed(2)}s"></i>`).join("")}</div>` : "";
@@ -11991,7 +11997,8 @@ class EvPlannerPanel extends HTMLElement {
     const head = `<div class="panel-head"><h2>${ICONS.plan}<span>${esc(this._t("home_tonight"))}</span></h2></div>`;
     const t0 = znow();
     let items;
-    if (this._state.week?.cars) {
+    // Classic before Insight steers (2.5.0b111): the cars' own plans, as without Insight.
+    if (this._state.week?.cars && !this._simpleBare()) {
       const soon = this._cars.filter((v) => inSite(v) && this._weekCharges(v).some((c) => ZD(c.start).getTime() < t0 + 24 * 3600e3));
       const take = (v) => (soon.length ? this._weekCharges(v).filter((c) => ZD(c.start).getTime() < t0 + 24 * 3600e3) : this._weekCharges(v).slice(0, 1));
       items = (soon.length ? soon : this._cars.filter((v) => inSite(v) && this._weekCharges(v).length)).map((v) => {
@@ -12916,6 +12923,10 @@ class EvPlannerPanel extends HTMLElement {
     const sw = (key) => `<button class="switch" role="switch" data-act="hh-toggle" data-key="${key}" data-f="hh-${key}" aria-checked="${Boolean(settings[key])}" aria-label="${esc(t(key === "insight" ? "log" : key.slice(8)))}"><i></i></button>`;
     const time = (id, key, fallback) => `<label class="chip-input time on"><input type="time" step="900" id="${id}" data-insight="${key}" value="${esc(settings[key] || fallback)}" aria-label="${esc(t("title"))}"></label>`;
     const on = Boolean(settings.insight);
+    // Classic (2.5.0b111): "Let the week plan steer" is always there, and on only when Insight steers (learning and
+    // steering both on); switched on, it turns learning on with it, as steering needs what is learned.
+    const simple = this._isSimple();
+    const steers = on && Boolean(settings.insight_use);
     if ((this._sheet || this._xSetKey) === "insight" && on) this._insightLoad(() => (this._sheet || this._xSetKey) === "insight");
     const data = this._insight;
     const names = Object.fromEntries((this._state.vehicles || []).map((v) => [v.id, v.name]));
@@ -12964,9 +12975,10 @@ class EvPlannerPanel extends HTMLElement {
       summary: on ? t("on") : t("off"),
       body: `<p class="hint">${esc(t("hint"))}</p>
         ${this._ruleRow({ icon: "history", title: t("log"), hint: t("log_hint"), off: !on, control: sw("insight") })}
+        ${simple ? this._ruleRow({ icon: "sun", title: t("use"), hint: t("use_hint"), off: !steers, control: `<button class="switch" role="switch" data-act="hh-steer" data-f="hh-steer" aria-checked="${steers}" aria-label="${esc(t("use"))}"><i></i></button>` }) : ""}
         ${on ? `${this._ruleRow({ icon: "bell", title: t("notify"), hint: t("notify_hint"), off: !settings.insight_notify, control: `${settings.insight_notify ? time("insight-at", "insight_notify_at", "19:30") : ""}${sw("insight_notify")}` })}
         ${this._ruleRow({ icon: "car", title: t("window"), hint: t("window_hint"), off: !settings.insight_window, control: `${settings.insight_window ? `${time("insight-from", "insight_from", "21:00")}<span class="dash">–</span>${time("insight-to", "insight_to", "07:00")}` : ""}${sw("insight_window")}` })}
-        ${this._ruleRow({ icon: "sun", title: t("use"), hint: t("use_hint"), off: !settings.insight_use, control: sw("insight_use") })}
+        ${simple ? "" : this._ruleRow({ icon: "sun", title: t("use"), hint: t("use_hint"), off: !settings.insight_use, control: sw("insight_use") })}
         <div class="field col"><span>${esc(t("style"))} · <b>${esc(t(`style_${style}`))}</b></span><input type="range" min="0" max="10" step="1" value="${style}" data-insight-style="1" data-f="insight-style" aria-label="${esc(t("style"))}" aria-valuetext="${esc(t(`style_${style}`))}"><div class="c9ends"><small>${esc(t("style_0"))}</small><small>${esc(t("style_10"))}</small></div><p class="hint">${esc(t("style_hint"))}</p></div>
         ${figures}` : ""}`,
     };
@@ -14287,6 +14299,13 @@ class EvPlannerPanel extends HTMLElement {
       case "hh-set":
         this._saveSettings({ [button.dataset.key]: button.dataset.value });
         break;
+      case "hh-steer": {
+        // Classic's switch for Insight steering (2.5.0b111): on = learning and steering; off = steering only off.
+        const settings = this._state.settings || {};
+        const steers = Boolean(settings.insight && settings.insight_use);
+        this._saveSettings(steers ? { insight_use: false } : { insight: true, insight_use: true });
+        break;
+      }
       case "hh-toggle": {
         const key = button.dataset.key;
         const settings = this._state.settings || {};

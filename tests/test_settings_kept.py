@@ -143,7 +143,8 @@ async def test_insight_on_and_off_again_leaves_the_plans(
 
     before = plans()
     car_settings = {vid: dict(household.vehicles[vid].settings) for vid in (TESLA, MERCEDES)}
-    await household.async_update_settings({"insight": True})
+    # Steering too (a new household has it off since 2.5.0b111): Insight on and off again leaves the plans.
+    await household.async_update_settings({"insight": True, "insight_use": True})
     await settle(hass, freezer)
     await household.async_update_settings({"insight": False})
     await settle(hass, freezer)

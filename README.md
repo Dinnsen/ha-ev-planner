@@ -121,11 +121,11 @@ Run both for a while with **who starts and stops charging** set to *neither* in 
 
 **Three modes** (chosen per person under *Look*, from the profile menu or *Settings*; nothing is deleted when you switch, and the plans are the same in all three):
 
-- **Classic:** back to basics, simple and manual. The car charges in the cheapest known hours to the targets you set, by the ready-by time. The tabs are *Cars* (the car cards, then the cars' week), *Home*, *Guest*, *History* and *Settings*. Insight is not shown until you turn it on under *Settings → Insight*; then its things (the *Learning* tab, the week plan on the car pages) come as in Modern.
+- **Classic:** back to basics, simple and manual. The car charges in the cheapest known hours to the targets you set, by the ready-by time. The tabs are *Cars* (the car cards, then the cars' week), *Home*, *Guest*, *History* and *Settings*. Insight is not shown until you let its week plan steer under *Settings → Insight* (*Let the week plan steer*, which turns learning on with it); then its things (the *Learning* tab, the week plan on the car pages) come as in Modern. Learning alone shows nothing in Classic.
 - **Modern:** every feature, the pages as the earlier *Classic* layout had them.
 - **Futuristic:** the newer pages with the street, the clock and the 3D cars (earlier called *EV Planner*).
 
-A new household, and one updated from 2.3, starts in Classic with Insight off. A household that ran the 2.4/2.5 betas keeps Futuristic, and a person who had chosen the old Classic is asked once whether they want Classic or Modern.
+A new household, and one updated from 2.3, starts in Classic with Insight off and the week plan not steering. A household that ran the 2.4/2.5 betas keeps Futuristic, and a person who had chosen the old Classic is asked once whether they want Classic or Modern.
 
 The Home tab and the whole house's history read the Energy dashboard by themselves: the grid's power and energy, the sun, the home battery and the devices with their power.
 

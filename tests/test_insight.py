@@ -180,7 +180,7 @@ async def test_a_trip_and_the_day_are_written_down(
     planner = init_integration.runtime_data
     insight = insight_of(init_integration)
     car_device(hass, init_integration)
-    await planner.async_update_settings({"insight": True})
+    await planner.async_update_settings({"insight": True, "insight_use": True})
     with patch.object(insight, "_wants_backfill", return_value=False):
         hass.states.async_set(ODOMETER, "1000")
         hass.states.async_set(ENERGY, "5")
@@ -248,7 +248,7 @@ async def test_a_car_that_only_reports_where_it_stopped_gets_a_trip_for_each_sto
     planner = init_integration.runtime_data
     insight = insight_of(init_integration)
     car_device(hass, init_integration)
-    await planner.async_update_settings({"insight": True})
+    await planner.async_update_settings({"insight": True, "insight_use": True})
     with patch.object(insight, "_wants_backfill", return_value=False):
         hass.states.async_set(ODOMETER, "1000")
         hass.states.async_set(TRACKER, "home", {"latitude": 55.49, "longitude": 9.47})
@@ -314,7 +314,7 @@ async def test_prices_and_the_forecast_are_kept(
 ) -> None:
     planner = init_integration.runtime_data
     insight = insight_of(init_integration)
-    await planner.async_update_settings({"insight": True})
+    await planner.async_update_settings({"insight": True, "insight_use": True})
     midnight = dt_util.start_of_local_day(now)
     hass.states.async_set(
         PRICE_ENTITY,
@@ -349,7 +349,7 @@ async def test_the_first_time_reads_what_is_already_there(
     planner = init_integration.runtime_data
     insight = insight_of(init_integration)
     car_device(hass, init_integration)
-    await planner.async_update_settings({"insight": True})
+    await planner.async_update_settings({"insight": True, "insight_use": True})
     yesterday = dt_util.start_of_local_day(now) - timedelta(days=1)
     stats = {
         ODOMETER: [{"start": yesterday.timestamp() + 8 * 3600, "change": 42.0}],
@@ -611,6 +611,7 @@ async def test_the_window_the_time_of_the_message_and_the_ripe_message(
     await planner.async_update_settings(
         {
             "insight": True,
+            "insight_use": True,
             "insight_notify": True,
             "insight_window": True,
             "insight_from": "22:00",
@@ -649,7 +650,7 @@ async def test_what_the_panel_and_the_export_get_and_what_is_kept(
 ) -> None:
     planner = init_integration.runtime_data
     insight = insight_of(init_integration)
-    await planner.async_update_settings({"insight": True})
+    await planner.async_update_settings({"insight": True, "insight_use": True})
     seed(insight, now)
     await insight._async_decide(now)
     client = await hass_ws_client(hass)
@@ -706,7 +707,7 @@ async def test_tonight_is_kept_over_a_restart_in_the_window_and_follows_a_new_ch
 ) -> None:
     planner = init_integration.runtime_data
     insight = insight_of(init_integration)
-    await planner.async_update_settings({"insight": True})
+    await planner.async_update_settings({"insight": True, "insight_use": True})
     seed(insight, now)
     night_prices(hass, now, 1.0, 3.0)
     await hass.async_block_till_done()
@@ -761,7 +762,7 @@ async def test_the_cable_decides_who_charges_now_and_every_screen_has_the_cars_o
     planner = init_integration.runtime_data
     insight = insight_of(init_integration)
     tesla, mercedes = planner.vehicles[TESLA], planner.vehicles[MERCEDES]
-    await planner.async_update_settings({"insight": True})
+    await planner.async_update_settings({"insight": True, "insight_use": True})
     seed(insight, now)
     insight._styles = (dt_util.now().date(), list(STYLES))
     # "Lad ved lavt batteri" is on for both (the household's own choice, rule 14): each would charge at once.
@@ -915,8 +916,9 @@ async def test_the_week_plan_hour_by_hour_and_what_it_hands_on(
     planner = init_integration.runtime_data
     insight = insight_of(init_integration)
     tesla, mercedes = planner.vehicles[TESLA], planner.vehicles[MERCEDES]
-    await planner.async_update_settings({"insight": True})
-    # The week plan steers by default.
+    # A new household lands in Classic without the week plan steering (2.5.0b111); it is switched on here.
+    assert planner.settings["insight_use"] is False
+    await planner.async_update_settings({"insight": True, "insight_use": True})
     assert planner.settings["insight_use"] is True
     seed(insight, now)
     insight._styles = (dt_util.now().date(), list(STYLES))
@@ -1106,7 +1108,7 @@ async def test_the_low_price_steps_go_into_the_week_plan(
     planner = init_integration.runtime_data
     insight = insight_of(init_integration)
     tesla = planner.vehicles[TESLA]
-    await planner.async_update_settings({"insight": True})
+    await planner.async_update_settings({"insight": True, "insight_use": True})
     seed(insight, now)
     insight._styles = (dt_util.now().date(), list(STYLES))
     set_tesla(hass, soc=40, cable=True)
