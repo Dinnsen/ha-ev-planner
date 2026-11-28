@@ -2909,6 +2909,8 @@ Object.assign(TEXT.da, {
   place_needs_meter: "Kræver måler",
   place_no_supply_help: "Ingen fælles forsyning er sat op for stedet. Den sættes op under integrationen → stedet → Forsyning (sikring, faser og måler). Så kan vagten og deling mellem bilerne slås til her.",
   place_open: "Åben lader",
+  pause_current: "Pause med strømgrænse",
+  pause_current_hint: "En pause i planen sætter laderens strøm til 0 A i stedet for at slukke den, og en start giver strømmen tilbage. Til biler, der ikke starter igen efter en pause med kontakten (fx Škoda på Easee).",
   place_open_short: "åben for lejere",
   place_open_hint: "Biler, der ikke er jeres, lader straks og uden spørgsmål. Til et sommerhus, I lejer ud. Kræver en kontakt på laderen.",
 });
@@ -3060,6 +3062,8 @@ Object.assign(TEXT.en, {
   place_needs_meter: "Needs a meter",
   place_no_supply_help: "No shared supply is set up for the place. It is set up under the integration → the place → Supply (fuse, phases and meter). Then the guard and how the cars share it can be turned on here.",
   place_open: "Open charger",
+  pause_current: "Pause by current limit",
+  pause_current_hint: "A pause in the plan sets the charger's current to 0 A instead of switching it off, and a start gives the current back. For cars that do not start again after a pause by the switch (a Škoda on Easee, say).",
   place_open_short: "open to renters",
   place_open_hint: "Cars that are not yours charge right away, with no questions asked. For a summer house you let out. Needs a switch on the charger.",
 });
@@ -13714,6 +13718,7 @@ class EvPlannerPanel extends HTMLElement {
             control: `<button class="switch" role="switch" data-act="place-set" data-site="${id}" data-key="open_charging" data-value="${site.open ? "" : "1"}" data-f="po-${id}" aria-checked="${Boolean(site.open)}" aria-label="${esc(this._t("place_open"))}"><i></i></button>`,
           })}
           ${supplyRows}
+          ${this._pauseCurrentRows(site, settings)}
           ${site.id === "home" ? this._houseMeterRow(settings) : ""}
         </div>`;
       })
@@ -13727,6 +13732,26 @@ class EvPlannerPanel extends HTMLElement {
       body: `${body}
         <p class="hint">${this._t("places_hint")} <a href="/config/integrations/integration/ev_household_planner" target="_top">${this._t("open_integration")}</a></p>`,
     };
+  }
+
+  /* An Easee charger whose current EV Planner sets: a pause by 0 A instead of its switch (2.5.0b109, GitHub #43).
+     Off by default; shown only for such a charger. */
+  _pauseCurrentRows(site, settings) {
+    const on = new Set(settings.pause_by_current || []);
+    const chargers = this._chargers.filter((c) => c.easee_current && (c.site ?? "home") === site.id);
+    return chargers
+      .map((c) => {
+        const set = on.has(c.id);
+        const title = chargers.length > 1 || this._chargers.length > 1 ? `${this._t("pause_current")} · ${c.name}` : this._t("pause_current");
+        return this._ruleRow({
+          icon: "charger",
+          title,
+          help: { key: `pause-current-${c.id}`, text: this._t("pause_current_hint") },
+          off: !set,
+          control: `<button class="switch" role="switch" data-act="pause-current" data-id="${esc(c.id)}" data-f="pc-${esc(c.id)}" aria-checked="${set}" aria-label="${esc(title)}"><i></i></button>`,
+        });
+      })
+      .join("");
   }
 
   /* The household's calendars, and the word that marks each car's trips in them. */
@@ -14140,6 +14165,13 @@ class EvPlannerPanel extends HTMLElement {
         else phones.add(button.dataset.phone);
         this._state = { ...this._state, config: { ...(this._state.config || {}), notify: [...phones] } };
         this._setHousehold({ phones: [...phones] });
+        break;
+      }
+      case "pause-current": {
+        const now = new Set(this._state.settings?.pause_by_current || []);
+        if (now.has(id)) now.delete(id);
+        else now.add(id);
+        this._setHousehold({ pause_by_current: [...now].sort() });
         break;
       }
       case "place-set": {

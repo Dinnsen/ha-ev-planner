@@ -2331,6 +2331,35 @@ test("Steder: the car in the house meter, Auto with what was learned, Ja and Nej
   });
 });
 
+test("Steder: Pause by current limit only for an Easee charger with a current, off until it is switched on (2.5.0b109)", async () => {
+  const state = fixture("two-chargers");
+  state.chargers = state.chargers.map((c) => ({ ...c, easee_current: c.id === "garage" }));
+  await withPanel(state, { size: PHONE, lang: "da" }, async ({ page, tap, read, calls, waitForCall }) => {
+    await page.evaluate(() => window.harness.panel._setTab("settings"));
+    await tap('[data-act="tile"][data-tile="places"]');
+    await page.waitForFunction(() => window.harness.panel.shadowRoot.querySelector('[data-act="pause-current"]'));
+    const ids = await page.evaluate(() => [...window.harness.panel.shadowRoot.querySelectorAll('[data-act="pause-current"]')].map((b) => b.dataset.id));
+    assert.deepEqual(ids, ["garage"], "only the Easee charger with a current");
+    assert.equal(await read('[data-act="pause-current"][data-id="garage"]', "aria-checked"), "false", "off by default");
+    assert.equal(await read('[data-act="pause-current"][data-id="garage"]', "aria-label"), "Pause med strømgrænse · Garage");
+    // The explanation is behind the "?".
+    assert.equal(await read(".help-pop"), null);
+    await tap('[data-act="help"][data-help="pause-current-garage"]');
+    assert.match(await read(".help-pop"), /0 A/);
+    await tap('[data-act="pause-current"][data-id="garage"]');
+    await waitForCall("settings");
+    assert.deepEqual((await calls("settings")).at(-1).settings, { pause_by_current: ["garage"] });
+    assert.equal(await read('[data-act="pause-current"][data-id="garage"]', "aria-checked"), "true");
+  });
+  // No Easee charger with a current: nothing to choose.
+  await withPanel("two-chargers", { size: PHONE }, async ({ page, tap }) => {
+    await page.evaluate(() => window.harness.panel._setTab("settings"));
+    await tap('[data-act="tile"][data-tile="places"]');
+    await page.waitForFunction(() => window.harness.panel.shadowRoot.querySelector('[data-act="place-set"]'));
+    assert.equal(await page.evaluate(() => window.harness.panel.shadowRoot.querySelectorAll('[data-act="pause-current"]').length), 0);
+  });
+});
+
 test("Få hjælp from the profile menu: a line, the package with its code, what is sent, and GitHub (2.5.0b78)", async () => {
   await withPanel("two-cars", { size: PHONE }, async ({ page, tap, read, calls, waitForCall }) => {
     await page.evaluate(() => window.harness.panel._xSetOpen("help"));

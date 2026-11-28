@@ -1208,6 +1208,60 @@ class SupplyControl:
             return True
         return await self._async_set(knob, value, now, "set", vehicle.name, WHO_CAR)
 
+    # ------------------------------------------------------------------
+    # A pause by an Easee charger's current (2.5.0b109, GitHub #43): 0 A instead of its switch
+
+    def easee(self, entity: str) -> bool:
+        """``entity`` belongs to an Easee charger: its current is set through Easee's own action."""
+        return self._easee_device(entity) is not None
+
+    async def async_hold(self, entity: str, now: datetime, name: str | None) -> bool:
+        """Hold the charger at 0 A, and renew that before Easee's time limit lets it go (as the supply's own)."""
+        last = self._sent.get(entity)
+        if last is not None and last[0] < 0.5 and elapsed(now, last[1]) < EASEE_RENEW:
+            return True
+        return await self._async_set(entity, 0.0, now, "pause", name, None)
+
+    def resume_amps(self, vehicle: Vehicle, entity: str, before: float | None, now: datetime) -> float | None:
+        """What a car paused by its charger's current starts at again; None when its current is set already.
+
+        The supply sets the car's share before a start (with the guard): that is kept, not overwritten. Else what
+        the charger had before the pause (its full current when that is not known), never above what the supply
+        would give the car now: its share in the joint plan, and the room there is.
+        """
+        value = self.setting(entity, now)
+        if value is not None and value >= MIN_AMPS - 0.5:
+            return None
+        low, high = self.bounds(entity)
+        full = max(low, min(high, float(round(self.full_amps(vehicle, entity)))))
+        target = max(low, min(high, before)) if before is not None and before >= low - 0.5 else full
+        if self.active:
+            planned = self.plan_amps(vehicle, now)
+            if planned:
+                target = min(target, max(low, float(round(planned))))
+            room = self.room_to_start(vehicle, now) if self.guard else None
+            if room is not None:
+                target = min(target, max(low, float(int(room))))
+        return target
+
+    async def async_resume(self, vehicle: Vehicle, entity: str, before: float | None, now: datetime) -> bool:
+        """The car's current back after a pause by it (see ``resume_amps``)."""
+        amps = self.resume_amps(vehicle, entity, before, now)
+        if amps is None:
+            return True
+        return await self._async_set(entity, amps, now, "resume", vehicle.name, WHO_CAR)
+
+    async def async_release(self, charger: Charger, entity: str, before: float | None, now: datetime) -> bool:
+        """A charger held at 0 A that no car of the household is paused at any more (unplugged, let go of, the
+        option turned off): back to what it had before, or its full current."""
+        value = self.setting(entity, now)
+        if value is not None and value >= MIN_AMPS - 0.5:
+            return True
+        low, high = self.bounds(entity)
+        full = max(low, min(high, float(round(amps_for(charger.power, self.phases)))))
+        amps = max(low, min(high, before)) if before is not None and before >= low - 0.5 else full
+        return await self._async_set(entity, amps, now, "release", charger.name, None)
+
     def plan_amps(self, vehicle: Vehicle, now: datetime) -> float | None:
         """The car's share in the joint plan now (None without a plan or a share)."""
         return self.plan.amps_at(vehicle.vehicle_id, now) if self.plan is not None else None

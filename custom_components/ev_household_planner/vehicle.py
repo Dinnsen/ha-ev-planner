@@ -425,7 +425,8 @@ class Vehicle:
     retry_after: datetime | None = None
     # When EV Planner last paused the car: it rests a little before it is started again.
     paused_at: datetime | None = None
-    # What paused it ("car" or "charger"): the one that stopped it is the one that starts it.
+    # What paused it ("car" or "charger", or "current": its Easee charger at 0 A, 2.5.0b109): the one that
+    # stopped it is the one that starts it.
     paused_by: str | None = None
     # When it was paused in the last minutes (a charger takes only so many pauses in a row).
     pause_log: list[datetime] = field(default_factory=list)
@@ -1236,7 +1237,7 @@ class Vehicle:
         last_sent = data.get("last_sent")
         self.last_sent = last_sent if last_sent in (CONTROL_CHARGE, "pause") else None
         paused_by = data.get("paused_by")
-        self.paused_by = paused_by if paused_by in ("car", "charger") else None
+        self.paused_by = paused_by if paused_by in ("car", "charger", "current") else None
         at_charger = data.get("at_charger")
         if self.finds_charger and isinstance(at_charger, str):
             # Checked against the chargers there are when the household starts.

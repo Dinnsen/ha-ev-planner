@@ -2,6 +2,11 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
+## [2.5.0b109] - 2026-11-28
+
+### Added
+- **Easee: pause by current limit** (GitHub #43): an option per Easee charger with a charging current, under *Settings → Places*, off by default. When on, a pause in the plan sets the charger's dynamic current to 0 A and leaves its switch on; a start gives back the current it had, or what the supply's guard gives the car (never more). For cars that do not start again after a pause by the switch, such as Škoda cars on Easee. A car that goes on saying it charges at 0 A counts as paused. The 0 A is renewed before Easee's 30-minute limit runs out, and the charger gets its current back when the car is unplugged or the option is turned off. Off, everything is as before.
+
 ## [2.5.0b108] - 2026-11-28
 
 ### Added

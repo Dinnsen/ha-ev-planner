@@ -356,6 +356,8 @@ SETTINGS_SCHEMA = vol.Schema(
         vol.Optional("messages_from"): _hhmm,
         vol.Optional("messages_to"): _hhmm,
         vol.Optional("messages_fewer"): vol.All(cv.ensure_list, [vol.In(["evening", "morning"])]),
+        # The Easee chargers that pause a car by their current, not their switch (2.5.0b109).
+        vol.Optional("pause_by_current"): vol.All(cv.ensure_list, [cv.string]),
         vol.Optional("places"): {
             cv.string: vol.Schema(
                 {
@@ -684,6 +686,8 @@ def panel_state(hass: HomeAssistant, household: Household) -> dict[str, Any]:
                 "has_plug_sensor": charger.connected_entity is not None,
                 "has_switch": charger.switch_entity is not None,
                 "has_meter": charger.energy_entity is not None,
+                # An Easee charger whose current EV Planner sets: it can pause a car by it (2.5.0b109).
+                "easee_current": household.pause_current_entity(charger) is not None,
                 "image": household.image_url(charger.charger_id),
                 "image_original": household.original_image_url(charger.charger_id),
                 **panel_info(charger.config),

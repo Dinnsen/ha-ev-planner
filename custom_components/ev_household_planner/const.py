@@ -103,6 +103,10 @@ CONTROL_CAR: Final = "car"
 CONTROL_CHARGER: Final = "charger"
 CONTROL_NONE: Final = "none"
 CONTROL_SOURCES: Final = [CONTROL_CAR, CONTROL_CHARGER, CONTROL_NONE]
+# The chargers (their ids) that pause a car by their current (0 A) instead of their switch: an Easee charger's
+# option, off by default (2.5.0b109, GitHub #43). A car paused so is ``paused_by`` this.
+SET_PAUSE_BY_CURRENT: Final = "pause_by_current"
+PAUSED_BY_CURRENT: Final = "current"
 
 DEFAULT_BATTERY_CAPACITY: Final = 75.0
 DEFAULT_CHARGE_POWER: Final = 11.0
