@@ -334,7 +334,7 @@ def mode_default_of(stored: Any) -> str:
     settings = stored.get("settings")
     vehicles = stored.get("vehicles")
     beta = (
-        bool(set(stored) - STORED_23)
+        bool(set(stored) - STORED_23 - {"mode_default"})
         or (isinstance(settings, dict) and bool(set(settings) - SETTINGS_23))
         or (
             isinstance(vehicles, dict)
