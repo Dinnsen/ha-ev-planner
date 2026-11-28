@@ -100,6 +100,11 @@ class WeekCar:
     held: Sequence[float] = ()  # a period under way: what it charges on in the hours from now (kWh each)
     # 2.5.0b101 (PLANREGLER.md, rule 2). Left out, the plan is as before.
     plugged: bool | None = None  # False: known not to be plugged in, so it cannot charge in the hour that is now
+    # 2.5.0b105 (PLANREGLER.md, rules 1, 4, 11 and 16). Left out, the plan is as before.
+    # What the car must have at each departure, by hour (kWh; 0: none). Given, a requirement is its departure's, not
+    # its day's, and every ready-by and trip hour is a departure of its own, even a second one in a day.
+    required_at: Sequence[float] | None = None
+    off_days: Sequence[bool] | None = None  # the days set to "Ingen afgang": only the minimum is asked of them
 
 
 @dataclass
@@ -129,17 +134,20 @@ def leaving(car: WeekCar, hours: Sequence[Hour], day_of: Sequence[int]) -> list[
     seen: set[int] = set()
     for hour in range(1, count):
         day = day_of[hour]
-        if day in seen or day >= len(car.hard):
+        # A ready-by time and a trip are always departures (2.5.0b105, rules 1 and 4): a second one in a day takes
+        # nothing more of the day's driving, which is taken at its first departure.
+        own = car.required_at is not None and car.ready is not None and car.ready[hour]
+        if (day in seen and not own) or day >= len(car.hard):
             continue
         # Known departures only, where they are given (rule 10): an hour it is only sometimes out in is none.
-        leaves = (
+        leaves = own or (
             (car.gone[hour] and not car.gone[hour - 1])
             if car.gone is not None
             else (car.home[hour - 1] and not car.home[hour])
         )
         if leaves:
+            out.append((hour, day, 0.0 if day in seen else car.hard[day]))
             seen.add(day)
-            out.append((hour, day, car.hard[day]))
     days = sorted(set(day_of))
     for day in days:
         if day in seen or day == 0 or day >= len(car.hard):
@@ -192,13 +200,17 @@ class _Plan:
         # Between departures a day takes what it typically does; only the day ahead is counted as a hard one.
         self.used = {car.vehicle_id: [0.0] * self.count for car in cars}
         for car in cars:
+            counted: set[int] = set()
             for hour, day, _need in self.leaves[car.vehicle_id]:
+                if day in counted:
+                    continue  # a second departure that day (2.5.0b105): the day's driving is taken once
+                counted.add(day)
                 self.used[car.vehicle_id][hour] += car.typical[day] if day < len(car.typical) else 0.0
 
     def _tops(self, car: WeekCar) -> list[float]:
         top = min(car.capacity, car.top) if car.top is not None else car.capacity
         out = [top] * self.count
-        if car.ready is None or car.required is None:
+        if car.ready is None or (car.required is None and car.required_at is None):
             return out
         departures = sorted(hour for hour, _day, _need in self.leaves[car.vehicle_id])
         nxt = 0
@@ -209,10 +221,15 @@ class _Plan:
                 break
             leave = departures[nxt]
             day = self.day_of[leave]
-            if car.ready[leave] and 0 <= day < len(car.required) and car.required[day] > EPSILON:
+            if car.required_at is not None:
+                # The departure's own requirement (2.5.0b105): a trip's 90 % is the ceiling before the trip only.
+                need = car.required_at[leave] if car.ready[leave] and leave < len(car.required_at) else 0.0
+            else:
+                need = car.required[day] if car.required is not None and 0 <= day < len(car.required) else 0.0
+            if car.ready[leave] and need > EPSILON:
                 # A trip's own target goes over the car's limit (EV Planner raises the limit for it).
                 lifted = car.lift is not None and car.lift[leave]
-                out[hour] = min(car.capacity, car.required[day]) if lifted else min(top, car.required[day])
+                out[hour] = min(car.capacity, need) if lifted else min(top, need)
         return out
 
     def level(self, car: WeekCar) -> list[float]:
@@ -425,9 +442,14 @@ def _wanted(plan: _Plan, car: WeekCar, hour: int, day: int, need: float) -> tupl
     if car.ready is not None and not car.ready[hour]:
         # A Fast target holds at the day's ready-by time; another departure that day is not held to it.
         required = 0.0
+    if car.required_at is not None:
+        # The departure's own requirement, not its day's (2.5.0b105, rules 4 and 11).
+        required = car.required_at[hour] if 0 <= hour < len(car.required_at) else 0.0
     must = max(car.minimum, required)
-    if not car.ripe:
-        # Its days are not known yet: only what the household has set is a requirement (rule 12).
+    off = car.off_days is not None and 0 <= day < len(car.off_days) and car.off_days[day]
+    if not car.ripe or (off and not (car.gone is not None and car.gone[hour])):
+        # Its days are not known yet: only what the household has set is a requirement (rule 12). A day without a
+        # departure ("Ingen afgang") asks only the minimum, not the reserve (rule 16; 2.5.0b105).
         wanted = must
     else:
         if day == 0 and car.ready is not None and not car.ready[hour] and len(car.typical) > 0:

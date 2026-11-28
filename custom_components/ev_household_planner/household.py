@@ -1692,7 +1692,16 @@ class Household(DataUpdateCoordinator[None]):
             # Only the sun: no plan from the grid.
             vehicle.plan, vehicle.plan_error, vehicle.planned_at = None, "solar_only", now
             return
-        sun = self.solar_of(vehicle).expected_soc(vehicle, now, aim)
+        # The week plan steers, and knows this stay's departure: a trip set a moment ago is planned by the car's own
+        # planner until the week plan is made again with it (it is, within the minute; PLANREGLER.md, rule 6).
+        steered = (
+            vehicle.week_target is not None
+            and self.insight.steers(vehicle)
+            and (not vehicle.own_target or vehicle.deadline == vehicle.week_deadline)
+        )
+        # Steered, the week plan is the one plan, and it counts on no sun: the expected sun neither trims its target
+        # nor holds its periods back (PLANREGLER.md, rule 1; 2.5.0b105).
+        sun = 0.0 if steered else self.solar_of(vehicle).expected_soc(vehicle, now, aim)
         if sun > 0 and soc + sun >= vehicle.target:
             # The forecast promises enough sun before the ready-by time; the plan waits for it.
             vehicle.plan, vehicle.plan_error, vehicle.planned_at = None, "solar_expected", now
@@ -1734,13 +1743,6 @@ class Household(DataUpdateCoordinator[None]):
                     rules, ceiling=cap if rules.ceiling is None else min(rules.ceiling, cap), ceiling_above=None
                 )
 
-        # The week plan steers, and knows this stay's departure: a trip set a moment ago is planned by the car's own
-        # planner until the week plan is made again with it (it is, within the minute; PLANREGLER.md, rule 6).
-        steered = (
-            vehicle.week_target is not None
-            and self.insight.steers(vehicle)
-            and (not vehicle.own_target or vehicle.deadline == vehicle.week_deadline)
-        )
         if steered:
             # The week plan kept the price ceiling already, and goes over it for the minimum and a Fast day: its
             # hours are not cut again by the car's own planner (PLANREGLER.md, rule 1; 2.5.0b86).
@@ -3724,6 +3726,16 @@ class Household(DataUpdateCoordinator[None]):
             return
         trip = vehicle.trip
         wanted = to_float(trip.get("target")) if trip is not None else None
+        if (
+            wanted is None
+            and vehicle.calendar_target is not None
+            and vehicle.calendar_event is not None
+            and vehicle.deadline == vehicle.calendar_event
+            and self.insight.steers(vehicle)
+        ):
+            # A calendar's trip is a trip in the week plan, planned over the car's limit: the limit is raised for it
+            # too (PLANREGLER.md, rule 11; 2.5.0b105). Put back when it is over, as for a trip.
+            wanted = vehicle.calendar_target
         before = to_float(vehicle.settings.get(SET_TRIP_LIMIT_FROM))
         limit = vehicle.target_from_car
         try:

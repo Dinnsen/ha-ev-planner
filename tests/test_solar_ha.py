@@ -223,6 +223,13 @@ async def test_a_sunny_forecast_lets_the_plan_wait_for_the_sun(
     assert household.solar.forecast_today(now) is not None
     # Without the forecast option it is all plan again.
     assert household.solar.expected_kwh(tesla, now, None) == 0
+    # Steered by the week plan, the sun neither trims its target nor holds its periods back (rule 1; 2.5.0b105).
+    start = dt_util.as_local(now).replace(minute=0, second=0, microsecond=0) + timedelta(hours=1)
+    household.insight.week = {"cars": {TESLA: {"parts": [[start.isoformat(), 5.0]], "soc": 70.0, "target": 80.0}}}
+    tesla.week_target, tesla.week_deadline = 80.0, tesla.deadline
+    with patch.object(household.insight, "steers", return_value=True):
+        household.plan_one(tesla, now, [])
+    assert tesla.plan_error != "solar_expected"
 
 
 async def test_without_a_grid_sensor_the_sun_is_off(

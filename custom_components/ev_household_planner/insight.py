@@ -336,6 +336,8 @@ class Insight:
             "ledger": {},
             "done": {"cars": {}},
             "live": {},
+            # What each car's stay charged on when the week plan was last made, for rule 15 over a restart (2.5.0b105).
+            "running": {},
         }
 
     @property
@@ -944,7 +946,12 @@ class Insight:
 
     async def _async_hold(self, now: datetime) -> None:
         """The week plan, and its part for each car's stay handed on as a target and a time to be done by."""
-        self._before = before = self.week
+        before = self.week
+        if not before and self.household.settings.get(SET_INSIGHT_USE):
+            # Started again in the middle of a charge: the plan the cars charged on, so the period under way runs to
+            # its planned end (PLANREGLER.md, rule 15; 2.5.0b105).
+            before = self._restored(now)
+        self._before = before
         try:
             self.week = self.make_week(now)
             # The car whose own choice this was: its period under way is kept too, when the stay it is for still
@@ -958,6 +965,7 @@ class Insight:
             self.week = {}
         self._before = {}
         use = bool(self.household.settings.get(SET_INSIGHT_USE)) and bool(self.week)
+        self._keep_running(now, use)
         changed = False
         for vehicle in self.household.vehicles.values():
             car = ((self.week.get("cars") or {}) if use else {}).get(vehicle.vehicle_id) or {}
@@ -975,6 +983,27 @@ class Insight:
                 )
         if changed:
             await self.household.async_recalculate()
+
+    def _keep_running(self, now: datetime, use: bool) -> None:
+        """Each car's stay as the week plan laid it out, kept with the log for a restart (rule 15; 2.5.0b105)."""
+        cars = {
+            vid: {"soc": car.get("soc"), "parts": car.get("parts"), "laid": car.get("laid")}
+            for vid, car in ((self.week.get("cars") or {}) if use else {}).items()
+            if car.get("parts")
+        }
+        running = {"at": now.isoformat(), "cars": cars} if cars else {}
+        if running or self.data.get("running"):
+            self.data["running"] = running
+            self._changed()
+
+    def _restored(self, now: datetime) -> dict[str, Any]:
+        """The kept stays, as the plan the cars charge on; none when they are older than six hours (rule 15)."""
+        running = self.data.get("running") or {}
+        made = dt_util.parse_datetime(str(running.get("at"))) if running.get("at") else None
+        cars = running.get("cars")
+        if made is None or not isinstance(cars, dict) or not timedelta(0) <= now - made <= timedelta(hours=6):
+            return {}
+        return {"cars": {vid: car for vid, car in cars.items() if isinstance(car, dict)}}
 
     def _due(self, now: datetime) -> bool:
         """The hour has turned: is there a reason for a new week plan (PLANREGLER.md, rule 6; 2.5.0b98)?
@@ -1139,7 +1168,9 @@ class Insight:
                 out[index], left[index] = True, False
         # The household's own ready-by times are departures it knows of: the car is gone in that hour.
         usual_out = bool(left and left[0])
-        own = set(self._ready_hours(vehicle, hours))
+        # Steered, a time at 07.30 leaves in the hour after: home in its own hour (2.5.0b105, rule 9).
+        steer = bool(self.household.settings.get(SET_INSIGHT_USE))
+        own = set(self._ready_hours(vehicle, hours, now) if steer else self._ready_hours(vehicle, hours))
         for index in own:
             out[index] = False
             left[index] = True
@@ -1149,11 +1180,11 @@ class Insight:
                 gone[0] = False
         if out:
             out[0] = bool(vehicle.home if vehicle.home_entity is not None else True)
-            if not out[0] and gone is not None and self.household.settings.get(SET_INSIGHT_USE):
+            if not out[0] and gone is not None and steer:
                 # Out now: it has left, and does not leave again "in the next hour" (2.5.0b104).
                 gone[0] = True
             if out[0] and gone is not None:
-                if usual_out and 0 not in own and self.household.settings.get(SET_INSIGHT_USE):
+                if usual_out and 0 not in own and steer:
                     # Home in hours it is usually out in: it has not left as usual, and it is not said to leave
                     # "in the next hour", hour after hour (rule 10; 2.5.0b101). 27/11 the Tesla stood at home with
                     # a departure at 10, 11, 12, 13 and 14, and took the charger each hour. Its own times and
@@ -1199,13 +1230,18 @@ class Insight:
         return [max(0.0, need[0] - (number(live.get("used")) or 0.0)), *need[1:]]
 
     @staticmethod
-    def _ready_hours(vehicle: Vehicle, hours: Sequence[Hour]) -> list[int]:
+    def _ready_hours(vehicle: Vehicle, hours: Sequence[Hour], now: datetime | None = None) -> list[int]:
         """The hours of the week the car is to be ready by (its ready-by time and the week's own times)."""
-        return list(Insight._ready_times(vehicle, hours))
+        return list(Insight._ready_times(vehicle, hours, now))
 
     @staticmethod
-    def _ready_times(vehicle: Vehicle, hours: Sequence[Hour]) -> dict[int, datetime]:
-        """The same, with the time itself: "07.30" is the departure, not the hour it falls in (2.5.0b84)."""
+    def _ready_times(vehicle: Vehicle, hours: Sequence[Hour], now: datetime | None = None) -> dict[int, datetime]:
+        """The same, with the time itself: "07.30" is the departure, not the hour it falls in (2.5.0b84).
+
+        ``now`` (given when Insight steers; 2.5.0b105, rules 9 and 16): a time still ahead in the hour that is now
+        counts, a time at 07.30 leaves in the hour after (the car is home until then, its last hour cut at 07.30
+        less the buffer), and a date's own choice is that date's only: a week ahead is the weekday's plain one.
+        """
         settings = vehicle.settings
         if not settings.get(SET_USE_READY_BY, True):
             return {}
@@ -1213,24 +1249,40 @@ class Insight:
         days = getattr(vehicle, "week_days", None)
         raw = days(hours[0].start if hours else None)[0] if days else settings.get(SET_SCHEDULE)
         schedule: Mapping[str, Any] = raw if isinstance(raw, Mapping) else {}
+        plain: Mapping[str, Any] = schedule
+        if now is not None and days:
+            weekly = days(hours[0].start if hours else None, dated=False)[0]
+            plain = weekly if isinstance(weekly, Mapping) else {}
         out: dict[int, datetime] = {}
+
+        def put(index: int, moment: datetime) -> None:
+            if now is None:
+                out[index] = moment
+                return
+            if moment <= now:
+                return  # gone by
+            leave = index if moment == hours[index].start else index + 1
+            if leave < len(hours):
+                out[leave] = moment
+
         for index, hour in enumerate(hours):
-            if index == 0 or hour.start.hour == hours[index - 1].start.hour:
+            if (index == 0 and now is None) or (index > 0 and hour.start.hour == hours[index - 1].start.hour):
                 continue
-            entry = schedule.get(WEEKDAYS[hour.start.weekday()], SCHEDULE_DEFAULT)
+            ahead = (hour.start.date() - hours[0].start.date()).days
+            entry = (schedule if ahead < 7 else plain).get(WEEKDAYS[hour.start.weekday()], SCHEDULE_DEFAULT)
             if entry == SCHEDULE_NONE:
                 continue
             moment = default if entry == SCHEDULE_DEFAULT else parse_hhmm(entry)
             if moment is not None and moment.hour == hour.start.hour:
-                out[index] = hour.start.replace(minute=moment.minute)
+                put(index, hour.start.replace(minute=moment.minute))
         # A trip (a preset) and a calendar's trip are departures in the week plan too (2.5.0b92, rule 1): it is the
         # one plan, for them as for the days.
         for leave, _target in Insight._trips(vehicle):
             found = next(
                 (i for i, hour in enumerate(hours) if hour.start <= leave < hour.start + timedelta(hours=1)), None
             )
-            if found is not None and found > 0:
-                out[found] = leave
+            if found is not None and (found > 0 or now is not None):
+                put(found, leave)
         return out
 
     @staticmethod
@@ -1311,18 +1363,28 @@ class Insight:
         off = self._off(vehicle, today, span + 1)
         hard = [0.0 if today + timedelta(days=day) in off else kwh for day, kwh in enumerate(hard)]
         typical = [0.0 if today + timedelta(days=day) in off else kwh for day, kwh in enumerate(typical)]
+        steer = bool(self.household.settings.get(SET_INSIGHT_USE))
         _schedule, targets, fixed = vehicle.week_days(now)
+        # Steered, a date's own choice is that date's only: a week ahead the weekday's own (rule 16; 2.5.0b105).
+        weekly = vehicle.week_days(now, dated=False) if steer else (_schedule, targets, fixed)
+
+        def chosen(ahead: int) -> tuple[Mapping[str, Any], Collection[str]]:
+            return (targets, fixed) if ahead < 7 else (weekly[1], weekly[2])
+
         plain = number(settings.get(SET_TARGET_SOC)) or 80.0
         # A Fast day's own target is a requirement on the day it leaves (PLANREGLER.md, rule 4; 2.5.0b82).
         required = [
-            min(100.0, number(targets.get(day_name)) or 0.0) / 100 * capacity if day_name in fixed else 0.0
-            for day_name in (WEEKDAYS[(today + timedelta(days=day)).weekday()] for day in range(span))
+            min(100.0, number(chosen(day)[0].get(name)) or 0.0) / 100 * capacity if name in chosen(day)[1] else 0.0
+            for day, name in ((day, WEEKDAYS[(today + timedelta(days=day)).weekday()]) for day in range(span))
         ]
         if vehicle.target_entity and vehicle.target_from_car is not None and vehicle.own_step is None:
             # The car's own limit is the target.
             plain = vehicle.target_from_car
         preferred = [
-            min(100.0, number(targets.get(WEEKDAYS[hour.start.weekday()])) or plain) / 100 * capacity for hour in hours
+            min(100.0, number(chosen(day_of[index] if steer else 0)[0].get(WEEKDAYS[hour.start.weekday()])) or plain)
+            / 100
+            * capacity
+            for index, hour in enumerate(hours)
         ]
         low = None
         if settings.get(SET_LOW_PRICE_ENABLED):
@@ -1345,16 +1407,40 @@ class Insight:
         power = max(0.5, self.household.vehicle_power(vehicle))
         gone: list[bool] = []
         home = self._home(vehicle, hours, now, style["level"], gone, off)
-        ready_at = self._ready_times(vehicle, hours)
+        ready_at = self._ready_times(vehicle, hours, now if steer else None)
         # A trip's and a calendar's own target: a requirement and the ceiling at its departure, over the car's limit.
         lift = [False] * len(hours)
+        trips: dict[int, float | None] = {}
         for moment, wanted in self._trips(vehicle):
             index = next((i for i, at in ready_at.items() if at == moment), None)
             if index is None:
                 continue
             lift[index] = True
+            trips[index] = wanted
             if wanted is not None and 0 <= day_of[index] < len(required):
                 required[day_of[index]] = max(required[day_of[index]], min(100.0, wanted) / 100 * capacity)
+        required_at = off_days = None
+        if steer:
+            # A requirement is its departure's, not its day's (rules 4 and 11; 2.5.0b105): a trip at 18 with 90 % is
+            # not asked of the morning's 07.30, and a Fast time after a learned departure that day keeps its target.
+            required_at = [0.0] * len(hours)
+            for index, moment in ready_at.items():
+                name = WEEKDAYS[moment.weekday()]
+                day_targets, day_fixed = chosen((moment.date() - today).days)
+                if index in trips:
+                    wanted = trips[index]
+                    required_at[index] = min(100.0, wanted) / 100 * capacity if wanted is not None else 0.0
+                elif name in day_fixed:
+                    required_at[index] = min(100.0, number(day_targets.get(name)) or 0.0) / 100 * capacity
+            # The level an hour is filled to is that of the departure its stay ends with: a Fast day's target only
+            # until its ready-by time (rule 11; 2.5.0b105). Saturday Fast 100 % topped the car up for Sunday.
+            nxt: int | None = None
+            for index in range(len(hours) - 1, -1, -1):
+                preferred[index] = self._preferred(hours, ready_at, trips, chosen, today, nxt, index, plain) * capacity
+                if index > 0 and (index in ready_at or (gone[index] and not gone[index - 1])):
+                    nxt = index
+            # "Ingen afgang": the day asks only the minimum, not the reserve (rule 16; 2.5.0b105).
+            off_days = [today + timedelta(days=day) in off for day in range(span)]
         urgent = vehicle.rules().low_soc_level
         margin = number(settings.get("low_soc_margin")) or 0.0
         if urgent is not None and margin > 0 and soc < urgent and self.household.settings.get(SET_INSIGHT_USE):
@@ -1389,7 +1475,7 @@ class Insight:
             ready=[index in ready_at for index in range(len(hours))],
             top=top,
             rate=self._rate(vehicle, power, capacity),
-            part=self._part(hours, gone, ready_at, vehicle.learned.margin),
+            part=self._part(hours, gone, ready_at, vehicle.learned.margin, now if steer else None),
             ripe=ripe,
             lift=lift,
             urgent=None if urgent is None else min(100.0, urgent) / 100 * capacity,
@@ -1400,7 +1486,35 @@ class Insight:
                 if self.household.settings.get(SET_INSIGHT_USE) and isinstance(vehicle.connected, bool)
                 else None
             ),
+            required_at=required_at,
+            off_days=off_days,
         )
+
+    @staticmethod
+    def _preferred(
+        hours: Sequence[Hour],
+        ready_at: Mapping[int, datetime],
+        trips: Mapping[int, float | None],
+        chosen: Callable[[int], tuple[Mapping[str, Any], Collection[str]]],
+        today: date,
+        leave: int | None,
+        index: int,
+        plain: float,
+    ) -> float:
+        """The level (0-1) hour ``index`` is filled to when the stay it is in ends by leaving in ``leave``.
+
+        At a ready-by time, that day's target (a Fast one too); at any other departure the day's target unless it is
+        Fast, as a Fast target holds only at its ready-by time (rule 11; 2.5.0b105). No departure ahead: as the hour's
+        own day.
+        """
+        at = hours[index].start if leave is None else ready_at.get(leave, hours[leave].start)
+        targets, fixed = chosen((at.date() - today).days)
+        name = WEEKDAYS[at.weekday()]
+        own = leave is not None and leave in ready_at and leave not in trips
+        value = number(targets.get(name))
+        if value is None or (name in fixed and not own):
+            value = plain
+        return min(100.0, value) / 100
 
     @staticmethod
     def _rate(vehicle: Vehicle, power: float, capacity: float) -> Callable[[float], float]:
@@ -1417,8 +1531,18 @@ class Insight:
         return rate
 
     @staticmethod
-    def _part(hours: Sequence[Hour], gone: Sequence[bool], ready: Mapping[int, datetime], margin: float) -> list[float]:
-        """The share of each hour the car may charge in: done the learned buffer before each departure (rule 11)."""
+    def _part(
+        hours: Sequence[Hour],
+        gone: Sequence[bool],
+        ready: Mapping[int, datetime],
+        margin: float,
+        now: datetime | None = None,
+    ) -> list[float]:
+        """The share of each hour the car may charge in: done the learned buffer before each departure (rule 11).
+
+        ``now`` (given when Insight steers; 2.5.0b105): the hour that is now is counted from now, so a time at 07.30
+        with a plan made at 07.10 leaves it 07.10 to 07.30 less the buffer.
+        """
         out = [1.0] * len(hours)
         for index in range(1, len(hours)):
             if not gone[index] or gone[index - 1]:
@@ -1429,7 +1553,10 @@ class Insight:
                 start = hours[k].start
                 if start + timedelta(hours=1) <= end:
                     break
-                out[k] = min(out[k], max(0.0, min(1.0, (end - start).total_seconds() / 3600)))
+                begin = max(start, now) if now is not None and k == 0 else start
+                length = (start + timedelta(hours=1) - begin).total_seconds()
+                share = (end - begin).total_seconds() / length if length > 0 else 0.0
+                out[k] = min(out[k], max(0.0, min(1.0, share)))
         return out
 
     def style_index(self) -> int:
@@ -1517,7 +1644,8 @@ class Insight:
                     )
                     finish = leave if leave is not None else (charged[-1] + 1 if charged else None)
                     # The departure's own time (07.30), not the hour it falls in, where the household has set one.
-                    ready = self._ready_times(vehicle, hours)
+                    steer = bool(self.household.settings.get(SET_INSIGHT_USE))
+                    ready = self._ready_times(vehicle, hours, now if steer else None)
                     brief.update(
                         {
                             "name": vehicle.name,

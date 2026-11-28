@@ -2,6 +2,20 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
+## [2.5.0b105] - 2026-11-28
+
+Only when Insight steers.
+
+### Fixed
+- A ready-by time later in the hour that is now (07.30 with a plan made at 07.10) is kept, and a time at half past leaves the half hour before it for charging.
+- A trip or a calendar event later the same day is a departure with its own target: its target is no longer asked of the morning, and a Fast time after another departure that day keeps its target.
+- A Fast day's target holds only until its ready-by time: the car is no longer topped up to it for the next day.
+- A one-off choice for a date no longer applies to the same weekday a week later.
+- A day set to "No departure" asks only the car's minimum, not the reserve on top.
+- A calendar event's target above the car's own limit raises the limit, as a trip's does.
+- Expected sun no longer trims or holds back the week plan's charge.
+- After a restart in the middle of a charge, the period under way still runs to its planned end.
+
 ## [2.5.0b104] - 2026-11-27
 
 Only when Insight steers.

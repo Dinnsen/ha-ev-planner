@@ -731,11 +731,14 @@ class Vehicle:
             return self.soc
         return to_float(self.settings.get(SET_MANUAL_SOC))
 
-    def week_days(self, now: datetime | None = None) -> tuple[dict[str, Any], dict[str, Any], list[str]]:
+    def week_days(
+        self, now: datetime | None = None, *, dated: bool = True
+    ) -> tuple[dict[str, Any], dict[str, Any], list[str]]:
         """The week plan as it is for the coming seven days: the schedule, the days' targets and the Fast days.
 
         A date with a change of its own (``day_once``) takes its weekday's place: its time (or none), and
         its target, which is Fast. Within seven days a weekday is one date, so the other days are untouched.
+        ``dated`` False: the weekdays alone, for a day a week or more ahead (2.5.0b105, rule 16).
         """
         schedule = dict(self.settings.get(SET_SCHEDULE) or {})
         raw = self.settings.get(SET_DAY_TARGETS)
@@ -743,7 +746,7 @@ class Vehicle:
         fixed_raw = self.settings.get(SET_DAY_FIXED)
         fixed = [day for day in fixed_raw if day in WEEKDAYS] if isinstance(fixed_raw, list | tuple) else []
         once = self.settings.get(SET_DAY_ONCE)
-        if not isinstance(once, Mapping) or not once:
+        if not dated or not isinstance(once, Mapping) or not once:
             return schedule, targets, fixed
         now = dt_util.as_local(now) if now is not None else dt_util.now()
         for offset in range(7):

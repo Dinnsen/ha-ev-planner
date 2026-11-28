@@ -54,6 +54,8 @@ og skærmene var uenige. Alle kom af, at bilens plan blev regnet om fra ugeplane
 - Test: `tests/test_one_plan.py::test_no_start_for_less_than_one_percent_and_a_new_part_before_the_old_runs_out`
 - Test: `tests/test_insight.py::test_the_cable_decides_who_charges_now_and_every_screen_has_the_cars_own_periods`
 - Test: `tests_frontend/behaviour.test.mjs` – "a warning on Forside lies under the clock, not hidden behind it (2.5.0b86)"
+- Test: `tests/test_weekplan.py::test_a_trip_later_the_same_day_is_a_departure_with_its_own_target`
+- Test: `tests/test_solar_ha.py::test_a_sunny_forecast_lets_the_plan_wait_for_the_sun`
 
 ## Regel 2 – Bilen i laderen har laderen
 
@@ -173,6 +175,7 @@ eget tidspunkt (07.30) er klar-tiden, ikke timen den falder i.
 
 - Test: `tests/test_insight.py::test_todays_driving_is_counted_once`
 - Test: `tests/test_insight.py::test_a_cars_own_limits_for_the_week_plan`
+- Test: `tests/test_insight.py::test_a_time_in_the_hour_that_is_now_and_at_half_past_is_kept`
 
 ## Regel 10 – Kun kendte afgange
 
@@ -203,6 +206,8 @@ bånd, og med dens lærte buffer før hver afgang, som bilens egen planlægger g
 - Test: `tests/test_weekplan.py::test_the_cars_own_speed_and_buffer`
 - Test: `tests/test_weekplan.py::test_a_trip_later_today_takes_a_typical_day`
 - Test: `tests/test_insight.py::test_the_buffer_is_taken_off_the_hours_before_a_departure`
+- Test: `tests/test_insight.py::test_the_level_a_stay_is_filled_to_is_its_departures`
+- Test: `tests/test_car_side.py::test_a_calendar_trips_target_above_the_cars_limit_raises_it_when_insight_steers`
 
 ## Regel 12 – Før Insight kender bilens dage, er kun det sat krav
 
@@ -247,6 +252,8 @@ til en Afgang med Insights klokkeslæt og brugerens mål (brugerens valg A, 26/1
 
 - Test: `tests/test_insight.py::test_no_departure_is_a_weekday_or_a_date_and_a_date_of_its_own_goes_by_the_date`
 - Test: `tests/test_calibration.py::test_a_day_without_a_departure_that_the_car_stood_still_on_teaches_nothing`
+- Test: `tests/test_insight.py::test_a_dates_own_choice_is_that_dates_only`
+- Test: `tests/test_weekplan.py::test_a_day_without_a_departure_asks_only_the_minimum`
 
 ## Vagten
 

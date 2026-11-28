@@ -673,3 +673,68 @@ def test_lad_straks_charges_from_now_whatever_the_price() -> None:
     # Tuesday 20:00 costs 2.10 and is over its ceiling; it charges then all the same, from the first hour.
     assert result.charge[0] > 0 and result.soc_typical[0] >= 0.05 * 60 + result.charge[0] - 1e-6
     assert min(result.soc_typical[1:11]) >= 0.2 * 60 - 0.01
+
+
+def test_a_trip_later_the_same_day_is_a_departure_with_its_own_target() -> None:
+    """PLANREGLER.md, rules 1, 4 and 11 (2.5.0b105): a requirement is its departure's, not its day's.
+
+    Wednesday: ready by 07 and a trip at 18 with 90 %. Before, the trip was no departure (one a day), and its 90 % was
+    asked of the morning, whatever the price, held to the car's own 80 %; at 18 the car had what was left.
+    """
+    hours, day_of = week()
+    cap = 60.0
+    ready = [False] * len(hours)
+    ready[11] = ready[22] = True  # Wednesday 07 and 18
+    gone = [11 <= h < 16 or h == 22 for h in range(len(hours))]
+    lift = [h == 22 for h in range(len(hours))]
+    old = car(
+        "c",
+        hours,
+        lambda m: True,
+        soc=0.5,
+        top=0.8 * cap,
+        hard=[0.0, 10.0] + [0.0] * 6,
+        reserve=0.0,
+        gone=gone,
+        ready=ready,
+        required=[0.0, 0.9 * cap] + [0.0] * 6,
+        lift=lift,
+    )
+    old = replace(old, home=[not g for g in gone])
+    before = plan_week([old], hours, day_of)["c"]
+    assert 22 not in [hour for hour, _day, _need in before.leaves]
+    assert before.soc_typical[21] < 0.9 * cap - 1
+    at = [0.0] * len(hours)
+    at[22] = 0.9 * cap
+    new = replace(old, required_at=at)
+    leaves = leaving(new, hours, day_of)
+    assert (11, 1, 10.0) in leaves and (22, 1, 0.0) in leaves, "the trip is a departure, the day's driving once"
+    after = plan_week([new], hours, day_of)["c"]
+    assert after.soc_typical[21] >= 0.9 * cap - 0.05, "the trip's own target at the trip, over the car's limit"
+    assert after.soc_typical[10] <= 0.8 * cap + 0.05
+    # A Fast time after a learned departure the same day keeps its own target.
+    late = [False] * len(hours)
+    late[15] = True  # Wednesday 11, its ready-by time; learned out at 07
+    learned = [h == 11 or h == 15 for h in range(len(hours))]
+    fast = [0.0] * len(hours)
+    fast[15] = 0.7 * cap
+    kw = {"soc": 0.3, "gone": learned, "ready": late, "hard": [0.0, 5.0] + [0.0] * 6, "reserve": 0.0}
+    kw["minimum"] = 0.0
+    one_a_day = car("f", hours, lambda m: True, required=[0.0, 0.7 * cap] + [0.0] * 6, **kw)
+    assert plan_week([one_a_day], hours, day_of)["f"].soc_typical[14] < 0.7 * cap - 1
+    own = car("f", hours, lambda m: True, required_at=fast, **kw)
+    assert plan_week([own], hours, day_of)["f"].soc_typical[14] >= 0.7 * cap - 0.05
+
+
+def test_a_day_without_a_departure_asks_only_the_minimum() -> None:
+    """PLANREGLER.md, rule 16 (2.5.0b105): "Ingen afgang" holds the minimum, not the reserve on top."""
+    hours, day_of = week()
+    kw = {"soc": 0.1, "minimum": 0.15 * 60, "reserve": 0.3 * 60, "hard": [0.0] * 8, "typical": [0.0] * 8}
+    gone = [False] * len(hours)
+    plain = car("off", hours, lambda m: True, gone=gone, ready=list(gone), **kw)
+    before = plan_week([plain], hours, day_of)["off"]
+    leave = before.leaves[0][0]
+    assert before.soc_typical[leave - 1] >= 0.3 * 60 - 0.05
+    off = replace(plain, off_days=[True] * 8)
+    after = plan_week([off], hours, day_of)["off"]
+    assert abs(after.soc_typical[leave - 1] - 0.15 * 60) < 0.05

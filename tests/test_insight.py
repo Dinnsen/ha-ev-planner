@@ -28,6 +28,7 @@ from custom_components.ev_household_planner.insight import (
 )
 from custom_components.ev_household_planner.insight_model import STYLES
 from custom_components.ev_household_planner.planner import PriceSlot
+from custom_components.ev_household_planner.vehicle import Vehicle
 from custom_components.ev_household_planner.weekplan import Hour
 
 from .conftest import MERCEDES, PRICE_ENTITY, SOC, TESLA, NotifyCalls, set_tesla
@@ -1029,6 +1030,33 @@ async def test_the_week_plan_hour_by_hour_and_what_it_hands_on(
     assert insight._under_way(tesla, now, span) == ()
     tesla.charging = was
     insight._before = {}
+    # Rule 15 over a restart (2.5.0b105): each stay as laid out is kept with the log, and a plan made with none in
+    # memory takes it as the plan the cars charge on. Older than six hours, or without Insight steering, it is not.
+    stay = {"soc": 50.0, "parts": [[first.isoformat(), 6.0]], "laid": {"segments": []}}
+    insight.week = {"cars": {TESLA: {**stay, "target": 60.0}, MERCEDES: {"parts": []}}}
+    insight._keep_running(now, True)
+    assert insight.data["running"] == {"at": now.isoformat(), "cars": {TESLA: stay}}
+    seen: list[dict[str, Any]] = []
+    make = insight.make_week
+
+    def watched(moment: datetime) -> dict[str, Any]:
+        seen.append(insight._before)
+        return make(moment)
+
+    insight.week = {}
+    with patch.object(insight, "make_week", side_effect=watched):
+        await insight._async_hold(now)
+    assert seen[0] == {"cars": {TESLA: stay}}
+    insight.data["running"] = {"at": (now - timedelta(hours=7)).isoformat(), "cars": {TESLA: stay}}
+    assert insight._restored(now) == {}
+    insight.data["running"] = {"at": now.isoformat(), "cars": {TESLA: stay}}
+    planner.settings["insight_use"] = False
+    insight.week = {}
+    with patch.object(insight, "make_week", side_effect=watched):
+        await insight._async_hold(now)
+    assert seen[-1] == {} and insight.data["running"] == {}
+    planner.settings["insight_use"] = True
+    await insight._async_hold(now)
     # Before its trips are enough, a car's hours at home come from Home Assistant's history of its tracker.
     assert insight.home_hours(TESLA, now) is None
     begin = dt_util.start_of_local_day(now) - timedelta(days=10)
@@ -1123,6 +1151,7 @@ def test_a_car_that_is_out_is_not_home_before_it_is_usually_back() -> None:
             window=(20, 7),
             _ready_hours=Insight._ready_hours,
             _back=lambda v, at: back,
+            household=SimpleNamespace(settings={}),
         )
         return Insight._home(fake, car, hours, now, 0.5)  # type: ignore[arg-type]
 
@@ -1170,17 +1199,30 @@ def test_a_car_home_now_stays_until_it_is_known_to_leave() -> None:
     car = SimpleNamespace(
         vehicle_id="elroq", home=True, home_entity="device_tracker.elroq", settings={"ready_by": "06:30"}
     )
-    fake = SimpleNamespace(home_hours=lambda vid, at: None, window=(21, 7), _ready_hours=Insight._ready_hours)
+
+    def fake_of(use: bool, half: list[list[float]] | None = None) -> SimpleNamespace:
+        return SimpleNamespace(
+            home_hours=lambda vid, at: half,
+            window=(21, 7),
+            _ready_hours=Insight._ready_hours,
+            household=SimpleNamespace(settings={"insight_use": use}),
+        )
+
+    fake = fake_of(False)
     gone: list[bool] = []
     home = Insight._home(fake, car, hours, now, 0.9, gone)  # type: ignore[arg-type]
     # Not learned: the night's hours, but home now it stays home until its ready-by time at 06.30.
     assert all(home[:12]) and not home[12]
     assert gone.index(True) == 12, "the ready-by time is the first departure"
+    # Steered, 06.30 leaves in the hour after: home until then, its 06 hour cut at 06.30 by the buffer (2.5.0b105).
+    gone = []
+    home = Insight._home(fake_of(True), car, hours, now, 0.9, gone)  # type: ignore[arg-type]
+    assert all(home[:13]) and not home[13] and gone.index(True) == 13
     # Learned: an hour it is out in half the weeks is no departure; one it is out in 90 % of them is.
     half = [[1.0] * 24 for _ in range(7)]
     half[1][19] = 0.5
     half[1][22] = 0.05
-    learned = SimpleNamespace(home_hours=lambda vid, at: half, window=(21, 7), _ready_hours=Insight._ready_hours)
+    learned = fake_of(False, half)
     gone = []
     Insight._home(learned, car, hours, now, 0.9, gone)  # type: ignore[arg-type]
     assert not gone[1] and gone[4]
@@ -1200,7 +1242,7 @@ def test_a_car_home_when_it_is_usually_out_is_not_said_to_leave_in_the_next_hour
         return SimpleNamespace(
             home_hours=lambda vid, at: out,
             window=(21, 7),
-            _ready_hours=lambda vehicle, span: list(ready),
+            _ready_hours=lambda vehicle, span, now=None: list(ready),
             _back=lambda vehicle, at: None,
             household=SimpleNamespace(settings={"insight_use": use}),
         )
@@ -1235,6 +1277,66 @@ def test_the_buffer_is_taken_off_the_hours_before_a_departure() -> None:
     part = Insight._part(hours, gone, ready, 60)
     assert part[5] == pytest.approx(0.5) and part[4] == 1.0 and part[6] == 1.0
     assert Insight._part(hours, gone, ready, 0)[5] == 1.0
+
+
+def test_a_time_in_the_hour_that_is_now_and_at_half_past_is_kept() -> None:
+    """PLANREGLER.md, rule 9 (2.5.0b105): a plan made at 07.10 keeps today's 07.30, and 07.30 leaves the hour before
+    it at home until 07.30 less the buffer, not the whole hour away."""
+    now = datetime(2026, 11, 30, 7, 10, tzinfo=dt_util.DEFAULT_TIME_ZONE)  # a Monday
+    hours = [Hour(now.replace(minute=0) + timedelta(hours=h), 1.0, share=5 / 6 if h == 0 else 1.0) for h in range(30)]
+    car = SimpleNamespace(settings={"ready_by": "07:30"})
+    seven = now.replace(minute=30)
+    # Without Insight steering, as before: today's is lost, and tomorrow's is its own hour (rule 0).
+    assert Insight._ready_times(car, hours) == {24: seven + timedelta(days=1)}
+    # Steered: today's is kept, in the hour after, and so is tomorrow's.
+    ready = Insight._ready_times(car, hours, now)
+    assert ready == {1: seven, 25: seven + timedelta(days=1)}
+    gone = [index in ready for index in range(len(hours))]
+    # 07.10 to 07.30 less a 10 minute buffer: half of what is left of the hour.
+    part = Insight._part(hours, gone, ready, 10, now)
+    assert part[0] == pytest.approx(0.2) and part[1] == 1.0
+    assert Insight._part(hours, gone, ready, 10, now)[24] == pytest.approx(20 / 60)
+    # A time on the hour leaves in its own hour; one that has gone by is not kept.
+    on_the_hour = SimpleNamespace(settings={"ready_by": "08:00"})
+    assert Insight._ready_times(on_the_hour, hours, now)[1] == now.replace(hour=8, minute=0)
+    early = SimpleNamespace(settings={"ready_by": "07:05"})
+    assert 0 not in Insight._ready_times(early, hours, now) and 1 not in Insight._ready_times(early, hours, now)
+    # A trip later in the hour that is now is kept too.
+    trip = SimpleNamespace(settings={"use_ready_by": True, "schedule": {}}, trip={"at": now.replace(minute=50)})
+    assert Insight._ready_times(trip, hours, now)[1] == now.replace(minute=50)
+
+
+def test_a_dates_own_choice_is_that_dates_only() -> None:
+    """PLANREGLER.md, rule 16 (2.5.0b105): a choice for today is not next week's same weekday as well."""
+    now = datetime(2026, 11, 30, 10, 10, tzinfo=dt_util.DEFAULT_TIME_ZONE)  # a Monday
+    hours = [Hour(now.replace(minute=0) + timedelta(hours=h), 1.0) for h in range(168)]
+    settings = {"ready_by": "07:00", "day_once": {"2026-11-30": {"time": "18:00", "target": 90}}}
+    car = SimpleNamespace(settings=settings)
+    car.week_days = lambda at=None, dated=True: Vehicle.week_days(car, at, dated=dated)  # type: ignore[arg-type]
+    monday = now.replace(hour=7, minute=0) + timedelta(days=7)
+    # Without Insight steering, as before: next Monday took today's 18.00, and its 07.00 was lost.
+    assert monday not in Insight._ready_times(car, hours).values()
+    ready = Insight._ready_times(car, hours, now)
+    assert ready[8] == now.replace(hour=18, minute=0) and ready[165] == monday
+
+
+def test_the_level_a_stay_is_filled_to_is_its_departures() -> None:
+    """PLANREGLER.md, rule 11 (2.5.0b105): Saturday Fast 100 % is not asked of Saturday evening, for Sunday."""
+    start = datetime(2026, 12, 4, 20, tzinfo=dt_util.DEFAULT_TIME_ZONE)  # a Friday
+    hours = [Hour(start + timedelta(hours=h), 1.0) for h in range(48)]
+    today = start.date()
+    targets = {"sat": 100.0, "sun": 60.0}
+    fixed = ["sat"]
+    ready = {13: start + timedelta(hours=13), 37: start + timedelta(hours=37)}  # Saturday and Sunday 09
+
+    def level(leave: int | None, index: int, trips: dict[int, float | None] | None = None) -> float:
+        return Insight._preferred(hours, ready, trips or {}, lambda ahead: (targets, fixed), today, leave, index, 80.0)
+
+    assert level(13, 5) == 1.0, "up to Saturday's ready-by time, its Fast target"
+    assert level(37, 20) == 0.6, "after it, Sunday's"
+    # A learned departure on Saturday, or a trip, is not held to Saturday's Fast target; no departure: the day's own.
+    assert level(17, 15) == 0.8 and level(13, 5, {13: 90.0}) == 0.8
+    assert level(None, 40) == 0.6 and level(None, 15) == 0.8
 
 
 def test_a_car_on_pause_is_not_in_the_week_plan() -> None:

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta
+from unittest.mock import patch
 
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.core import HomeAssistant, ServiceCall
@@ -198,3 +199,37 @@ async def test_a_trips_target_above_the_cars_limit_raises_it_until_the_trip_is_o
     await household.async_set_trip(TESLA, None)
     await settle(hass, freezer)
     assert sent == [100, 80, 90, 80]
+
+
+async def test_a_calendar_trips_target_above_the_cars_limit_raises_it_when_insight_steers(
+    hass: HomeAssistant, now: datetime, freezer: FrozenDateTimeFactory, switches: SwitchCalls
+) -> None:
+    """PLANREGLER.md, rule 11 (2.5.0b105): the week plan plans a calendar's 100 % over the car's 80 %; the limit is
+    raised for it as for a trip, and put back when it is over. Without Insight steering, as before (rule 0)."""
+    sent: list[float] = []
+
+    async def record(call: ServiceCall) -> None:
+        sent.append(call.data["value"])
+        hass.states.async_set(call.data["entity_id"], str(call.data["value"]), {"min": 50, "max": 100, "step": 10})
+
+    hass.services.async_register("input_number", "set_value", record)
+    set_prices(hass, now, NIGHT)
+    set_tesla(hass, soc=60)
+    hass.states.async_set(LIMIT, "80", {"min": 50, "max": 100, "step": 10})
+    entry = entry_with(charger_sub(), vehicle_sub(TESLA, "Tesla", tesla_data(target_entity=LIMIT)))
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    await settle(hass, freezer)
+    household = entry.runtime_data
+    tesla = household.vehicles[TESLA]
+    event = dt_util.now() + timedelta(hours=10)
+    tesla.calendar_event, tesla.calendar_target, tesla.deadline = event, 100.0, event
+    await household._async_trip_limit(tesla, dt_util.now())
+    assert sent == []
+    with patch.object(household.insight, "steers", return_value=True):
+        await household._async_trip_limit(tesla, dt_util.now())
+        assert sent == [100] and tesla.settings.get("trip_limit_from") == 80
+        tesla.calendar_event = tesla.calendar_target = None
+        await household._async_trip_limit(tesla, dt_util.now())
+    assert sent == [100, 80] and tesla.settings.get("trip_limit_from") is None
