@@ -119,6 +119,14 @@ Run both for a while with **who starts and stops charging** set to *neither* in 
 - **History:** by day, week, month or year, for all, one car, one charger, the guests or the whole house; and *Learned*: what EV Planner has learned. *Export CSV* saves the period you are looking at, one line per charge, for a spreadsheet or your employer.
 - **Settings:** billing guests, notifications, house and supply, data sources, and the home-screen app (`/ev_planner_app/app.html`). Under *House* you choose the picture in the Home tab: the *classic* house, the *angle house* (an L-shaped house with the garage nearest), or one of eight more: long house, T-house, H-house, functionalist, wooden summer house, hipped bungalow, storey and a half and terraced house. With more than one place, each place has its own house, and the Home tab has a button for each place. An administrator can tap *Edit* on the picture to move the chargers, the box where the current comes in, the home battery and the heat pump, draw the wires' way, put up or take down solar panels on the roofs and move the labels out of the way. It is saved for each house and seen the same on every device.
 
+**Three modes** (chosen per person under *Look*, from the profile menu or *Settings*; nothing is deleted when you switch, and the plans are the same in all three):
+
+- **Classic:** back to basics, simple and manual. The car charges in the cheapest known hours to the targets you set, by the ready-by time. The tabs are *Cars* (the car cards, then the cars' week), *Home*, *Guest*, *History* and *Settings*. Insight is not shown until you turn it on under *Settings → Insight*; then its things (the *Learning* tab, the week plan on the car pages) come as in Modern.
+- **Modern:** every feature, the pages as the earlier *Classic* layout had them.
+- **Futuristic:** the newer pages with the street, the clock and the 3D cars (earlier called *EV Planner*).
+
+A new household, and one updated from 2.3, starts in Classic with Insight off. A household that ran the 2.4/2.5 betas keeps Futuristic, and a person who had chosen the old Classic is asked once whether they want Classic or Modern.
+
 The Home tab and the whole house's history read the Energy dashboard by themselves: the grid's power and energy, the sun, the home battery and the devices with their power.
 
 Each page has its own address, so you can link straight to it: `/ev-planner/car/<id>`, `/ev-planner/charger/<id>`, `/ev-planner/guest`, `/ev-planner/history` and `/ev-planner/settings`. A charger's page (tap its name on the overview) shows what it is doing, who is next and the cars that use it. In the home-screen app the same pages open with `app.html#car/<id>` and so on.

@@ -239,10 +239,19 @@ const TEXT = {
     x_day: "Dag",
     x_night: "Nat",
     x_appearance: "Udseende",
-    layout_title: "Layout",
-    layout_futuristic: "EV Planner",
-    layout_classic: "Classic",
-    layout_note: "Classic er siderne, som de så ud før 2.5.0b44. EV Planner virker ens i begge. Gemmes kun for dig.",
+    // 2.5.0b111: three modes; the stored values stay ("classic" is Modern, "futuristic" Futuristic, "simple" Classic).
+    layout_title: "Tilstand",
+    layout_simple: "Classic",
+    layout_classic: "Modern",
+    layout_futuristic: "Futuristic",
+    layout_note: "Classic: enkel og manuel. Bilen lader i de billigste kendte timer til de mål, du sætter, inden klar kl. Modern: alle funktioner, som før. Futuristic: de nye sider. Planerne er de samme i alle tre, og intet slettes, når du skifter. Gemmes kun for dig.",
+    mode_ask_title: "Vælg tilstand",
+    mode_ask_text: "EV Planner har nu en enkel tilstand. Hvilken vil du bruge?",
+    mode_ask_simple: "Classic",
+    mode_ask_modern: "Modern",
+    mode_ask_simple_sub: "Enkel og manuel",
+    mode_ask_modern_sub: "Som nu",
+    mode_ask_help: "Classic: Biler, Hjem, Gæst, Historik og Indstillinger. Bilen lader i de billigste kendte timer til de mål, du sætter, inden klar kl. Insight kan slås til under Indstillinger. Modern: siderne, som du har dem nu. Du kan altid skifte under Look. Intet slettes.",
     x_top_house: "Toppen · huset",
     x_top_cars: "Toppen · bilerne",
     x_own_picture: "Bilens eget billede",
@@ -1325,10 +1334,19 @@ const TEXT = {
     x_day: "Day",
     x_night: "Night",
     x_appearance: "Appearance",
-    layout_title: "Layout",
-    layout_futuristic: "EV Planner",
-    layout_classic: "Classic",
-    layout_note: "Classic is the pages as they looked before 2.5.0b44. EV Planner works the same in both. Kept for you only.",
+    // 2.5.0b111: three modes; the stored values stay ("classic" is Modern, "futuristic" Futuristic, "simple" Classic).
+    layout_title: "Mode",
+    layout_simple: "Classic",
+    layout_classic: "Modern",
+    layout_futuristic: "Futuristic",
+    layout_note: "Classic: simple and manual. The car charges in the cheapest known hours to the targets you set, by the ready-by time. Modern: every feature, as before. Futuristic: the new pages. The plans are the same in all three, and nothing is deleted when you switch. Kept for you only.",
+    mode_ask_title: "Choose a mode",
+    mode_ask_text: "EV Planner now has a simple mode. Which one would you like?",
+    mode_ask_simple: "Classic",
+    mode_ask_modern: "Modern",
+    mode_ask_simple_sub: "Simple and manual",
+    mode_ask_modern_sub: "As now",
+    mode_ask_help: "Classic: Cars, Home, Guest, History and Settings. The car charges in the cheapest known hours to the targets you set, by the ready-by time. Insight can be turned on under Settings. Modern: the pages as you have them now. You can always switch under Look. Nothing is deleted.",
     x_top_house: "The top · the house",
     x_top_cars: "The top · the cars",
     x_own_picture: "The car's own picture",
@@ -2466,8 +2484,13 @@ const TABS = ["front", "home", "cars", "guest", "history", "past"];
 const LOW_STEPS_MAX = 4;
 // Two layouts (2.5.0b58): Futuristic, the pages as drawn since 2.5.0b48, and Classic, the pages as they
 // were in 2.5.0b43. What EV Planner does is the same in both; only the pages differ.
-const LAYOUTS = ["futuristic", "classic"];
+// Three modes (2.5.0b111, the owner's decision), in the pickers' order: Classic ("simple", new: back to basics),
+// Modern ("classic", the old Classic pages) and Futuristic ("futuristic"). The stored values of the two that
+// were there stay, so nobody loses their choice; only the names changed.
+const LAYOUTS = ["simple", "classic", "futuristic"];
 const CLASSIC_TABS = ["home", "cars", "guest", "history", "past"];
+// Classic's tabs (2.5.0b111): Biler is the front page, the settings a tab; Læring only once Insight is on.
+const SIMPLE_TABS = ["cars", "home", "guest", "history", "past", "settings"];
 // The pages one can be on: the tabs, and the settings (opened from the profile menu).
 const PAGES = [...TABS, "settings"];
 // Holidays and special days: Hverdagsro's days and its dates, with days before and after (changed per day).
@@ -6644,10 +6667,13 @@ class EvPlannerPanel extends HTMLElement {
     }
     if (this._layoutAsked === undefined && this._hass?.callWS) {
       this._layoutAsked = true;
-      this._hass
-        .callWS({ type: "frontend/get_user_data", key: "ev_planner_layout" })
-        .then((answer) => { if (LAYOUTS.includes(answer?.value) && answer.value !== this._layout) { this._layout = answer.value; this._layoutChanged(); } })
-        .catch(() => {});
+      // 2.5.0b111: whether this person was asked to choose between Classic and Modern comes with the mode.
+      const ask = (key) => this._hass.callWS({ type: "frontend/get_user_data", key }).then((answer) => answer?.value ?? null).catch(() => null);
+      Promise.all([ask("ev_planner_layout"), ask("ev_planner_mode_asked")]).then(([layout, asked]) => {
+        this._modeAsked = asked;
+        if (LAYOUTS.includes(layout) && layout !== this._layout) { this._layout = layout; this._layoutChanged(); }
+        this._modeAskMaybe();
+      });
     }
     // EV Planner's own look is the default (2.5.0b48); Frisk, Hverdag and Theme Studio can still be chosen.
     // Classic has the looks it had (EV Planner's own look is the newer pages' own): Frisk is its default.
@@ -6683,9 +6709,38 @@ class EvPlannerPanel extends HTMLElement {
     this.toggleAttribute("light", !dark);
   }
 
-  /* Classic or Futuristic: kept for this person, like the look. */
+  /* The mode, kept for this person like the look (2.5.0b111): the one they chose, else the household's default
+     (sent by the integration: Classic for a new household or one from 2.3, Futuristic for one that ran the 2.4/2.5
+     betas, where Futuristic was what one had without choosing), else Futuristic as before. */
+  _mode() {
+    if (LAYOUTS.includes(this._layout)) return this._layout;
+    return LAYOUTS.includes(this._state?.mode_default) ? this._state.mode_default : "futuristic";
+  }
+
+  /* The older pages: Modern, and Classic, which is Modern with less on it. Embedded cards have the newer ones. */
   _isClassic() {
-    return this._layout === "classic" && !this._embed && !this.hasAttribute("card");
+    return ["classic", "simple"].includes(this._mode()) && !this._embed && !this.hasAttribute("card");
+  }
+
+  /* Classic (2.5.0b111): simple, manual planning. */
+  _isSimple() {
+    return this._mode() === "simple" && !this._embed && !this.hasAttribute("card");
+  }
+
+  /* Classic without Insight: nothing tells of Insight until it is switched on under Indstillinger (2.5.0b111). */
+  _simpleBare() {
+    return this._isSimple() && !this._state?.settings?.insight;
+  }
+
+  /* The tabs of the older pages, in order. */
+  _classicTabs() {
+    const tabs = this._isSimple() ? SIMPLE_TABS.filter((tab) => tab !== "history" || !this._simpleBare()) : CLASSIC_TABS;
+    return tabs.filter((tab) => tab !== "home" || this._homeShown);
+  }
+
+  /* What the page was last built for: a change of it builds the page anew in the other mode. */
+  _modeKey() {
+    return `${this._mode()}/${this._isClassic()}/${this._isSimple()}`;
   }
 
   _styleText() {
@@ -6693,9 +6748,17 @@ class EvPlannerPanel extends HTMLElement {
   }
 
   _setLayout(layout) {
-    if (!LAYOUTS.includes(layout) || layout === (this._layout || "futuristic")) return;
+    if (!LAYOUTS.includes(layout) || layout === this._layout) return;
+    // A mode chosen is an answer too: the question of Classic or Modern is not asked after it (2.5.0b111).
+    if (!this._modeAsked) {
+      this._modeAsked = layout;
+      this._hass?.callWS?.({ type: "frontend/set_user_data", key: "ev_planner_mode_asked", value: layout }).catch(() => {});
+    }
+    this._modeAskClose();
+    const same = layout === this._mode();
     this._layout = layout;
     this._hass?.callWS?.({ type: "frontend/set_user_data", key: "ev_planner_layout", value: layout }).catch(() => {});
+    if (same) { this._render?.(); return; }
     // The EV Planner layout has the EV Planner look and its colours (Frisk and Hverdag are Classic's).
     if (layout === "futuristic" && (this._look || "evp") !== "evp" && this._looks().includes("evp")) this._setLook("evp");
     this._layoutChanged();
@@ -6703,11 +6766,13 @@ class EvPlannerPanel extends HTMLElement {
 
   _layoutChanged() {
     if (this._xSetKey) { this._xSetKey = null; this._xSetEl?.remove(); this._xSetEl = null; }
+    this._modeShown = this._modeKey();
     this.toggleAttribute("classic", this._isClassic());
+    this.toggleAttribute("simple", this._isSimple());
     const style = this.shadowRoot?.querySelector("style.evp-style");
     if (style) style.textContent = this._styleText();
     this._applyTheme();
-    if (this._tab === "front" && this._isClassic()) this._tab = this._homeShown ? "home" : "cars";
+    if (this._tab === "front" && this._isClassic()) this._tab = this._homeShown && !this._isSimple() ? "home" : "cars";
     const nav = this.shadowRoot?.querySelector("nav.tabs");
     if (nav) nav.dataset.key = "";
     // The page is built anew in the other layout (Læring's page is otherwise kept as it is).
@@ -6723,6 +6788,55 @@ class EvPlannerPanel extends HTMLElement {
       content.innerHTML = "";
     }
     if (this._state) this._render();
+  }
+
+  /* Once per person (2.5.0b111): one who had chosen the old Classic (Modern now) is asked whether they want the new
+     Classic or to keep Modern. Until they answer they stay on Modern; the answer is kept with the person. */
+  _modeAskMaybe() {
+    const app = this.shadowRoot?.querySelector(".app");
+    if (!app || this._layout !== "classic" || this._modeAsked || this._embed || this.hasAttribute("card")) return;
+    let root = app.querySelector(":scope > .mode-ask-root");
+    if (!root) {
+      root = document.createElement("div");
+      root.className = "mode-ask-root";
+      root.addEventListener("click", (ev) => {
+        const pick = ev.target.closest("[data-mode-pick]")?.dataset.modePick;
+        if (ev.target.closest("[data-mode-help]")) {
+          this._modeAskHelp = !this._modeAskHelp;
+          this._modeAskDraw(root);
+          root.querySelector("[data-mode-help]")?.focus();
+        } else if (pick) this._modeAnswer(pick);
+      });
+      app.appendChild(root);
+      this._modeAskDraw(root);
+      root.querySelector("[data-mode-pick]")?.focus();
+    }
+  }
+
+  _modeAskDraw(root) {
+    const t = (key) => esc(this._t(key));
+    const help = Boolean(this._modeAskHelp);
+    const choice = (value, key) => `<button class="mode-pick" data-mode-pick="${value}" data-f="mode-pick-${value}"><strong>${t(`mode_ask_${key}`)}</strong><small>${t(`mode_ask_${key}_sub`)}</small></button>`;
+    // No way out without an answer: the question is asked once, and staying on Modern is one of the answers.
+    root.innerHTML = `<div class="scrim stay"></div>
+      <div class="sheet mode-ask stay" role="dialog" aria-modal="true" aria-label="${t("mode_ask_title")}">
+        <header><h2><span>${t("mode_ask_title")}</span></h2><button class="help-q${help ? " on" : ""}" data-mode-help="1" aria-expanded="${help}" aria-label="${esc(`${this._t("help")}: ${this._t("mode_ask_title")}`)}">?</button></header>
+        <p class="hint">${t("mode_ask_text")}</p>
+        ${help ? `<small class="help-pop" role="note">${t("mode_ask_help")}</small>` : ""}
+        <div class="mode-picks">${choice("simple", "simple")}${choice("classic", "modern")}</div>
+      </div>`;
+  }
+
+  _modeAskClose() {
+    this.shadowRoot?.querySelector(".mode-ask-root")?.remove();
+  }
+
+  _modeAnswer(pick) {
+    if (!["simple", "classic"].includes(pick)) return;
+    this._modeAsked = pick;
+    this._hass?.callWS?.({ type: "frontend/set_user_data", key: "ev_planner_mode_asked", value: pick }).catch(() => {});
+    this._modeAskClose();
+    if (pick === "simple") this._setLayout("simple");
   }
 
   _setLook(look) {
@@ -6945,6 +7059,11 @@ class EvPlannerPanel extends HTMLElement {
     setZone(state.time_zone);
     if (this._carId && !this._car(this._carId)) this._openCar(null, { render: false });
     if (this._chargerId && !this._charger(this._chargerId)) this._chargerId = null;
+    // The household's default mode comes with its state (2.5.0b111): a person who chose none gets it.
+    if (this._modeShown !== undefined && this._modeKey() !== this._modeShown && this.shadowRoot.querySelector(".content")) {
+      this._layoutChanged();
+      return;
+    }
     if (first) {
       this._render();
       return;
@@ -7440,6 +7559,7 @@ class EvPlannerPanel extends HTMLElement {
     // 2.5.0b48: the brand, the menu and the profile live in each page's own top (as in Middagsro and
     // Hverdagsro); _xDock moves them there. The tabs are pills at the bottom of the top on a PC, and a
     // bar floating at the bottom on a phone.
+    this._modeShown = this._modeKey();
     this.shadowRoot.innerHTML = `<style class="evp-style">${this._styleText()}</style>
       <div class="app">
         <header class="bar">
@@ -7458,7 +7578,7 @@ class EvPlannerPanel extends HTMLElement {
       </div>`;
     this._xFonts();
     // The brand goes to the front page; the quick menu's button opens and closes the quick menu.
-    this.shadowRoot.querySelector(".brand").addEventListener("click", () => this._setTab(this._homeShown ? "home" : "cars"));
+    this.shadowRoot.querySelector(".brand").addEventListener("click", () => this._setTab(this._homeShown && !this._isSimple() ? "home" : "cars"));
     const fab = this.shadowRoot.querySelector(".qfab");
     fab.addEventListener("click", () => {
       if (this._quick) this._closeQuick();
@@ -7761,7 +7881,7 @@ class EvPlannerPanel extends HTMLElement {
   // The tab to the side of this one (a swipe); from a car's or a charger's page first back to its tab's front.
   _swipeTab(step) {
     // A swipe walks the tabs in the bar, in the order they are shown there.
-    const tabs = (this._isClassic() ? CLASSIC_TABS : this._xBarTabs()).filter((tab) => tab !== "home" || this._homeShown);
+    const tabs = this._isClassic() ? this._classicTabs() : this._xBarTabs().filter((tab) => tab !== "home" || this._homeShown);
     const at = tabs.indexOf(this._tab);
     const next = tabs[at + step];
     if (at < 0 || !next) return;
@@ -7799,7 +7919,9 @@ class EvPlannerPanel extends HTMLElement {
     this._xPark();
     const page = (title, html) => this._xPage(title, html);
     const classic = this._isClassic();
-    if (classic && this._tab === "front") this._tab = this._homeShown ? "home" : "cars";
+    if (classic && this._tab === "front") this._tab = this._homeShown && !this._isSimple() ? "home" : "cars";
+    // Classic without Insight has no Læring (2.5.0b111): its front page instead.
+    if (this._tab === "history" && this._simpleBare()) this._tab = "cars";
     if (classic) this._renderClassic(content, car);
     else if (this._tab === "front") content.innerHTML = this._xFrontHtml();
     else if (this._tab === "guest") content.innerHTML = page(this._t("tab_guest"), this._guestHtml());
@@ -7870,6 +7992,7 @@ class EvPlannerPanel extends HTMLElement {
     this._scrubAgain?.();
     if (focus) content.querySelector(`[data-f="${cssId(focus)}"]`)?.focus({ preventScroll: true });
     this._renderToast();
+    this._modeAskMaybe();
   }
 
   /* Classic's pages, as in 2.5.0b43: Hjem, Biler (the overview and a car's page), Gæst, Læring, Historik
@@ -7885,7 +8008,16 @@ class EvPlannerPanel extends HTMLElement {
     else if (this._tab === "settings") content.innerHTML = this._settingsHtml();
     else if (car) content.innerHTML = this._carPageHtml(car);
     else if (this._currentCharger) content.innerHTML = this._chargerPageHtml(this._currentCharger);
-    else content.innerHTML = this._overviewHtml();
+    else content.innerHTML = this._isSimple() ? this._simpleCarsHtml() : this._overviewHtml();
+  }
+
+  /* Classic's Biler (2.5.0b111): the cars first, the cars' week at the bottom, and nothing else (what is still to
+     set up stays on top, as on Modern's: a new household needs it to get going). */
+  _simpleCarsHtml() {
+    const cars = this._cars;
+    const setup = this._setupHtml();
+    if (!cars.length) return this._overviewHtml();
+    return `<div class="page stack simple-cars">${setup}<div class="cars-grid">${cars.map((v) => this._carCardHtml(v)).join("")}</div>${this._weekCardHtml()}</div>`;
   }
 
   _renderTabs() {
@@ -8333,7 +8465,8 @@ class EvPlannerPanel extends HTMLElement {
     // Which prices the plan is made from, when it matters: one button, and what the other would cost.
     let basis = "";
     const known = !!v.settings?.known_prices;
-    if (plan && (v.plan_forecast || known)) {
+    // Classic (2.5.0b111) has no "Use the forecast": the car's own choice is kept, only the button is not shown.
+    if (plan && (v.plan_forecast || known) && !this._isSimple()) {
       const diff = isNum(v.plan_other_cost) && isNum(plan.cost) ? Number(v.plan_other_cost) - Number(plan.cost) : null;
       const cost = diff === null || Math.abs(diff) < 0.005 ? "" : `<span class="basis-diff ${diff < 0 ? "less" : "more"}">${diff < 0 ? "−" : "+"}${this._money(Math.abs(diff))}</span>`;
       basis = `<p class="basis"><span>${this._t(known ? "basis_known" : "basis_forecast")}</span><button class="btn ghost small" data-act="${known ? "forecast-prices" : "known-prices"}" data-id="${esc(v.id)}">${this._t(known ? "note_known_do" : "note_forecast_do")}${cost}</button></p>`;
@@ -13422,6 +13555,12 @@ class EvPlannerPanel extends HTMLElement {
     return sections;
   }
 
+  /* The three modes, in this order everywhere: Classic, Modern, Futuristic (2.5.0b111). */
+  _modePickHtml(cls) {
+    const now = this._mode();
+    return `<div class="${cls}" role="group" aria-label="${esc(this._t("layout_title"))}">${LAYOUTS.map((k) => `<button data-act="layout" data-value="${k}" data-f="layout-${k}" class="${now === k ? "on" : ""}" aria-pressed="${now === k}">${esc(this._t(`layout_${k}`))}</button>`).join("")}</div>`;
+  }
+
   /* Settings → Look: Frisk, Hverdag, or Theme Studio when it is installed; kept for this person only. */
   _lookTile() {
     const now = this.getAttribute("look") || "frisk";
@@ -13441,9 +13580,8 @@ class EvPlannerPanel extends HTMLElement {
       summary: this._t(`look_${now}`),
       body: `<div class="inline-values"><span>${this._t("look_pick")}${this._helpButton("look", this._t("prof_look"))}</span></div>${this._helpBubble("look", this._t("look_hint"))}
         <div class="look-grid">${cards}</div>
-        <h3>${this._t("layout_title")}</h3>
-        <div class="segmented layout-pick" role="group" aria-label="${esc(this._t("layout_title"))}">${LAYOUTS.map((k) => `<button data-act="layout" data-value="${k}" data-f="layout-${k}" class="${(this._layout || "futuristic") === k ? "on" : ""}" aria-pressed="${(this._layout || "futuristic") === k}">${esc(this._t(`layout_${k}`))}</button>`).join("")}</div>
-        <p class="hint">${esc(this._t("layout_note"))}</p>
+        <h3>${this._t("layout_title")}${this._helpButton("layout", this._t("layout_title"))}</h3>${this._helpBubble("layout", this._t("layout_note"))}
+        ${this._modePickHtml("segmented layout-pick")}
         ${this._homeShown ? `<h3>${this._t("look_top")}</h3>${this._ruleRow({ icon: "sun", title: this._t("look_top_house"), control: `<button class="btn ghost small" data-act="look-top" data-f="look-top">${esc(this._t("look_top_edit"))}</button>` })}` : ""}
         ${this._chargers.length ? `<h3>${this._t("charger_photos")}</h3>${this._chargers
           .map((c) => this._ruleRow({ icon: "charger", title: c.name, control: "", extra: `<div class="rule-under">${this._photoEditHtml(c.id, c.image, chargerArt(c.style), c.image_original)}</div>` }))
@@ -15971,8 +16109,8 @@ Object.assign(EvPlannerPanel.prototype, {
   /* Classic's tabs, as before 2.5.0b48: Hjem, Biler, Gæst, Læring and Historik, with their old icons. */
   _classicTabsHtml() {
     const problems = this._cars.filter((v) => this._troubled(v)).length;
-    const icons = { cars: "car", home: "home", guest: "guest", history: "learn", past: "history" };
-    return CLASSIC_TABS.filter((tab) => tab !== "home" || this._homeShown).map((tab) => {
+    const icons = { cars: "car", home: "home", guest: "guest", history: "learn", past: "history", settings: "settings" };
+    return this._classicTabs().map((tab) => {
       const on = this._tab === tab;
       const badge = tab === "cars" && problems ? `<em class="bad" aria-label="${problems}">${problems}</em>` : "";
       return `<button role="tab" data-tab="${tab}" aria-selected="${on}" class="${on ? "on" : ""}">${ICONS[icons[tab]]}<span>${this._t(tab === "home" ? "tab_home_classic" : `tab_${tab}`)}</span>${badge}</button>`;
@@ -18098,7 +18236,7 @@ Object.assign(EvPlannerPanel.prototype, {
     const photos = this._cars.map((v) => `<div class="x-photorow"><b>${esc(v.name)}</b>${this._photoEditHtml(v.id, v.image, ICONS.car, v.image_original)}</div>`).join("");
     return `
       <section class="x-sec"><h2>${esc(this._t("x_appearance"))}</h2>
-        <div class="x-seg n2 x-layouts" role="group" aria-label="${esc(this._t("layout_title"))}">${LAYOUTS.map((k) => `<button data-act="layout" data-value="${k}" data-f="layout-${k}" class="${(this._layout || "futuristic") === k ? "on" : ""}" aria-pressed="${(this._layout || "futuristic") === k}">${esc(this._t(`layout_${k}`))}</button>`).join("")}</div>
+        ${this._modePickHtml("x-seg n3 x-layouts")}
         ${this._xThemePicker(theme)}</section>
       ${this._hass?.user?.is_admin && this._homeShown && this._world ? `<section class="x-sec"><h2>${esc(this._t("x_cam_title"))}</h2><button class="x-btn x-cam-start" data-act="x-cam-edit" data-f="x-cam-edit">${xi("M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M12 9v6M9 12h6", { w: 18 })}<span>${esc(this._t("x_cam_adjust"))}</span></button></section>` : ""}
       <section class="x-sec"><h2>${esc(this._t("x_top_house"))}</h2>${houses}</section>
@@ -19114,6 +19252,17 @@ input[type="range"] { width: 100%; accent-color: var(--evp-a); }
   padding: 18px 20px calc(22px + var(--evp-safe-bottom)); animation: up .3s cubic-bezier(.2,.8,.2,1); max-height: min(90vh, calc(100% - 72px - var(--evp-safe-top) - var(--safe-area-inset-top, 0px))); overflow: auto; }
 .sheet header { display: flex; justify-content: space-between; align-items: center; }
 .sheet.stay, .scrim.stay { animation: none; }
+/* Classic or Modern, asked once (2.5.0b111): above everything, the page under it waits. */
+.mode-ask-root .scrim { z-index: 40; }
+.mode-ask-root .sheet { z-index: 41; display: grid; gap: 10px; }
+.mode-ask-root .sheet h2 { margin: 0; font-size: 20px; }
+.mode-ask-root .sheet .hint { margin: 0; }
+.mode-picks { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 4px; }
+.mode-pick { display: grid; gap: 4px; justify-items: start; text-align: left; padding: 14px 16px; border-radius: 16px; cursor: pointer; font: inherit;
+  border: 1px solid var(--evp-line); background: var(--evp-card); color: var(--evp-ink); }
+.mode-pick strong { font-size: 16px; }
+.mode-pick small { color: var(--evp-soft); }
+.mode-pick:hover, .mode-pick:focus-visible { border-color: var(--evp-a); }
 /* ---------- the climate: the cabin from above (as in Tesla's app) */
 .cabin-pop { display: grid; gap: 10px; margin-top: 8px; --cab-cast: #46506a; --cab-cast-o: .3; }
 :host([dark]) .cabin-pop, .cabin-pop.dark { --cab-cast: #000; --cab-cast-o: .55; }

@@ -635,6 +635,11 @@ WIDGET_MIN_INTERVAL: Final = timedelta(minutes=15)
 
 STORAGE_VERSION: Final = 1
 STORAGE_KEY: Final = f"{DOMAIN}.{{entry_id}}"
+# The panel's modes (2.5.0b111): Classic ("simple"), Modern ("classic") and Futuristic ("futuristic"). The household
+# keeps the one a person who chose none lands on, decided once (see ``household.mode_default_of``).
+PANEL_MODE_SIMPLE: Final = "simple"
+PANEL_MODE_FUTURISTIC: Final = "futuristic"
+PANEL_MODE_DEFAULTS: Final = (PANEL_MODE_SIMPLE, PANEL_MODE_FUTURISTIC)
 HISTORY_LIMIT: Final = 200
 
 SERVICE_RECALCULATE: Final = "recalculate"

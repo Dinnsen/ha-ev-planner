@@ -42,6 +42,9 @@ This file is for the next Claude session. Reply to the user in Danish. Do not sp
   64-picture sheets). The model's cars carry `body3d`, `paint3d`, `clim`. The headlight cones stay the wheel's own.
 - **b75 (2.5.0b75):** the house's theme tint is part of `_sceneModel()` (it was missing on open/wake); Look:
   layout segment (Classic / EV Planner) + theme picker, paint and spot per car; Frank's departure pill readable on PC.
+  (2.5.0b111: three modes instead, see `handoff/FUNKTIONER.md`: Classic = `simple`, Modern = `classic`, Futuristic =
+  `futuristic`; `_mode()`, `_isClassic()` (Modern and Classic), `_isSimple()`, `_simpleBare()`, `SIMPLE_TABS`,
+  `_simpleCarsHtml`, `_modeAskMaybe`; backend `household.mode_default_of`, state `mode_default`.)
 - **b76 (2.5.0b76):** battery size learned: `learning.capacity_estimate()` (charges with start/end SoC, rise ≥ 20 %,
   energy from meter/power/charger, median of the newest 5), `Vehicle.capacity_learned`, setting `capacity` (over the
   setup's, under the car's own); finding `capacity` in `checks.CAR_CHECKS` (≥ 3 charges, > 8 % off; `same` in a

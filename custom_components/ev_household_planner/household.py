@@ -105,6 +105,9 @@ from .const import (
     NO_CHARGER,
     OCCUPANT_GUEST,
     PAIR_ASK_CAR_AT,
+    PANEL_MODE_DEFAULTS,
+    PANEL_MODE_FUTURISTIC,
+    PANEL_MODE_SIMPLE,
     PART_KEYS,
     PART_TYPES,
     PAUSED_BY_CURRENT,
@@ -296,6 +299,51 @@ SETTINGS_DEFAULTS: dict[str, Any] = {
     # Insight: the log, the evening's message, the window the cars are not moved in, and the plan following it.
     **INSIGHT_SETTINGS,
 }
+# What 2.3.x stored (2.3.0 had no choice of pages; 2.5.0b111): the household's settings and the file's own keys. A
+# household whose file has anything else, or a car with "late_target" (stored since 2.4.0b1), ran a 2.4/2.5 beta.
+SETTINGS_23 = frozenset({"bill_price", "payment_text", "language", "house", "houses"})
+STORED_23 = frozenset(
+    {
+        "actuators",
+        "vehicles",
+        "chargers",
+        "sites",
+        "guest",
+        "supply_forecast",
+        "solar",
+        "settings",
+        "images",
+        "image_originals",
+        "layout",
+    }
+)
+
+
+def mode_default_of(stored: Any) -> str:
+    """The mode a person who chose none lands on (2.5.0b111), from what the household had stored before this version.
+
+    A new household (nothing stored) and one from 2.3.x get Classic: simple, manual planning. A household that ran a
+    2.4/2.5 beta, where the newer pages were what one had without choosing, keeps Futuristic. Decided once: the
+    answer is stored with the household, so what this version writes later does not change it.
+    """
+    if not isinstance(stored, dict):
+        return PANEL_MODE_SIMPLE
+    kept = stored.get("mode_default")
+    if kept in PANEL_MODE_DEFAULTS:
+        return str(kept)
+    settings = stored.get("settings")
+    vehicles = stored.get("vehicles")
+    beta = (
+        bool(set(stored) - STORED_23)
+        or (isinstance(settings, dict) and bool(set(settings) - SETTINGS_23))
+        or (
+            isinstance(vehicles, dict)
+            and any(isinstance(car, dict) and "late_target" in car for car in vehicles.values())
+        )
+    )
+    return PANEL_MODE_FUTURISTIC if beta else PANEL_MODE_SIMPLE
+
+
 # A place where a car that is not the household's charges as soon as it is plugged in (a summer house let out).
 PLACE_OPEN = "open_charging"
 PLACE_SETTINGS = (CONF_SUPPLY_GUARD, CONF_SUPPLY_WAIT, CONF_SUPPLY_SHARE, PLACE_OPEN)
@@ -632,6 +680,8 @@ class Household(DataUpdateCoordinator[None]):
         self._started = False
         self._rehold = False
         self.data = None
+        # The mode a person who chose none lands on in the panel (2.5.0b111): Classic until the stored file says else.
+        self.mode_default = PANEL_MODE_SIMPLE
 
     # ------------------------------------------------------------------
     # Configuration
@@ -897,8 +947,12 @@ class Household(DataUpdateCoordinator[None]):
 
     async def _async_load(self) -> None:
         stored = await self._store.async_load()
+        # Decided from the file as the earlier version left it, before anything of this version is added to it.
+        self.mode_default = mode_default_of(stored)
         if not isinstance(stored, dict):
             return
+        if stored.get("mode_default") != self.mode_default:
+            self._store.async_delay_save(self._data_to_store, 5)
         vehicles = stored.get("vehicles") or {}
         for vehicle_id, vehicle in self.vehicles.items():
             vehicle.load(vehicles.get(vehicle_id))
@@ -1052,6 +1106,7 @@ class Household(DataUpdateCoordinator[None]):
             "evening_sent": self._evening_sent,
             "house_meter": self.house_meter.to_store(),
             "curator": self.curator.to_store(),
+            "mode_default": self.mode_default,
         }
 
     # ------------------------------------------------------------------

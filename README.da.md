@@ -139,6 +139,14 @@ Kortene følger jeres tema uden card-mod: Home Assistants egne variabler for kor
 
 **EV Planner** i sidemenuen har fem faner: **Biler** (et kort pr. bil; tryk for bilens side med *Nu*, *Regler* og *Historik*), **Hjem** (huset som lermodel med biler, ladere, sol, batteri og varmepumpe, dag og nat), **Gæst**, **Historik** (dag, uge, måned og år, og *Eksportér CSV* med én linje pr. opladning) og **Indstillinger**.
 
+**Tre tilstande** (vælges pr. person under *Look*, fra profilmenuen eller *Indstillinger*; intet slettes, når I skifter, og planerne er de samme i alle tre):
+
+- **Classic:** tilbage til det enkle og manuelle. Bilen lader i de billigste kendte timer til de mål, I sætter, inden klar kl. Fanerne er *Biler* (bilernes kort og derunder bilernes uge), *Hjem*, *Gæst*, *Historik* og *Indstillinger*. Insight vises ikke, før I slår det til under *Indstillinger → Indsigt*; så kommer dets ting (fanen *Læring*, ugeplanen på bilernes sider) som i Modern.
+- **Modern:** alle funktioner, siderne som det tidligere *Classic*-layout havde dem.
+- **Futuristic:** de nye sider med gaden, uret og 3D-bilerne (før kaldt *EV Planner*).
+
+En ny husstand og en, der opdateres fra 2.3, starter i Classic med Insight slået fra. En husstand, der har kørt 2.4/2.5-betaerne, beholder Futuristic, og den, der havde valgt det gamle Classic, bliver spurgt én gang, om det skal være Classic eller Modern.
+
 Under *Indstillinger → Hus* vælger I billedet i Hjem-fanen: det *klassiske* hus, *vinkelhuset* (et vinkelhus set med garagen nærmest) eller et af otte andre: længehus, T-hus, H-hus, funkis, træsommerhus, valmet parcelhus, halvandet plan og rækkehus. Med mere end ét sted har hvert sted sit eget hus, og Hjem-fanen har en knap for hvert sted. En administrator kan trykke *Tilpas* på billedet og flytte laderne, elboksen, husbatteriet og varmepumpen, tegne ledningernes vej, sætte solceller op eller tage dem ned på tagene og flytte mærkaterne, så de ikke er i vejen. Det gemmes for hvert hus og ser ens ud på alle enheder.
 
 <img src="docs/images/panel-home-da.png" alt="Hjem-fanen" width="48%"> <img src="docs/images/panel-home-angle-en.png" alt="Hjem-fanen med vinkelhuset om natten" width="48%">

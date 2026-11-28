@@ -1795,7 +1795,8 @@ test("Look: the look, light or dark, the house and each car's body, in a sheet o
     assert.equal(await page.evaluate(() => window.harness.panel._tab), "cars", "over the page it was opened on");
     // The EV Planner layout and its colours; Frisk and Hverdag are Classic's looks only (2.5.0b75).
     assert.equal(await read('.x-setlayer [data-act="layout"][data-value="futuristic"]', "aria-pressed"), "true", "EV Planner is the default");
-    assert.match(await read('.x-setlayer [data-act="layout"][data-value="futuristic"]'), /EV Planner/);
+    // Called Futuristic since 2.5.0b111 (the owner's three modes: Classic, Modern, Futuristic).
+    assert.match(await read('.x-setlayer [data-act="layout"][data-value="futuristic"]'), /Futuristic/);
     assert.equal(await page.evaluate(() => window.harness.panel.shadowRoot.querySelectorAll('.x-setlayer [data-act="look"]').length), 0, "no Frisk or Hverdag here");
     assert.equal(await page.evaluate(() => window.harness.panel.shadowRoot.querySelectorAll('.x-themes [data-act="x-theme"]').length), 5, "the five themes");
     await tap('[data-act="x-theme"][data-value="fjord"]');

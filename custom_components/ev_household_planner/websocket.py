@@ -764,6 +764,8 @@ def panel_state(hass: HomeAssistant, household: Household) -> dict[str, Any]:
             "update_widgets": household.update_widgets,
         },
         "layout": household.layout,
+        # The mode a person who chose none lands on (2.5.0b111): "simple" (Classic) or "futuristic".
+        "mode_default": household.mode_default,
         "config": {
             "price_entity": household.price_entity,
             "notify": household.notify_services,
