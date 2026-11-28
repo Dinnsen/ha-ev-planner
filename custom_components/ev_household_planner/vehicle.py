@@ -96,6 +96,7 @@ from .const import (
     SET_TOPUP_ENABLED,
     SET_TOPUP_LEVEL,
     SET_TRIP,
+    SET_TRIP_LIMIT_FROM,
     SET_USE_EARLIEST_START,
     SET_USE_READY_BY,
     STATUS_CHARGER_BUSY,
@@ -402,6 +403,8 @@ class Vehicle:
     # Charging at a low price: the step (its price, the level it charges to) and the price it was decided at, so
     # every screen and message names the same (PLANREGLER.md, rules 5 and 18; 2.5.0b110).
     low_step: tuple[float, float, float] | None = None
+    # The car's own limit is raised for a low-price step now (the limit before is SET_TRIP_LIMIT_FROM; 2.5.0b110).
+    step_raised: bool = False
     plan_done: bool = False
     # The ready-by time came before the target: charging on to this target, while plugged in.
     late_target: float | None = None
@@ -829,9 +832,25 @@ class Vehicle:
             return wanted
         if (day := self.day_target) is not None:
             return day
-        if self.target_entity and self.target_from_car is not None and self.own_step is None:
-            return self.target_from_car
+        if self.target_entity and (limit := self.car_limit) is not None and self.own_step is None:
+            return limit
         return to_float(self.settings.get(SET_TARGET_SOC)) or 80.0
+
+    @property
+    def car_limit(self) -> float | None:
+        """The car's own charge limit as the household has it: before EV Planner raised it for a low-price step.
+
+        While a step charges over the limit, EV Planner raises it (as for a trip) and puts it back afterwards
+        (PLANREGLER.md, rules 11 and 18; 2.5.0b110). The raised limit is not the car's target meanwhile.
+        """
+        if self.step_raised and (before := to_float(self.settings.get(SET_TRIP_LIMIT_FROM))) is not None:
+            return before
+        return self.target_from_car
+
+    @property
+    def limit_settable(self) -> bool:
+        """EV Planner can set the car's own limit (a number): it raises it for a trip and a low-price step."""
+        return bool(self.target_entity) and str(self.target_entity).split(".", 1)[0] in ("number", "input_number")
 
     @staticmethod
     def step_of(value: object) -> float | None:
@@ -890,14 +909,15 @@ class Vehicle:
     def _low_price_steps(self, steered: bool) -> dict[str, Any]:
         """The low-price steps for the car's own planner: "Lad ved lav pris" in steps (rule 18; 2.5.0b110).
 
-        The first step's level and the extra steps, under the ceilings of rule 11: the departure's Fast target and the
-        car's own limit (EV Planner does not raise it for a step). While the week plan steers, the steps are in it
-        (insight._week_car), not laid on top here (rule 1): the low price only charges to its target, as before.
+        The first step's level and the extra steps, under the ceilings of rule 11: the departure's Fast target, and
+        the car's own limit when EV Planner cannot set it (one it can set is raised for the step, as for a trip). While
+        the week plan steers, the steps are in it (insight._week_car), not laid on top here (rule 1): the low price
+        only charges to its target, as before.
         """
         s = self.settings
         if steered or not s.get(SET_LOW_PRICE_ENABLED):
             return {}
-        top = self.target_from_car if self.target_entity else None
+        top = self.target_from_car if self.target_entity and not self.limit_settable else None
         if self.day_fixed and (fast := self.day_target) is not None:
             top = fast if top is None else min(top, fast)
         return {

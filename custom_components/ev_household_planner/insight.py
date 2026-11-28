@@ -91,6 +91,7 @@ from .support import async_history
 from .weekplan import (
     HOURS,
     PATTERN_ERROR,
+    WHY_LOW,
     WHY_NEED,
     Hour,
     WeekCar,
@@ -1378,9 +1379,9 @@ class Insight:
             min(100.0, number(chosen(day)[0].get(name)) or 0.0) / 100 * capacity if name in chosen(day)[1] else 0.0
             for day, name in ((day, WEEKDAYS[(today + timedelta(days=day)).weekday()]) for day in range(span))
         ]
-        if vehicle.target_entity and vehicle.target_from_car is not None and vehicle.own_step is None:
-            # The car's own limit is the target.
-            plain = vehicle.target_from_car
+        if vehicle.target_entity and vehicle.car_limit is not None and vehicle.own_step is None:
+            # The car's own limit is the target (as the household has it, not as raised for a low-price step).
+            plain = vehicle.car_limit
         preferred = [
             min(100.0, number(chosen(day_of[index] if steer else 0)[0].get(WEEKDAYS[hour.start.weekday()])) or plain)
             / 100
@@ -1455,9 +1456,10 @@ class Insight:
             # made at the plug-in, before the car's decision says so.
             urgent += margin
         top = None
-        if vehicle.target_entity and vehicle.target_from_car is not None and vehicle.own_step is None:
-            # The car stops at its own limit: never planned over it (EV Planner raises it only for a trip).
-            top = min(100.0, vehicle.target_from_car) / 100 * capacity
+        if vehicle.target_entity and vehicle.car_limit is not None and vehicle.own_step is None:
+            # The car stops at its own limit: never planned over it (EV Planner raises it only for a trip and for a
+            # low-price step: rules 11 and 18; 2.5.0b110).
+            top = min(100.0, vehicle.car_limit) / 100 * capacity
         return WeekCar(
             vehicle_id=vehicle.vehicle_id,
             capacity=capacity,
@@ -1472,6 +1474,7 @@ class Insight:
             low_price=low[0] if low else None,
             low_level=low[1] if low else None,
             low_steps=low_steps,
+            low_over_top=vehicle.limit_settable,
             full_level=full_level / 100 * capacity if full_level else None,
             full_due=full_due,
             # Until a car's days are known, every stay is filled as before.
@@ -1654,6 +1657,10 @@ class Insight:
                     target = (
                         round(max(week.soc_typical[h] for h in charged) / car.capacity * 100, 1) if charged else None
                     )
+                    # The highest level a low-price step charges to in this stay: the car's own limit is raised to it
+                    # while it charges (household._async_trip_limit; rules 11 and 18; 2.5.0b110).
+                    low = [week.soc_typical[h] for h in charged if week.why[h] == WHY_LOW]
+                    low_level = round(max(low) / car.capacity * 100, 1) if low else None
                     finish = leave if leave is not None else (charged[-1] + 1 if charged else None)
                     # The departure's own time (07.30), not the hour it falls in, where the household has set one.
                     steer = bool(self.household.settings.get(SET_INSIGHT_USE))
@@ -1671,6 +1678,7 @@ class Insight:
                             if finish is not None and finish < len(hours) and charged
                             else None,
                             "stay": [end, leave] if end is not None else None,
+                            "low_level": low_level,
                             # The hours the charger is the other car's (it charges, or has the night): no charge
                             # then, whatever the car's own planner would like (PLANREGLER.md, rule 2; 2.5.0b82).
                             "taken": spans(hours, week.taken),

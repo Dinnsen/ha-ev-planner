@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import timedelta
 import json
 from typing import Any
 
@@ -9,6 +10,7 @@ from freezegun.api import FrozenDateTimeFactory
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import device_registry as dr
+from homeassistant.util import dt as dt_util
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 from pytest_homeassistant_custom_component.typing import WebSocketGenerator
@@ -18,7 +20,7 @@ from custom_components.ev_household_planner.diagnostics import async_get_config_
 from custom_components.ev_household_planner.insight import INSIGHT_SETTINGS
 from custom_components.ev_household_planner.websocket import _notify_name, state_patch
 
-from .conftest import CARPORT, MERCEDES, TESLA, settle
+from .conftest import CARPORT, MERCEDES, PRICE_ENTITY, TESLA, settle
 
 
 async def _ws(client: Any, msg_id: int, **msg: Any) -> dict[str, Any]:
@@ -482,3 +484,13 @@ async def test_the_low_price_steps_are_kept_checked_and_said(
     await settle(hass, freezer)
     assert mercedes.decision.reason == "full" and mercedes.low_step is None
     assert mercedes.settings["low_price_steps"] == [[2.0, 100.0], [1.0, 90.0]]
+    # Only a published price counts, never the forecast (the owner, 28/11): a forecast under every step charges nothing.
+    await household.async_set_vehicle(MERCEDES, {"low_price_charging": True})
+    now = dt_util.now()
+    hour = now.replace(minute=0, second=0, microsecond=0)
+    forecast = [{"hour": (hour + timedelta(hours=h)).isoformat(), "price": 0.1 + h / 200} for h in range(-2, 24)]
+    hass.states.async_set(PRICE_ENTITY, "0.1", {"raw_today": [], "raw_tomorrow": [], "forecast": forecast})
+    await settle(hass, freezer)
+    slots = household.price_slots(dt_util.now())
+    assert slots and all(slot.forecast for slot in slots)
+    assert mercedes.decision.reason == "full" and mercedes.low_step is None

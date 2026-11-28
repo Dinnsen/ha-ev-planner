@@ -1123,6 +1123,8 @@ async def test_the_low_price_steps_go_into_the_week_plan(
     assert car.low_price == 2.0 and car.low_level == pytest.approx(0.6 * capacity)
     # The Tesla's own limit (80 %) is its target: a step at 0 % goes to it.
     assert [(price, round(level / capacity, 3)) for price, level in car.low_steps] == [(1.5, 0.7), (0.75, 0.8)]
+    # EV Planner can set the Tesla's limit: a step's hours may go over it, as it is raised for them (rule 18).
+    assert car.low_over_top is True
     # Off: none in the plan, and the steps are kept.
     await planner.async_set_vehicle(TESLA, {"low_price_charging": False})
     car = insight._week_car(tesla, now, style, hours, day_of)

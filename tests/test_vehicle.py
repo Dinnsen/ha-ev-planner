@@ -154,11 +154,15 @@ def test_the_low_price_steps_and_their_ceilings() -> None:
     assert rules.low_price_top is None
     assert vehicle.low_price_step(1.0) == (1.5, 70.0)
     assert vehicle.low_price_step(0.5) == (0.75, 100.0)
-    # The car's own limit is a ceiling: EV Planner does not raise it for a step.
-    vehicle.config["target_entity"] = "number.car_limit"
+    # The car's own limit is a ceiling when EV Planner cannot set it …
+    vehicle.config["target_entity"] = "sensor.car_limit"
     vehicle.target_from_car = 90.0
     vehicle.settings["target_step"] = "5"
-    assert vehicle.low_price_step(0.5) == (0.75, 90.0)
+    assert not vehicle.limit_settable and vehicle.low_price_step(0.5) == (0.75, 90.0)
+    # … and not when it can: it is raised for the step, as for a trip (rules 11 and 18; the owner 28/11).
+    vehicle.config["target_entity"] = "number.car_limit"
+    assert vehicle.limit_settable and vehicle.low_price_step(0.5) == (0.75, 100.0)
+    vehicle.config["target_entity"] = "sensor.car_limit"
     # A Fast target at the next ready-by time is a ceiling too.
     vehicle.deadline = datetime(2026, 10, 21, 7, 0, tzinfo=TZ)  # a Wednesday
     vehicle.settings.update({"day_targets": {"wed": 85.0}, "day_fixed": ["wed"]})

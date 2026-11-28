@@ -204,8 +204,9 @@ laderen fra Mercedesen og fik lagt en ny ugeplan.) Kun når Insight styrer.
 Et Fast-mål er både krav og loft ved dagens klar-tid; når klar-tiden er passeret, er dagens krav slut. Bilens egen
 ladegrænse er loft for ugeplanen (EV Planner hæver den kun til en tur). En tur senere i dag, der ikke er en klar-tid,
 får en typisk dags behov, ikke hele den hårde dags. Ugeplanen regner med bilens egen lærte ladehastighed, bånd for
-bånd, og med dens lærte buffer før hver afgang, som bilens egen planlægger gør (2.5.0b91). Trinene i "Lad ved lav pris"
-ligger under lofterne: et Fast-mål ved dets klar-tid og bilens egen ladegrænse (regel 18; 2.5.0b110).
+bånd, og med dens lærte buffer før hver afgang, som bilens egen planlægger gør (2.5.0b91). EV Planner hæver bilens
+egen ladegrænse til en tur og til et trin i "Lad ved lav pris", mens trinnet lader, og sætter den tilbage bagefter
+(godkendt af brugeren 28/11; regel 18; 2.5.0b110). Et Fast-mål ved dets klar-tid er stadig loft, også for et trin.
 
 - Test: `tests/test_weekplan.py::test_fast_is_a_ceiling_as_well_as_a_requirement_and_the_cars_own_limit_too`
 - Test: `tests/test_weekplan.py::test_the_cars_own_speed_and_buffer`
@@ -213,6 +214,7 @@ ligger under lofterne: et Fast-mål ved dets klar-tid og bilens egen ladegrænse
 - Test: `tests/test_insight.py::test_the_buffer_is_taken_off_the_hours_before_a_departure`
 - Test: `tests/test_insight.py::test_the_level_a_stay_is_filled_to_is_its_departures`
 - Test: `tests/test_car_side.py::test_a_calendar_trips_target_above_the_cars_limit_raises_it_when_insight_steers`
+- Test: `tests/test_car_side.py::test_a_low_price_step_above_the_cars_limit_raises_it_while_it_charges`
 
 ## Regel 12 – Før Insight kender bilens dage, er kun det sat krav
 
@@ -268,15 +270,19 @@ prisen på eller under flere trin, gælder det højeste niveau. Trinene behøver
 mål. Gælder intet trin, planlægger bilen som før. Slås reglen fra, gemmes trinene; intet gammelt flyttes eller slettes
 (regel 0).
 
+- **Kun kendte priser**: en prognosepris tæller aldrig, hverken med ét trin eller flere (brugeren 28/11), i bilens
+  egen planlægger og i ugeplanen.
 - **Uden Insight** (bilens egen planlægger): er prisen nu på eller under et trin, lader bilen til trinnets niveau,
   også over målet, og aldrig til mindre end målet, som før. Før stoppede målet den (brugerens aftale 28/11, regel 0).
   Lad nu, Pause, Sluk og "hold laderen tændt" er som før.
-- **Lofter** (regel 11): et trin lader aldrig over et Fast-mål ved dets klar-tid eller over bilens egen ladegrænse.
-  EV Planner hæver ikke bilens grænse for et trin (kun for en tur).
+- **Lofter og bilens grænse** (regel 11): et trin lader aldrig over et Fast-mål ved dets klar-tid. Er trinnets niveau
+  over bilens egen ladegrænse, hæver EV Planner grænsen til det, mens trinnet lader, og sætter den tilbage bagefter,
+  som til en tur (godkendt af brugeren 28/11). Imens er grænsen før stadig bilens mål. En grænse, EV Planner ikke kan
+  sætte, er loft.
 - **Når Insight styrer**: ugeplanen må i hver time på eller under et trin lade op til det højeste af de trins niveauer,
-  i samme rækkefølge som før (regel 4: krav først, så lav pris, så fyld op og billige timer). Med flere trin tæller
-  prognosepriser også (planen laves om, når de rigtige priser kommer, regel 6). Med kun det første trin er ugeplanen
-  som før: kun kendte priser. Trinene ligger i ugeplanen, ikke ovenpå i bilens egen planlægger (regel 1).
+  i samme rækkefølge som før (regel 4: krav først, så lav pris, så fyld op og billige timer), og over bilens grænse,
+  når EV Planner kan hæve den; grænsen hæves til det højeste niveau, opholdets lav-pris-timer når. Trinene ligger i
+  ugeplanen, ikke ovenpå i bilens egen planlægger (regel 1).
 - **Samme tekst** (regel 5): en ladning ved lav pris siger prisen og trinnet, fx "0,72 kr. er under 0,75: lader til
   100 %", på bilens side, på Forside og i live-beskeden. Trinene sættes under bilens Regler i "Lad ved lav pris", kun
   når reglen er slået til; forklaringen står bag "?".
@@ -286,6 +292,7 @@ mål. Gælder intet trin, planlægger bilen som før. Slås reglen fra, gemmes t
 - Test: `tests/test_weekplan.py::test_low_prices_in_steps_each_hour_to_its_steps_level`
 - Test: `tests/test_insight.py::test_the_low_price_steps_go_into_the_week_plan`
 - Test: `tests/test_websocket.py::test_the_low_price_steps_are_kept_checked_and_said`
+- Test: `tests/test_car_side.py::test_a_low_price_step_above_the_cars_limit_raises_it_while_it_charges`
 - Test: `tests_frontend/behaviour.test.mjs` – "Lad ved lav pris in steps: Til and the steps under the rule while it is on, a step added and removed, five at most (2.5.0b110)"
 - Test: `tests_frontend/behaviour.test.mjs` – "a charge at a low price says the price and the step, the same on Forside and the car's page (2.5.0b110)"
 

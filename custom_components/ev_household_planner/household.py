@@ -2366,7 +2366,8 @@ class Household(DataUpdateCoordinator[None]):
     async def _async_evaluate(self, now: datetime | None = None, *, apply: bool = True) -> None:
         now = now or dt_util.now()
         prices = self.price_slots(now)
-        price_now = current_price(prices, now)
+        # Only a published price counts for "Lad ved lav pris", never the forecast (rule 18; the owner, 28/11).
+        price_now = current_price([slot for slot in prices if not slot.forecast], now)
         if apply and self._started:
             for solar in self.solars.values():
                 solar.update(now)
@@ -2421,6 +2422,9 @@ class Household(DataUpdateCoordinator[None]):
                 price=current_price(self.vehicle_prices(vehicle, now), now),
             )
             if apply and self._started:
+                # A low-price step over the car's own limit raises the limit while it charges, and puts it back
+                # afterwards, as for a trip (rules 11 and 18; 2.5.0b110).
+                await self._async_trip_limit(vehicle, now)
                 await self._async_apply(vehicle, force=False)
                 if changed:
                     self._watch_verify(vehicle)
@@ -3865,10 +3869,13 @@ class Household(DataUpdateCoordinator[None]):
         """A trip's target above the car's own limit raises the limit; when the trip is over it is put back.
 
         Frank (2.5.0b65): Morgen at 100 % with the car's limit at 80 %: the car stopped at 80 % and the page said
-        so, but nothing raised it. Only a limit EV Planner can set (a number), and only for the trip's own target.
+        so, but nothing raised it. Only a limit EV Planner can set (a number), and only for the trip's own target,
+        and for a low-price step's level while the step charges (PLANREGLER.md, rules 11 and 18; 2.5.0b110).
         """
         if not self.car_target_steps(vehicle):
+            vehicle.step_raised = False
             return
+        step = self._step_limit(vehicle)
         trip = vehicle.trip
         wanted = to_float(trip.get("target")) if trip is not None else None
         if (
@@ -3881,8 +3888,14 @@ class Household(DataUpdateCoordinator[None]):
             # A calendar's trip is a trip in the week plan, planned over the car's limit: the limit is raised for it
             # too (PLANREGLER.md, rule 11; 2.5.0b105). Put back when it is over, as for a trip.
             wanted = vehicle.calendar_target
+        # A low-price step over the limit raises it the same way, and it is put back when the step is over: the limit
+        # before is kept as for a trip, and is the car's own limit (its target) meanwhile (vehicle.car_limit).
+        for_step = step is not None and (wanted is None or step > wanted)
+        if for_step:
+            wanted = step
         before = to_float(vehicle.settings.get(SET_TRIP_LIMIT_FROM))
         limit = vehicle.target_from_car
+        vehicle.step_raised = for_step and before is not None
         try:
             if wanted is not None and limit is not None and self.car_target_value(vehicle, wanted) > limit + 0.5:
                 sent = vehicle.limit_sent
@@ -3895,19 +3908,39 @@ class Household(DataUpdateCoordinator[None]):
                     return  # sent a moment ago, on its way to the car
                 if before is None:
                     vehicle.settings[SET_TRIP_LIMIT_FROM] = limit
+                vehicle.step_raised = for_step
                 await self._async_set_car_target(vehicle, wanted)
                 self.events.add(
-                    now, "car_limit", vehicle=vehicle.name, limit=vehicle.target_from_car, before=limit, by="trip"
+                    now,
+                    "car_limit",
+                    vehicle=vehicle.name,
+                    limit=vehicle.target_from_car,
+                    before=limit,
+                    by="low_price" if for_step else "trip",
                 )
                 self.async_save()
             elif before is not None and (wanted is None or self.car_target_value(vehicle, wanted) <= before + 0.5):
                 vehicle.settings[SET_TRIP_LIMIT_FROM] = None
+                vehicle.step_raised = False
                 if limit is None or abs(limit - before) > 0.5:
                     await self._async_set_car_target(vehicle, before)
                     self.events.add(now, "car_limit", vehicle=vehicle.name, limit=before, by="trip_over")
                 self.async_save()
         except HomeAssistantError as err:
             self.events.add(now, "car_limit", vehicle=vehicle.name, error=str(err))
+
+    def _step_limit(self, vehicle: Vehicle) -> float | None:
+        """The level a low-price step charges the car to now, for its own limit (rule 18; 2.5.0b110); None: none.
+
+        Without Insight the car's own decision's step (already under a Fast target at its ready-by time). With the week
+        plan steering, the highest level its low-price hours reach in this stay (also under Fast: rule 11).
+        """
+        if self.insight.steers(vehicle):
+            car = (self.insight.week.get("cars") or {}).get(vehicle.vehicle_id) or {}
+            return to_float(car.get("low_level"))
+        if vehicle.decision.reason == REASON_LOW_PRICE and vehicle.low_step is not None:
+            return vehicle.low_step[1]
+        return None
 
     async def _async_set_car_target(self, vehicle: Vehicle, value: float) -> None:
         """Set the car's own charge limit, when it is a number entity."""

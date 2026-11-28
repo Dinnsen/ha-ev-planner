@@ -233,3 +233,58 @@ async def test_a_calendar_trips_target_above_the_cars_limit_raises_it_when_insig
         tesla.calendar_event = tesla.calendar_target = None
         await household._async_trip_limit(tesla, dt_util.now())
     assert sent == [100, 80] and tesla.settings.get("trip_limit_from") is None
+
+
+async def test_a_low_price_step_above_the_cars_limit_raises_it_while_it_charges(
+    hass: HomeAssistant, now: datetime, freezer: FrozenDateTimeFactory, switches: SwitchCalls
+) -> None:
+    """PLANREGLER.md, rules 11 and 18 (2.5.0b110, the owner 28/11): a step over the car's own limit raises the limit
+    while it charges, as for a trip, and puts it back afterwards; never over a Fast target at its ready-by time.
+    The household's limit stays the car's target meanwhile. With Insight steering, the week plan's step level."""
+    sent: list[float] = []
+
+    async def record(call: ServiceCall) -> None:
+        sent.append(call.data["value"])
+        hass.states.async_set(call.data["entity_id"], str(call.data["value"]), {"min": 50, "max": 100, "step": 10})
+
+    hass.services.async_register("input_number", "set_value", record)
+    set_prices(hass, now, NIGHT)
+    set_tesla(hass, soc=60)
+    hass.states.async_set(LIMIT, "80", {"min": 50, "max": 100, "step": 10})
+    entry = entry_with(charger_sub(), vehicle_sub(TESLA, "Tesla", tesla_data(target_entity=LIMIT)))
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    await settle(hass, freezer)
+    household = entry.runtime_data
+    tesla = household.vehicles[TESLA]
+
+    async def step(changes: dict[str, object]) -> None:
+        await household.async_set_vehicle(TESLA, changes)
+        await settle(hass, freezer)
+        await move(hass, freezer, dt_util.now() + timedelta(minutes=1))
+
+    # No step: nothing raised.
+    await step({"low_price_charging": False, "low_price_steps": [[2.0, 100]]})
+    assert sent == []
+    # 1.80 kr. now is under the step at 2.00, but Tuesday's Fast 90 % at 07.00 is the ceiling.
+    await step({"low_price_charging": True, "low_price_level": 0.2, "day_targets": {"tue": 90.0}, "day_fixed": ["tue"]})
+    assert tesla.decision.reason == "low_price" and tesla.low_step is not None and tesla.low_step[1] == 90
+    assert sent == [90] and tesla.settings.get("trip_limit_from") == 80
+    # Without the Fast day: on to the step's 100 %; the household's 80 % is still the car's target.
+    await step({"day_targets": {}, "day_fixed": []})
+    assert sent == [90, 100] and tesla.step_raised and tesla.car_limit == 80 and tesla.target == 80
+    assert tesla.decision.reason == "low_price" and tesla.low_step is not None and tesla.low_step[1] == 100
+    # The price over every step: the limit goes back.
+    await step({"low_price_steps": [[1.0, 100]]})
+    assert sent == [90, 100, 80] and tesla.settings.get("trip_limit_from") is None and not tesla.step_raised
+    assert tesla.target == 80
+    # With Insight steering: the highest level the week plan's low-price hours reach in this stay.
+    await step({"low_price_charging": False})
+    with patch.object(household.insight, "steers", return_value=True):
+        household.insight.week = {"cars": {TESLA: {"low_level": 100.0}}}
+        await household._async_trip_limit(tesla, dt_util.now())
+        assert sent == [90, 100, 80, 100] and tesla.car_limit == 80
+        household.insight.week = {"cars": {TESLA: {"low_level": None}}}
+        await household._async_trip_limit(tesla, dt_util.now())
+    assert sent == [90, 100, 80, 100, 80] and tesla.settings.get("trip_limit_from") is None

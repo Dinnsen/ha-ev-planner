@@ -80,6 +80,9 @@ class WeekCar:
     # More low-price steps (2.5.0b110; PLANREGLER.md, rule 18): (price, level in kWh), each like the first. Left out,
     # the plan is as before.
     low_steps: Sequence[tuple[float, float]] = ()
+    # EV Planner raises the car's own limit for a low-price step (as for a trip): its hours may go over ``top``, never
+    # over a Fast target at its ready-by time (rules 11 and 18; 2.5.0b110). Left out, the plan is as before.
+    low_over_top: bool = False
     full_level: float | None = None
     full_due: int | None = None  # the hour from which a full charge is due; None: none due this week
     fill: bool = False  # fill up every stay instead of "always cheapest"
@@ -200,7 +203,9 @@ class _Plan:
         self.leaves = {car.vehicle_id: leaving(car, hours, day_of) for car in cars}
         # The most each hour may charge to: the car's own limit, and a Fast target at the ready-by time the stay
         # ends with (rule 11: Fast is a ceiling as well as a requirement).
-        self.top = {car.vehicle_id: self._tops(car) for car in cars}
+        self.top = {car.vehicle_id: self._tops(car, car.top) for car in cars}
+        # The same without the car's own limit, for a low-price step EV Planner raises the limit for (2.5.0b110).
+        self.low_top = {car.vehicle_id: self._tops(car, None if car.low_over_top else car.top) for car in cars}
         # Between departures a day takes what it typically does; only the day ahead is counted as a hard one.
         self.used = {car.vehicle_id: [0.0] * self.count for car in cars}
         for car in cars:
@@ -211,8 +216,8 @@ class _Plan:
                 counted.add(day)
                 self.used[car.vehicle_id][hour] += car.typical[day] if day < len(car.typical) else 0.0
 
-    def _tops(self, car: WeekCar) -> list[float]:
-        top = min(car.capacity, car.top) if car.top is not None else car.capacity
+    def _tops(self, car: WeekCar, limit: float | None) -> list[float]:
+        top = min(car.capacity, limit) if limit is not None else car.capacity
         out = [top] * self.count
         if car.ready is None or (car.required is None and car.required_at is None):
             return out
@@ -294,11 +299,13 @@ class _Plan:
         *,
         displace: bool = False,
         dear: bool = False,
+        low: bool = False,
     ) -> float:
         """How much more ``hour`` can give the car: its power, and the caps from then on.
 
         A later charge that would go over its own cap gives way to this one (it is trimmed when this is
         added), unless it is cheaper: then it stays and this hour gives less. ``displace``: it always gives way.
+        ``low``: a low-price step's hour, under the car's own limit only when EV Planner cannot raise it (rule 18).
         """
         here = self.hours[hour]
         if not car.home[hour] or (here.price is None and here.kind != "none"):
@@ -323,7 +330,7 @@ class _Plan:
         left = full - self.charge[car.vehicle_id][hour]
         if left <= EPSILON:
             return 0.0
-        cap = min(cap, self.top[car.vehicle_id][hour])
+        cap = min(cap, (self.low_top if low else self.top)[car.vehicle_id][hour])
         charged, limit = self.charge[car.vehicle_id], self.limit[car.vehicle_id]
         kept = car.capacity
         if not displace:
@@ -333,9 +340,9 @@ class _Plan:
         # Under the cap until the car leaves, never over full, and no cheaper later charge pushed over its cap.
         return max(0.0, min(left, cap - stay_top[hour], car.capacity - all_top[hour], kept))
 
-    def add(self, car: WeekCar, hour: int, kwh: float, why: str, cap: float) -> None:
+    def add(self, car: WeekCar, hour: int, kwh: float, why: str, cap: float, *, low: bool = False) -> None:
         vid = car.vehicle_id
-        cap = min(cap, self.top[vid][hour])
+        cap = min(cap, (self.low_top if low else self.top)[vid][hour])
         if self.charge[vid][hour] <= EPSILON:
             self.limit[vid][hour] = cap
         else:
@@ -581,27 +588,26 @@ def plan_week(
             short[car.vehicle_id].append(hour)
 
     # 2. Under the low-price limit: up to that level, at the published prices only. In steps (rule 18; 2.5.0b110):
-    # each hour up to the highest level of the steps it is at or under, and forecast prices count too (the plan is
-    # made again when the real prices come, rule 6). With the one step it is as before.
+    # each hour up to the highest level of the steps it is at or under; a forecast price never counts (the owner,
+    # 28/11). With the one step it is as before.
     for car in cars:
         steps = list(car.low_steps)
         if car.low_price is not None and car.low_level is not None:
             steps.insert(0, (car.low_price, car.low_level))
         if not steps:
             continue
-        kinds = ("known", "forecast") if car.low_steps else ("known",)
         under: dict[int, float] = {}
         for h in every:
             price = hours[h].price
-            if hours[h].kind not in kinds or price is None:
+            if hours[h].kind != "known" or price is None:
                 continue
             levels = [level for limit_price, level in steps if price <= limit_price + EPSILON]
             if levels:
                 under[h] = max(levels)
         for hour in sorted(under, key=lambda h: (hours[h].cost, h)):
-            room = plan.room(car, hour, under[hour], plan.context(car))
+            room = plan.room(car, hour, under[hour], plan.context(car), low=True)
             if room > EPSILON:
-                plan.add(car, hour, room, WHY_LOW, under[hour])
+                plan.add(car, hour, room, WHY_LOW, under[hour], low=True)
 
     # 3. A full charge when one is due: before the departure whose stay does it cheapest.
     full_at: dict[str, int | None] = {car.vehicle_id: None for car in cars}
