@@ -2,7 +2,7 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
-## [Unreleased]
+## [2.5.0b111] - 2026-11-29
 
 ### Added
 - **Three modes: Classic, Modern and Futuristic**, chosen per person under *Look* (from the profile menu or *Settings*). **Classic** is new: simple, manual planning, where the car charges in the cheapest known hours to the targets you set, by the ready-by time. Its tabs are *Cars* (the car cards, then the cars' week), *Home*, *Guest*, *History* and *Settings*; the car pages have no *Use the forecast* button and nothing of Insight until its week plan steers (*Settings → Insight → Let the week plan steer*, which turns learning on with it), and then its things come as in Modern; learning alone shows nothing in Classic. **Modern** is the layout called *Classic* until now, and **Futuristic** the one called *EV Planner*: both unchanged. The plans are the same in all three, and switching deletes nothing.
