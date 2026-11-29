@@ -41,7 +41,8 @@ async def _start(hass: HomeAssistant, now: datetime, entry: MockConfigEntry, fre
 
 
 async def _saved(hass: HomeAssistant, household: Any, hass_storage: dict[str, Any], key: str) -> dict[str, Any]:
-    household.async_save()
+    # Written now: the household's own save waits a second, and the test clock does not move by itself.
+    await household._store.async_save(household._data_to_store())
     await hass.async_block_till_done()
     data: dict[str, Any] = hass_storage[key]["data"]
     return data
