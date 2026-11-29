@@ -393,6 +393,9 @@ class Checks:
 
     async def async_undo(self, finding_id: str) -> None:
         """Put back what the last fix changed (within two minutes)."""
+        if self._undo is None:
+            # A charger's fix reloaded the household after this one was made: its undo was kept (2.5.0b114).
+            self._undo = self.hass.data.get(UNDO_KEY, {}).get(self.household.config_entry.entry_id)
         if self._undo is None or self._undo[0] != finding_id or self._undo[2] < dt_util.now():
             raise ServiceValidationError(translation_domain=DOMAIN, translation_key="finding_no_undo")
         undo = self._undo[1]
