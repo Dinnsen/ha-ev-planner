@@ -122,7 +122,8 @@ async def test_every_setting_is_kept(
     assert _contains(household.vehicles[TESLA].settings, TESLA_SETTINGS) == []
     assert _contains(household.vehicles[MERCEDES].settings, MERCEDES_SETTINGS) == []
     # Saved again: still there.
-    household.async_save()
+    # Written now: the household's own save waits a second, and the test clock does not move by itself.
+    await household._store.async_save(household._data_to_store())
     await hass.async_block_till_done()
     stored = hass_storage[key]["data"]
     assert _contains(stored["settings"], KEPT) == []

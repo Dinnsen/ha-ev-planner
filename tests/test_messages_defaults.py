@@ -52,7 +52,8 @@ async def _start(hass: HomeAssistant, now: datetime, entry: MockConfigEntry, fre
 
 
 async def _saved(hass: HomeAssistant, household: Any, hass_storage: dict[str, Any], key: str) -> dict[str, Any]:
-    household.async_save()
+    # Written now: the household's own save waits a second, and the test clock does not move by itself.
+    await household._store.async_save(household._data_to_store())
     await hass.async_block_till_done()
     data: dict[str, Any] = hass_storage[key]["data"]
     return data
@@ -118,7 +119,8 @@ async def test_a_household_from_before_keeps_its_messages_and_a_car_added_later_
     # Once only: a car's own choice and learning turned off stay as the household set them after a restart.
     await household.async_set_vehicle(TESLA, {"notify_receipt": False})
     await household.async_update_settings({"insight": False, "messages": {"evening": {"on": False}}})
-    household.async_save()
+    # Written now: the household's own save waits a second, and the test clock does not move by itself.
+    await household._store.async_save(household._data_to_store())
     await hass.async_block_till_done()
     assert await hass.config_entries.async_reload(mock_config_entry.entry_id)
     await hass.async_block_till_done()
