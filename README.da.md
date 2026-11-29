@@ -23,6 +23,113 @@ EV Planner lader husstandens elbiler, når strømmen er billigst, og tager sig s
 
 EV Planner er bygget på [EV Guest](https://github.com/Dinnsen/EV-Guest) (planlæggeren, prisuret og gæsteflowet) og kan alt det, [EV Smart Charging](https://github.com/jonasbkarlsson/ev_smart_charging) kan, og mere til.
 
+**Indhold:** [Nyt i 2.5](#nyt-i-25) · [En rundtur](#en-rundtur) · [Sådan planlægger den](#sådan-planlægger-den) · [Funktioner](#funktioner) · [Installation](#installation) · [Panelet](#panelet) · [Fejlfinding](#fejlfinding)
+
+## Nyt i 2.5
+
+2.5 er den største opdatering, siden EV Planner begyndte: 125 betaer siden 2.3, testet af rigtige husstande hver dag. Kort fortalt:
+
+- **Tre modes – Classic, Modern og Futuristic.** Classic er tilbage til det enkle: manuelt, med bilernes kort først. Modern har alle funktioner. Futuristic er det nye look med gaden, uret og 3D-biler. Hver person vælger sit eget, og planerne er de samme i alle tre. [Se rundturen](#en-rundtur).
+- **Insight og ugeplanen.** EV Planner lærer hver bils dage, hvornår den er hjemme, og hvor langt den kører, og kan planlægge hele ugen for alle biler på én gang – hvilken bil der får hvilken nat, og de billigste timer for hver. Når den styrer, er den *planen*: den samme på alle skærme og i alle beskeder. Uden den ændres intet. [Sådan planlægger den](#sådan-planlægger-den).
+- **Afgange.** Én liste for husstanden (*Morgen*, *Middag*, *Aften*, *I morgen eftermiddag*, *Weekend*, *Ferie* og jeres egne). Vælg én på en bil som engangsvalg – *Gælder til man 07.00, derefter ugeplanen* – eller sæt hver ugedag med sin egen tid og sit eget mål.
+- **Lad ved lav pris, i trin.** Fx under 1,00 til 50 %, under 0,75 til 80 % og under 0,50 til 100 %.
+- **"Klar" kun når den lader.** *Klar kl. 07.00*, når en ladning kommer før afgangen, *nok til kl. 07.00*, når der ikke skal lades – i appen og i beskederne. En natladning hedder efter sin morgen: *lader natten til tor*.
+- **Husets døgn.** Hjem-fanen tegner huset med biler, ladere, sol, batteri og varmepumpe, hvad det bruger nu og i dag, og lader jer sætte det op, som jeres hus faktisk er.
+- **Hjælp og log.** Ét tryk laver en supportfil med det, EV Planner så og gjorde, og kan sende den med en besked og et billede.
+- **Tjek af indstillinger og Test opsætning.** Gule kort siger, hvad der vides at gå galt – bilens egen grænse under målet, en sikring bilerne kan overskride, en OCPP-lader læst fra den forkerte status – hver med sin rettelse i ét tryk og *Fortryd*.
+- **Færre beskeder fra start.** En ny husstand får de beskeder, der betyder noget; en husstand fra før beholder præcis dem, den havde.
+- **Flere ladere og biler:** en Easee-lader kan pause ved at holde strømmen på 0 A i stedet for at slukke (vælges pr. lader), turen er en select på hver bil til automationer, og en ABB Terra AC på OCPP læses fra sit stik.
+
+Alle ændringer står i [changelog](CHANGELOG.md).
+
+## En rundtur
+
+Billederne laves af testene fra selve appen, så de viser den, som den er.
+
+### Futuristic
+
+<table>
+<tr>
+<td align="center" width="33%"><img src="docs/images/tour/da/futuristic-front.jpg" width="240" alt="Forside"><br><sub><b>Forside.</b> Godaften, hvad der lader i nat, og uret, der drejer med bilerne.</sub></td>
+<td align="center" width="33%"><img src="docs/images/tour/da/futuristic-front-departures.jpg" width="240" alt="Afgange på Forside"><br><sub><b>Afgange.</b> Hver bils næste, med det den kører med.</sub></td>
+<td align="center" width="33%"><img src="docs/images/tour/da/futuristic-quick.jpg" width="240" alt="Hurtigmenuen"><br><sub><b>Hurtigmenuen (⚡).</b> Lad nu, klima og klar-tid – for én bil eller begge.</sub></td>
+</tr>
+<tr>
+<td align="center"><img src="docs/images/tour/da/futuristic-cars.jpg" width="240" alt="Biler"><br><sub><b>Biler.</b> I aften: hvilken bil lader hvornår, nattens pris og næste døgns priser.</sub></td>
+<td align="center"><img src="docs/images/tour/da/futuristic-week.jpg" width="240" alt="Bilernes uge"><br><sub><b>Bilernes uge.</b> Pris og hver bils niveau, time for time, mandag til søndag.</sub></td>
+<td align="center"><img src="docs/images/tour/da/futuristic-car.jpg" width="240" alt="En bils side"><br><sub><b>En bil.</b> 3D-bilen, næste afgang og dens plan.</sub></td>
+</tr>
+<tr>
+<td align="center"><img src="docs/images/tour/da/futuristic-car-departures.jpg" width="240" alt="En bils afgange"><br><sub><b>En bils afgange.</b> Hver dag med tid og mål; tryk på en for at ændre den.</sub></td>
+<td align="center"><img src="docs/images/tour/da/futuristic-house.jpg" width="240" alt="Huset"><br><sub><b>Huset.</b> Huset, dets strøm og dets ting, dag og nat.</sub></td>
+<td align="center"><img src="docs/images/tour/da/futuristic-learning.jpg" width="240" alt="Læring"><br><sub><b>Læring.</b> Bilernes normale dag, og hvad EV Planner har lært.</sub></td>
+</tr>
+</table>
+
+### Classic
+
+<table>
+<tr>
+<td align="center" width="33%"><img src="docs/images/tour/da/new-household.jpg" width="240" alt="En ny husstand"><br><sub><b>En ny husstand.</b> Kom i gang, trin for trin.</sub></td>
+<td align="center" width="33%"><img src="docs/images/tour/da/classic-cars.jpg" width="240" alt="Biler i Classic"><br><sub><b>Biler.</b> Et kort pr. bil, og derunder bilernes uge.</sub></td>
+<td align="center" width="33%"><img src="docs/images/tour/da/classic-car.jpg" width="240" alt="En bil i Classic"><br><sub><b>En bil.</b> Prisuret: hvornår den lader, for hvad, og hvad I sparer.</sub></td>
+</tr>
+<tr>
+<td align="center"><img src="docs/images/tour/da/classic-rules.jpg" width="240" alt="Regler"><br><sub><b>Regler.</b> Pris, batteri, tid, klima og beskeder, hver i sit eget ark.</sub></td>
+<td align="center"><img src="docs/images/tour/da/classic-low-price.jpg" width="240" alt="Lad ved lav pris i trin"><br><sub><b>Lav pris i trin.</b> En række pr. trin: pris højst og niveau.</sub></td>
+<td align="center"><img src="docs/images/tour/da/classic-settings.jpg" width="240" alt="Indstillinger"><br><sub><b>Indstillinger.</b> Afgange, kalender, beskeder, look, steder, gæster, appen.</sub></td>
+</tr>
+</table>
+
+### Modern, gæsten og historikken
+
+<table>
+<tr>
+<td align="center" width="33%"><img src="docs/images/tour/da/modern-cars.jpg" width="240" alt="Biler i Modern"><br><sub><b>Modern.</b> I aften, bilerne og næste døgns priser.</sub></td>
+<td align="center" width="33%"><img src="docs/images/tour/da/modern-house.jpg" width="240" alt="Hjem i Modern"><br><sub><b>Hjem.</b> Huset om natten med dets strøm.</sub></td>
+<td align="center" width="33%"><img src="docs/images/tour/da/guest.jpg" width="240" alt="Gæst"><br><sub><b>Gæst.</b> Nummerpladen, planen og regningen.</sub></td>
+</tr>
+<tr>
+<td align="center"><img src="docs/images/tour/da/history.jpg" width="240" alt="Historik"><br><sub><b>Historik.</b> Dag, uge, måned eller år, pr. bil, lader eller gæst.</sub></td>
+<td align="center"><img src="docs/images/tour/da/modern-car.jpg" width="240" alt="En bil i Modern"><br><sub><b>En bil.</b> Nu, Regler og Historik.</sub></td>
+<td align="center"><img src="docs/images/tour/da/futuristic-settings.jpg" width="240" alt="Indstillinger i Futuristic"><br><sub><b>Indstillinger</b> i Futuristic.</sub></td>
+</tr>
+</table>
+
+## Sådan planlægger den
+
+<img src="docs/images/diagrams/da/how.svg" width="100%" alt="Sådan planlægger EV Planner en ladning">
+
+EV Planner læser priserne, hver bils niveau og grænse, om den er sat i og hjemme, og hvornår den skal være klar. Jeres regler bestemmer, hvad den må; planen er de billigste kvarterer før klar-tiden. Så starter og pauser den bilen eller laderen – eller minder jer om det – og tjekker, at ladningen faktisk startede.
+
+<img src="docs/images/diagrams/da/modes.svg" width="100%" alt="Tre modes">
+
+Mode er kun, hvordan appen ser ud: planerne er de samme i alle tre. En ny husstand starter i Classic; *Look* i profilmenuen eller under *Indstillinger* skifter.
+
+<img src="docs/images/diagrams/da/one-plan.svg" width="100%" alt="Én plan med Insight">
+
+**Insight** logger hver bils dage – hvornår den kører, hvor langt, hvornår den er hjemme igen – og priserne og prognosen. Slå *Lad ugeplanen styre* til under *Indstillinger → Indsigt*, så bestemmer ugeplanen for alle biler: en nat er én bils (kablet flyttes ikke om natten), bilen, der mangler mest, får den, og bilens side, Forside, uret og alle beskeder viser den samme plan. Den er eksperimentel og lærer hele tiden: *Hjælp og log* sender det, den så.
+
+<img src="docs/images/diagrams/da/order.svg" width="100%" alt="Det ugeplanen fylder først">
+
+Krav før ønsker. Minimum ved hver afgang kommer først, også over prisloftet. Så de dage, I har låst, jeres ture og kalenderaftaler – en tur uden sit eget mål (fx *Morgen*) kræver det mål, bilen har den dag. Så den kørsel, bilerne plejer at have, og til sidst de billige timer, der er ekstra.
+
+<img src="docs/images/diagrams/da/low-price.svg" width="100%" alt="Lad ved lav pris i trin">
+
+*Lad ved lav pris* lader, når prisen er på eller under jeres grænse, til det niveau I vælger (0 % er bilens mål). Tilføj op til fire trin mere: hver time lader til det højeste trin, dens pris når. Trinene gælder kun kendte priser.
+
+<img src="docs/images/diagrams/da/ready.svg" width="100%" alt="Klar kun når den lader">
+
+*Klar kl. 07.00* siges kun, når en ladning kommer før afgangen. Uden en, og med det den sigter efter, har bilen *nok til kl. 07.00* – i appen, aftenbeskeden, beskeden når den sættes i, og morgenkvitteringen (*Kl. 07.00: 64 %. Intet ladet – den havde nok.*).
+
+<img src="docs/images/diagrams/da/night.svg" width="100%" alt="En nat hedder efter sin morgen">
+
+En ladning om natten hedder efter den morgen, den ender i: onsdag kl. 22 og torsdag kl. 04 er begge *natten til tor*.
+
+<img src="docs/images/diagrams/da/supply.svg" width="100%" alt="Flere biler bag én sikring">
+
+Bag én sikring planlægges bilerne sammen under grænsen pr. fase, i kø eller efter behov. *Vagten* læser husets måler og skruer bilerne ned inden for minuttet, når huset skal bruge mere. Se [Fælles forsyning](#fælles-forsyning-sol-og-varmepumpe).
+
 ## Funktioner
 
 - **Så mange biler og ladepunkter, I har.** Biler og ladepunkter tilføjes på integrationens side. Biler på samme ladepunkt deler det: den, der skal være klar først, får det først, og en gæst har det under gæstesessionen.
@@ -52,6 +159,12 @@ EV Planner er bygget på [EV Guest](https://github.com/Dinnsen/EV-Guest) (planl�
 - **Kendte priser eller prognosen:** en plan til en klar-tid flere dage ude kan bruge prisprognosen eller kun de offentliggjorte priser, med hvad det andet ville koste på knappen.
 - **Panel** i sidebjælken og som app på hjemmeskærmen, på dansk og engelsk, lyst og mørkt. Bilens side viser med ét blik, hvornår den er klar, til hvad, for hvor meget og hvornår den lader, og *hvorfor* den gør det, den gør nu; prisgrafen viser, hvornår den faktisk ladede. *Enkel*, *Smart* og *Ekspert* viser færre eller flere valg.
 - **Priser fra** Energi Data Service, Nord Pool, ENTSO-e, GE-Spot eller enhver sensor med en liste af priser med start og pris.
+
+- **Insight og ugeplanen:** lærer hver bils dage og planlægger hele ugen for alle bilerne; når den styrer, er den den eneste plan, på alle skærme og i alle beskeder. Slås til under *Indstillinger → Indsigt*.
+- **Lad ved lav pris i trin:** op til fem trin, hver med en pris højst og et niveau.
+- **Hjælp og log:** en supportfil med det, EV Planner så og gjorde, sendt fra appen med en besked og et billede.
+- **Tjek af indstillinger og Test opsætning:** det, der vides at gå galt, hver med sin rettelse i ét tryk og *Fortryd*; og en test af ladere, biler og priser på ti sekunder.
+- **Tre modes:** Classic, Modern og Futuristic, for hver person.
 
 ## Installation
 

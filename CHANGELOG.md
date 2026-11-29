@@ -2,6 +2,21 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
+## [2.5.0] - 2026-11-29
+
+The first stable 2.5: everything from 2.4.0b1 to 2.5.0b115, tested by households every day since 2.3.0. The README is new, with a tour of every page in the three modes and drawings of how EV Planner plans – see [What's new in 2.5](README.md#whats-new-in-25).
+
+### Highlights
+- **Three modes:** Classic (simple and manual), Modern (every feature) and Futuristic (the street, the clock and 3D cars), per person. A new household starts in Classic.
+- **Insight and the week plan:** learns each car's days and plans the whole week for all the cars; when it steers it is the only plan, on every screen and in every message. Opt-in; without it nothing changes.
+- **Departures** for the household, once on a car or per weekday with its own time and target.
+- **Charge at a low price in steps**, **"klar" only with a charge before the departure**, and a night named by its morning.
+- **The house's day**, **Help and log**, **settings checks with a fix in one tap**, **Test setup**, and **fewer messages from the start**.
+- **Chargers:** Easee can pause by its current limit, an OCPP charger (ABB Terra AC) is read by its connector, and the trip is a select on every car.
+
+### Changed
+- README and README.da: what is new in 2.5, a tour with screenshots of every page in Classic, Modern and Futuristic (`tests_frontend/readme-shots.mjs`), and drawings of how it plans (`docs/diagrams/make_diagrams.py`).
+
 ## [2.5.0b115] - 2026-11-29
 
 ### Fixed

@@ -23,7 +23,112 @@ EV Planner charges your household's electric cars when power is cheapest, and st
 
 EV Planner is built from [EV Guest](https://github.com/Dinnsen/EV-Guest) (the planner, the price clock and the guest flow) and does everything [EV Smart Charging](https://github.com/jonasbkarlsson/ev_smart_charging) does, and more.
 
-**Contents:** [Features](#features) · [Requirements](#requirements) · [Installation](#installation) · [Setup](#setup) · [Moving from EV Smart Charging](#moving-from-ev-smart-charging) · [The panel](#the-panel) · [Dashboard cards](#dashboard-cards) · [Notifications](#notifications) · [Widgets](#widgets) · [Entities](#entities) · [Actions](#actions) · [How it works](#how-it-works) · [Limitations](#known-limitations) · [Troubleshooting](#troubleshooting) · [Removal](#removing-the-integration) · [Thanks](#thanks)
+**Contents:** [What's new in 2.5](#whats-new-in-25) · [A tour](#a-tour) · [How it plans](#how-it-plans) · [Features](#features) · [Requirements](#requirements) · [Installation](#installation) · [Setup](#setup) · [Moving from EV Smart Charging](#moving-from-ev-smart-charging) · [The panel](#the-panel) · [Dashboard cards](#dashboard-cards) · [Notifications](#notifications) · [Widgets](#widgets) · [Entities](#entities) · [Actions](#actions) · [How it works](#how-it-works) · [Limitations](#known-limitations) · [Troubleshooting](#troubleshooting) · [Removal](#removing-the-integration) · [Thanks](#thanks)
+
+## What's new in 2.5
+
+2.5 is the biggest update since EV Planner began: 125 betas since 2.3, tested by real households every day. The short version:
+
+- **Three modes – Classic, Modern and Futuristic.** Classic is back to basics: simple, manual, the car cards first. Modern has every feature. Futuristic is the new look with the street, the clock and 3D cars. Each person picks their own; the plans are the same in all three. [See the tour](#a-tour).
+- **Insight and the week plan.** EV Planner learns each car's days, when it is home and how far it drives, and can plan the whole week for all the cars at once – which car gets which night, and the cheapest hours for each. When it steers, it is *the* plan: the same on every screen and in every message. Without it nothing changes. [How it plans](#how-it-plans).
+- **Departures.** One list for the household (*Morning*, *Midday*, *Evening*, *Tomorrow afternoon*, *Weekend*, *Holiday* and your own). Pick one on a car for once – *Until Mon 07:00, then the week plan* – or set each weekday with its own time and target.
+- **Charge at a low price, in steps.** E.g. under 1.00 to 50 %, under 0.75 to 80 % and under 0.50 to 100 %.
+- **"Ready" only when it charges.** *Ready by 07:00* when a charge comes before the departure, *enough for 07:00* when none is needed – in the app and in the messages. A night's charge is named by its morning: *charges the night before Thu*.
+- **The house's day.** The Home tab draws the house with its cars, chargers, sun, battery and heat pump, what it draws now and today, and lets you set it up the way your house really is.
+- **Help and log.** One tap makes a support file of what EV Planner saw and did, and can send it with a message and a picture.
+- **Settings checks and Test setup.** Yellow cards say what is known to go wrong – a car's own limit below the target, a fuse the cars can exceed, an OCPP charger read by the wrong status – each with its fix in one tap, and *Undo*.
+- **Fewer messages from the start.** A new household gets the messages that matter; a household from before keeps exactly the ones it had.
+- **More chargers and cars:** an Easee charger can pause by holding its current at 0 A instead of switching off (chosen per charger), the trip is a select on every car for automations, and an ABB Terra AC on OCPP is read by its connector.
+
+Every change is in the [changelog](CHANGELOG.md).
+
+## A tour
+
+The pictures are made by the tests from the app itself, so they show it as it is.
+
+### Futuristic
+
+<table>
+<tr>
+<td align="center" width="33%"><img src="docs/images/tour/en/futuristic-front.jpg" width="240" alt="Front"><br><sub><b>Front.</b> Good evening, what charges tonight, and the clock that turns with the cars.</sub></td>
+<td align="center" width="33%"><img src="docs/images/tour/en/futuristic-front-departures.jpg" width="240" alt="Departures on Front"><br><sub><b>Departures.</b> Each car's next ones, with what it leaves with.</sub></td>
+<td align="center" width="33%"><img src="docs/images/tour/en/futuristic-quick.jpg" width="240" alt="The quick menu"><br><sub><b>Quick menu (⚡).</b> Charge now, the climate, a ready-by time – for one car or both.</sub></td>
+</tr>
+<tr>
+<td align="center"><img src="docs/images/tour/en/futuristic-cars.jpg" width="240" alt="Cars"><br><sub><b>Cars.</b> Tonight: which car charges when, the night's price and the next day's prices.</sub></td>
+<td align="center"><img src="docs/images/tour/en/futuristic-week.jpg" width="240" alt="The cars' week"><br><sub><b>The cars' week.</b> Price and each car's level, hour by hour, Monday to Sunday.</sub></td>
+<td align="center"><img src="docs/images/tour/en/futuristic-car.jpg" width="240" alt="A car's page"><br><sub><b>A car.</b> The 3D car, the next departure and its plan.</sub></td>
+</tr>
+<tr>
+<td align="center"><img src="docs/images/tour/en/futuristic-car-departures.jpg" width="240" alt="A car's departures"><br><sub><b>A car's departures.</b> Every day with its time and target; tap one to change it.</sub></td>
+<td align="center"><img src="docs/images/tour/en/futuristic-house.jpg" width="240" alt="House"><br><sub><b>House.</b> The house, its power and its things, by day and by night.</sub></td>
+<td align="center"><img src="docs/images/tour/en/futuristic-learning.jpg" width="240" alt="Learning"><br><sub><b>Learning.</b> The cars' usual day, and what EV Planner has learned.</sub></td>
+</tr>
+</table>
+
+### Classic
+
+<table>
+<tr>
+<td align="center" width="33%"><img src="docs/images/tour/en/new-household.jpg" width="240" alt="A new household"><br><sub><b>A new household.</b> Get started, step by step.</sub></td>
+<td align="center" width="33%"><img src="docs/images/tour/en/classic-cars.jpg" width="240" alt="Cars in Classic"><br><sub><b>Cars.</b> A card per car, then the cars' week.</sub></td>
+<td align="center" width="33%"><img src="docs/images/tour/en/classic-car.jpg" width="240" alt="A car in Classic"><br><sub><b>A car.</b> The price clock: when it charges, for how much, and what you save.</sub></td>
+</tr>
+<tr>
+<td align="center"><img src="docs/images/tour/en/classic-rules.jpg" width="240" alt="Rules"><br><sub><b>Rules.</b> Price, battery, time, climate and messages, each in its own sheet.</sub></td>
+<td align="center"><img src="docs/images/tour/en/classic-low-price.jpg" width="240" alt="Charge at a low price in steps"><br><sub><b>Low price in steps.</b> One row per step: the price at most, and the level.</sub></td>
+<td align="center"><img src="docs/images/tour/en/classic-settings.jpg" width="240" alt="Settings"><br><sub><b>Settings.</b> Departures, calendar, messages, look, places, guests, the app.</sub></td>
+</tr>
+</table>
+
+### Modern, the guest and the history
+
+<table>
+<tr>
+<td align="center" width="33%"><img src="docs/images/tour/en/modern-cars.jpg" width="240" alt="Cars in Modern"><br><sub><b>Modern.</b> Tonight, the cars and the next day's prices.</sub></td>
+<td align="center" width="33%"><img src="docs/images/tour/en/modern-house.jpg" width="240" alt="Home in Modern"><br><sub><b>Home.</b> The house at night with its power.</sub></td>
+<td align="center" width="33%"><img src="docs/images/tour/en/guest.jpg" width="240" alt="Guest"><br><sub><b>Guest.</b> The license plate, the plan and the bill.</sub></td>
+</tr>
+<tr>
+<td align="center"><img src="docs/images/tour/en/history.jpg" width="240" alt="History"><br><sub><b>History.</b> By day, week, month or year, per car, charger or guest.</sub></td>
+<td align="center"><img src="docs/images/tour/en/modern-car.jpg" width="240" alt="A car in Modern"><br><sub><b>A car.</b> Now, Rules and History.</sub></td>
+<td align="center"><img src="docs/images/tour/en/futuristic-settings.jpg" width="240" alt="Settings in Futuristic"><br><sub><b>Settings</b> in Futuristic.</sub></td>
+</tr>
+</table>
+
+## How it plans
+
+<img src="docs/images/diagrams/en/how.svg" width="100%" alt="How EV Planner plans a charge">
+
+EV Planner reads the prices, each car's level and limit, whether it is plugged in and home, and when it must be ready. Your rules decide what it may do; the plan is the cheapest quarters of an hour before the ready-by time. Then it starts and pauses the car or the charger – or reminds you – and checks that the charging really started.
+
+<img src="docs/images/diagrams/en/modes.svg" width="100%" alt="Three modes">
+
+The mode is only how the app looks: the plans are the same in all three. A new household starts in Classic; *Look* in the profile menu or under *Settings* changes it.
+
+<img src="docs/images/diagrams/en/one-plan.svg" width="100%" alt="One plan with Insight">
+
+**Insight** logs each car's days – when it leaves, how far it drives, when it is back – and the prices and the forecast. Turn on *Let the week plan steer* under *Settings → Insight*, and the week plan decides for every car: one night is one car's (the cable is not moved at night), the car that needs most gets it, and each car's own page, the Front page, the clock and every message show the same plan. It is experimental and learns all the time: *Help and log* sends what it saw.
+
+<img src="docs/images/diagrams/en/order.svg" width="100%" alt="What the week plan fills first">
+
+Requirements before wishes. The minimum at each departure comes first, also over the price ceiling. Then the days you have fixed, your trips and calendar events – a trip without its own target (e.g. *Morning*) asks the target the car has that day. Then the driving the cars usually do, and last the cheap hours that are extra.
+
+<img src="docs/images/diagrams/en/low-price.svg" width="100%" alt="Charge at a low price in steps">
+
+*Charge at a low price* charges whenever the price is at or under your limit, to the level you choose (0 % is the car's target). Add up to four more steps: each hour charges to the highest step its price reaches. The steps are known prices only.
+
+<img src="docs/images/diagrams/en/ready.svg" width="100%" alt="Ready only when it charges">
+
+*Ready by 07:00* is said only when a charge comes before the departure. Without one, and with what it aims for, the car has *enough for 07:00* – in the app, the evening message, the message when it is plugged in, and the morning receipt (*At 07:00: 64 %. Nothing charged – it had enough.*).
+
+<img src="docs/images/diagrams/en/night.svg" width="100%" alt="A night is named by its morning">
+
+A charge at night is named by the morning it ends in: Wednesday 22:00 and Thursday 04:00 are both *the night before Thu*.
+
+<img src="docs/images/diagrams/en/supply.svg" width="100%" alt="Several cars behind one fuse">
+
+Behind one fuse the cars are planned together under the limit per phase, shared in line or by need. The *guard* reads the house's meter and turns the cars down within the minute when the house needs more. See [Shared supply](#shared-supply).
 
 ## Features
 
@@ -52,6 +157,12 @@ EV Planner is built from [EV Guest](https://github.com/Dinnsen/EV-Guest) (the pl
 - **The sun and the home battery:** a car can charge on the surplus, amp by amp, with the home battery first; the surplus is sold instead when that pays more than the night costs.
 - **Known prices or the forecast:** a plan for a ready-by time days ahead can use the price forecast, or only the prices that are published, with what the other would cost on the button.
 - **Panel** in the sidebar and as an app on the home screen, in English and Danish, light and dark. Each car's page says at a glance when it is ready, to what, for how much and when it charges, and why it does what it does now; the price graph shows when it really charged. *Simple*, *Smart* and *Expert* show fewer or more choices.
+
+- **Insight and the week plan:** learns each car's days and plans the whole week for all the cars; when it steers it is the only plan, on every screen and in every message. Opt-in under *Settings → Insight*.
+- **Charge at a low price in steps:** up to five steps, each a price at most and a level.
+- **Help and log:** a support file of what EV Planner saw and did, sent from the app with a message and a picture.
+- **Settings checks and Test setup:** what is known to go wrong, each with its fix in one tap and *Undo*; and a test of the chargers, cars and prices in ten seconds.
+- **Three modes:** Classic, Modern and Futuristic, per person.
 
 ## Requirements
 
