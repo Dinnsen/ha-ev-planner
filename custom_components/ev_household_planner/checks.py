@@ -210,8 +210,12 @@ def check_charger_status(household: Household, now: datetime) -> list[Finding]:
             continue
         if _is_connector_status(entry):
             continue
+        parent = devices.async_get(entry.device_id)
         ids = {entry.device_id} | {
-            device.id for device in devices.devices.values() if device.via_device_id == entry.device_id
+            device.id
+            for config_entry_id in (parent.config_entries if parent is not None else ())
+            for device in dr.async_entries_for_config_entry(devices, config_entry_id)
+            if device.via_device_id == entry.device_id
         }
         found = [
             other
