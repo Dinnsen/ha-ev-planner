@@ -85,6 +85,17 @@ def insight_of(entry: MockConfigEntry) -> Insight:
     return result
 
 
+def learning_from_now(insight: Insight) -> None:
+    """Insight as in a household that had learning off until now: nothing logged or read yet.
+
+    A new household learns from its first start (2.5.0b112), before these tests have put the car's sensors there.
+    """
+    insight.data = Insight._empty()
+    insight._sources.clear()
+    insight._home_hist = {}
+    insight._home_read = None
+
+
 def at(now: datetime, **change: int) -> datetime:
     return now.replace(**change)
 
@@ -187,6 +198,7 @@ async def test_a_trip_and_the_day_are_written_down(
     planner = init_integration.runtime_data
     insight = insight_of(init_integration)
     car_device(hass, init_integration)
+    learning_from_now(insight)
     await planner.async_update_settings({"insight": True, "insight_use": True})
     with patch.object(insight, "_wants_backfill", return_value=False):
         hass.states.async_set(ODOMETER, "1000")
@@ -255,6 +267,7 @@ async def test_a_car_that_only_reports_where_it_stopped_gets_a_trip_for_each_sto
     planner = init_integration.runtime_data
     insight = insight_of(init_integration)
     car_device(hass, init_integration)
+    learning_from_now(insight)
     await planner.async_update_settings({"insight": True, "insight_use": True})
     with patch.object(insight, "_wants_backfill", return_value=False):
         hass.states.async_set(ODOMETER, "1000")
@@ -356,6 +369,7 @@ async def test_the_first_time_reads_what_is_already_there(
     planner = init_integration.runtime_data
     insight = insight_of(init_integration)
     car_device(hass, init_integration)
+    learning_from_now(insight)
     await planner.async_update_settings({"insight": True, "insight_use": True})
     yesterday = dt_util.start_of_local_day(now) - timedelta(days=1)
     stats = {
@@ -925,6 +939,7 @@ async def test_the_week_plan_hour_by_hour_and_what_it_hands_on(
     tesla, mercedes = planner.vehicles[TESLA], planner.vehicles[MERCEDES]
     # A new household lands in Classic without the week plan steering (2.5.0b111); it is switched on here.
     assert planner.settings["insight_use"] is False
+    learning_from_now(insight)
     await planner.async_update_settings({"insight": True, "insight_use": True})
     assert planner.settings["insight_use"] is True
     seed(insight, now)
