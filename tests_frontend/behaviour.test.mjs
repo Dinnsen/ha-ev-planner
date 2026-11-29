@@ -2809,6 +2809,19 @@ function lowPriceTesla(settings = {}) {
   return { state, tesla };
 }
 
+test("a charge before 06.00 is said as the night before: Tuesday 04.00 is Monday night (2.5.0b114)", async () => {
+  await withPanel("two-cars", {}, async ({ page }) => {
+    const said = await page.evaluate(() => {
+      const panel = window.harness.panel;
+      const at = (h) => new Date(Date.UTC(2026, 11, 1, h - 1, 0)).toISOString(); // Tue 1 Dec, h o'clock in Copenhagen
+      return { early: panel._xChargesWhen(at(4)), evening: panel._xChargesWhen(at(22)), day: panel._xChargesWhen(at(13)), monday: panel._xDayShort(new Date(Date.UTC(2026, 10, 30, 12)).toISOString()), tuesday: panel._xDayShort(at(13)) };
+    });
+    assert.ok(said.early.includes(said.monday) && !said.early.includes(said.tuesday), `04.00 Tuesday: ${said.early}`);
+    assert.ok(said.evening.includes(said.tuesday), `22.00 Tuesday: ${said.evening}`);
+    assert.ok(said.day.includes(said.tuesday) && said.day !== said.evening, `13.00 Tuesday: ${said.day}`);
+  });
+});
+
 test("Lad ved lav pris in steps: Til and the steps under the rule while it is on, a step added and removed, five at most (2.5.0b110)", async () => {
   const { state } = lowPriceTesla();
   await withPanel(state, { size: PHONE }, async ({ page, tap, read, calls, waitForCall }) => {

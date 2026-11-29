@@ -25,6 +25,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.loader import async_get_integration
 from homeassistant.util import dt as dt_util
 
+from .checks import check_charger_status
 from .const import (
     CONF_CONNECTED_ENTITY,
     CONF_CURRENT_ENTITY,
@@ -189,9 +190,25 @@ def check_chargers(household: Household, now: datetime) -> list[Check]:
         )
     # A car that has charged at home while its charger said no car: at a charger EV Planner does not have (a
     # Clever box), started and stopped through the car (2.5.0b89).
+    # An OCPP charger read by the charge point's status, not the connector's (2.5.0b114, #44): the car then only seems
+    # to charge elsewhere, so that is not said. "Brug …" sets the connector's, as the yellow card on Forside does.
+    misread = {item["subject"]: item for item in check_charger_status(household, now)}
+    for charger_id, item in misread.items():
+        values = item["vars"]
+        out.append(
+            check(
+                "charger_status",
+                WARN,
+                values.get("charger"),
+                now=values.get("now"),
+                better=values.get("better"),
+                charger=charger_id,
+                entity=item["fix"]["changes"][CONF_CONNECTED_ENTITY],
+            )
+        )
     for vehicle in household.vehicles.values():
         seen = vehicle.other_charger_at
-        if seen is not None and now - seen <= OTHER_CHARGER_DAYS:
+        if seen is not None and now - seen <= OTHER_CHARGER_DAYS and vehicle.charger_id not in misread:
             out.append(check("other_charger", OK, vehicle.name))
     return out
 

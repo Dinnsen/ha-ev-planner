@@ -21,10 +21,11 @@ from typing import TYPE_CHECKING, Any
 from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import HomeAssistant, State
 from homeassistant.exceptions import ServiceValidationError
+from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
-from .const import CONF_SUPPLY_GUARD, DOMAIN, MODE_OFF, SET_CAPACITY, SET_USE_EARLIEST_START
+from .const import CONF_CONNECTED_ENTITY, CONF_SUPPLY_GUARD, DOMAIN, MODE_OFF, SET_CAPACITY, SET_USE_EARLIEST_START
 
 if TYPE_CHECKING:
     from .household import Household
@@ -39,6 +40,8 @@ CAPACITY_MIN_COUNT = 3
 CAPACITY_OFF = 0.08
 # How long a fix can be undone.
 UNDO_FOR = timedelta(minutes=2)
+# A fix that reloads the household (a charger's entity) keeps its undo here, past the reload.
+UNDO_KEY = f"{DOMAIN}_checks_undo"
 
 Finding = dict[str, Any]
 
@@ -177,13 +180,78 @@ def check_capacity(household: Household, vehicle: Vehicle, now: datetime) -> lis
     return [item]
 
 
+def _status_words(entry: er.RegistryEntry) -> str:
+    return " ".join(
+        str(part).casefold()
+        for part in (entry.translation_key, entry.original_name, entry.name, entry.entity_id)
+        if part
+    )
+
+
+def _is_connector_status(entry: er.RegistryEntry) -> bool:
+    words = _status_words(entry)
+    return "status" in words and "connector" in words
+
+
+def check_charger_status(household: Household, now: datetime) -> list[Finding]:
+    """An OCPP charger read by the charge point's "Status", not the cable's "Status Connector" (2.5.0b114).
+
+    The charge point's status stays "Available" with a car in the cable (an ABB Terra AC does), so the car is taken
+    to be at another charger. The connector's status is the cable's: one tap sets it, as the setup would have.
+    Only for the OCPP integration, and only with one connector status on the charger (or its connector).
+    """
+    registry = er.async_get(household.hass)
+    devices = dr.async_get(household.hass)
+    out = []
+    for charger_id, charger in household.chargers.items():
+        entity_id = charger.connected_entity
+        entry = registry.async_get(entity_id) if entity_id else None
+        if entry is None or entry.platform != "ocpp" or entry.domain != "sensor" or entry.device_id is None:
+            continue
+        if _is_connector_status(entry):
+            continue
+        ids = {entry.device_id} | {
+            device.id for device in devices.devices.values() if device.via_device_id == entry.device_id
+        }
+        found = [
+            other
+            for device_id in ids
+            for other in er.async_entries_for_device(registry, device_id)
+            if other.domain == "sensor"
+            and other.platform == "ocpp"
+            and other.entity_id != entity_id
+            and not other.disabled_by
+            and _is_connector_status(other)
+        ]
+        if len(found) != 1:
+            continue
+        better = found[0]
+        out.append(
+            finding(
+                "charger_status",
+                charger_id,
+                {
+                    "charger": charger.name,
+                    "now": entry.name or entry.original_name or entity_id,
+                    "better": better.name or better.original_name or better.entity_id,
+                },
+                {"kind": "charger", "changes": {CONF_CONNECTED_ENTITY: better.entity_id}},
+            )
+        )
+    return out
+
+
 CAR_CHECKS: tuple[Callable[[Household, Vehicle, datetime], list[Finding]], ...] = (
     check_limit,
     check_window,
     check_soc,
     check_capacity,
 )
-HOUSE_CHECKS: tuple[Callable[[Household, datetime], list[Finding]], ...] = (check_prices, check_fuse)
+HOUSE_CHECKS: tuple[Callable[[Household, datetime], list[Finding]], ...] = (
+    check_prices,
+    check_fuse,
+    check_charger_status,
+)
 
 
 def find(household: Household, now: datetime) -> list[Finding]:
@@ -213,6 +281,10 @@ class Checks:
         self._undo: tuple[str, dict[str, Any], datetime] | None = None
         # Findings from elsewhere (learning): a function of now that gives them.
         self.sources: list[Callable[[datetime], list[Finding]]] = []
+        # A charger's fix reloads the household: its undo was kept for this entry (2.5.0b114).
+        kept = self.hass.data.get(UNDO_KEY, {}).pop(household.config_entry.entry_id, None)
+        if kept is not None and kept[2] >= dt_util.now():
+            self._undo = kept
 
     async def async_load(self) -> None:
         try:
@@ -288,10 +360,32 @@ class Checks:
             places.setdefault(str(fix["site"]), {}).update(fix["changes"])
             await household.async_update_settings({"places": places})
             undo = {"kind": "place", "places": before_places}
+        elif kind == "charger":
+            undo = self._set_charger(str(item["subject"]), dict(fix["changes"]), now)
         household.events.add(now, "fix", key=item["key"], vehicle=item["vars"].get("car"))
         self._undo = (finding_id, undo, now + UNDO_FOR) if undo else None
+        if kind == "charger" and self._undo is not None:
+            # The household reloads with the charger's new entity: the undo is kept past it.
+            self.hass.data.setdefault(UNDO_KEY, {})[household.config_entry.entry_id] = self._undo
         household.async_update_listeners()
         return undo is not None
+
+    def _set_charger(self, charger_id: str, changes: dict[str, Any], now: datetime) -> dict[str, Any] | None:
+        """A charger's setup changed as the setup would (its subentry): the household reloads with it."""
+        entry = self.household.config_entry
+        subentry = entry.subentries.get(charger_id)
+        if subentry is None:
+            raise ServiceValidationError(translation_domain=DOMAIN, translation_key="finding_not_found")
+        before = {key: subentry.data.get(key) for key in changes}
+        self.household.events.add(
+            now,
+            "charger_entity",
+            charger=subentry.title,
+            old=before.get(CONF_CONNECTED_ENTITY),
+            new=changes.get(CONF_CONNECTED_ENTITY),
+        )
+        self.hass.config_entries.async_update_subentry(entry, subentry, data={**subentry.data, **changes})
+        return {"kind": "charger", "charger": charger_id, "changes": before}
 
     async def async_undo(self, finding_id: str) -> None:
         """Put back what the last fix changed (within two minutes)."""
@@ -306,5 +400,8 @@ class Checks:
             await household.async_set_vehicle(undo["vehicle"], undo["changes"])
         elif undo["kind"] == "place":
             await household.async_update_settings({"places": undo["places"]})
+        elif undo["kind"] == "charger":
+            self.hass.data.get(UNDO_KEY, {}).pop(household.config_entry.entry_id, None)
+            self._set_charger(undo["charger"], undo["changes"], dt_util.now())
         household.events.add(dt_util.now(), "fix", key=f"undo {finding_id.split(':', 1)[0]}")
         household.async_update_listeners()

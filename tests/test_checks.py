@@ -9,14 +9,16 @@ from typing import Any
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ServiceValidationError
+from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.util import dt as dt_util
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.ev_household_planner.checks import check_fuse, check_limit, check_window, finding, fingerprint
 from custom_components.ev_household_planner.const import DOMAIN
+from custom_components.ev_household_planner.selftest import check_chargers
 
-from .conftest import PRICE_ENTITY, SOC, TESLA, move, settle
+from .conftest import CARPORT, PRICE_ENTITY, SOC, TESLA, move, settle
 
 NOW = datetime(2026, 11, 23, 20, 0)
 
@@ -199,3 +201,63 @@ async def test_the_car_limit_fix_sets_the_cars_limit(hass: HomeAssistant, init_i
     assert calls[-1]["value"] == 90.0
     await checks.async_undo(f"limit_low:{TESLA}")
     assert calls[-1]["value"] == 80.0
+
+
+async def test_an_ocpp_charger_read_by_the_charge_points_status_is_found_set_and_undone(
+    hass: HomeAssistant, init_integration: MockConfigEntry
+) -> None:
+    """ABB Terra AC on OCPP (issue #44): "Status" says Available with a car in, so the car seemed to be at another
+    charger. The check finds it, one tap sets "Status Connector", and Fortryd puts it back, past the reload
+    (2.5.0b114)."""
+    ocpp = MockConfigEntry(domain="ocpp")
+    ocpp.add_to_hass(hass)
+    device = dr.async_get(hass).async_get_or_create(
+        config_entry_id=ocpp.entry_id, identifiers={("ocpp", "abb")}, manufacturer="ABB", model="Terra AC"
+    )
+    registry = er.async_get(hass)
+    station = registry.async_get_or_create(
+        "sensor", "ocpp", "abb_status", config_entry=ocpp, device_id=device.id, original_name="Status"
+    ).entity_id
+    connector = registry.async_get_or_create(
+        "sensor",
+        "ocpp",
+        "abb_status_connector",
+        config_entry=ocpp,
+        device_id=device.id,
+        original_name="Status Connector",
+    ).entity_id
+    hass.states.async_set(station, "Available")
+    hass.states.async_set(connector, "Preparing")
+    entry = init_integration
+    subentry = entry.subentries[CARPORT]
+    hass.config_entries.async_update_subentry(entry, subentry, data={**subentry.data, "connected_entity": station})
+    await hass.async_block_till_done()
+
+    finding_id = f"charger_status:{CARPORT}"
+    found = [item for item in entry.runtime_data.checks.shown() if item["id"] == finding_id]
+    assert found and found[0]["fix"] == {"kind": "charger", "changes": {"connected_entity": connector}}
+    assert found[0]["vars"]["charger"] == "Carport"
+    # The setup test says it too, with the same "Brug …", and not that the car charges at another charger.
+    rows = check_chargers(entry.runtime_data, dt_util.now())
+    row = next(row for row in rows if row["key"] == "charger_status")
+    assert row["state"] == "warn" and row["vars"]["charger"] == CARPORT and row["vars"]["entity"] == connector
+    assert not any(row["key"] == "other_charger" and row["name"] == "Tesla" for row in rows)
+
+    assert await entry.runtime_data.checks.async_fix(finding_id) is True
+    await hass.async_block_till_done()
+    assert entry.subentries[CARPORT].data["connected_entity"] == connector
+    # Read by its connector, nothing to say.
+    assert not any(item["id"] == finding_id for item in entry.runtime_data.checks.shown())
+
+    # Fortryd, on the household loaded again with the new entity.
+    await entry.runtime_data.checks.async_undo(finding_id)
+    await hass.async_block_till_done()
+    assert entry.subentries[CARPORT].data["connected_entity"] == station
+
+    # Another integration's "Status" is not touched.
+    other = registry.async_get_or_create("sensor", "easee", "easee_status", original_name="Status").entity_id
+    hass.states.async_set(other, "disconnected")
+    subentry = entry.subentries[CARPORT]
+    hass.config_entries.async_update_subentry(entry, subentry, data={**subentry.data, "connected_entity": other})
+    await hass.async_block_till_done()
+    assert not any(item["key"] == "charger_status" for item in entry.runtime_data.checks.shown())

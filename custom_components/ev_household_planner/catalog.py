@@ -299,8 +299,15 @@ def suggest_entities(
         return suggested
 
     brand = BRANDS.get(model.brand) if model else BRANDS.get(brand_key or "")
+    # An OCPP charger has the charge point's "Status" and the cable's "Status Connector": the charge point's stays
+    # "Available" with a car in the cable (an ABB Terra AC), so the connector's is the one (2.5.0b114).
     statuses = [
-        (e, _score(_words(e), STATUS_GOOD) + (1 if (e.device_class or e.original_device_class) == "enum" else 0))
+        (
+            e,
+            _score(_words(e), STATUS_GOOD)
+            + (1 if (e.device_class or e.original_device_class) == "enum" else 0)
+            + (2 if _has_word(_words(e), ("connector",)) and _has_word(_words(e), ("status",)) else 0),
+        )
         for e in entries
         if e.domain == "sensor"
     ]

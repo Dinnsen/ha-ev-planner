@@ -112,6 +112,18 @@ async def test_suggest_entities_with_a_status_sensor(hass: HomeAssistant) -> Non
     assert suggest_entities(hass, device_id, None) == {"switch_entity": pause, "power_entity": power}
 
 
+async def test_an_ocpp_charger_is_read_by_its_connector_status(hass: HomeAssistant) -> None:
+    """ABB Terra AC on OCPP: the charge point's "Status" says Available with a car in; "Status Connector" is the cable
+    (2.5.0b114, issue #44)."""
+    entry, device_id = await _device(hass, "ocpp", "ABB", "Terra AC W22")
+    _add(hass, entry, device_id, "sensor", "status", original_name="Status")
+    connector = _add(hass, entry, device_id, "sensor", "status_connector", original_name="Status Connector")
+    model = get_model("abb_terra_ac")
+    suggested = suggest_entities(hass, device_id, model)
+    assert suggested["connected_entity"] == connector
+    assert suggested["unplugged_states"] == ["available"]
+
+
 async def test_describe_a_missing_device(hass: HomeAssistant) -> None:
     assert describe_device(hass, "nope") == (None, None)
     assert device_brand(hass, "nope") is None

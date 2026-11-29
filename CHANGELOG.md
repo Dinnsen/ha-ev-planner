@@ -2,6 +2,12 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
+## [2.5.0b114] - 2026-11-29
+
+### Fixed
+- **A car at an ABB Terra AC (OCPP) was said to be at another charger** (#44). The charger was read by the charge point's *Status*, which says *Available* with a car in the cable too; the cable is the connector's *Status Connector*. A yellow card now says so with one button, *Brug … Status Connector*, which can be undone, and a new charger's setup picks *Status Connector* by itself. Only for the OCPP integration; nothing is changed without the tap.
+- **"lader tir nat" for a charge Tuesday at 04:00**: a charge before 06:00 is the night before, so it now says *lader man nat*.
+
 ## [2.5.0b113] - 2026-11-29
 
 ### Fixed

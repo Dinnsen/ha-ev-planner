@@ -1019,6 +1019,9 @@ const TEXT = {
     hm_auto_is: "Auto ({what})",
     hm_yes: "Ja",
     hm_no: "Nej",
+    ck_charger_status: "{charger}: kablet læses fra laderens status, ikke stikkets",
+    ck_charger_status_fix: "Brug {better}",
+    ck_h_charger_status: "Laderens \"{now}\" viser hele laderen og står på \"Available\", også med en bil i kablet. Så tror EV Planner, at bilen sidder i en anden lader. \"{better}\" viser selve stikket.",
     ck_capacity: "{car} ser ud til at have {kwh} kWh, ikke {have} kWh",
     ck_capacity_fix: "Brug {kwh} kWh",
     ck_h_capacity: "Lært af de sidste {n} ladninger: energien ind i batteriet delt med hvor meget batteriniveauet steg. EV Planner retter det aldrig selv.",
@@ -1056,6 +1059,8 @@ const TEXT = {
     st_charger_fail: "{name}: {missing} mangler, {silent} svarer ikke",
     st_charger_no_car: "{name}: svarer, når en bil er sat i",
     st_other_charger_ok: "{name} lader også på en lader, EV Planner ikke kender – styres via bilen",
+    st_charger_status_warn: "{name}: kablet læses fra laderens \"{now}\", ikke stikkets \"{better}\"",
+    st_h_charger_status: "Laderens status står på \"Available\", også med en bil i kablet. Så tror EV Planner, at bilen sidder i en anden lader. Stikkets status viser kablet.",
     st_h_other_charger: "Bilen har ladet derhjemme, mens dens lader sagde, at der ikke var en bil i: den lader også et andet sted, fx på en Clever-lader. Der starter og stopper EV Planner via bilen selv.",
     st_soc_ok: "{name}: SoC {soc} %",
     st_soc_manual: "{name}: ingen SoC-sensor (manuel)",
@@ -2121,6 +2126,9 @@ const TEXT = {
     hm_auto_is: "Auto ({what})",
     hm_yes: "Yes",
     hm_no: "No",
+    ck_charger_status: "{charger}: the cable is read from the charger's status, not the connector's",
+    ck_charger_status_fix: "Use {better}",
+    ck_h_charger_status: "The charger's \"{now}\" is the whole charge point and says \"Available\" with a car in the cable too. EV Planner then takes the car to be at another charger. \"{better}\" is the connector itself.",
     ck_capacity: "{car} looks to have {kwh} kWh, not {have} kWh",
     ck_capacity_fix: "Use {kwh} kWh",
     ck_h_capacity: "Learned from the last {n} charges: the energy into the battery over how much the battery level rose. EV Planner never changes it by itself.",
@@ -2158,6 +2166,8 @@ const TEXT = {
     st_charger_fail: "{name}: {missing} missing, {silent} not answering",
     st_charger_no_car: "{name}: answers once a car is plugged in",
     st_other_charger_ok: "{name} also charges at a charger EV Planner does not know – controlled through the car",
+    st_charger_status_warn: "{name}: the cable is read from the charger's \"{now}\", not the connector's \"{better}\"",
+    st_h_charger_status: "The charger's status says \"Available\" with a car in the cable too. EV Planner then takes the car to be at another charger. The connector's status is the cable's.",
     st_h_other_charger: "The car has charged at home while its charger said no car was in: it also charges somewhere else, a Clever box for one. There EV Planner starts and stops it through the car itself.",
     st_soc_ok: "{name}: SoC {soc} %",
     st_soc_manual: "{name}: no SoC sensor (manual)",
@@ -13547,6 +13557,8 @@ class EvPlannerPanel extends HTMLElement {
         return row.state === "fail" ? t("st_charger_fail") : v.why === "none" ? t("st_charger_none") : v.why === "no_car" ? t("st_charger_no_car") : row.state === "warn" ? t("st_charger_old") : t("st_charger_ok");
       case "other_charger":
         return t("st_other_charger_ok");
+      case "charger_status":
+        return t("st_charger_status_warn");
       case "soc":
         return row.state === "fail" ? t("st_soc_fail") : v.why === "manual" ? t("st_soc_manual") : row.state === "warn" ? t("st_soc_old") : t("st_soc_ok");
       case "limit":
@@ -13579,7 +13591,11 @@ class EvPlannerPanel extends HTMLElement {
         ? `<span class="st-btns">${b.choices.map((c) => `<button class="btn small" data-act="st-swap" data-charger="${esc(row.vars.charger || "")}" data-role="${esc(b.role)}" data-entity="${esc(c.entity)}" data-name="${esc(c.name || c.entity)}">${esc(this._t("st_use", { name: c.name || c.entity }))}</button>`).join("")}</span>`
         : `<small>${esc(this._t("st_no_choice"))}</small>`}</div>`).join("")}</div>`
       : "";
-    return `<li class="st-row st-${esc(row.state)}"><span class="st-mark" aria-hidden="true">${mark}</span><span class="st-text">${esc(row.state === "run" ? this._t("st_running") : label)}</span>${row.state === "run" ? "" : this._helpButton(help, label)}${row.state === "run" ? "" : this._helpBubble(help, this._t(`st_h_${row.key}`))}${bad}</li>`;
+    // An OCPP charger read by the charge point's status (2.5.0b114, #44): "Brug …" sets the connector's.
+    const swap = row.key === "charger_status" && row.vars?.charger && row.vars?.entity && this._hass?.user?.is_admin
+      ? `<span class="st-btns"><button class="btn small" data-act="st-swap" data-charger="${esc(row.vars.charger)}" data-role="connected" data-entity="${esc(row.vars.entity)}" data-name="${esc(row.vars.better || row.vars.entity)}">${esc(this._t("st_use", { name: row.vars.better || row.vars.entity }))}</button></span>`
+      : "";
+    return `<li class="st-row st-${esc(row.state)}"><span class="st-mark" aria-hidden="true">${mark}</span><span class="st-text">${esc(row.state === "run" ? this._t("st_running") : label)}</span>${row.state === "run" ? "" : this._helpButton(help, label)}${row.state === "run" ? "" : this._helpBubble(help, this._t(`st_h_${row.key}`))}${bad}${swap}</li>`;
   }
 
   /* "Brug …": the charger's entity that does not answer, set to the one that took its place; then the test again. */
@@ -16425,6 +16441,15 @@ Object.assign(EvPlannerPanel.prototype, {
     </button>`;
   },
 
+  /* "lader man nat" for a charge in the night: a charge before 06.00 is the night of the day before, as one says it
+     (the owner, 29/11: a charge Tuesday at 04.00 said "tir nat"; it is "man nat"). 2.5.0b114 */
+  _xChargesWhen(iso) {
+    const hour = ZD(iso).getHours();
+    if (hour >= 6 && hour < 18) return this._t("x_charges_day", { day: this._xDayShort(iso) });
+    const evening = hour < 6 ? new Date(new Date(iso).getTime() - 12 * 3600 * 1000).toISOString() : iso;
+    return this._t("x_charges_night", { day: this._xDayShort(evening) });
+  },
+
   _xDayShort(iso) {
     return new Intl.DateTimeFormat(this._locale, { weekday: "short" }).format(ZD(iso)).replace(".", "");
   },
@@ -16869,7 +16894,7 @@ Object.assign(EvPlannerPanel.prototype, {
       const c = this._nextCharge(v);
       const soon = c && ZD(c.start).getTime() < now + 24 * 3600e3;
       const down = this._troubled(v);
-      const note = v.elsewhere ? this._t("connected_elsewhere") : down ? this._t("x_charger_down") : c ? (soon ? `${this._t("x_charges", { when: this._whenSpan(c) })}${isNum(c.cost) && c.cost >= 0.5 ? ` · ${this._money(c.cost, 0)}` : ""}` : this._t(ZD(c.start).getHours() >= 18 || ZD(c.start).getHours() < 6 ? "x_charges_night" : "x_charges_day", { day: this._xDayShort(c.start) })) : this._t("x_enough");
+      const note = v.elsewhere ? this._t("connected_elsewhere") : down ? this._t("x_charger_down") : c ? (soon ? `${this._t("x_charges", { when: this._whenSpan(c) })}${isNum(c.cost) && c.cost >= 0.5 ? ` · ${this._money(c.cost, 0)}` : ""}` : this._xChargesWhen(c.start)) : this._t("x_enough");
       const s = this._vs(v);
       const day = this._deadlineDay(v);
       const fast = day && isNum(s.day_targets?.[day]) && (!steered(v) || (s.day_fixed || []).includes(day));
