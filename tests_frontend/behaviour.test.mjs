@@ -856,6 +856,30 @@ test("Forside: Drejeskiven turns with the cars at home; each car's battery is fi
   });
 });
 
+test("Drejeskiven: a car with no charge before its departure has enough for it, not ready for it (2.5.0b114)", async () => {
+  await withPanel("two-cars", { size: { width: 390, height: 844 } }, async ({ page }) => {
+    await page.waitForFunction(() => window.harness.panel.shadowRoot.querySelector("ev-planner-wheel")?.m?.cars?.length, null, { timeout: 8000 });
+    const said = await page.evaluate(() => {
+      const el = window.harness.panel.shadowRoot.querySelector("ev-planner-wheel");
+      const V = el.st.T;
+      const car = { ...el.m.cars[0], charging: false, say: null, deps: [{ h: V + 15 }] };
+      const home = el._home(car, V);
+      return {
+        home,
+        none: el._next({ ...car, charges: [] }, V, true),
+        charged: el._next({ ...car, charges: [{ a: V + 30, b: V + 32, level: 80 }] }, V, true),
+        before: el._next({ ...car, charges: [{ a: V + 26, b: V + 28, level: 80 }, { a: V + 10, b: V + 12, level: 80 }].slice(1) }, V, true),
+        ready: el._t("n_ready_plain", { when: "x" }).replace("x", ""),
+        enough: el._t("n_enough_plain", { when: "x" }).replace("x", ""),
+      };
+    });
+    assert.ok(said.home, "the fixture's first car is at home");
+    assert.ok(said.none.startsWith(said.enough.trim()), `no charge: ${said.none}`);
+    assert.ok(said.charged.startsWith(said.enough.trim()), `a charge only after it: ${said.charged}`);
+    assert.ok(!said.before.startsWith(said.enough.trim()), `a charge before it is said as the charge: ${said.before}`);
+  });
+});
+
 test("Huset: Husets hjul has the house's design, its things and the cars; Lad nu opens the quick menu for the car", async () => {
   const state = fixture("shared-supply");
   await withPanel({ ...state, settings: { ...state.settings, house: "angle" } }, { size: { width: 390, height: 844 } }, async ({ page }) => {

@@ -711,7 +711,7 @@ const TEXT = {
     all_ok: "Alt er klar", missing: "Noget mangler", is_charging: "{car} lader", is_plugged: "{car} er i kablet", none_charging: "Ingen lader",
     tier_lo: "billigt", tier_mid: "normalt", tier_hi: "dyrt", is_tier: "{price} er {tier}",
     st_charging: "lader", st_plugged: "i kablet", st_home: "hjemme", st_out: "ude", st_at: "i {place}", more: "+{n} bil", more_n: "+{n} biler",
-    n_charging: "lader nu → {pct} kl. {t}", n_charges: "lader {span} → {pct}", n_charges_plain: "lader {span}", n_ready: "klar {when} · {pct}", n_ready_plain: "klar {when}",
+    n_charging: "lader nu → {pct} kl. {t}", n_charges: "lader {span} → {pct}", n_charges_plain: "lader {span}", n_ready: "klar {when} · {pct}", n_ready_plain: "klar {when}", n_enough: "nok til {when} · {pct}", n_enough_plain: "nok til {when}",
     d_charging: "lader nu", d_plugged: "i kablet, venter på billig strøm", d_home: "hjemme, ikke i kablet", d_out: "ude", d_at: "i {place}",
     ready: "Klar", short: "Mangler", trip_pct: "turen {pct}",
     s_charge: "Lader", s_charge_to: "Lader til {pct}", s_leaves: "Kører", s_with: "med {pct}", s_done: "færdig {t}",
@@ -737,7 +737,7 @@ const TEXT = {
     all_ok: "All ready", missing: "Something is short", is_charging: "{car} charges", is_plugged: "{car} is plugged in", none_charging: "Nothing charges",
     tier_lo: "cheap", tier_mid: "normal", tier_hi: "dear", is_tier: "{price} is {tier}",
     st_charging: "charging", st_plugged: "plugged in", st_home: "home", st_out: "out", st_at: "at {place}", more: "+{n} car", more_n: "+{n} cars",
-    n_charging: "charging → {pct} at {t}", n_charges: "charges {span} → {pct}", n_charges_plain: "charges {span}", n_ready: "ready {when} · {pct}", n_ready_plain: "ready {when}",
+    n_charging: "charging → {pct} at {t}", n_charges: "charges {span} → {pct}", n_charges_plain: "charges {span}", n_ready: "ready {when} · {pct}", n_ready_plain: "ready {when}", n_enough: "enough for {when} · {pct}", n_enough_plain: "enough for {when}",
     d_charging: "charging now", d_plugged: "plugged in, waiting for cheap power", d_home: "home, not plugged in", d_out: "out", d_at: "at {place}",
     ready: "Ready", short: "Short", trip_pct: "the trip {pct}",
     s_charge: "Charges", s_charge_to: "Charges to {pct}", s_leaves: "Leaves", s_with: "with {pct}", s_done: "done {t}",
@@ -1005,8 +1005,10 @@ class EvPlannerWheel extends HTMLElement {
     const next = c.charges.find((x) => x.b > V && x.a < V + 24);
     if (next) return this._t(Number.isFinite(next.level) ? "n_charges" : "n_charges_plain", { span: this._span(next.a, next.b), pct: Number.isFinite(next.level) ? this._pct(next.level) : "" });
     const d = c.deps.find((x) => x.h > V);
-    if (d && short) return this._t("n_ready_plain", { when: this._when(d.h) });
-    if (d) return this._t("n_ready", { when: this._when(d.h), pct: this._pct(this._level(c, d.h - .01)) });
+    // No charge before it: it has enough, it is not charged ready (the owner, 29/11: "klar" read as a charge; 2.5.0b114).
+    const ready = d && c.charges.some((x) => x.b > V && x.a < d.h) ? "n_ready" : "n_enough";
+    if (d && short) return this._t(`${ready}_plain`, { when: this._when(d.h) });
+    if (d) return this._t(ready, { when: this._when(d.h), pct: this._pct(this._level(c, d.h - .01)) });
     return this._plugged(c, V) ? this._t("st_plugged") : this._t("st_home");
   }
   _pill(id, V) {

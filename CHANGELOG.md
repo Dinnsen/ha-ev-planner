@@ -7,6 +7,7 @@ All notable changes to EV Planner. The version is the one in `custom_components/
 ### Fixed
 - **A car at an ABB Terra AC (OCPP) was said to be at another charger** (#44). The charger was read by the charge point's *Status*, which says *Available* with a car in the cable too; the cable is the connector's *Status Connector*. A yellow card now says so with one button, *Brug … Status Connector*, which can be undone, and a new charger's setup picks *Status Connector* by itself. Only for the OCPP integration; nothing is changed without the tap.
 - **"lader tir nat" for a charge Tuesday at 04:00**: a charge before 06:00 is the night before, so it now says *lader man nat*.
+- **"klar i morgen 07:00" with no charge before it** read as if the car would charge by then. Drejeskiven now says *nok til i morgen 07:00* when no charge comes before the departure, and *klar* only when one does.
 
 ## [2.5.0b113] - 2026-11-29
 
