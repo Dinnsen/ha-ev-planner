@@ -2,6 +2,19 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
+## [2.5.0b115] - 2026-11-29
+
+### Fixed
+- **"Morgen" with the week plan steering was not in the week plan** (rule 4). A trip without a target of its own now asks what the car aims for that day, as the car does, so the car charges for it in the cheapest hours. Before, the week plan gave it only the day's need, the car aimed for its target, found no hours, and said it could not finish before the deadline.
+- **"Raise the charger power…" while the week plan steers**: no window there means the two plans disagree, and it now says so.
+- **"Ingen afgange de næste syv dage"** on a Sunday, while the next week had departures: the week shown is said of ("resten af ugen"), with *Næste uge ›*.
+
+### Changed
+- **"klar" only when the car charges before the departure.** Without a charge and with what it aims for, it says *nok til kl. 07.00*: the car's line, page and glance, the guest page, the confirmation in the quick menu, the evening message (*20 % · sidder i · nok til kl. 07.00*, not *fuld · klar*), the plug message (*Har nok, lader ikke før.*) and the morning receipt (*Kl. 07.00: 20 %. Intet ladet – den havde nok.*). The Cars card's pill shows the level the car leaves with. The timeline says *afgang*. The setting is still called *Klar kl.*
+- **A night's charge is named by the morning it ends in**: *lader natten til tor*.
+- **"Morgen" says it is once**: *Gælder til man 07.00, derefter ugeplanen.* under the menu.
+- "I aften": *… lader i nat 01.00–05.00, klar i morgen kl. 07.00.* and *Planen når ikke målet til i morgen kl. 07.00.*
+
 ## [2.5.0b114] - 2026-11-29
 
 ### Fixed

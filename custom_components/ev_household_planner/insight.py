@@ -1423,6 +1423,11 @@ class Insight:
             index = next((i for i, at in ready_at.items() if at == moment), None)
             if index is None:
                 continue
+            if wanted is None and steer:
+                # A trip without a target of its own (Morgen) aims for what the car aims for that day: the day's
+                # target, else the car's (rule 4: a trip is a requirement; 2.5.0b115). The week plan gave it the
+                # day's need only, the car its target, and the car waited for a charge that never came (29/11).
+                wanted = number(chosen((moment.date() - today).days)[0].get(WEEKDAYS[moment.weekday()])) or plain
             lift[index] = True
             trips[index] = wanted
             if wanted is not None and 0 <= day_of[index] < len(required):

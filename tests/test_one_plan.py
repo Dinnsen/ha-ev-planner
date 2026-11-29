@@ -14,6 +14,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
+from custom_components.ev_household_planner.const import WEEKDAYS
 from custom_components.ev_household_planner.guard_plans import PlanView, disagreements
 from custom_components.ev_household_planner.insight_model import STYLES
 
@@ -174,3 +175,33 @@ async def test_no_start_for_less_than_one_percent_and_a_new_part_before_the_old_
     household._started = True
     await household.async_recalculate()
     assert tesla.week_deadline is None or tesla.week_deadline > dt_util.now()
+
+
+async def test_a_trip_without_its_own_target_is_a_requirement_in_the_week_plan(
+    hass: HomeAssistant, init_integration: MockConfigEntry, now: datetime, switches: SwitchCalls
+) -> None:
+    """Rule 4 (2.5.0b115): "Morgen" chosen with the week plan steering. The trip has no target of its own, so it aims
+    for the day's target, as the car does. On 29/11 the week plan gave it only the day's need (20 %), the car aimed
+    for its target (32 %), found no hours in the week plan, and said it could not finish before the deadline."""
+    household = init_integration.runtime_data
+    insight = insight_of(init_integration)
+    tesla = household.vehicles[TESLA]
+    await household.async_update_settings({"insight": True, "insight_use": True})
+    seed(insight, now)
+    insight._styles = (dt_util.now().date(), list(STYLES))
+    sunny_noons(hass, now)
+    set_tesla(hass, soc=40, cable=True)
+    tomorrow = WEEKDAYS[(now + timedelta(days=1)).weekday()]
+    await household.async_set_vehicle(TESLA, {"day_targets": {tomorrow: 80.0}})
+    await hass.async_block_till_done()
+    at = await household.async_set_trip(TESLA, "morning")
+    await hass.async_block_till_done()
+    await insight._async_hold(now)
+    await household.async_recalculate(force=True)
+    assert tesla.trip is not None and tesla.trip["at"] == at
+    # The week plan aims for the day's 80 % at the trip, as the car does: one plan.
+    assert tesla.week_target is not None and abs(tesla.week_target - 80.0) < 0.5
+    assert abs(tesla.target - 80.0) < 0.5
+    # And it charges before the trip, not "cannot finish before the deadline".
+    assert tesla.plan is not None and tesla.plan_error is None
+    assert tesla.plan.segments and all(seg["end"] <= at for seg in tesla.plan.segments)

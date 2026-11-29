@@ -59,13 +59,13 @@ const TEXT = {
     newTag: "Ny", important: "Vigtig", liveTag: "Live", open: "Tilpas", close: "Luk", whenL: "Hvornår", days: "Dage", which: "Hvilke biler", allCars: "Alle", inCars: "Dem der sidder i", outCars: "Dem der ikke gør",
     below: "Under", repeat: "Gentag", no: "Nej", every30: "Hver 30 min", every60: "Hver time", onlyIf: "Kun hvis", nightPrice: "nattens pris er under", liveL: "Live", liveEvening: "Med en bjælke for batteriet", cars: "Biler", to: "Til", allPhones: "Alle mobiler",
     quietL: "Stille timer", hold: "Holdes tilbage", through: "Går igennem", icon: "Ikon", colour: "Farve", alwaysOn: "Kan ikke slås fra", insightOff: "Slå Læring til for at få den",
-    dayNames: ["man", "tir", "ons", "tor", "fre", "lør", "søn"], tonightT: "i aften", plugged: "sidder i", notPlugged: "ikke sat i", shouldPlug: "bør i laderen i aften", charges: "lader", about: "ca.", ready: "klar kl.",
+    dayNames: ["man", "tir", "ons", "tor", "fre", "lør", "søn"], tonightT: "i aften", plugged: "sidder i", notPlugged: "ikke sat i", shouldPlug: "bør i laderen i aften", charges: "lader", about: "ca.", ready: "klar kl.", enough: "nok til kl.",
     remindT: "Husk at sætte {car} i", remindB: "{car} har {soc} %. Lad nu, eller følg planen.", liveB: "Lader efter planen til {target} %", doneB: "Ladet til {target} %", shortB: "{car} når ikke {target} % kl. {ready}.", receiptB: "Klar kl. {ready}: {target} %",
     iconNames: { bolt: "Lyn", plug: "Stik", moon: "Måne", bell: "Klokke", check: "Flueben", sun: "Sol", warn: "Advarsel", cars: "Biler", battery: "Batteri", coin: "Penge", chart: "Søjler", cal: "Kalender", home: "Hus", leaf: "Blad" },
     by: "Hvem vælger", byMe: "Mig", byInsight: "Insight", between: "Mellem", byTip: "Med Insight samles «Sat i», aftenstatus, «Ladet» og morgenkvitteringen i én besked om aftenen og én om morgenen for hele huset, og kun inden for tidsrummet. Det, der skal svares på, og fejl kommer stadig med det samme. Live-beskeder mens bilen lader er uændrede. Kræver Læring.", byOff: "Slå Læring til for at lade Insight vælge",
     onlyTodo: "Kun når der er noget at gøre", onlyTip: "«I aften» kommer så kun, når en bil skal sættes i til natten, og «I nat» kun, når der er noget at gøre i dag. Det samme som «Færre af denne slags» på beskeden.", swipedB: "Du stryger ofte «{what}» væk.", fewer: "færre",
     eveningAll: "I aften", morningAll: "I nat", keep: "Behold {car}", swap: "Jeg sætter {car} i", logHead: "Seneste", sent: "Sendt", heldL: "Samlet", skipped: "Sprunget over", nothing: "intet nyt", budget: "nok for i dag",
-    pickB: "Sæt {car} i laderen i aften. {other} kan vente.", problemB: "Laderen svarer ikke. Tjek strøm og netværk.", pairB: "Hvilken bil holder ved laderen?", plugB: "Klar kl. {ready} · {target} %. {plan}", guest: "Gæst", chargeNow: "Lad nu", follow: "Følg planen", full: "fuld",
+    pickB: "Sæt {car} i laderen i aften. {other} kan vente.", problemB: "Laderen svarer ikke. Tjek strøm og netværk.", pairB: "Hvilken bil holder ved laderen?", plugB: "Ugeplan – kl. {ready} · {target} %. {plan}", guest: "Gæst", chargeNow: "Lad nu", follow: "Følg planen", full: "fuld",
   },
   en: {
     evening: ["Evening status", "At a set time, also when the car is plugged in"], reminder: ["Plug in reminder", "When the car is low and not plugged in"], plug: ["Plugged in", "The charger, the ready time and the plan"],
@@ -79,13 +79,13 @@ const TEXT = {
     newTag: "New", important: "Important", liveTag: "Live", open: "Adjust", close: "Close", whenL: "When", days: "Days", which: "Which cars", allCars: "All", inCars: "Those plugged in", outCars: "Those that are not",
     below: "Below", repeat: "Repeat", no: "No", every30: "Every 30 min", every60: "Every hour", onlyIf: "Only if", nightPrice: "the night's price is below", liveL: "Live", liveEvening: "With a bar for the battery", cars: "Cars", to: "To", allPhones: "All phones",
     quietL: "Quiet hours", hold: "Held back", through: "Goes through", icon: "Icon", colour: "Colour", alwaysOn: "Cannot be turned off", insightOff: "Turn Learning on to get it",
-    dayNames: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"], tonightT: "tonight", plugged: "plugged in", notPlugged: "not plugged in", shouldPlug: "should be plugged in tonight", charges: "charges", about: "about", ready: "ready at",
+    dayNames: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"], tonightT: "tonight", plugged: "plugged in", notPlugged: "not plugged in", shouldPlug: "should be plugged in tonight", charges: "charges", about: "about", ready: "ready at", enough: "enough for",
     remindT: "Plug {car} in", remindB: "{car} is at {soc} %. Charge now, or follow the plan.", liveB: "Charging to {target} % as planned", doneB: "Charged to {target} %", shortB: "{car} will not reach {target} % by {ready}.", receiptB: "Ready at {ready}: {target} %",
     iconNames: { bolt: "Lightning", plug: "Plug", moon: "Moon", bell: "Bell", check: "Tick", sun: "Sun", warn: "Warning", cars: "Cars", battery: "Battery level", coin: "Money", chart: "Bars", cal: "Calendar", home: "House", leaf: "Leaf" },
     by: "Who chooses", byMe: "Me", byInsight: "Insight", between: "Between", byTip: "With Insight, «Plugged in», the evening status, «Charged» and the morning receipt come together in one message in the evening and one in the morning for the whole household, and only between these times. What needs an answer, and problems, still come at once. Live messages while a car charges stay as they are. Needs Learning.", byOff: "Turn Learning on to let Insight choose",
     onlyTodo: "Only when there is something to do", onlyTip: "«Tonight» then comes only when a car is to be plugged in for the night, and «Overnight» only when there is something to do today. The same as «Fewer like this» on the message.", swipedB: "You often swipe «{what}» away.", fewer: "fewer",
     eveningAll: "Tonight", morningAll: "Overnight", keep: "Keep {car}", swap: "I'll plug {car} in", logHead: "Lately", sent: "Sent", heldL: "Held together", skipped: "Left out", nothing: "nothing new", budget: "enough for today",
-    pickB: "Plug {car} in tonight. {other} can wait.", problemB: "The charger does not answer. Check power and network.", pairB: "Which car is at the charger?", plugB: "Ready at {ready} · {target} %. {plan}", guest: "Guest", chargeNow: "Charge now", follow: "Follow the plan", full: "full",
+    pickB: "Plug {car} in tonight. {other} can wait.", problemB: "The charger does not answer. Check power and network.", pairB: "Which car is at the charger?", plugB: "Week plan – {ready} · {target} %. {plan}", guest: "Guest", chargeNow: "Charge now", follow: "Follow the plan", full: "full",
   },
 };
 
@@ -216,7 +216,8 @@ export function mountMessages(el, first) {
         for (const c of cars) {
           const inn = c.connected === true;
           if ((r.plugged === "in" && !inn) || (r.plugged === "out" && inn)) continue;
-          const body = inn ? [lvl(c), t.plugged, c.soc >= c.target - 0.5 ? t.full : c.plan ? `${t.charges} ${c.plan} · ${t.about} ${c.cost}` : "", c.ready ? `${t.ready} ${c.ready}` : ""].filter(Boolean).join(" · ") : [lvl(c), t.notPlugged, c.soc < c.target - 0.5 ? t.shouldPlug : ""].filter(Boolean).join(" · ");
+          const enough = c.soc >= c.target - 0.5;
+          const body = inn ? [lvl(c), t.plugged, enough ? (c.ready ? `${t.enough} ${c.ready}` : t.full) : c.plan ? `${t.charges} ${c.plan} · ${t.about} ${c.cost}` : "", !enough && c.ready ? `${t.ready} ${c.ready}` : ""].filter(Boolean).join(" · ") : [lvl(c), t.notPlugged, c.soc < c.target - 0.5 ? t.shouldPlug : ""].filter(Boolean).join(" · ");
           add(r.at, `${c.name} ${t.tonightT}`, body, { bar: r.live && Number.isFinite(c.soc) ? c.soc : null });
         }
         break;

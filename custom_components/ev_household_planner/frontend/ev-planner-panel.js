@@ -83,11 +83,11 @@ const TEXT = {
     x_chargers: "Ladere",
     x_issue_charger: "{car} kan ikke styres",
     x_issue_short: "{car} når kun {pct}",
-    x_issue_short_text: "Planen når ikke målet {when}.",
+    x_issue_short_text: "Planen når ikke målet til {when}.",
     x_issue_open: "Se bilen",
     x_no_charge_tonight: "Ingen bil skal lade i nat.",
     x_enough_next: "Bilerne har nok til næste afgang.",
-    x_until: " til {what}",
+    x_until: ", {what}",
     x_tn_a: "{car} lader ",
     x_tn_a_plug: "Sæt {car} i – den lader ",
     x_tn_a_away: "Sæt {car} i, når den kommer hjem – den lader ",
@@ -97,7 +97,7 @@ const TEXT = {
     x_cheapest_at: "billigst {from}–{to}",
     x_tn_reach: "Så har den {pct}.",
     x_charger_down: "laderen svarer ikke",
-    x_charges_night: "lader {day} nat",
+    x_charges_night: "lader natten til {day}",
     x_charges_day: "lader {day}",
     x_no_departure: "ingen afgang",
     x_swap: "Ingen kabelskift kl. {from}–{to}",
@@ -176,6 +176,8 @@ const TEXT = {
     x_at_time: "kl. {time}",
     x_once: "Kun denne gang",
     x_no_departures: "Ingen afgange de næste syv dage.",
+    x_no_departures_rest: "Ingen afgange resten af ugen.",
+    x_no_departures_week: "Ingen afgange i den uge.",
     x_week_paused: "Ugeplanen er slået fra indtil {trip} {when}. Vælg Ugeplan for at slå den til igen.",
     x_dep_skipped: "slået fra",
     x_saved: "sparet {money}",
@@ -220,6 +222,8 @@ const TEXT = {
     x_clim_started: "Klima startet · {temp}°",
     x_clim_stopped: "Klima stoppet",
     x_saved_ready: "{car} er klar {when}",
+    x_saved_enough: "{car} har nok til {when}",
+    x_saved_charges: "{car} lader til {when}",
     x_ins_waits: "{pct} rækker · venter en nat",
     x_fast_low: "fast",
     x_ins_learned: "DET HAR DEN LÆRT · {days} DAGE",
@@ -535,6 +539,10 @@ const TEXT = {
     away: "Ikke hjemme",
     ready_at: "klar kl. {time}",
     ready_at_day: "klar {day} kl. {time}",
+    enough_at: "nok til kl. {time}",
+    enough_at_day: "nok til {day} kl. {time}",
+    at_time: "kl. {time}",
+    at_day_time: "{day} kl. {time}",
     no_deadline_short: "ingen frist",
     mode_label: "Tilstand",
     mode_smart: "Smart",
@@ -1103,6 +1111,7 @@ const TEXT = {
     err_no_price_data: "Prissensoren har ingen priser lige nu.",
     err_not_enough_prices: "Der er endnu ikke priser nok før fristen. EV Planner beregner selv, når priserne kommer (typisk efter kl. 13).",
     err_no_window: "Opladningen kan ikke nå at blive færdig før fristen. Hæv ladeeffekten, sænk målet eller flyt fristen.",
+    err_no_window_steered: "Ugeplanen og bilens plan er uenige om målet. Send gerne en logpakke under Hjælp og log.",
     err_ceiling_too_low: "Alle priser før fristen er over bilens prisloft. Hæv prisloftet, eller sæt et mindste ladeniveau.",
     err_license_plate_required: "Skriv en nummerplade først.",
     err_motorapi_key_missing: "Opslag kræver en MotorAPI-nøgle.",
@@ -1196,11 +1205,11 @@ const TEXT = {
     x_chargers: "Chargers",
     x_issue_charger: "{car} cannot be controlled",
     x_issue_short: "{car} only reaches {pct}",
-    x_issue_short_text: "The plan does not reach the target {when}.",
+    x_issue_short_text: "The plan does not reach the target by {when}.",
     x_issue_open: "See the car",
     x_no_charge_tonight: "No car needs to charge tonight.",
     x_enough_next: "The cars have enough for the next departure.",
-    x_until: " until {what}",
+    x_until: ", {what}",
     x_tn_a: "{car} charges ",
     x_tn_a_plug: "Plug in {car} – it charges ",
     x_tn_a_away: "Plug in {car} when it is home – it charges ",
@@ -1210,7 +1219,7 @@ const TEXT = {
     x_cheapest_at: "cheapest {from}–{to}",
     x_tn_reach: "Then it has {pct}.",
     x_charger_down: "the charger does not answer",
-    x_charges_night: "charges {day} night",
+    x_charges_night: "charges the night before {day}",
     x_charges_day: "charges {day}",
     x_no_departure: "no departure",
     x_swap: "No cable swap {from}–{to}",
@@ -1289,6 +1298,8 @@ const TEXT = {
     x_at_time: "at {time}",
     x_once: "This time only",
     x_no_departures: "No departures the next seven days.",
+    x_no_departures_rest: "No departures the rest of the week.",
+    x_no_departures_week: "No departures that week.",
     x_week_paused: "The week plan is off until {trip} {when}. Choose Week plan to turn it back on.",
     x_dep_skipped: "off",
     x_saved: "saved {money}",
@@ -1333,6 +1344,8 @@ const TEXT = {
     x_clim_started: "Climate started · {temp}°",
     x_clim_stopped: "Climate stopped",
     x_saved_ready: "{car} is ready {when}",
+    x_saved_enough: "{car} has enough for {when}",
+    x_saved_charges: "{car} charges for {when}",
     x_ins_waits: "{pct} is enough · waits a night",
     x_fast_low: "fixed",
     x_ins_learned: "WHAT IT HAS LEARNED · {days} DAYS",
@@ -1647,6 +1660,10 @@ const TEXT = {
     away: "Away",
     ready_at: "ready by {time}",
     ready_at_day: "ready {day} {time}",
+    enough_at: "enough for {time}",
+    enough_at_day: "enough for {day} {time}",
+    at_time: "{time}",
+    at_day_time: "{day} {time}",
     no_deadline_short: "no deadline",
     mode_label: "Mode",
     mode_smart: "Smart",
@@ -2209,6 +2226,7 @@ const TEXT = {
     err_no_price_data: "The price sensor has no prices right now.",
     err_not_enough_prices: "Not enough prices before the deadline yet. EV Planner plans by itself when they arrive (usually after 13:00).",
     err_no_window: "Charging can't finish before the deadline. Raise the charger power, lower the target or move the deadline.",
+    err_no_window_steered: "The week plan and the car's plan disagree on the target. Please send a log package from Help and log.",
     err_ceiling_too_low: "Every price before the deadline is over the car's price ceiling. Raise the ceiling, or set a minimum charge level.",
     err_license_plate_required: "Enter a license plate first.",
     err_motorapi_key_missing: "Lookup needs a MotorAPI key.",
@@ -2634,6 +2652,7 @@ Object.assign(TEXT.da, {
   trip_weekend: "Weekend",
   trip_holiday: "Ferie",
   trip_week: "Ugeplan",
+  trip_once_until: "Gælder til {when}, derefter ugeplanen.",
   trip_home_day: "Hjem igen",
   trip_pick_day: "Vælg dagen hjem",
   trip_ready: "{when}, én gang – derefter ugeplanen igen.",
@@ -2734,6 +2753,7 @@ Object.assign(TEXT.en, {
   trip_weekend: "Weekend",
   trip_holiday: "Holiday",
   trip_week: "Week plan",
+  trip_once_until: "Until {when}, then the week plan.",
   trip_home_day: "Home again",
   trip_pick_day: "Pick the day home",
   trip_ready: "{when}, once – then the week plan again.",
@@ -7679,12 +7699,39 @@ class EvPlannerPanel extends HTMLElement {
     return m ? `${h} ${this._t("hours_short")} ${m} ${this._t("minutes_short")}` : `${h} ${this._t("hours_short")}`;
   }
 
-  /* "klar kl. 07.00" – with the day when it is not within the next day. */
-  _readyText(deadline) {
+  /* "klar kl. 07.00" – with the day when it is not within the next day. With a car given: "nok til kl. 07.00" when no
+     charge comes before it and it has its target, so "klar" is said only of a charge (the owner, 29/11; 2.5.0b115). */
+  _readyText(deadline, v = null) {
     if (!deadline) return this._t("no_deadline_short");
+    const enough = v ? this._enoughFor(v, deadline) : false;
     const ms = ZD(deadline).getTime() - znow();
-    if (ms > 20 * 3600000) return this._t("ready_at_day", { day: this._day(deadline).toLowerCase(), time: this._time(deadline) });
-    return this._t("ready_at", { time: this._time(deadline) });
+    if (ms > 20 * 3600000) return this._t(enough ? "enough_at_day" : "ready_at_day", { day: this._day(deadline).toLowerCase(), time: this._time(deadline) });
+    return this._t(enough ? "enough_at" : "ready_at", { time: this._time(deadline) });
+  }
+
+  /* "i morgen kl. 07.00": a departure's time, without saying how the car will be then. */
+  _deadlineText(deadline) {
+    const ms = ZD(deadline).getTime() - znow();
+    if (ms > 20 * 3600000) return this._t("at_day_time", { day: this._day(deadline).toLowerCase(), time: this._time(deadline) });
+    return this._t("at_time", { time: this._time(deadline) });
+  }
+
+  /* After a departure is saved: "har nok til" when every car has its target already, else "lader til" (2.5.0b115). */
+  _savedKey(cars, target) {
+    const enough = cars.every((v) => isNum(v.soc) && v.soc >= (isNum(target) ? target : Number(v.target) || 80) - 0.5);
+    return enough ? "x_saved_enough" : "x_saved_charges";
+  }
+
+  /* A charge comes before the departure (or the car charges now). */
+  _chargesBefore(v, deadline) {
+    if (!v || v.charging) return Boolean(v?.charging);
+    const c = this._nextCharge(v);
+    return Boolean(c && deadline && ZD(c.start).getTime() < ZD(deadline).getTime());
+  }
+
+  /* No charge before the departure, and the car has what it aims for then: it has enough, it is not "ready". */
+  _enoughFor(v, deadline) {
+    return !this._chargesBefore(v, deadline) && isNum(v.soc) && isNum(v.target) && v.soc >= v.target - 0.5;
   }
 
   _entityName(entityId) {
@@ -8511,7 +8558,7 @@ class EvPlannerPanel extends HTMLElement {
     else if (v.connected === true) parts.push(v.charger?.name && !v.charger_unsure && !v.charger_down ? this._t("connected_at", { charger: v.charger.name }) : this._t("connected"));
     if (v.charger_down) parts.push(this._t("x_charger_down"));
     else if (v.connected === false) parts.push(this._t("not_connected"));
-    if (v.mode !== "off") parts.push(this._readyText(v.deadline));
+    if (v.mode !== "off") parts.push(this._readyText(v.deadline, v));
     return parts.join(" · ");
   }
 
@@ -9882,11 +9929,15 @@ class EvPlannerPanel extends HTMLElement {
       climate = `<button class="climate-btn${on ? " on" : ""}" data-act="climate-open" data-f="climate" aria-pressed="${on}" aria-haspopup="dialog" aria-label="${esc(`${this._t("climate_label")}: ${label}`)}">${ICONS.climate}<span>${esc(temp || this._t("climate_label"))}</span></button>`;
     }
 
+    // A departure picked once (Morgen …): until it, then the week plan again (the owner chose once, 29/11; 2.5.0b115).
+    const until = trip && trip.kind !== "holiday" && current === trip.kind && trip.at
+      ? `<p class="go-once hint">${esc(this._t("trip_once_until", { when: `${this._xDayShort(trip.at).toLowerCase()} ${this._time(trip.at)}` }))}</p>`
+      : "";
     return `<div class="go-row">
         <label class="go-pick">${ICONS.history}<select data-trip-select="1" aria-label="${esc(this._t("trip"))}">${options}</select>${ICONS.back}</label>
         ${climate}
       </div>
-      ${date}
+      ${until}${date}
 `;
   }
 
@@ -9907,7 +9958,7 @@ class EvPlannerPanel extends HTMLElement {
     }
     const plan = shown.plan;
     const target = plan && isNum(plan.end_soc) ? plan.end_soc : v.target;
-    const ready = this._readyText(shown.deadline);
+    const ready = this._readyText(shown.deadline, shown.preview ? null : v);
     const text = ready.charAt(0).toUpperCase() + ready.slice(1);
     // The ready-by time says where it comes from, and opens the next departure.
     const source = this._nextSource(v);
@@ -10564,7 +10615,7 @@ class EvPlannerPanel extends HTMLElement {
   /* One line to read at a glance: "Klar kl. 07.00 · 80 % · 34,00 kr. · lader 01.00–04.00". */
   _glanceText(v, shown) {
     const plan = shown.plan;
-    const parts = [this._readyText(shown.deadline)];
+    const parts = [this._readyText(shown.deadline, shown.preview ? null : v)];
     const target = plan && isNum(plan.end_soc) ? plan.end_soc : v.target;
     if (isNum(target)) parts.push(this._pct(target));
     if (plan && !plan.fallback && isNum(plan.cost)) parts.push(this._money(plan.cost));
@@ -10634,6 +10685,9 @@ class EvPlannerPanel extends HTMLElement {
     const charging = v.control === "charge";
     let text = this._statusText(v);
     if (["no_price_data", "not_enough_prices", "no_window", "ceiling_too_low"].includes(v.status)) text = this._t(`err_${v.status}`);
+    // Steered, the week plan lays the hours: no window means the two plans disagree, not a charger too slow
+    // (29/11: "Raise the charger power" with twelve hours to go; 2.5.0b115).
+    if (v.status === "no_window" && this._steered(v)) text = this._t("err_no_window_steered");
     if (v.status === "waiting_for_room" && isNum(v.room_free)) text = this._t("room_free", { free: this._num(v.room_free, 1) });
     const plan = shown.plan;
     if (plan && (v.status === "planned" || (v.status === "charging" && charging))) {
@@ -11580,7 +11634,9 @@ class EvPlannerPanel extends HTMLElement {
     // At a glance: ready by and to what; and the settings in one line where they fold away.
     const root = this.shadowRoot;
     const inputs = this._gin;
-    const ready = deadline ? this._readyText(deadline) : this._t("no_deadline_short");
+    // A guest with nothing to charge before it has enough, not "klar" (2.5.0b115).
+    const guestEnough = deadline && plan && !hasSegments(plan);
+    const ready = deadline ? (guestEnough ? this._t(ZD(deadline).getTime() - znow() > 20 * 3600000 ? "enough_at_day" : "enough_at", { day: this._day(deadline).toLowerCase(), time: this._time(deadline) }) : this._readyText(deadline)) : this._t("no_deadline_short");
     const glance = root.querySelector(".guest-page .glance");
     if (glance) {
       const target = plan && isNum(plan.end_soc) ? plan.end_soc : inputs.charge_limit;
@@ -16441,13 +16497,13 @@ Object.assign(EvPlannerPanel.prototype, {
     </button>`;
   },
 
-  /* "lader man nat" for a charge in the night: a charge before 06.00 is the night of the day before, as one says it
-     (the owner, 29/11: a charge Tuesday at 04.00 said "tir nat"; it is "man nat"). 2.5.0b114 */
+  /* "lader natten til tor" for a charge in the night: named by the morning it ends in (the owner chose it, 29/11;
+     2.5.0b115). A charge Thursday at 04.00 is the night to Thursday, one Thursday at 23.00 the night to Friday. */
   _xChargesWhen(iso) {
     const hour = ZD(iso).getHours();
     if (hour >= 6 && hour < 18) return this._t("x_charges_day", { day: this._xDayShort(iso) });
-    const evening = hour < 6 ? new Date(new Date(iso).getTime() - 12 * 3600 * 1000).toISOString() : iso;
-    return this._t("x_charges_night", { day: this._xDayShort(evening) });
+    const morning = hour >= 18 ? new Date(new Date(iso).getTime() + 12 * 3600 * 1000).toISOString() : iso;
+    return this._t("x_charges_night", { day: this._xDayShort(morning) });
   },
 
   _xDayShort(iso) {
@@ -16814,7 +16870,7 @@ Object.assign(EvPlannerPanel.prototype, {
     if (!v && !short) return "";
     const car = v || short;
     const title = v ? this._t("x_issue_charger", { car: car.name }) : this._t("x_issue_short", { car: car.name, pct: this._pct(car.plan?.end_soc) });
-    const text = v ? (v.charger_down ? this._t("charger_down_note", { charger: v.charger?.name || "" }) : this._t("problem")) : this._t("x_issue_short_text", { when: this._readyText(car.deadline) });
+    const text = v ? (v.charger_down ? this._t("charger_down_note", { charger: v.charger?.name || "" }) : this._t("problem")) : this._t("x_issue_short_text", { when: car.deadline ? this._deadlineText(car.deadline) : this._t("no_deadline_short") });
     return `<div class="x-issue" role="status">${xi(XD.warn, { sw: 2.2 })}<div><b>${esc(title)}</b><span>${esc(text)}</span>
       <div class="x-btns"><button class="x-btn warn" data-act="open-car" data-id="${esc(car.id)}">${esc(this._t("x_issue_open"))}</button></div></div></div>`;
   },
@@ -16899,7 +16955,9 @@ Object.assign(EvPlannerPanel.prototype, {
       const day = this._deadlineDay(v);
       const fast = day && isNum(s.day_targets?.[day]) && (!steered(v) || (s.day_fixed || []).includes(day));
       const auto = steered(v) && !fast;
-      let tag = v.deadline ? `${auto ? "✦ " : ""}${this._pct(v.target)} · ${this._day(v.deadline).toLowerCase()} ${this._time(v.deadline)}` : this._t("x_no_departure");
+      // The level it leaves with: its target with a charge before, else what it has (2.5.0b115).
+      const leaves = v.deadline && !this._chargesBefore(v, v.deadline) && isNum(v.soc) ? v.soc : v.target;
+      let tag = v.deadline ? `${auto ? "✦ " : ""}${this._pct(leaves)} · ${this._day(v.deadline).toLowerCase()} ${this._time(v.deadline)}` : this._t("x_no_departure");
       // Steered: the next departure in the week plan, as its day there says it; a goal before it (a short trip the
       // stay is for) under it (2.5.0b84).
       let first = "";
@@ -17738,7 +17796,17 @@ Object.assign(EvPlannerPanel.prototype, {
     const paused = preset
       ? `<p class="x-paused">${xi(XD.pause, { w: 14, sw: 2.2 })}<span>${esc(this._t("x_week_paused", { trip: this._depName((this._state.settings?.departures || []).find((d) => d.id === preset.kind) || { id: preset.kind }), when: `${this._xDayShort(preset.at).toLowerCase()} ${this._time(preset.at)}` }))}</span></p>`
       : "";
-    return `${paused}${this._xWeekNav()}<div class="x-wkstrip${preset ? " paused" : ""}">${strip}</div>${rows || `<p class="x-soft">${esc(this._t("x_no_departures"))}</p>`}${open !== null && !deps.find((d) => d.k === open)?.time ? this._xEditorHtml(v, open, "x-ed inline") : ""}`;
+    return `${paused}${this._xWeekNav()}<div class="x-wkstrip${preset ? " paused" : ""}">${strip}</div>${rows || this._xNoDepsHtml()}${open !== null && !deps.find((d) => d.k === open)?.time ? this._xEditorHtml(v, open, "x-ed inline") : ""}`;
+  },
+
+  /* Nothing left in the week shown (2.5.0b115): said of that week, with the next one a tap away. On a Sunday the
+     week shown is the one that ends today; "Ingen afgange de næste syv dage" was not true (the owner, 29/11). */
+  _xNoDepsHtml() {
+    if (!this._xWeekly()) return `<p class="x-soft">${esc(this._t("x_no_departures"))}</p>`;
+    const no = this._xWeekNo || 0;
+    const text = no ? this._t("x_no_departures_week") : this._t("x_no_departures_rest");
+    const next = no ? "" : ` <button class="x-link" data-act="x-wkno" data-d="1">${esc(this._t("x_week_next"))} ›</button>`;
+    return `<p class="x-soft x-nodeps">${esc(text)}${next}</p>`;
   },
 
   /* Historik: the month, its days, and the latest charges. */
@@ -18260,7 +18328,7 @@ Object.assign(EvPlannerPanel.prototype, {
         const kind = src === "week" ? null : src;
         for (const v of cars) this._run("trip", "ev_household_planner/vehicle_trip", { vehicle_id: v.id, kind, date: null });
         const dep = (this._state.settings?.departures || []).find((d) => d.id === src);
-        say(src === "week" ? this._t("x_week_back", { car: cars.length > 1 ? this._t("q_both") : cars[0].name.split(" ")[0] }) : this._t("x_saved_ready", { car: cars.length > 1 ? this._t("q_both") : cars[0].name.split(" ")[0], when: dep ? `${this._depName(dep)} · ${this._depWhen(dep).toLowerCase()}` : src }));
+        say(src === "week" ? this._t("x_week_back", { car: cars.length > 1 ? this._t("q_both") : cars[0].name.split(" ")[0] }) : this._t(this._savedKey(cars, null), { car: cars.length > 1 ? this._t("q_both") : cars[0].name.split(" ")[0], when: dep ? `${this._depName(dep)} · ${this._depWhen(dep).toLowerCase()}` : src }));
         break;
       }
       case "save": {
@@ -18274,7 +18342,7 @@ Object.assign(EvPlannerPanel.prototype, {
           const climate = q.clim && v.climate ? Number(this._vs(v).climate_temperature) || 21 : null;
           this._run("trip", "ev_household_planner/vehicle_trip", { vehicle_id: v.id, kind: "once", date: iso, time, target, climate });
         }
-        say(this._t("x_saved_ready", { car: cars.length > 1 ? this._t("q_both") : cars[0].name.split(" ")[0], when: `${this._xDayShort(base).toLowerCase()} ${this._hhmm(time)}` }));
+        say(this._t(this._savedKey(cars, target), { car: cars.length > 1 ? this._t("q_both") : cars[0].name.split(" ")[0], when: `${this._xDayShort(base).toLowerCase()} ${this._hhmm(time)}` }));
         break;
       }
       default:
@@ -19033,6 +19101,7 @@ code { font-size: 13px; background: color-mix(in srgb, var(--evp-ink) 6%, transp
 .g-chip.g-next svg:last-child { width: 12px; height: 12px; stroke: var(--evp-soft); transform: rotate(180deg); }
 .g-chip svg { width: 16px; height: 16px; fill: none; stroke: var(--evp-a); stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
 .go-row { display: flex; gap: 8px; align-items: stretch; margin-top: 14px; }
+.go-once { margin: 6px 4px 0; font-size: 12.5px; color: var(--evp-soft); }
 .go-pick { flex: 1 1 auto; min-width: 0; position: relative; display: flex; align-items: center; gap: 10px; padding: 0 12px; border-radius: 14px; background: color-mix(in srgb, var(--evp-ink) 6%, transparent); }
 .go-pick > svg { width: 18px; height: 18px; flex: none; fill: none; stroke: var(--evp-a); stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
 .go-pick > svg:last-child { width: 14px; height: 14px; stroke: var(--evp-soft); transform: rotate(-90deg); pointer-events: none; }
@@ -21168,6 +21237,7 @@ button.x-card { font: inherit; text-align: left; cursor: pointer; width: 100%; }
 .x-gobox { margin: 10px 0 0; }
 .x-gobox .climate-btn { display: none; }
 .x-gobox .go-row { margin: 0; }
+.x-gobox .go-once { margin: 8px 4px 0; color: var(--x-soft, var(--evp-soft)); }
 .x-histhead { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; }
 .x-histhead > div:first-child { display: flex; flex-direction: column; }
 .x-histbig { font-size: 30px; }

@@ -607,6 +607,23 @@ async def test_the_evening_status_follows_the_week_plan(
     assert planner._evening_text(tesla).endswith("no charge needed this week")
 
 
+async def test_a_car_with_enough_is_said_to_have_enough_not_to_be_ready(
+    hass: HomeAssistant, household: MockConfigEntry, notify: NotifyCalls
+) -> None:
+    """The owner, 29/11: "20 % · sidder i · fuld · klar kl. 07.00" read as a charge by 07.00, and none came. Plugged in
+    with what it aims for, the evening says "enough for" its departure, and the plug message "has enough" (2.5.0b115)."""
+    planner = household.runtime_data
+    tesla = planner.vehicles[TESLA]
+    set_tesla(hass, soc=100, cable=True)
+    await hass.async_block_till_done()
+    tesla.deadline = dt_util.now() + timedelta(hours=11)
+    assert tesla.current_soc is not None and tesla.current_soc >= tesla.target - 0.5
+    text = planner._evening_text(tesla)
+    assert text.endswith(f" · enough for {planner._time(tesla.deadline)}"), text
+    assert "ready" not in text and "full" not in text
+    assert planner._text("plug_full") == "Has enough, no charge before then."
+
+
 async def test_a_stop_between_two_of_the_week_plans_periods_sends_nothing(household: MockConfigEntry) -> None:
     """PLANREGLER.md, rule 7 (2.5.0b100): Insight steers: one message when plugged in, one when charged."""
     notice = household.runtime_data.stop_notice

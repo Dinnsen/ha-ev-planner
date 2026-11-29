@@ -112,9 +112,11 @@ En bil vises ikke med en ladning i timer, hvor laderen er en anden bils. Kan et 
 
 Rækkefølgen i ugeplanen: 1) hver bils minimum ved afgang, 2) faste dagsgrænser (Fast), ture og kalender, 3) ugens
 behov, 4) billige ekstra timer. Minimum og Fast er krav: de nås også over prisloftet. De lægges ind *i* ugeplanen,
-aldrig ovenpå bagefter.
+aldrig ovenpå bagefter. En tur uden sit eget mål (fx "Morgen") kræver det, bilen sigter efter den dag: dagens mål,
+ellers bilens (2.5.0b115, godkendt af brugeren 29/11).
 
 - Test: `tests/test_weekplan.py::test_a_fast_days_target_is_a_requirement`
+- Test: `tests/test_one_plan.py::test_a_trip_without_its_own_target_is_a_requirement_in_the_week_plan`
 - Test: `tests/test_weekplan.py::test_the_price_ceiling_except_for_the_least`
 - Test: `tests/test_insight.py::test_the_evening_which_car_and_the_hold`
 

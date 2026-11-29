@@ -102,7 +102,8 @@ async def test_a_target_lowered_in_the_evening_is_not_a_late_morning(
     assert tesla.night is not None and tesla.night["target"] == 50 and tesla.night["planned_soc"] == 50
     await move(hass, freezer, _at(now, 7, 0))
     receipt = _tagged(notify, "receipt")
-    assert len(receipt) == 1 and receipt[0]["message"].startswith("Ready at 07:00: 50 % of 50 %")
+    # Nothing was charged: it had enough, it was not made ready (2.5.0b115).
+    assert len(receipt) == 1 and receipt[0]["message"] == "At 07:00: 50 %. Nothing charged \u2013 it had enough."
     assert tesla.last_receipt is not None and tesla.last_receipt["late"] is False
     assert tesla.learned.margin == 0
 

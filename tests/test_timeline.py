@@ -88,7 +88,7 @@ def test_the_plan_says_why_it_changed() -> None:
     first = {"at": at(0), "kind": "plan", "vehicle": "Tesla", "target": 80, "segments": [[at(60), at(120)]]}
     second = {**first, "at": at(30), "target": 100, "deadline": at(600)}
     out = lines([first, second], lang="da", tz=TZ)
-    assert out[2].endswith("· mål 80 %→100 % · klar kl. 07:14")
+    assert out[2].endswith("· mål 80 %→100 % · afgang kl. 07:14")
 
 
 def test_no_entity_ids_and_no_email() -> None:

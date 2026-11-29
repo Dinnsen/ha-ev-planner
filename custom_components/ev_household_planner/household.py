@@ -2082,6 +2082,9 @@ class Household(DataUpdateCoordinator[None]):
         if not vehicle.settings.get(SET_NOTIFY_RECEIPT) or not self.notifier.enabled:
             return
         key = "receipt" if soc >= min(planned, target) - 2 else "receipt_short"
+        if key == "receipt" and energy < 0.05:
+            # Nothing charged: it had enough, it was not made "klar" (2.5.0b115).
+            key = "receipt_none"
         message = self._text(
             key,
             time=self._time(deadline),
@@ -3474,6 +3477,9 @@ class Household(DataUpdateCoordinator[None]):
         text = self._text("evening_in", level=level)
         plan = vehicle.plan
         if soc is not None and soc >= vehicle.target - 0.5:
+            # It has what it aims for: "nok til" its departure, not "fuld" and "klar" (the owner, 29/11; 2.5.0b115).
+            if vehicle.deadline is not None:
+                return text + self._text("evening_enough", time=self._time(vehicle.deadline))
             text += self._text("evening_full")
         elif plan is not None and plan.segments:
             text += self._text("evening_plan", window=self._plan_windows(plan), cost=self._money(round(plan.cost, 2)))
@@ -4282,9 +4288,11 @@ TEXT_EN: dict[str, str] = {
     "evening_plan": " · charges {window}, about {cost}",
     "evening_prices": " · waiting for tomorrow's prices",
     "evening_ready": " · ready at {time}",
+    "evening_enough": " · enough for {time}",
     "digest_title": "EV Planner",
     "digest_intro": "While you slept:",
     "receipt": "Ready at {time}: {soc} % of {target} %, {energy} kWh for {cost}.",
+    "receipt_none": "At {time}: {soc} %. Nothing charged \u2013 it had enough.",
     "receipt_short": "Not quite ready at {time}: {soc} % of {target} % (planned {planned} %). {energy} kWh for {cost}.",
     "receipt_margin": "From now on it aims to be done {minutes} minutes earlier.",
     "short_warning": "{name} cannot reach {target} % by {time}: about {soc} %. Charge now, or set a later time.",
@@ -4302,7 +4310,7 @@ TEXT_EN: dict[str, str] = {
     "action_follow": "Follow the plan",
     "plug_when": "{source} \u2013 {day}{time}",
     "plug_now": "Charging now.",
-    "plug_full": "Charged already.",
+    "plug_full": "Has enough, no charge before then.",
     "plug_plan": "Charges {window}, about {cost}.",
     "plug_prices": "The plan is made when the prices come.",
     "src_calendar": "Calendar",
@@ -4346,9 +4354,11 @@ TEXT_DA: dict[str, str] = {
     "evening_plan": " · lader {window}, ca. {cost}",
     "evening_prices": " · venter på morgendagens priser",
     "evening_ready": " · klar kl. {time}",
+    "evening_enough": " · nok til kl. {time}",
     "digest_title": "EV Planner",
     "digest_intro": "Mens du sov:",
     "receipt": "Klar kl. {time}: {soc} % af {target} %, {energy} kWh for {cost}.",
+    "receipt_none": "Kl. {time}: {soc} %. Intet ladet \u2013 den havde nok.",
     "receipt_short": "Ikke helt klar kl. {time}: {soc} % af {target} % (planlagt {planned} %). {energy} kWh for {cost}.",
     "receipt_margin": "Fremover sigter den efter at være færdig {minutes} minutter før.",
     "short_warning": "{name} kan ikke nå {target} % til kl. {time}: ca. {soc} %. Lad nu, eller vælg et senere tidspunkt.",
@@ -4366,7 +4376,7 @@ TEXT_DA: dict[str, str] = {
     "action_follow": "Følg planen",
     "plug_when": "{source} \u2013 {day}kl. {time}",
     "plug_now": "Lader nu.",
-    "plug_full": "Allerede ladet.",
+    "plug_full": "Har nok, lader ikke før.",
     "plug_plan": "Lader {window}, ca. {cost}.",
     "plug_prices": "Planen lægges, når priserne kommer.",
     "src_calendar": "Kalender",
