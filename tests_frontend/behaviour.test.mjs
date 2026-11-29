@@ -2827,6 +2827,15 @@ test("Lad ved lav pris in steps: Til and the steps under the rule while it is on
     // On: the first step's "Til" (also without Insight), no extra step yet, and a button to add one.
     assert.ok(await read('.sheet [data-set="low_price_soc"]', "data-max"), "Til is shown");
     assert.equal(await rows(), 0);
+    // One row per step (2.5.0b113): the first price stands with its own level, not by the switch.
+    assert.ok(
+      await page.evaluate(() => {
+        const row = window.harness.panel.shadowRoot.querySelector('.sheet [data-set="low_price_soc"]').closest(".low-row");
+        return Boolean(row?.querySelector('[data-set="low_price_level"]'));
+      }),
+      "the first price and its level in one row",
+    );
+    assert.equal(await read('.sheet .rule-ctl [data-set="low_price_level"]', "data-max"), null);
     for (let n = 1; n <= 4; n += 1) {
       await tap('.sheet [data-act="low-step-add"]');
       assert.equal(await rows(), n);
@@ -2865,7 +2874,7 @@ test("a charge at a low price says the price and the step, the same on Forside a
   Object.assign(tesla, { status: "charging_low_price", reason: "low_price", plan: null, low_step: { price: 0.72, step: 0.75, level: 100 } });
   await withPanel(state, { size: PHONE, lang: "da" }, async ({ page, tap }) => {
     const said = await page.evaluate((id) => { const p = window.harness.panel; return p._lowPriceText(p._state.vehicles.find((v) => v.id === id)); }, tesla.id);
-    assert.match(said, /^0,72\s?kr\.? er under 0,75: lader til 100 %$/, said);
+    assert.match(said, /^Lav pris: 0,72\s?kr\.? \(grænse 0,75\s?kr\.?\)\. Lader til 100 %$/, said);
     // Forside: the clock's words for the car.
     await page.waitForFunction(() => window.harness.panel.shadowRoot.querySelector(".x-wheel-card ev-planner-wheel")?.shadowRoot?.querySelector(".tag"));
     const front = await page.locator("ev-planner-panel .x-wheel-card ev-planner-wheel .tag").allInnerTexts();

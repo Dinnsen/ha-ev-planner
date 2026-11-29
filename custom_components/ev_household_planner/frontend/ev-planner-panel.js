@@ -554,7 +554,7 @@ const TEXT = {
     note_joined: "Lader færdig i ét stræk: {extra} mere end den billigste plan.",
     why_planned: "Lader nu: {price}/kWh er blandt de billigste før {time}.",
     why_planned_plain: "Lader nu i den planlagte periode.",
-    why_low_price: "{price} er under {step}: lader til {level}",
+    why_low_price: "Lav pris: {price} (grænse {step}). Lader til {level}",
     why_low_soc: "Lader nu: batteriet er under {level}.",
     why_charge_now: "Lader nu, fordi du har valgt Lad nu.",
     why_waiting: "Venter: {window} er {diff}/kWh billigere end nu.",
@@ -754,6 +754,7 @@ const TEXT = {
     rule_low_price: "Lad ved lav pris",
     rule_low_price_hint: "Lad, når prisen er på eller under, til det niveau, du vælger (0 % er målet).",
     rule_low_price_to: "Til",
+    rule_low_price_at: "Pris højst",
     rule_low_price_step: "Trin {n}",
     rule_low_price_add: "Tilføj trin",
     rule_low_price_remove: "Fjern trin {n}",
@@ -1660,7 +1661,7 @@ const TEXT = {
     note_joined: "Finishing in one go: {extra} more than the cheapest plan.",
     why_planned: "Charging now: {price}/kWh is among the cheapest before {time}.",
     why_planned_plain: "Charging now, in the planned period.",
-    why_low_price: "{price} is under {step}: charging to {level}",
+    why_low_price: "Low price: {price} (limit {step}). Charging to {level}",
     why_low_soc: "Charging now: the battery is below {level}.",
     why_charge_now: "Charging now because you chose Charge now.",
     why_waiting: "Waiting: {window} is {diff}/kWh cheaper than now.",
@@ -1858,6 +1859,7 @@ const TEXT = {
     rule_low_price: "Charge at a low price",
     rule_low_price_hint: "Charge when the price is at or below, to the level you choose (0 % is the target).",
     rule_low_price_to: "To",
+    rule_low_price_at: "Price at most",
     rule_low_price_step: "Step {n}",
     rule_low_price_add: "Add a step",
     rule_low_price_remove: "Remove step {n}",
@@ -10760,17 +10762,32 @@ class EvPlannerPanel extends HTMLElement {
     return (Array.isArray(s?.low_price_steps) ? s.low_price_steps : []).filter((x) => Array.isArray(x) && isNum(x[0]) && isNum(x[1])).slice(0, LOW_STEPS_MAX);
   }
 
-  /* "Lad ved lav pris" in steps: the first step's level, then each extra step's price and level, a step added or
-     removed (five in all at most). */
+  /* "Lad ved lav pris" in steps, one row each: the price it is at or under, then the level it charges to (2.5.0b113).
+     The first row is the rule's own price and "Til"; each extra step can be removed (five in all at most). Before,
+     the first price stood by the switch, away from its level (the owner, 29/11). */
   _lowStepsHtml(s, unit) {
     const steps = this._lowSteps(s);
     const to = this._t("rule_low_price_to");
-    const rows = steps.map(([price, level], i) => `<div class="rule-under low-step" data-low-row="${i}"><span class="low-step-n">${esc(this._t("rule_low_price_step", { n: i + 2 }))}</span>
-      <label class="unit-input small"><input type="number" inputmode="decimal" data-lowstep="${i}" data-part="0" step="0.01" min="-5" max="20" value="${esc(price)}" aria-label="${esc(`${this._t("rule_low_price_step", { n: i + 2 })}: ${this._t("rule_low_price")}`)}"><span>${esc(unit)}</span></label>
-      <span class="low-step-to">${esc(to)}</span><label class="unit-input small"><input type="number" inputmode="decimal" data-lowstep="${i}" data-part="1" step="1" min="0" max="100" value="${esc(level)}" aria-label="${esc(`${this._t("rule_low_price_step", { n: i + 2 })}: ${to}`)}"><span>%</span></label>
-      <button class="icon low-step-del" data-act="low-step-del" data-i="${i}" data-f="low-step-del-${i}" aria-label="${esc(this._t("rule_low_price_remove", { n: i + 2 }))}">${ICONS.close || "×"}</button></div>`).join("");
-    const add = steps.length < LOW_STEPS_MAX ? `<div class="rule-under"><button class="btn small low-step-add" data-act="low-step-add" data-f="low-step-add">+ ${esc(this._t("rule_low_price_add"))}</button></div>` : "";
-    return `<div class="rule-under low-step first"><span class="low-step-to">${esc(to)}</span>${this._valueHtml("low_price_soc", s.low_price_soc ?? 0, { unit: "%", min: 0, max: 100, label: to })}</div>${rows}${add}`;
+    const at = this._t("rule_low_price_at");
+    const row = (n, price, level, del, data = "") => `<div class="low-row"${data} role="group" aria-label="${esc(this._t("rule_low_price_step", { n }))}">${price}<span class="low-arrow" aria-hidden="true">→</span>${level}${del}</div>`;
+    const first = row(
+      1,
+      this._valueHtml("low_price_level", s.low_price_level, { unit, step: 0.01, min: -5, max: 20, label: `${this._t("rule_low_price_step", { n: 1 })}: ${at}` }),
+      this._valueHtml("low_price_soc", s.low_price_soc ?? 0, { unit: "%", min: 0, max: 100, label: `${this._t("rule_low_price_step", { n: 1 })}: ${to}` }),
+      `<span class="low-del"></span>`,
+    );
+    const rows = steps.map(([price, level], i) => {
+      const name = this._t("rule_low_price_step", { n: i + 2 });
+      return row(
+        i + 2,
+        `<label class="unit-input small"><input type="number" inputmode="decimal" data-lowstep="${i}" data-part="0" step="0.01" min="-5" max="20" value="${esc(price)}" aria-label="${esc(`${name}: ${at}`)}"><span>${esc(unit)}</span></label>`,
+        `<label class="unit-input small"><input type="number" inputmode="decimal" data-lowstep="${i}" data-part="1" step="1" min="0" max="100" value="${esc(level)}" aria-label="${esc(`${name}: ${to}`)}"><span>%</span></label>`,
+        `<button class="icon low-del" data-act="low-step-del" data-i="${i}" data-f="low-step-del-${i}" aria-label="${esc(this._t("rule_low_price_remove", { n: i + 2 }))}">${ICONS.close || "×"}</button>`,
+        ` data-low-row="${i}"`,
+      );
+    }).join("");
+    const add = steps.length < LOW_STEPS_MAX ? `<button class="btn small low-step-add" data-act="low-step-add" data-f="low-step-add">+ ${esc(this._t("rule_low_price_add"))}</button>` : "";
+    return `<div class="low-steps"><div class="low-row low-head" aria-hidden="true"><span>${esc(at)}</span><span></span><span>${esc(to)}</span><span></span></div>${first}${rows}${add}</div>`;
   }
 
   /* A step added (a quarter below the lowest price, to 100 %), changed or removed: the whole list is stored. */
@@ -10778,12 +10795,12 @@ class EvPlannerPanel extends HTMLElement {
     this._vchange({ low_price_steps: steps.slice(0, LOW_STEPS_MAX).map(([price, level]) => [Number(price), Number(level)]) });
   }
 
-  /* The reason for a charge at a low price, as every screen says it: "0,72 kr. er under 0,75: lader til 100 %"
+  /* The reason for a charge at a low price, as every screen says it: "Lav pris: 0,72 kr. (grænse 0,75 kr.). Lader til 100 %"
      (PLANREGLER.md, rules 5 and 18; 2.5.0b110). The numbers are the car's own decision's. */
   _lowPriceText(v) {
     const step = v?.reason === "low_price" ? v.low_step : null;
     if (!step || !isNum(step.price) || !isNum(step.step) || !isNum(step.level)) return "";
-    return this._t("why_low_price", { price: this._money(step.price), step: this._num(step.step, 2), level: this._pct(step.level) });
+    return this._t("why_low_price", { price: this._money(step.price), step: this._money(step.step), level: this._pct(step.level) });
   }
 
   _switchHtml(key, on, label) {
@@ -10853,7 +10870,7 @@ class EvPlannerPanel extends HTMLElement {
         title: this._t("rule_low_price"),
         hint: this._t("rule_low_price_hint"),
         off: !s.low_price_charging,
-        control: `${s.low_price_charging ? this._valueHtml("low_price_level", s.low_price_level, { unit: price, step: 0.01, min: -5, max: 20, label: this._t("rule_low_price") }) : ""}${this._switchHtml("low_price_charging", s.low_price_charging, this._t("rule_low_price"))}`,
+        control: this._switchHtml("low_price_charging", s.low_price_charging, this._t("rule_low_price")),
         help: s.low_price_charging ? { key: "low-price-steps", text: this._t("rule_low_price_help") } : null,
         // In steps (2.5.0b110; PLANREGLER.md, rule 18): "Til" and the extra steps work without Insight too, so they are
         // shown whenever the rule is on (before, "Til" only where the week plan steered).
@@ -19217,11 +19234,15 @@ ${CLAY_CSS}
 .home-legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 13px; color: var(--evp-soft); margin-top: 8px; }
 .home-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
   .rule-under { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 10px; }
-.low-step { gap: 8px; }
-.low-step-n, .low-step-to { font-size: 13px; color: var(--evp-soft); }
-.low-step-n { min-width: 46px; }
-.low-step .low-step-del { width: 32px; height: 32px; }
-.low-step .low-step-del svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.low-steps { display: grid; gap: 8px; margin-top: 12px; }
+.low-row { display: grid; grid-template-columns: minmax(0, 1.4fr) 14px minmax(0, 1fr) 32px; align-items: center; gap: 6px; }
+.low-row .unit-input.small { width: 100%; min-width: 0; box-sizing: border-box; }
+.low-row .unit-input.small input { width: 100%; flex: 1; min-width: 0; }
+.low-head span { font-size: 12px; color: var(--evp-soft); }
+.low-arrow { color: var(--evp-soft); text-align: center; }
+.low-row .low-del { width: 32px; height: 32px; padding: 0; }
+.low-row .low-del svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.low-steps .low-step-add { justify-self: start; }
 .unit-input.small input { width: 56px; flex: none; padding: 6px 0; text-align: right; font-variant-numeric: tabular-nums; -moz-appearance: textfield; }
 .unit-input.small input::-webkit-outer-spin-button, .unit-input.small input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
 .unit-input.small span { font-size: 13px; }
@@ -19574,6 +19595,8 @@ input[type="range"] { width: 100%; accent-color: var(--evp-a); }
 .sheet-body .rule:first-child { border-top: 0; padding-top: 0; }
 .sheet-body .rule:has(.unit-input, .chip-input) .rule-ctl { grid-column: 2 / -1; grid-row: 2; justify-content: flex-start; }
 .sheet-body .rule:has(.unit-input, .chip-input) .rule-ctl .switch { margin-left: auto; }
+/* Lad ved lav pris: its prices and levels are in rows under the text, and its switch stays by the title (2.5.0b113). */
+.sheet-body .rule:has(.low-steps) .rule-ctl { grid-column: 3; grid-row: 1; justify-self: end; align-self: start; }
 @keyframes tile-in { from { opacity: 0; transform: translateY(8px); } }
 .dial .ceil-ring { fill: none; stroke: var(--evp-ink); stroke-opacity: .55; stroke-width: 1.4; stroke-dasharray: 3 4; }
 .ceil-note { color: var(--evp-soft); font-size: 13px; margin: 6px 0 0; text-align: center; }

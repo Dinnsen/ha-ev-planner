@@ -4154,10 +4154,13 @@ class Household(DataUpdateCoordinator[None]):
         return table[key].format(**values).replace("..", ".")
 
     def _low_step_values(self, step: tuple[float, float, float] | None) -> dict[str, str]:
-        """The price now, the step's price and its level, for "0,72 kr. er under 0,75: lader til 100 %" (rule 18)."""
+        """The price now, the step's price and its level, for "Lav pris: 0,72 kr. (grænse 0,75 kr.). Lader til 100 %" (rule 18).
+
+        The price can be the limit itself (at or under), so it is not said to be "under" it (2.5.0b113).
+        """
         if step is None:
             return {}
-        return {"price": self._money(step[2]), "step": self._num(step[0], 2), "level": self._num(step[1], 0)}
+        return {"price": self._money(step[2]), "step": self._money(step[0]), "level": self._num(step[1], 0)}
 
     def _num(self, value: float | None, digits: int) -> str:
         if value is None:
@@ -4290,7 +4293,7 @@ TEXT_EN: dict[str, str] = {
     "paused_until": "Paused at {soc} % of {target} %: {energy} kWh for {cost} so far. Charges on {window}.",
     "live_planned": "Charging to {target} %, ready by {deadline}",
     "live_low_soc": "Low battery: charging right away",
-    "live_low_price": "{price} is under {step}: charging to {level} %",
+    "live_low_price": "Low price: {price} (limit {step}). Charging to {level} %",
     "live_charging": "Charging to {target} %",
     "reminder_title": "Plug in {name}",
     "reminder": "{name} is at {soc} % and not plugged in.",
@@ -4354,7 +4357,7 @@ TEXT_DA: dict[str, str] = {
     "paused_until": "Pause ved {soc} % af {target} %: {energy} kWh for {cost} indtil nu. Lader videre {window}.",
     "live_planned": "Lader til {target} %, klar kl. {deadline}",
     "live_low_soc": "Lavt batteri: lader med det samme",
-    "live_low_price": "{price} er under {step}: lader til {level} %",
+    "live_low_price": "Lav pris: {price} (grænse {step}). Lader til {level} %",
     "live_charging": "Lader til {target} %",
     "reminder_title": "Sæt {name} til",
     "reminder": "{name} er på {soc} % og ikke tilsluttet.",

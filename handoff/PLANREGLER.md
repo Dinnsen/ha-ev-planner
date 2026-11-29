@@ -292,8 +292,8 @@ mål. Gælder intet trin, planlægger bilen som før. Slås reglen fra, gemmes t
   i samme rækkefølge som før (regel 4: krav først, så lav pris, så fyld op og billige timer), og over bilens grænse,
   når EV Planner kan hæve den; grænsen hæves til det højeste niveau, opholdets lav-pris-timer når. Trinene ligger i
   ugeplanen, ikke ovenpå i bilens egen planlægger (regel 1).
-- **Samme tekst** (regel 5): en ladning ved lav pris siger prisen og trinnet, fx "0,72 kr. er under 0,75: lader til
-  100 %", på bilens side, på Forside og i live-beskeden. Trinene sættes under bilens Regler i "Lad ved lav pris", kun
+- **Samme tekst** (regel 5): en ladning ved lav pris siger prisen og trinnet, fx "Lav pris: 0,72 kr. (grænse
+  0,75 kr.). Lader til 100 %" (eksemplets ordlyd fra 2.5.0b113, efter brugerens ønske), på bilens side, på Forside og i live-beskeden. Trinene sættes under bilens Regler i "Lad ved lav pris", kun
   når reglen er slået til; forklaringen står bag "?".
 
 - Test: `tests/test_rules.py::test_low_price_steps_without_insight`

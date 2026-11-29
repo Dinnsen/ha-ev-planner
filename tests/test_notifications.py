@@ -301,7 +301,7 @@ async def test_the_live_message_at_a_low_price_names_the_price_and_the_step(
     tesla = planner.vehicles[TESLA]
     assert tesla.decision.reason == "low_price" and tesla.low_step == (1.9, 80.0, 1.8)
     live = [c for c in notify.calls if c.get("data", {}).get("live_update")]
-    assert live and live[-1]["message"] == "1.80 DKK is under 1.90: charging to 80 %"
+    assert live and live[-1]["message"] == "Low price: 1.80 DKK (limit 1.90 DKK). Charging to 80 %"
     assert live[-1]["data"]["progress_max"] == 80
 
 

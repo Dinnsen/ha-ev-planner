@@ -2,6 +2,12 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
+## [2.5.0b113] - 2026-11-29
+
+### Fixed
+- **Lad ved lav pris in steps reads as a list**: one row per step, the price it is at or under, then the level it charges to, under the headings *Pris højst* and *Til*. The first price now stands with its own level instead of by the switch, which stays by the title. Steps are added and removed as before; nothing stored changes.
+- **The message for a charge at a low price** said "2,00 kr. er under 2,00: lader til 20 %" when the price was the limit itself. It now says "Lav pris: 2,00 kr. (grænse 2,00 kr.). Lader til 20 %", the same in the live message, on the car's page and on Forside.
+
 ## [2.5.0b112] - 2026-11-29
 
 ### Changed
