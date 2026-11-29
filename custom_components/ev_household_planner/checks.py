@@ -281,8 +281,9 @@ class Checks:
         self._undo: tuple[str, dict[str, Any], datetime] | None = None
         # Findings from elsewhere (learning): a function of now that gives them.
         self.sources: list[Callable[[datetime], list[Finding]]] = []
-        # A charger's fix reloads the household: its undo was kept for this entry (2.5.0b114).
-        kept = self.hass.data.get(UNDO_KEY, {}).pop(household.config_entry.entry_id, None)
+        # A charger's fix reloads the household (once or more): its undo was kept for this entry until used or past
+        # (2.5.0b114).
+        kept = self.hass.data.get(UNDO_KEY, {}).get(household.config_entry.entry_id)
         if kept is not None and kept[2] >= dt_util.now():
             self._undo = kept
 
@@ -364,9 +365,12 @@ class Checks:
             undo = self._set_charger(str(item["subject"]), dict(fix["changes"]), now)
         household.events.add(now, "fix", key=item["key"], vehicle=item["vars"].get("car"))
         self._undo = (finding_id, undo, now + UNDO_FOR) if undo else None
+        kept = self.hass.data.setdefault(UNDO_KEY, {})
         if kind == "charger" and self._undo is not None:
             # The household reloads with the charger's new entity: the undo is kept past it.
-            self.hass.data.setdefault(UNDO_KEY, {})[household.config_entry.entry_id] = self._undo
+            kept[household.config_entry.entry_id] = self._undo
+        else:
+            kept.pop(household.config_entry.entry_id, None)
         household.async_update_listeners()
         return undo is not None
 
