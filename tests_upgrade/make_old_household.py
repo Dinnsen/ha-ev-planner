@@ -43,6 +43,16 @@ MERCEDES_SOC = "sensor.eqb_soc"
 MERCEDES_CABLE = "binary_sensor.eqb_cable"
 
 
+def fit(result: Any, data: dict[str, Any]) -> dict[str, Any]:
+    """Only the fields the old version's form has: the last release is whichever came last, and its forms change
+    (2.3's car form had *trips*; 2.5's has not). A field it lacks is left out, not refused."""
+    schema = getattr(result.get("data_schema"), "schema", None)
+    if not isinstance(schema, dict):
+        return data
+    keys = {str(getattr(key, "schema", key)) for key in schema}
+    return {key: value for key, value in data.items() if key in keys}
+
+
 async def test_make_an_old_household(
     hass: HomeAssistant,
     now: datetime,
@@ -62,7 +72,16 @@ async def test_make_an_old_household(
     result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"],
-        {"name": "Hjem", "price_entity": PRICE_ENTITY, "country": "denmark", "motorapi_api_key": "", "currency": "DKK"},
+        fit(
+            result,
+            {
+                "name": "Hjem",
+                "price_entity": PRICE_ENTITY,
+                "country": "denmark",
+                "motorapi_api_key": "",
+                "currency": "DKK",
+            },
+        ),
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     await hass.async_block_till_done()
@@ -72,7 +91,8 @@ async def test_make_an_old_household(
     result = await hass.config_entries.subentries.async_init((entry.entry_id, "charger"), context={"source": "user"})
     result = await hass.config_entries.subentries.async_configure(result["flow_id"], {"model": "other"})
     result = await hass.config_entries.subentries.async_configure(
-        result["flow_id"], {"name": "Carport", "model": "other", "power": 11, "switch_entity": CHARGER_SWITCH}
+        result["flow_id"],
+        fit(result, {"name": "Carport", "model": "other", "power": 11, "switch_entity": CHARGER_SWITCH}),
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY, result
     await hass.async_block_till_done()
@@ -86,7 +106,7 @@ async def test_make_an_old_household(
             result = await hass.config_entries.subentries.async_configure(result["flow_id"], {})
         result = await hass.config_entries.subentries.async_configure(
             result["flow_id"],
-            {"name": name, "battery_capacity": 60, "sensors": sensors, "charging": charging, "trips": {}},
+            fit(result, {"name": name, "battery_capacity": 60, "sensors": sensors, "charging": charging, "trips": {}}),
         )
         assert result["type"] is FlowResultType.CREATE_ENTRY, result
         await hass.async_block_till_done()
