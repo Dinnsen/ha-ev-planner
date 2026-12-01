@@ -726,6 +726,12 @@ class SupplyControl:
         deadline = vehicle.deadline
         if deadline is not None and elapsed(deadline - BUFFER, now) > timedelta(0):
             deadline -= BUFFER
+        # One period (GitHub #33; 2.5.1b1): the car's own period is its hours in the joint plan, as far as the limit
+        # allows. The joint plan took the cheapest quarters before the ready-by time and cut the car's one period in
+        # two (Anders, 30/11: 02.45-03.00 and 03.15-05.00 with "Én periode" on).
+        own = vehicle.plan.segments[0] if vehicle.plan_continuous and len(vehicle.plan.segments) == 1 else None
+        if own is not None and deadline is not None and own["end"] > deadline:
+            deadline = own["end"]
         # The car's own rules, for the joint plan: its price ceiling (as its own plan worked it out),
         # its earliest start and published prices only. They hold as far as the target allows.
         ceiling = vehicle.plan.ceiling
@@ -741,6 +747,7 @@ class SupplyControl:
                 or slot.end <= begin
                 or (known_only and slot.forecast)
                 or any(slot.start < end and start < slot.end for start, end in week_off)
+                or (own is not None and not (slot.start < own["end"] and own["start"] < slot.end))
             )
 
         never: Callable[[PriceSlot], bool] | None = None

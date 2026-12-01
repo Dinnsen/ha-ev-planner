@@ -804,3 +804,34 @@ async def test_a_paused_car_is_judged_by_its_chargers_meter_not_by_what_its_clou
     assert [c.data["value"] for c in calls] == [16]
     assert any(e["kind"] == "current" and e["why"] == "start" for e in household.events.items)
     assert tesla.last_sent == "charge"
+
+
+async def test_one_period_stays_one_period_on_a_shared_supply(
+    hass: HomeAssistant, now: datetime, freezer: FrozenDateTimeFactory, switches: SwitchCalls
+) -> None:
+    """GitHub #33 (2.5.1b1): with "Én periode" the joint plan under the limit keeps the car's one period.
+
+    Anders, 30/11: the car's own plan was 03.45-05.45, then the joint supply plan took the cheapest quarters before
+    the ready-by time and the car charged 02.45-03.00 and 03.15-05.00. The next planning kept the two as they were.
+    """
+    # The cheap hours are not next to each other: 23, 01 and 03.
+    set_prices(hass, now, [1.8, 1.5, 1.2, 0.5, 1.4, 0.4, 1.3, 0.45, 1.6, 1.7, 1.8])
+    set_tesla(hass, soc=60)
+    _skoda(hass, soc=20)
+    hass.states.async_set("binary_sensor.skoda_cable", "off")
+    entry = _entry()
+    await _setup(hass, freezer, entry)
+    household = entry.runtime_data
+    await household.async_set_vehicle(TESLA, {"continuous": True})
+    await hass.async_block_till_done()
+    tesla = household.vehicles[TESLA]
+    assert household.supply.plan is not None
+    assert tesla.plan is not None and len(tesla.plan.segments) == 1, tesla.plan.segments
+    # A new reading (not a changed setting): still one period.
+    hass.states.async_set("sensor.tesla_battery", "60.5", {"unit_of_measurement": "%"})
+    await move(hass, freezer, now + timedelta(minutes=5))
+    assert tesla.plan is not None and len(tesla.plan.segments) == 1, tesla.plan.segments
+    # Cheapest periods: the cheapest hours, apart.
+    await household.async_set_vehicle(TESLA, {"continuous": False})
+    await hass.async_block_till_done()
+    assert tesla.plan is not None and len(tesla.plan.segments) == 2, tesla.plan.segments
