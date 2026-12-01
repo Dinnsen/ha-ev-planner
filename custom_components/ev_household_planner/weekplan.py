@@ -537,7 +537,7 @@ def plan_week(
 
                 def shorts(taken: set[int]) -> set[tuple[str, int]]:
                     # The other cars, around the hours and the nights the car in the charger keeps.
-                    nights = {window[index] for index in taken if window[index] is not None}
+                    nights = {key for index in taken if (key := window[index]) is not None}
                     every = taken | {index for index in range(len(hours)) if window[index] in nights}
                     weeks = plan_week(
                         [blocked(car, every) for car in others],
@@ -549,14 +549,15 @@ def plan_week(
                     )
                     return {(vid, hour) for vid, week in weeks.items() for hour in week.short}
 
-                for key in sorted({window[index] for index in kept if window[index] is not None}):
+                keys: set[int] = {key for index in kept if (key := window[index]) is not None}
+                for key in sorted(keys):
                     span = {index for index in range(len(hours)) if window[index] == key}
                     if key in given or window[0] == key or not span & kept:
                         continue  # the household's own choice, or the night it is in: the cable is not moved
-                    short = shorts(kept)
-                    if not short:
+                    lacking = shorts(kept)
+                    if not lacking:
                         break
-                    fixed = short - shorts(kept - span)
+                    fixed = lacking - shorts(kept - span)
                     if not fixed:
                         continue
                     without = plan_week(
