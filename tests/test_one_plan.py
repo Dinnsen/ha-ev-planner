@@ -106,6 +106,22 @@ def test_the_guard_finds_each_disagreement() -> None:
     assert disagreements(week, [view([(now - 3 * hour, now - 2 * hour)])], now) == []
 
 
+def test_the_guard_does_not_look_at_a_car_out_of_the_plug() -> None:
+    """The guard (2.5.1b1): a car not plugged in charges nothing, and both plans are made again when it is.
+
+    1/12 15.07 "Morgen" was chosen for the Tesla while it was out: its own target (100 %) was set against the week
+    plan's hold for a stay it was not in yet, and Forside said the plans disagreed until it came home.
+    """
+    now = D
+    hour = timedelta(hours=1)
+    week = {"a": {"charges": [], "taken": [[now.isoformat(), (now + 6 * hour).isoformat()]]}}
+    out = PlanView("a", "A", [(now + 1 * hour, now + 2 * hour)], 100.0, 20.7, False, plugged=False)
+    assert disagreements(week, [out], now) == []
+    # Plugged in (or a plug that is not known), the same plans disagree.
+    plugged = PlanView("a", "A", [(now + 1 * hour, now + 2 * hour)], 100.0, 20.7, False)
+    assert {item["key"] for item in disagreements(week, [plugged], now)} == {"other_car", "outside_week", "target"}
+
+
 async def test_the_week_plans_hours_are_not_cut_again_by_the_price_ceiling(
     hass: HomeAssistant, init_integration: MockConfigEntry, now: datetime, switches: SwitchCalls
 ) -> None:

@@ -312,3 +312,6 @@ mål. Gælder intet trin, planlægger bilen som før. Slås reglen fra, gemmes t
 Efter hver planlægning ser `guard_plans.PlanGuard` efter, at bilens plan og ugeplanen er enige (regel 1-3). Er de
 ikke, kommer et kort på Forside ("Planerne er uenige"), en linje i tidslinjen ("VAGT: …") og en markering i
 supportfilen (`plan_guard`). Kun når ugeplanen styrer (regel 0).
+Kun for en bil, der er sat i (eller hvis stik ikke kendes): en bil ude lader ikke, og begge planer laves igen, når
+den sættes i (2.5.1b1).
+- Test: `tests/test_one_plan.py::test_the_guard_does_not_look_at_a_car_out_of_the_plug`

@@ -2531,6 +2531,33 @@ test("I aften tells the night, each car its next departure, and today's goal aft
   });
 });
 
+/* 1/12 15.13: the Tesla's night to 100 % is two periods of one charge, 23.00–23.30 and 00.00–05.00 (the half hour
+   before midnight is dearer). I aften said "i nat 23.00–23.30" and "Så har den 28 %", and the departure "lader
+   23:00–23:30", as if the night were its first period (2.5.1b1). */
+test("a night's charge in two periods is told as one: I aften, the departures and the clock (2.5.1b1)", async () => {
+  const { state, tesla } = morningCase();
+  state.now = "2026-11-10T15:13:00+01:00";
+  const piece = (start, end, kwh, lvl) => ({ start, end, kwh, cost: kwh * 1.9, price: 1.9, why: "need", level: lvl, guess: false, from: 8, to: 9, run: 8 });
+  state.week.cars[tesla.id].charges = [
+    piece("2026-11-10T23:00:00+01:00", "2026-11-10T23:30:00+01:00", 4.4, 27.8),
+    piece("2026-11-11T00:00:00+01:00", "2026-11-11T05:00:00+01:00", 43.9, 100),
+  ];
+  Object.assign(tesla, { deadline: "2026-11-11T07:00:00+01:00", target: 100, soc: 20 });
+  await withPanel(state, { size: PHONE, lang: "da" }, async ({ page, tap }) => {
+    await tap('.tabs button[data-tab="cars"]');
+    const card = await page.locator("ev-planner-panel .x-tn").innerText();
+    assert.match(card, /i nat 23(?:[.:]00)?–05/, card);
+    assert.match(card, /100 %/, card);
+    assert.doesNotMatch(card, /23[.:]00–23[.:]30|28 %/, card);
+    const next = await page.evaluate((id) => { const p = window.harness.panel; const c = p._nextCharge(p._state.vehicles.find((v) => v.id === id)); return [c.end, Math.round(c.kwh), c.soc]; }, tesla.id);
+    assert.deepEqual(next, ["2026-11-11T05:00:00+01:00", 48, 100]);
+    await page.evaluate((id) => window.harness.panel._openCar(id), tesla.id);
+    await page.waitForTimeout(300);
+    const text = await page.evaluate(() => window.harness.panel.shadowRoot.textContent);
+    assert.doesNotMatch(text, /23[.:]00–23[.:]30/, "the car's page tells the charge as one");
+  });
+});
+
 test("a Fast day the plan cannot reach says so", async () => {
   const { state, tesla } = steeredTesla(37);
   tesla.settings = { ...tesla.settings, schedule: { ...(tesla.settings?.schedule || {}), wed: "07:00" }, day_targets: { wed: 100 }, day_fixed: ["wed"], use_ready_by: true };

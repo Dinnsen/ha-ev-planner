@@ -1000,9 +1000,9 @@ class EvPlannerWheel extends HTMLElement {
     // Now, in the panel's own words when it has them: a charge at a low price names the price and the step, as the
     // car's page does (rules 5 and 18; 2.5.0b110).
     if (c.say && c.charging && Math.abs(V - this.st.T) < .05) return c.say;
-    const now = c.charging ? c.charges.find((x) => x.a <= V && x.b > V) : null;
+    const now = c.charging ? this._whole(c, c.charges.find((x) => x.a <= V && x.b > V)) : null;
     if (now) return this._t("n_charging", { pct: Number.isFinite(now.level) ? this._pct(now.level) : "–", t: this._tt(now.b) });
-    const next = c.charges.find((x) => x.b > V && x.a < V + 24);
+    const next = this._whole(c, c.charges.find((x) => x.b > V && x.a < V + 24));
     if (next) return this._t(Number.isFinite(next.level) ? "n_charges" : "n_charges_plain", { span: this._span(next.a, next.b), pct: Number.isFinite(next.level) ? this._pct(next.level) : "" });
     const d = c.deps.find((x) => x.h > V);
     // No charge before it: it has enough, it is not charged ready (the owner, 29/11: "klar" read as a charge; 2.5.0b114).
@@ -1010,6 +1010,14 @@ class EvPlannerWheel extends HTMLElement {
     if (d && short) return this._t(`${ready}_plain`, { when: this._when(d.h) });
     if (d) return this._t(ready, { when: this._when(d.h), pct: this._pct(this._level(c, d.h - .01)) });
     return this._plugged(c, V) ? this._t("st_plugged") : this._t("st_home");
+  }
+  // A charge told as one: its periods (23.00–23.30 and 00.00–05.00) from the first start to the last end, with the
+  // level at the end (rule 5; 2.5.1b1). Told by its first period it said "lader 23.00–23.30 til 28 %".
+  _whole(c, x) {
+    if (!x || x.run === undefined || x.run === null) return x;
+    const same = c.charges.filter((y) => y.run === x.run && y.a >= x.a);
+    const last = same.at(-1) || x;
+    return { ...x, b: last.b, level: Number.isFinite(last.level) ? last.level : x.level };
   }
   _pill(id, V) {
     const m = this.m, c = m.cars.find((x) => x.id === id), now = V <= this.st.T + .05, H = m.house || {};

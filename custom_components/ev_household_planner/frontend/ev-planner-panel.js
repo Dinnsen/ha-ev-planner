@@ -8318,14 +8318,10 @@ class EvPlannerPanel extends HTMLElement {
     // A one-off departure (Klar kl.) or a calendar trip: the car's own plan, which follows it – the week plan
     // does not know it (it charged the car after the departure).
     const own = (v.trip && v.trip.at === v.deadline) || (v.calendar && v.calendar.start === v.deadline);
-    const list = own ? [] : this._weekCharges(v);
-    const week = list[0];
+    const week = own ? null : this._weekRuns(v)[0];
     if (week && this._state.settings?.insight_use) {
       // The periods of one charge are told as one: first start, last end, all of it (rule 5; 2.5.0b104).
-      const run = week.run ?? week.from;
-      const same = list.filter((c) => (c.run ?? c.from) === run);
-      const last = same.at(-1);
-      return { start: week.start, end: last.end, kwh: same.reduce((a, c) => a + (Number(c.kwh) || 0), 0), cost: same.reduce((a, c) => a + (Number(c.cost) || 0), 0), soc: last.level ?? week.soc };
+      return { start: week.start, end: week.end, kwh: week.kwh, cost: week.cost, soc: week.level ?? week.soc };
     }
     const plan = this._livePlan(v);
     const seg = plan && hasSegments(plan) ? plan.segments.find((g) => ZD(g.end).getTime() > znow()) : null;
@@ -8477,6 +8473,25 @@ class EvPlannerPanel extends HTMLElement {
     return (this._state.week?.cars?.[v.id]?.charges || []).filter((c) => ZD(c.end).getTime() > now);
   }
 
+  // The same charges told as one each (rule 5; 2.5.0b104): the periods of one charge (23.00–23.30 and 00.00–05.00)
+  // from the first start to the last end, with all of their energy and cost and the level at the end. A night told
+  // by its first period said "lader 23.00–23.30" and "Så har den 28 %" for a charge to 100 % (1/12; 2.5.1b1).
+  _weekRuns(v) {
+    const out = [];
+    for (const c of this._weekCharges(v)) {
+      const last = out.at(-1);
+      // The week plan names each charge's run (2.5.0b104); periods without one are told as they are.
+      if (last && c.run !== undefined && c.run !== null && last.run === c.run) {
+        last.end = c.end;
+        last.to = c.to;
+        last.kwh = Math.round(((Number(last.kwh) || 0) + (Number(c.kwh) || 0)) * 10) / 10;
+        last.cost = Math.round(((Number(last.cost) || 0) + (Number(c.cost) || 0)) * 100) / 100;
+        if (isNum(c.level)) last.level = c.level;
+      } else out.push({ ...c });
+    }
+    return out;
+  }
+
   // A charge's time as it is said: "fre 11–14", today's or tonight's as the hours alone.
   _whenSpan(c) {
     const a = ZD(c.start), b = ZD(c.end), now = ZD(znow());
@@ -8518,7 +8533,7 @@ class EvPlannerPanel extends HTMLElement {
             <dl class="mini-facts">
               ${plan ? `<div><dt>${this._t("energy")}</dt><dd>${this._kwh(plan.energy)}</dd></div>` : ""}
               ${plan && plan.savings > 0.005 ? `<div><dt>${this._t("savings")}</dt><dd class="good">${this._money(plan.savings)}</dd></div>` : ""}
-              ${!plan && this._weekCharges(v).length ? `<div class="wide"><dt>${this._t("next_charge")}</dt><dd>${esc(this._t("next_charge_text", { when: this._whenSpan(this._weekCharges(v)[0]), kwh: this._kwh(this._weekCharges(v)[0].kwh) }))}</dd></div>` : ""}
+              ${!plan && this._weekCharges(v).length ? `<div class="wide"><dt>${this._t("next_charge")}</dt><dd>${esc(this._t("next_charge_text", { when: this._whenSpan(this._weekRuns(v)[0]), kwh: this._kwh(this._weekRuns(v)[0].kwh) }))}</dd></div>` : ""}
               ${!plan && !this._weekCharges(v).length && v.plan_error && TEXT.en[`vstatus_${v.plan_error}`] ? `<div class="wide"><dd class="soft">${esc(this._t(`vstatus_${v.plan_error}`))}</dd></div>` : ""}
               ${this._cardLastHtml(v, plan)}
             </dl>
@@ -16232,7 +16247,7 @@ Object.assign(EvPlannerPanel.prototype, {
       // On Pause or off the car charges nothing until it is set back to Smart (2.5.0b90): no planned charge is drawn.
       const held = v.mode === "pause" || v.mode === "off";
       const week = this._state.settings?.insight_use && !held ? this._weekCharges(v) : [];
-      if (held) { /* nothing ahead */ } else if (week.length) for (const c of week) ahead.push({ a: H(iso(c.start)), b: H(iso(c.end)), cost: c.cost, kwh: c.kwh, level: isNum(c.level) ? Number(c.level) : isNum(c.soc) ? Number(c.soc) : null });
+      if (held) { /* nothing ahead */ } else if (week.length) for (const c of week) ahead.push({ a: H(iso(c.start)), b: H(iso(c.end)), cost: c.cost, kwh: c.kwh, level: isNum(c.level) ? Number(c.level) : isNum(c.soc) ? Number(c.soc) : null, run: c.run ?? null });
       else {
         const plan = this._livePlan(v);
         if (plan && hasSegments(plan)) plan.segments.forEach((g, k) => ahead.push({ a: H(iso(g.start)), b: H(iso(g.end)), level: k === plan.segments.length - 1 && isNum(plan.end_soc) ? Number(plan.end_soc) : null, kwh: k === 0 ? plan.energy : 0, cost: k === 0 ? plan.cost : 0 }));
@@ -16889,7 +16904,7 @@ Object.assign(EvPlannerPanel.prototype, {
     // With the week plan steering, "I aften" is about the night: the car that has it, and its charge then; the
     // day's charges before it are said after (PLANREGLER.md, rule 5; 2.5.0b84).
     const [n0, n1] = this._nightSpan();
-    const nightOf = (v) => (this._state.settings?.insight_use && this._steered(v) ? this._weekCharges(v).find((c) => ZD(c.start).getTime() < n1 && ZD(c.end).getTime() > n0) : null);
+    const nightOf = (v) => (this._state.settings?.insight_use && this._steered(v) ? this._weekRuns(v).find((c) => ZD(c.start).getTime() < n1 && ZD(c.end).getTime() > n0) : null);
     const night = cars.map((v) => [v, nightOf(v)]).filter(([, c]) => c);
     const hoursOf = (c) => this._whenSpan(c).replace(/^[^\d]+\s/, "");
     if (night.length) {
@@ -16901,7 +16916,7 @@ Object.assign(EvPlannerPanel.prototype, {
       head = `<h2 class="x-tn-h">${esc(this._t(key, { car: v.name }))}<span>${esc(this._t("x_tn_night", { span: hoursOf(c) }))}</span>${esc(until)}.</h2>`;
       sub = isNum(c.level) ? this._t("x_tn_reach", { pct: this._pct(c.level) }) : "";
       const day = cars
-        .flatMap((w) => (this._steered(w) ? this._weekCharges(w) : []).filter((x) => ZD(x.start).getTime() < n0 && ZD(x.start).getTime() < now + 24 * 3600e3).map((x) => [w, x]))
+        .flatMap((w) => (this._steered(w) ? this._weekRuns(w) : []).filter((x) => ZD(x.start).getTime() < n0 && ZD(x.start).getTime() < now + 24 * 3600e3).map((x) => [w, x]))
         .sort((a, b) => ZD(a[1].start).getTime() - ZD(b[1].start).getTime());
       for (const [w, x] of day) sub += ` ${this._t(here.includes(w) || w.connected === true ? "tn_other" : "tn_other_home", { car: w.name, when: this._whenSpan(x) })}`;
     } else if (next.length) {
@@ -17016,7 +17031,7 @@ Object.assign(EvPlannerPanel.prototype, {
     const now = znow();
     const today = ZD();
     const steered = this._steered(v);
-    const charges = this._weekCharges(v);
+    const charges = this._weekRuns(v);
     const trip = v.trip;
     const tripAt = trip?.at ? ZD(trip.at) : null;
     const out = [];

@@ -2,6 +2,12 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
+## [2.5.1b1] - 2026-12-01
+
+### Fixed
+- **"The plans disagree" while the car was out.** Chosen while the car is out of the plug, a trip's own target was set against the week plan's hold for a stay the car was not in yet. The guard now looks only at a car that is plugged in (or whose plug is not known): a car out charges nothing, and both plans are made again when it is plugged in.
+- **A night's charge in two periods was told by its first.** With 23:00–23:30 and 00:00–05:00 to 100 %, I aften said *i nat 23:00–23:30* and *Så har den 28 %*, and the departure *lader 23:00–23:30*. The periods of one charge are told as one everywhere: I aften, the departures, the car's card and the clock (*lader 23–05 til 100 %*).
+
 ## [2.5.0] - 2026-11-29
 
 The first stable 2.5: everything from 2.4.0b1 to 2.5.0b115, tested by households every day since 2.3.0. The README is new, with a tour of every page in the three modes and drawings of how EV Planner plans – see [What's new in 2.5](README.md#whats-new-in-25).

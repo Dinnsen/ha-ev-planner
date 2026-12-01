@@ -7,7 +7,9 @@ After every planning the cars the week plan steers are looked at against it:
 - ``outside_week``: for the week plan's own target, a charge in an hour the week plan did not give the car. Rule 1.
 - ``target``: the car aims at another level than the week plan handed on. Rule 1.
 
-Nothing is looked at for a car the week plan does not steer (Insight off, or not steering): rule 0.
+Nothing is looked at for a car the week plan does not steer (Insight off, or not steering): rule 0. Nor for a car
+that is not plugged in (2.5.1b1): it charges nothing, and both plans are made again when it is. Chosen while the car
+is out, a trip's own target was set against the week plan's hold for a stay it was not in yet (1/12).
 A disagreement is shown as a card on Forside, written in the timeline once, and kept for the support file.
 """
 
@@ -38,6 +40,7 @@ class PlanView:
     target: float
     week_target: float | None
     own_target: bool
+    plugged: bool = True
 
 
 def _spans(items: Iterable[Any]) -> list[tuple[datetime, datetime]]:
@@ -64,7 +67,7 @@ def disagreements(week_cars: Mapping[str, Any], cars: Iterable[PlanView], now: d
     """Where a car's own plan does not agree with the week plan; empty when they agree."""
     found: list[dict[str, Any]] = []
     for car in cars:
-        if car.week_target is None:
+        if car.week_target is None or not car.plugged:
             continue
         week = week_cars.get(car.vehicle_id) or {}
         taken = _spans(week.get("taken") or [])
@@ -121,6 +124,8 @@ class PlanGuard:
                     week_target=vehicle.week_target,
                     # One period may lie anywhere in the stay (GitHub #33; 2.5.0b92): a trip is in the week plan now.
                     own_target=vehicle.plan_continuous,
+                    # Not looked at while it is out of the plug; unknown counts as plugged in (2.5.1b1).
+                    plugged=vehicle.connected is not False,
                 )
             )
         return out
