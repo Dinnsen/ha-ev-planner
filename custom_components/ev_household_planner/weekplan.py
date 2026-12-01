@@ -517,6 +517,56 @@ def plan_week(
 
             # All it would charge in, its cheap hours too (the user, 28/11: "også de billige timer").
             kept = {index for index in range(until) if own.charge[index] > EPSILON and not another(index)}
+            if kept and window is not None:
+                # A night another car requires is not kept for a wish (rule 2, the user 1/12; 2.5.1b3): when the other
+                # car leaves without enough unless it has the night, and the car in the charger has what it needs
+                # without it, the car in the charger charges before the night and the night is the other car's.
+                # (1/12: the Mercedes, plugged in at 20 % for 30 %, kept the night for its cheapest 45 minutes; the
+                # Tesla, which must have 100 % at 07.00, got 17-20 and left with 63 %.)
+                given = dict(given)
+                others = [car for car in cars if car.vehicle_id != holder]
+
+                def blocked(car: WeekCar, taken: set[int]) -> WeekCar:
+                    return replace(
+                        car,
+                        blocked=[
+                            bool(car.blocked[index] if car.blocked is not None else False) or index in taken
+                            for index in range(len(hours))
+                        ],
+                    )
+
+                def shorts(taken: set[int]) -> set[tuple[str, int]]:
+                    # The other cars, around the hours and the nights the car in the charger keeps.
+                    nights = {window[index] for index in taken if window[index] is not None}
+                    every = taken | {index for index in range(len(hours)) if window[index] in nights}
+                    weeks = plan_week(
+                        [blocked(car, every) for car in others],
+                        hours,
+                        day_of,
+                        always=always,
+                        window=window,
+                        owners=given,
+                    )
+                    return {(vid, hour) for vid, week in weeks.items() for hour in week.short}
+
+                for key in sorted({window[index] for index in kept if window[index] is not None}):
+                    span = {index for index in range(len(hours)) if window[index] == key}
+                    if key in given or window[0] == key or not span & kept:
+                        continue  # the household's own choice, or the night it is in: the cable is not moved
+                    short = shorts(kept)
+                    if not short:
+                        break
+                    fixed = short - shorts(kept - span)
+                    if not fixed:
+                        continue
+                    without = plan_week(
+                        [blocked(mine, span)], hours, day_of, always=always, window=window, holder=holder, owners=given
+                    )[holder]
+                    if set(without.short) - set(own.short):
+                        continue  # the car in the charger needs the night itself
+                    own = without
+                    given[key] = min(fixed)[0]
+                    kept = {index for index in range(until) if own.charge[index] > EPSILON and not another(index)}
             if kept:
                 # A night it charges in is its night: not given to another car by need (rule 2), which had the
                 # car in the charger wait for the morning while the night stood unused (27/11, 2.5.0b103).

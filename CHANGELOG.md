@@ -2,6 +2,11 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
+## [2.5.1b3] - 2026-12-01
+
+### Changed
+- **A night another car requires goes to that car** (rule 2, with the week plan steering). The car in the charger kept the night it would charge in, also when it only wanted the cheapest hours: the Mercedes, plugged in at 20 % for 30 %, kept the night for 45 minutes, and the Tesla, which must have 100 % at 07:00, got 17–20 and would leave with 63 %. Now, when the other car would leave without enough and the car in the charger reaches its own without the night, the car in the charger charges before the night and the night is the other car's.
+
 ## [2.5.1b2] - 2026-12-01
 
 ### Fixed

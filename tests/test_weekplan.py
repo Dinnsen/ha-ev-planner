@@ -645,6 +645,54 @@ def test_the_car_in_the_charger_has_the_night_it_charges_in() -> None:
     assert any(leave["end_of_day"] for leave in home_all_day)
 
 
+def test_a_night_another_car_requires_is_not_kept_for_a_wish() -> None:
+    """PLANREGLER.md, rule 2 (the user, 1/12; 2.5.1b3). The Mercedes was plugged in at 16.03 at 20 % for 30 % and
+    kept the night for its cheapest 45 minutes; the Tesla, which must have 100 % at 07.00 (Fast), got 17-20 and left
+    with 63 %. The car in the charger keeps only a night the other car does not require: else it charges before the
+    night, and the night is the other car's."""
+    hours, day_of = week()
+    window = stretches(hours, (22, 7))
+    assert window is not None and window[0] is None  # Tuesday 20.00: the night has not begun
+    night = [hour for hour, key in enumerate(window) if key == window[2]]
+
+    def leaves(at: int) -> list[bool]:
+        gone = [False] * len(hours)
+        gone[at] = True
+        return gone
+
+    # Wednesday 07.00 is hour 11.
+    mercedes = replace(
+        car("mercedes", hours, lambda m: True, soc=0.1, capacity=66.5, hard=[4.0] * 8, typical=[3.4] * 8,
+            gone=leaves(11), ready=leaves(11)),
+        plugged=True,
+    )  # fmt: skip
+    tesla = replace(
+        car("tesla", hours, lambda m: True, soc=0.2, gone=leaves(11), ready=leaves(11),
+            required=[0.0, 60.0] + [0.0] * 6),
+        plugged=False,
+    )  # fmt: skip
+    plan = plan_week([tesla, mercedes], hours, day_of, window=window, holder="mercedes", keep=True)
+    # The Tesla has the night and its 100 % at 07.00.
+    assert 11 not in plan["tesla"].short
+    assert plan["tesla"].soc_typical[10] >= 60.0 - 0.05
+    # The Mercedes charges what it needs before the night, and nothing in it.
+    assert sum(plan["mercedes"].charge[hour] for hour in night) == 0
+    assert sum(plan["mercedes"].charge[:2]) > 0
+    assert not plan["mercedes"].short
+    # Never both at once.
+    assert all(not (plan["tesla"].charge[h] > 0 and plan["mercedes"].charge[h] > 0) for h in range(len(hours)))
+
+    # The car in the charger needs the night itself: it keeps it (rule 2 as before).
+    low = replace(mercedes, soc=0.0, minimum=0.6 * 66.5)
+    kept = plan_week([tesla, low], hours, day_of, window=window, holder="mercedes", keep=True)
+    assert sum(kept["mercedes"].charge[hour] for hour in night) > 0
+    # The Tesla has what it needs: the car in the charger keeps the night, at the night's price.
+    calm = replace(tesla, required=None, soc=0.8 * 60)
+    wish = plan_week([calm, mercedes], hours, day_of, window=window, holder="mercedes", keep=True)
+    assert sum(wish["mercedes"].charge[hour] for hour in night) > 0
+    assert sum(wish["mercedes"].charge[:2]) == 0
+
+
 def test_a_period_under_way_is_charged_to_its_end() -> None:
     """PLANREGLER.md, rule 15 (2.5.0b98): a new plan does not stop the charge that runs; it is for what comes after."""
     hours, day_of = week()

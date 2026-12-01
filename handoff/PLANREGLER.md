@@ -79,6 +79,10 @@ Ved en delt lader. Når Insight styrer (godkendt af brugeren 27/11; 2.5.0b103 sa
 
 - **Bilen i laderen har laderen, også natten, til brugeren flytter stikket.** De timer, den selv ville lade i, mens
   den er hjemme, er dens, og den anden bil planlægges uden om dem.
+  **Undtagelse (godkendt af brugeren 1/12; 2.5.1b3):** en nat, den anden bil kræver, beholdes ikke for et ønske.
+  Kører den anden bil ellers uden nok ved sin næste afgang, og når bilen i laderen sit uden natten, lader bilen i
+  laderen før natten, og natten går til den anden bil. (1/12: Mercedesen sad i på 20 % til 30 % og beholdt natten for
+  sine billigste 45 minutter; Teslaen, der skulle have 100 % kl. 07, fik 17-20 og kørte med 63 %.)
 - **En bil uden kabel lader ikke nu.** Vides den ikke at være sat til, får den ikke den time, der er nu; den får
   besked om at blive sat til og står som ventende, ikke som ladende. Kommer dens time, og kablet stadig ikke sidder
   i, lægges planen igen uden om den.
@@ -102,6 +106,7 @@ og Mercedesen i laderen stod til kl. 7, dyrere end natten. (Regel 17 findes ikke
 - Test: `tests/test_weekplan.py::test_the_car_in_the_charger_keeps_it_until_the_plug_is_moved`
 - Test: `tests/test_insight.py::test_the_cable_decides_who_charges_now_and_every_screen_has_the_cars_own_periods`
 - Test: `tests/test_weekplan.py::test_the_car_in_the_charger_has_the_night_it_charges_in`
+- Test: `tests/test_weekplan.py::test_a_night_another_car_requires_is_not_kept_for_a_wish`
 
 ## Regel 3 – Ingen ladetid, der ikke kan ske
 
