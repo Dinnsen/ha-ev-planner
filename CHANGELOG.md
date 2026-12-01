@@ -2,6 +2,11 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
+## [2.5.1b2] - 2026-12-01
+
+### Fixed
+- **"Én periode" was cut in two under a supply limit** (GitHub #33). The car planned one period (03:45–05:45), then the joint plan under the limit took the cheapest quarters before the ready-by time and charged 02:45–03:00 and 03:15–05:00; the next planning kept the two. A car with "Én periode" now keeps its one period in the joint plan, as far as the limit allows. Other cars on a supply plan as before.
+
 ## [2.5.1b1] - 2026-12-01
 
 ### Fixed

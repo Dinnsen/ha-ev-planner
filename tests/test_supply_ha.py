@@ -809,7 +809,7 @@ async def test_a_paused_car_is_judged_by_its_chargers_meter_not_by_what_its_clou
 async def test_one_period_stays_one_period_on_a_shared_supply(
     hass: HomeAssistant, now: datetime, freezer: FrozenDateTimeFactory, switches: SwitchCalls
 ) -> None:
-    """GitHub #33 (2.5.1b1): with "Én periode" the joint plan under the limit keeps the car's one period.
+    """GitHub #33 (2.5.1b2): with "Én periode" the joint plan under the limit keeps the car's one period.
 
     Anders, 30/11: the car's own plan was 03.45-05.45, then the joint supply plan took the cheapest quarters before
     the ready-by time and the car charged 02.45-03.00 and 03.15-05.00. The next planning kept the two as they were.

@@ -610,7 +610,7 @@ def keep_previous(
     if (old.mode, old.topup) != (new.mode, new.topup):
         return new
     if new.mode == MODE_CONTINUOUS and not new.topup and len(merge_segments(old.segments)) > 1:
-        # One period is never kept in two (GitHub #33; 2.5.1b1): a plan the joint supply plan had cut in two.
+        # One period is never kept in two (GitHub #33; 2.5.1b2): a plan the joint supply plan had cut in two.
         return new
     start = floor_minute(now)
     left: list[Segment] = [

@@ -34,6 +34,9 @@ der er fra som standard for nye husstande, skrives ind med den værdi, en hussta
 
 Med en forsyningsgrænse (load balancing) gælder det samme: uden Insight er den fælles plan under grænsen og den strøm,
 den sætter, som før. Med Insight holder grænsen altid, huset først (2.5.0b92).
+Undtagelse, godkendt af brugeren 1/12 (GitHub #33; 2.5.1b2): en bil med "Én periode" beholder sin ene periode i
+den fælles plan, så langt grænsen tillader. Før tog den fælles plan de billigste kvarterer og delte perioden.
+- Test: `tests/test_supply_ha.py::test_one_period_stays_one_period_on_a_shared_supply`
 
 - Test: `tests/test_freeze_supply.py::test_with_a_supply_limit_nothing_changes`
 - Test: `tests/test_freeze_supply.py::test_with_insight_steering_the_supply_limit_still_holds`

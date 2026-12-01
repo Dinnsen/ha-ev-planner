@@ -726,7 +726,7 @@ class SupplyControl:
         deadline = vehicle.deadline
         if deadline is not None and elapsed(deadline - BUFFER, now) > timedelta(0):
             deadline -= BUFFER
-        # One period (GitHub #33; 2.5.1b1): the car's own period is its hours in the joint plan, as far as the limit
+        # One period (GitHub #33; 2.5.1b2): the car's own period is its hours in the joint plan, as far as the limit
         # allows. The joint plan took the cheapest quarters before the ready-by time and cut the car's one period in
         # two (Anders, 30/11: 02.45-03.00 and 03.15-05.00 with "Én periode" on).
         own = vehicle.plan.segments[0] if vehicle.plan_continuous and len(vehicle.plan.segments) == 1 else None
