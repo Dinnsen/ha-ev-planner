@@ -176,6 +176,7 @@ async def test_guest_commands(
         "calendars": [],
         "notify_enabled": True,
         "quiet_enabled": False,
+        "guests": True,
         "quiet_from": "22:00",
         "quiet_to": "06:00",
         "departures": None,
