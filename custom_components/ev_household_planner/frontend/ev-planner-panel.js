@@ -957,6 +957,9 @@ const TEXT = {
 
     // Settings
     settings_billing: "Afregning med gæster",
+    guests_on: "Gæster",
+    guests_on_hint: "Slået fra er der ingen gæst: fanen, kortene og svaret \"En gæst\" forsvinder.",
+    guests_off: "Gæster er slået fra.",
     bill_rate: "Pris pr. kWh",
     bill_rate_hint: "Tom: brug den faktiske elpris fra planen eller elmåleren.",
     payment_text: "Betalingsoplysninger",
@@ -2073,6 +2076,9 @@ const TEXT = {
     by_rate: "Fixed price per kWh",
 
     settings_billing: "Billing guests",
+    guests_on: "Guests",
+    guests_on_hint: "Turned off there is no guest: the tab, the cards and the answer \"A guest\" go away.",
+    guests_off: "Guests are turned off.",
     bill_rate: "Price per kWh",
     bill_rate_hint: "Empty: use the actual price from the plan or the energy meter.",
     payment_text: "Payment details",
@@ -6794,7 +6800,16 @@ class EvPlannerPanel extends HTMLElement {
   /* The tabs of the older pages, in order. */
   _classicTabs() {
     const tabs = this._isSimple() ? SIMPLE_TABS.filter((tab) => tab !== "history" || !this._simpleBare()) : CLASSIC_TABS;
-    return tabs.filter((tab) => tab !== "home" || this._homeShown);
+    return tabs.filter((tab) => this._tabShown(tab));
+  }
+
+  /* A page the household has: Forside's house when shown, the guest when guests are on (GitHub #46; 2.5.1b4). */
+  _tabShown(tab) {
+    return (tab !== "home" || this._homeShown) && (tab !== "guest" || this._guestsOn());
+  }
+
+  _guestsOn() {
+    return this._state?.settings?.guests !== false;
   }
 
   /* What the page was last built for: a change of it builds the page anew in the other mode. */
@@ -7399,6 +7414,7 @@ class EvPlannerPanel extends HTMLElement {
 
   _setTab(tab) {
     if (!PAGES.includes(tab)) return;
+    if (tab === "guest" && !this._guestsOn()) tab = "cars";
     // The page change slides and fades where the browser can (the View Transitions API, 2.5.0b54).
     if (tab !== this._tab && document.startViewTransition && !navigator.webdriver && !matchMedia("(prefers-reduced-motion: reduce)").matches && this.getAttribute("look") === "evp") {
       document.startViewTransition(() => this._setTabNow(tab));
@@ -8687,6 +8703,7 @@ class EvPlannerPanel extends HTMLElement {
   }
 
   _guestCardHtml() {
+    if (!this._guestsOn()) return "";
     const g = this._guest;
     if (!g) return "";
     const plate = g.inputs?.license_plate || "";
@@ -8891,7 +8908,7 @@ class EvPlannerPanel extends HTMLElement {
     const cars = ids.map((id) => this._cars.find((v) => v.id === id)).filter(Boolean);
     const chip = (who, name) =>
       `<button data-act="occupant" data-id="${esc(c.id)}" data-who="${esc(who)}" data-f="who-${esc(c.id)}-${esc(who)}">${esc(name)}</button>`;
-    const chips = [...cars.map((v) => chip(v.id, v.name)), c.occupant === "guest" ? "" : chip("guest", this._t("who_pick_guest"))].join("");
+    const chips = [...cars.map((v) => chip(v.id, v.name)), c.occupant === "guest" || !this._guestsOn() ? "" : chip("guest", this._t("who_pick_guest"))].join("");
     const text = c.unknown ? this._t("who_ask") : this._t(`who_${c.found_by === "chosen" ? "chosen" : "found"}`, { who: this._chargerWho(c) });
     return `<section class="panel who ${c.unknown ? "ask" : ""}">
       <h2>${ICONS.car}<span>${esc(c.unknown ? this._t("car_unknown") : this._t("who_title"))}</span></h2>
@@ -13769,7 +13786,8 @@ class EvPlannerPanel extends HTMLElement {
           Number(settings.price_add) ? this._t("price_add_sum", { price: this._money(settings.price_add) }) : "",
           settings.payment_text && this._t("payment_text"),
         ]),
-        body: `<label class="field col"><span>${this._t("price_add")}</span>
+        body: `${this._ruleRow({ icon: "guest", title: this._t("guests_on"), hint: this._t("guests_on_hint"), off: !this._guestsOn(), control: `<button class="switch" role="switch" data-act="hh-toggle" data-key="guests" data-f="hh-guests" aria-checked="${this._guestsOn()}" aria-label="${esc(this._t("guests_on"))}"><i></i></button>` })}
+        <label class="field col"><span>${this._t("price_add")}</span>
           <div class="unit-input"><input id="price-add" type="number" min="-100" max="100" step="0.01" inputmode="decimal" value="${esc(settings.price_add ?? 0)}"><span>${esc(this._unit)}/kWh</span></div>
           <small>${this._t("price_add_hint")}</small></label>
         <label class="field col"><span>${this._t("bill_rate")}</span>
@@ -14543,7 +14561,7 @@ class EvPlannerPanel extends HTMLElement {
       case "hh-toggle": {
         const key = button.dataset.key;
         const settings = this._state.settings || {};
-        const now = key === "notify_enabled" ? settings.notify_enabled !== false : Boolean(settings[key]);
+        const now = key === "notify_enabled" || key === "guests" ? settings[key] !== false : Boolean(settings[key]);
         this._saveSettings({ [key]: !now });
         break;
       }
@@ -16309,7 +16327,7 @@ Object.assign(EvPlannerPanel.prototype, {
   _xBarTabs() {
     let picked = null;
     try { picked = JSON.parse(localStorage.getItem("evp-bar-tabs") || "null"); } catch (_err) { picked = null; }
-    const ok = (t) => TABS.includes(t) && (t !== "home" || this._homeShown);
+    const ok = (t) => TABS.includes(t) && this._tabShown(t);
     const list = (Array.isArray(picked) ? picked : ["front", "home", "cars", "history"]).filter(ok);
     for (const t of ["front", "home", "cars", "history", "guest", "past"]) if (list.length < 4 && ok(t) && !list.includes(t)) list.push(t);
     return list.slice(0, 4);
@@ -16331,11 +16349,11 @@ Object.assign(EvPlannerPanel.prototype, {
     const initial = (name[0] || "?").toUpperCase();
     const bar = this._xBarTabs();
     if (this._xMoreEdit) {
-      const all = TABS.filter((t) => t !== "home" || this._homeShown);
+      const all = TABS.filter((t) => this._tabShown(t));
       const rows = all.map((t) => `<button class="x-tabpick${bar.includes(t) ? " on" : ""}" data-prof="tabpick" data-t="${t}" aria-pressed="${bar.includes(t)}"><span>${esc(this._t(`tab_${t}`))}</span><i></i></button>`).join("");
       return `<div class="x-prof-head"><button class="x-round small" data-prof="more-back" aria-label="${esc(this._t("back_label"))}">${xi(XD.back, { w: 16, sw: 2.4 })}</button><div class="x-grow"><b class="x-disp">${esc(this._t("more_custom"))}</b><small>${esc(this._t("more_custom_sub"))}</small></div><button class="x-round small" data-prof="close" aria-label="${esc(this._t("close"))}">${xi(XD.close, { w: 16, sw: 2.4 })}</button></div><div class="x-tabpicks">${rows}</div><p class="x-more-note">${esc(this._t("more_custom_count", { n: bar.length }))}</p><i class="x-handle" aria-hidden="true"></i>`;
     }
-    const extra = TABS.filter((t) => !bar.includes(t) && (t !== "home" || this._homeShown));
+    const extra = TABS.filter((t) => !bar.includes(t) && this._tabShown(t));
     const icons = { front: XD.now, home: XD.house, cars: XD.car, guest: XD.guest, history: XD.bulb, past: XD.history };
     const pages = extra.map((t) => `<button role="menuitem" data-prof="tab" data-t="${t}"><span class="x-tile-ic" style="background:rgba(124,192,255,.16);color:#8cc4ff">${xi(icons[t] || XD.house)}</span><span>${esc(this._t(`tab_${t}`))}</span></button>`).join("");
     // Only the pages and Husets døgn (2.5.0b60): the settings are in the profile's menu.

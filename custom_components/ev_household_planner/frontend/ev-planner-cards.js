@@ -579,7 +579,7 @@ class HouseholdCard extends EvPlannerCard {
       }
     }
     const g = s.guest;
-    if (cfg.show_guest !== false && g) {
+    if (cfg.show_guest !== false && g && this._state?.settings?.guests !== false) {
       const active = hasSegments(g.plan) || g.inputs?.license_plate;
       const soc = g.plan?.progress?.soc ?? g.inputs?.soc;
       const sub = active ? (g.error ? r._t(`err_${g.error}`) : r._t(`status_${g.status}`)) : r._t("guest_add");
@@ -680,6 +680,7 @@ class GuestCard extends EvPlannerCard {
     const r = this._r;
     const g = this._state.guest;
     if (!g) return this._missing("guest");
+    if (this._state?.settings?.guests === false) return `<p class="evc-msg">${esc(r._t("guests_off"))}</p>`;
     const title = esc(r._t("guest_card"));
     const plate = g.inputs?.license_plate || "";
     const hasPlan = hasSegments(g.plan);
@@ -857,6 +858,7 @@ class BubbleCard extends EvPlannerCard {
     const r = this._r;
     const g = this._state.guest;
     if (!g) return `<div class="bub">${this._missing("guest")}</div>`;
+    if (this._state?.settings?.guests === false) return `<div class="bub"><p class="evc-msg">${esc(r._t("guests_off"))}</p></div>`;
     const title = r._t("guest_card");
     const plate = g.inputs?.license_plate || "";
     const hasPlan = hasSegments(g.plan);

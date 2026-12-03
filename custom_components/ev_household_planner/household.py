@@ -263,6 +263,9 @@ SETTINGS_DEFAULTS: dict[str, Any] = {
     "calendars": [],
     "notify_enabled": True,
     "quiet_enabled": False,
+    # Guests at the household's chargers (GitHub #46; 2.5.1b4): off hides the guest everywhere and the "A guest"
+    # answer to "which car?".
+    "guests": True,
     "quiet_from": "22:00",
     "quiet_to": "06:00",
     # What is held back in the quiet hours comes as one message when they end ("digest"), or not at all ("drop").
@@ -2104,6 +2107,11 @@ class Household(DataUpdateCoordinator[None]):
             icon="mdi:car-clock",
             color=COLOR_CHARGE if key == "receipt" else COLOR_WARN,
         )
+
+    @property
+    def guests_on(self) -> bool:
+        """Guests at the household's chargers: on unless the household turned them off (GitHub #46; 2.5.1b4)."""
+        return self.settings.get("guests") is not False
 
     def notify_muted(self, vehicle: Vehicle) -> bool:
         """The car is away from all the household's places, and its messages are turned off for that."""

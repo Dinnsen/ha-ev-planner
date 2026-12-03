@@ -274,6 +274,7 @@ SETTINGS_SCHEMA = vol.Schema(
         vol.Optional("notify_enabled"): cv.boolean,
         vol.Optional("calendars"): [cv.entity_id],
         vol.Optional("quiet_enabled"): cv.boolean,
+        vol.Optional("guests"): cv.boolean,
         vol.Optional("insight"): cv.boolean,
         vol.Optional("insight_notify"): cv.boolean,
         vol.Optional("insight_notify_at"): _hhmm,

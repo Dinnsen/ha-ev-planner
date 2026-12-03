@@ -459,7 +459,10 @@ class Pairing:
             charger.asked = True
             names = self.choices(charger)[:2]
             actions = [{"action": f"{ACTION_PAIR}_{cid}_{vid}", "title": household.vehicles[vid].name} for vid in names]
-            actions.append({"action": f"{ACTION_PAIR}_{cid}_{OCCUPANT_GUEST}", "title": household.text("pair_guest")})
+            if household.guests_on:
+                actions.append(
+                    {"action": f"{ACTION_PAIR}_{cid}_{OCCUPANT_GUEST}", "title": household.text("pair_guest")}
+                )
             await household.notifier.send(
                 title=charger.name,
                 message=household.text("pair_ask", charger=charger.name),

@@ -2,6 +2,11 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
+## [2.5.1b4] - 2026-12-03
+
+### Added
+- **Guests on or off** (GitHub #46). A switch under *Billing guests*. Turned off, there is no guest anywhere: no guest tab in any of the three modes (nor under *More*), no guest card on Hjem or on the dashboard cards, and "Which car?" offers the household's cars alone, in the app and in the notification. On by default.
+
 ## [2.5.1b3] - 2026-12-01
 
 ### Changed

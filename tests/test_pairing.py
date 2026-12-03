@@ -845,3 +845,20 @@ async def test_two_cars_of_one_charger_one_at_another_charger(
     garage = household.chargers[GARAGE]
     assert household.pairing.occupant(garage) == ELROQ
     assert ("turn_off", "switch.garage") in switches.calls, "the Elroq is set to pause"
+
+
+async def test_with_guests_off_the_question_has_no_guest(
+    hass: HomeAssistant, home: MockConfigEntry, freezer: FrozenDateTimeFactory, notify: NotifyCalls, presses: list[str]
+) -> None:
+    """GitHub #46 (2.5.1b4): guests turned off, "which car?" offers the household's cars alone."""
+    household = home.runtime_data
+    await household.async_update_settings({"guests": False})
+    assert household.guests_on is False
+    hass.states.async_set("binary_sensor.garage_car", "on")
+    await settle(hass, freezer)
+    for _minute in range(6):
+        await move(hass, freezer, dt_util.now() + timedelta(minutes=1))
+    asked = [call for call in notify.calls if "Garage" in str(call.get("title"))]
+    assert len(asked) == 1
+    actions = [action["action"] for action in asked[0]["data"]["actions"]]
+    assert actions and not any(action.endswith("_guest") for action in actions)

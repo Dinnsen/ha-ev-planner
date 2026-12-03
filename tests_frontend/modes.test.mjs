@@ -201,6 +201,46 @@ test("modes: each mode's tabs and pages", async () => {
   });
 });
 
+/* GitHub #46 (2.5.1b4): guests turned off for the household, there is no guest in any mode, and the switch under
+   Afregning med gæster turns them on again. */
+test("modes: guests off, no guest tab, card or answer in any mode", async () => {
+  const off = household("simple", (state) => {
+    state.settings = { ...state.settings, guests: false };
+    state.chargers = state.chargers.map((c, i) => (i === 0 ? { ...c, unknown: true, choices: state.vehicles.map((v) => v.id) } : c));
+    return state;
+  });
+  await withPanel(off, {}, async ({ page, tabs, has, tap, calls }) => {
+    for (const [mode, expected] of [
+      ["simple", ["cars", "home", "past", "settings"]],
+      ["classic", ["home", "cars", "history", "past"]],
+    ]) {
+      await page.evaluate((m) => window.harness.panel._setLayout(m), mode);
+      await page.waitForFunction((m) => window.harness.panel._mode() === m, mode);
+      assert.deepEqual(await tabs(), expected, `${mode}: no guest tab`);
+    }
+    assert.equal(await has('.content [data-act="tab"][data-tab="guest"]'), false, "no guest card on Hjem");
+    const who = () => page.evaluate(() => { const p = window.harness.panel; return p._chargerWhoHtml(p._state.chargers.find((c) => c.unknown)); });
+    assert.match(await who(), /data-act="occupant"/, "the charger page asks which car");
+    assert.doesNotMatch(await who(), /data-who="guest"/, "\"which car?\" offers no guest");
+    await page.evaluate(() => window.harness.panel._setTab("guest"));
+    assert.notEqual(await page.evaluate(() => window.harness.panel._tab), "guest", "the guest page cannot be opened");
+    await page.evaluate(() => window.harness.panel._setLayout("futuristic"));
+    await page.waitForFunction(() => window.harness.panel.shadowRoot.querySelector(".content .x-top"));
+    assert.equal((await tabs()).includes("guest"), false, "Futuristic's bar");
+    assert.equal(await page.evaluate(() => window.harness.panel._xMoreHtml().includes('data-t="guest"')), false, "nor under More");
+    // The switch, under Afregning med gæster.
+    await page.evaluate(() => window.harness.panel._setLayout("simple"));
+    await page.waitForFunction(() => window.harness.panel._mode() === "simple");
+    await page.evaluate(() => { window.harness.panel._tab = "settings"; window.harness.panel._sheet = "billing"; window.harness.panel._render(); });
+    await page.waitForFunction(() => window.harness.panel.shadowRoot.querySelector('[data-key="guests"]'));
+    assert.equal(await page.evaluate(() => window.harness.panel.shadowRoot.querySelector('[data-key="guests"]').getAttribute("aria-checked")), "false");
+    await tap('[data-key="guests"]');
+    await page.waitForFunction(() => window.harness.calls.some((c) => c.type === "ev_household_planner/settings"));
+    const sent = await calls("settings");
+    assert.deepEqual(sent.at(-1).settings, { guests: true });
+  });
+});
+
 test("modes: Classic's Biler is the cars, then the cars' week, and nothing else", async () => {
   await withPanel(household("simple"), {}, async ({ page, has }) => {
     assert.equal(await page.evaluate(() => window.harness.panel._tab), "cars", "Biler is the front page");
