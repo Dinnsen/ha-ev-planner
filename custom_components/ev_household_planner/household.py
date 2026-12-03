@@ -410,6 +410,8 @@ class Charger:
     held_before: float | None = None
     # When its energy meter last stood still while a car charged (2.5.1b7): the setup test says so for a while.
     meter_still_at: datetime | None = None
+    # When its energy meter last went up: it draws, whatever its power says (2.5.1b7).
+    meter_moved_at: datetime | None = None
 
     @property
     def power(self) -> float:
@@ -1337,9 +1339,15 @@ class Household(DataUpdateCoordinator[None]):
         return any(reading is not None and reading >= DRAWS_KW for reading in readings)
 
     def _charger_stopped(self, vehicle: Vehicle) -> bool:
-        """The car's charger has its switch off and a power reading of nothing (False without such a reading)."""
+        """The car's charger has its switch off, a power reading of nothing and a meter that does not go up.
+
+        False without such a power reading. A meter that went up a moment ago draws, whatever the power says.
+        """
         charger = self.chargers.get(vehicle.charger_id or "")
         if charger is None or not charger.switch_entity or self._state(charger.switch_entity) != "off":
+            return False
+        moved = charger.meter_moved_at
+        if moved is not None and elapsed(dt_util.now(), moved) <= 2 * TICK:
             return False
         power = self.charger_power(charger)
         return power is not None and power < DRAWS_KW
@@ -1734,6 +1742,8 @@ class Household(DataUpdateCoordinator[None]):
             reading = meter_value(new)
             if self.guest.charger_id == charger_id:
                 self.guest.meter_step(reading)
+            if reading is not None and charger.meter_last is not None and reading > charger.meter_last:
+                charger.meter_moved_at = dt_util.now()
             charger.meter_last = reading
             if self.guest.charger_id != charger_id:
                 # A meter counts every few seconds: no plan depends on it, so nothing is planned again.
