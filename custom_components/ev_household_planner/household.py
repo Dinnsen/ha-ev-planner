@@ -2286,6 +2286,10 @@ class Household(DataUpdateCoordinator[None]):
             if vehicle.deadline is not None and vehicle.deadline <= now:
                 replan = True
                 self._check_late(vehicle, now)
+            if vehicle.paused_by == CONTROL_CHARGER and vehicle.charging:
+                # A car paused by its charger's switch may still say it charges: the charger is looked at each
+                # minute, as its power is not followed (2.5.1b7).
+                self._read_charging(vehicle)
             self._count_time(vehicle, now)
             if self._check_elsewhere(vehicle, now):
                 replan = True
@@ -2439,7 +2443,8 @@ class Household(DataUpdateCoordinator[None]):
         if value == previous:
             if elapsed(now, since) <= METER_STILL:
                 return 0.0
-            if vehicle.meter_covered == 0.0 and charger is not None:
+            if charger is not None and (charger.meter_still_at is None or charger.meter_still_at < since):
+                # Once for each time it stands still.
                 self.events.add(now, "meter_still", vehicle=vehicle.name, charger=charger.name)
                 charger.meter_still_at = now
             return None

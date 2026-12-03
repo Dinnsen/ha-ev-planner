@@ -69,7 +69,7 @@ async def test_a_car_paused_by_the_switch_is_paused_when_the_charger_draws_nothi
     assert tesla.charging is True
     # The charger draws nothing: it is paused now, not when the car is read again.
     hass.states.async_set(POWER, "0", {"unit_of_measurement": "kW"})
-    await move(hass, freezer, dt_util.now() + timedelta(seconds=40))
+    await move(hass, freezer, dt_util.now() + timedelta(minutes=1))
     assert hass.states.get(CHARGING).state == "on"
     assert tesla.charging is False
     assert tesla.session is not None and not tesla.session.charging
