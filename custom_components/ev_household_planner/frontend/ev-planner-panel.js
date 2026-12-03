@@ -8360,13 +8360,14 @@ class EvPlannerPanel extends HTMLElement {
     const m = this._insightModule();
     if (!m?.heroPicture) return;
     const cars = this._tonightCars();
-    const key = JSON.stringify([cars.map((v) => [v.id, v.settings?.body, v.settings?.paint, Math.round(Number(v.soc) || 0)]), this._tonightTwo(cars), dayNow(this._state.settings), this.hasAttribute("dark")]);
+    const plugged = (v) => v.connected === true || Boolean(v.charging);
+    const key = JSON.stringify([cars.map((v) => [v.id, v.settings?.body, v.settings?.paint, Math.round(Number(v.soc) || 0), plugged(v)]), this._tonightTwo(cars), dayNow(this._state.settings), this.hasAttribute("dark")]);
     if (host.shadowRoot && host.dataset.key === key) return;
     const root = host.shadowRoot || host.attachShadow({ mode: "open" });
     host.dataset.key = key;
     const insightCars = this._state.insight?.tonight?.cars || {};
     const svg = m.heroPicture({
-      cars: cars.map((v, i) => ({ body: ClayScene.BODIES.includes(v.settings?.body) ? v.settings.body : "sedan", paint: v.settings?.paint === "black" ? "black" : "white", level: isNum(v.soc) ? Number(v.soc) : 0, floor: insightCars[v.id]?.floor_pct ?? null, color: this._carColor(i) })),
+      cars: cars.map((v, i) => ({ body: ClayScene.BODIES.includes(v.settings?.body) ? v.settings.body : "sedan", paint: v.settings?.paint === "black" ? "black" : "white", level: isNum(v.soc) ? Number(v.soc) : 0, floor: insightCars[v.id]?.floor_pct ?? null, color: this._carColor(i), plugged: plugged(v) })),
       season: dayNow(this._state.settings),
       still: true,
       two: this._tonightTwo(cars),

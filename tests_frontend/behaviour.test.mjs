@@ -1635,6 +1635,32 @@ test("on a tablet the tabs are pills at the bottom of each page's top; on a PC a
   });
 });
 
+/* 3/12 18.24: neither car was plugged in, and tonight's picture had the cable in the Mercedes (2.5.1b6). The cable goes to
+   a car that is plugged in, on whichever side it stands; with none, it hangs rolled up on the charger. */
+test("tonight's picture: the cable only in a car that is plugged in", async () => {
+  const state = fixture("two-cars");
+  for (const v of state.vehicles) Object.assign(v, { connected: false, charging: false, status: "unplugged", home: true });
+  await withPanel(state, { size: PHONE, lang: "da" }, async ({ page, tap }) => {
+    await tap('.tabs button[data-tab="cars"]');
+    await page.waitForFunction(() => window.harness.panel.shadowRoot.querySelector(".x-tn .tn-pic")?.shadowRoot?.querySelector("svg"), null, { timeout: 8000 });
+    const cables = () => page.evaluate(() => [...window.harness.panel.shadowRoot.querySelector(".x-tn .tn-pic").shadowRoot.querySelectorAll(".hcab")].map((p) => p.getAttribute("d")));
+    let drawn = await cables();
+    assert.equal(drawn.length, 1, "one cable");
+    assert.doesNotMatch(drawn[0], / C /, "rolled up: it reaches no car");
+    // The second car in the charger: the cable to it, on the right.
+    await page.evaluate(() => {
+      const p = window.harness.panel;
+      const cars = p._tonightCars();
+      Object.assign(p._state.vehicles.find((v) => v.id === cars[1].id), { connected: true, status: "planned" });
+      p._render();
+    });
+    await page.waitForFunction(() => [...window.harness.panel.shadowRoot.querySelector(".x-tn .tn-pic").shadowRoot.querySelectorAll(".hcab")].some((p) => / C /.test(p.getAttribute("d"))));
+    drawn = await cables();
+    assert.equal(drawn.length, 1);
+    assert.match(drawn[0], /^M204 100 C /, "from the charger's right, to the car on the right");
+  });
+});
+
 test("Cars opens with tonight as in Learning and the cars' week; a day opens its editor: ready by, target, applies and climate", async () => {
   const state = fixture("two-cars");
   const car = state.vehicles.find((v) => v.id === "tesla_model_y");

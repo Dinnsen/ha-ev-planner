@@ -1821,7 +1821,10 @@ export function heroPicture({ cars, season = null, still = false, two = false })
   const drawn = cars.map((c, k) => sideCar(c.body, c.paint, { scale: 31, level: c.level, floor: c.floor, color: c.color, flip: k === 1, anim: !still, snow: deco && (season === "xmas" || season === "jul") }));
   const xs = drawn.map((d, k) => (k === 0 ? 4 : W - 4 - d.width)), ports = drawn.map((d, k) => [xs[k] + d.port[0], G + d.port[1]]);
   const stars = [[30, 14], [74, 30], [120, 10], [160, 26], [246, 12], [292, 32], [336, 12], [372, 28]].map(([sx, sy], n) => `<circle class="hstar${still ? "" : " hglow"}" style="animation-delay:${n * 0.3}s" cx="${sx}" cy="${sy}" r="1.3"/>`).join("");
-  const [px, py] = ports[0];
+  // A cable only to a car that is plugged in (2.5.1b6: the Mercedes, out of the plug, had the cable on the Cars page);
+  // with none, it hangs rolled up on the charger. A car not told about counts as plugged in, as it was drawn before.
+  const plugged = cars.map((c) => c.plugged !== false);
+  const coil = (x, side = 1) => `<path class="hcab" d="M${x} 84 c ${7 * side} 2 ${10 * side} 12 ${3 * side} 16 c ${-7 * side} 4 ${-11 * side} -5 ${-5 * side} -9 c ${5 * side} -3 ${10 * side} 2 ${6 * side} 7"/>`;
   // Two chargers side by side, a cable to each car; what the holiday puts on the charger sits on the first.
   if (two && cars.length > 1) {
     const post = (x) => `<rect class="hpost" x="${x}" y="58" width="20" height="${G - 58}" rx="6"/><rect class="hscreen${still ? "" : " hglow"}" x="${x + 4}" y="63" width="12" height="9" rx="3"/>`;
@@ -1829,11 +1832,15 @@ export function heroPicture({ cars, season = null, still = false, two = false })
     return `<svg viewBox="0 0 ${W} 122" role="img" aria-label="Biler og ladere i aften">${stars}${deco.moon ? '<path class="hmoon" d="M206 8a10 10 0 1 0 8 15a8 8 0 0 1-8-15Z"/>' : ""}${deco.sky}
     <line class="hground" x1="2" x2="${W - 2}" y1="${G + 1.5}" y2="${G + 1.5}"/>${drawn.map((d, k) => `<g transform="translate(${xs[k]} ${G})">${d.svg}</g>`).join("")}
     ${post(166)}${post(214)}<g transform="translate(-24 0)">${deco.front}</g>
-    <path class="hcab" d="M172 100 C 162 ${G + 6}, ${a[0] + 12} ${G + 4}, ${a[0] + 4} ${a[1]}"/><path class="hcab" d="M228 100 C 238 ${G + 6}, ${b[0] - 12} ${G + 4}, ${b[0] - 4} ${b[1]}"/></svg>`;
+    ${plugged[0] ? `<path class="hcab" d="M172 100 C 162 ${G + 6}, ${a[0] + 12} ${G + 4}, ${a[0] + 4} ${a[1]}"/>` : coil(166, -1)}${plugged[1] ? `<path class="hcab" d="M228 100 C 238 ${G + 6}, ${b[0] - 12} ${G + 4}, ${b[0] - 4} ${b[1]}"/>` : coil(234)}</svg>`;
   }
+  // One charger: the cable to the car in it, on whichever side it stands.
+  const at = plugged.indexOf(true);
+  const [px, py] = ports[Math.max(0, at)];
+  const cable = at < 0 ? coil(210) : at === 0 ? `<path class="hcab" d="M196 100 C 186 ${G + 6}, ${px + 12} ${G + 4}, ${px + 4} ${py}"/>` : `<path class="hcab" d="M204 100 C 214 ${G + 6}, ${px - 12} ${G + 4}, ${px - 4} ${py}"/>`;
   return `<svg viewBox="0 0 ${W} 122" role="img" aria-label="Biler og lader i aften">${stars}${deco.moon ? '<path class="hmoon" d="M206 8a10 10 0 1 0 8 15a8 8 0 0 1-8-15Z"/>' : ""}${deco.sky}
     <line class="hground" x1="2" x2="${W - 2}" y1="${G + 1.5}" y2="${G + 1.5}"/>${drawn.map((d, k) => `<g transform="translate(${xs[k]} ${G})">${d.svg}</g>`).join("")}
     <rect class="hpost" x="190" y="58" width="20" height="${G - 58}" rx="6"/><rect class="hscreen${still ? "" : " hglow"}" x="194" y="63" width="12" height="9" rx="3"/>${deco.front}
-    <path class="hcab" d="M196 100 C 186 ${G + 6}, ${px + 12} ${G + 4}, ${px + 4} ${py}"/></svg>`;
+    ${cable}</svg>`;
 }
 export { CSS as INSIGHT_CSS };

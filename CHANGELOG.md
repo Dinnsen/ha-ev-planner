@@ -2,6 +2,11 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
+## [2.5.1b6] - 2026-12-03
+
+### Fixed
+- **Tonight's picture had the cable in a car that was not plugged in.** The cable went to the first car whatever its plug said. Now it goes only to a car that is plugged in, on whichever side it stands; with none plugged in, it hangs rolled up beside the charger.
+
 ## [2.5.1b5] - 2026-12-03
 
 ### Fixed
