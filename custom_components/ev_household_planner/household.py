@@ -3069,11 +3069,13 @@ class Household(DataUpdateCoordinator[None]):
                     await self.notifier.clear(tag_for("done", vehicle.vehicle_id), to=vehicle.notify_to)
             if vehicle.settings.get(SET_LIVE) and self.notifier.enabled and not self.notify_muted(vehicle):
                 await self._async_live(vehicle, now)
+            elif vehicle.live_active:
+                # Not updated any more (the car is out, and its messages are off away; or live is turned off): the
+                # one on the phone goes, rather than stand still (Frank, 2/12: 58 % all day, the car at 80 %; 2.5.1b5).
+                await self._async_end_live(vehicle)
             return
         if vehicle.live_active:
-            vehicle.live_active = False
-            vehicle.live_sent_at = None
-            await self.notifier.clear(tag_for("live", vehicle.vehicle_id), to=vehicle.notify_to)
+            await self._async_end_live(vehicle)
         if vehicle.session is None:
             return
         if vehicle.session.charging:
@@ -3248,6 +3250,12 @@ class Household(DataUpdateCoordinator[None]):
             icon="mdi:battery-charging-100",
             color=COLOR_CHARGE,
         )
+
+    async def _async_end_live(self, vehicle: Vehicle) -> None:
+        """The live notification ends."""
+        vehicle.live_active = False
+        vehicle.live_sent_at = None
+        await self.notifier.clear(tag_for("live", vehicle.vehicle_id), to=vehicle.notify_to)
 
     async def _async_live(self, vehicle: Vehicle, now: datetime) -> None:
         soc = vehicle.current_soc

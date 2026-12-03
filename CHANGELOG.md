@@ -2,6 +2,11 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
+## [2.5.1b5] - 2026-12-03
+
+### Fixed
+- **A live notification stood still when the car charged away.** Charging began at home with the live notification, then the car counted as charging elsewhere; with *Messages while the car is away* off (the default) nothing more was sent, and the phone showed 58 % all day while the car reached 80 %. Now the live notification is taken away as soon as it is no longer updated, and it still ends when the charge ends.
+
 ## [2.5.1b4] - 2026-12-03
 
 ### Added

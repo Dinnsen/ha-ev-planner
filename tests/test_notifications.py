@@ -463,6 +463,25 @@ async def test_no_messages_about_a_car_that_is_away_when_that_is_turned_off(
     await household.async_set_vehicle(TESLA, {"notify_away": True})
     assert household.notify_muted(tesla) is False
 
+    # Frank, 2/12 (2.5.1b5): it charges at home with the live notification, then is out on the road while it charges.
+    # The live notification is taken away, not left at the level it had when it left.
+    await household.async_set_vehicle(TESLA, {"notify_away": False})
+    hass.states.async_set("binary_sensor.tesla_home", "on")
+    await settle(hass, freezer)
+    hass.states.async_set(CHARGING, "on")
+    await settle(hass, freezer)
+    assert tesla.live_active is True
+    before = len(notify.calls)
+    hass.states.async_set("binary_sensor.tesla_home", "off")
+    await settle(hass, freezer)
+    assert household.notify_muted(tesla) is True
+    assert {"message": "clear_notification", "data": {"tag": f"evp_live_{TESLA}"}} in notify.calls[before:]
+    assert tesla.live_active is False
+    # Its level rises on the road: nothing more is sent.
+    hass.states.async_set(SOC, "70")
+    await move(hass, freezer, dt_util.now() + timedelta(minutes=10))
+    assert [c for c in notify.calls[before:] if c.get("data", {}).get("live_update")] == []
+
 
 async def test_a_message_says_where_the_car_is_plugged_in_and_when_it_charges(
     hass: HomeAssistant, notify: NotifyCalls, household: MockConfigEntry, freezer: FrozenDateTimeFactory
