@@ -229,6 +229,8 @@ type EVPlannerConfigEntry = ConfigEntry[Household]
 TICK = timedelta(minutes=1)
 # A car held at 0 A that draws at least this (kW) by its charger's or its own reading charges after all.
 DRAWS_KW = 0.5
+# A charger's meter that has not moved for this long while the car charges is not waited for (2.5.1b7).
+METER_STILL = timedelta(minutes=5)
 ENFORCE_AFTER_PLUG_IN = timedelta(minutes=3)
 # The "plugged in" message waits this long for the car and the charger to find each other and the plan,
 # and is given up after the second.
@@ -406,6 +408,8 @@ class Charger:
     # Held at 0 A to pause a car (2.5.0b109), and the current it had before (None: not known).
     held: bool = False
     held_before: float | None = None
+    # When its energy meter last stood still while a car charged (2.5.1b7): the setup test says so for a while.
+    meter_still_at: datetime | None = None
 
     @property
     def power(self) -> float:
@@ -1332,6 +1336,14 @@ class Household(DataUpdateCoordinator[None]):
         readings = (self.charger_power(charger) if charger is not None else None, self.power_reading(vehicle))
         return any(reading is not None and reading >= DRAWS_KW for reading in readings)
 
+    def _charger_stopped(self, vehicle: Vehicle) -> bool:
+        """The car's charger has its switch off and a power reading of nothing (False without such a reading)."""
+        charger = self.chargers.get(vehicle.charger_id or "")
+        if charger is None or not charger.switch_entity or self._state(charger.switch_entity) != "off":
+            return False
+        power = self.charger_power(charger)
+        return power is not None and power < DRAWS_KW
+
     def charger_power(self, charger: Charger) -> float | None:
         """What the charger gives now (kW), when it has a power sensor."""
         return power_value(self.hass.states.get(charger.power_entity)) if charger.power_entity else None
@@ -1417,6 +1429,11 @@ class Household(DataUpdateCoordinator[None]):
         if charging and vehicle.paused_by == PAUSED_BY_CURRENT and not self._draws(vehicle):
             # Held at 0 A by its charger, a car may go on saying it charges (a Škoda does, and takes up the
             # charge when the current comes back): it draws nothing, and is paused (2.5.0b109).
+            charging = False
+        elif charging and vehicle.paused_by == CONTROL_CHARGER and self._charger_stopped(vehicle):
+            # Paused by its charger's switch, which is off and measures nothing: a car whose cloud is read every
+            # few minutes goes on saying it charges. It is paused now, not when the car is read again (Frank, 1/12:
+            # paused 33 s after the cable, "Pause ved 33 %" 5 minutes later; 2.5.1b7).
             charging = False
         if charging is not None and vehicle.charging is not None and charging != vehicle.charging:
             vehicle.charging_changed_at = dt_util.now()
@@ -1668,6 +1685,8 @@ class Household(DataUpdateCoordinator[None]):
             # A car that reports its power has its energy counted by that, every minute.
             if not self._power_counted(vehicle, now):
                 vehicle.add_energy(now, kwh, current_price(self.vehicle_prices(vehicle, now), now), "soc")
+                if vehicle.meter_at is not None and vehicle.meter_kwh is not None:
+                    vehicle.meter_covered += kwh
             self.async_save()
 
     @callback
@@ -2372,6 +2391,7 @@ class Household(DataUpdateCoordinator[None]):
         if not charging:
             vehicle.counted_at = None
             vehicle.meter_kwh = vehicle.meter_at = None
+            vehicle.meter_covered = 0.0
             return
         since = self._counted_since(vehicle)
         vehicle.counted_at = now
@@ -2392,8 +2412,10 @@ class Household(DataUpdateCoordinator[None]):
 
         A meter in front of the charger counts what is paid for, the losses on the way included.
         Only the car at the charger is counted by it: not a guest's, and not when two cars could be there.
-        A meter that reports every few minutes counts nothing in between and the lot when it reports;
-        one that has not moved for a quarter of an hour is not trusted, and the power counts instead.
+        A meter that reports every few minutes counts nothing in between and the lot when it reports.
+        One that has stood still for longer (a cloud's meter that reports now and then) is not waited for: the power
+        counts, and when the meter catches up, what it counted more than that is added (support #7, 2.5.1b7: such
+        a meter counted 0.5 kWh of a 6 kWh night, as it stood still and its catch-up was thrown away as too big).
         """
         charger = self.chargers.get(vehicle.charger_id or "")
         usable = (
@@ -2415,13 +2437,16 @@ class Household(DataUpdateCoordinator[None]):
             return None
         hours = max(0.0, elapsed(now, since).total_seconds()) / 3600
         if value == previous:
-            if hours > 0.25:
-                vehicle.meter_kwh, vehicle.meter_at = value, now
-                return None
-            return 0.0
-        vehicle.meter_kwh, vehicle.meter_at = value, now
+            if elapsed(now, since) <= METER_STILL:
+                return 0.0
+            if vehicle.meter_covered == 0.0 and charger is not None:
+                self.events.add(now, "meter_still", vehicle=vehicle.name, charger=charger.name)
+                charger.meter_still_at = now
+            return None
+        covered = vehicle.meter_covered
+        vehicle.meter_kwh, vehicle.meter_at, vehicle.meter_covered = value, now, 0.0
         most = charger.power * max(hours, TICK.total_seconds() / 3600) * 1.5 + 0.05 if charger else 0.0
-        return value - previous if value - previous <= most else None
+        return max(0.0, value - previous - covered) if value - previous <= most else None
 
     @staticmethod
     def _counted_since(vehicle: Vehicle) -> datetime | None:
@@ -2452,6 +2477,9 @@ class Household(DataUpdateCoordinator[None]):
             return
         else:
             kwh, source = self.vehicle_power(vehicle) * hours, "time"
+        if metered is None and vehicle.meter_at is not None and vehicle.meter_kwh is not None:
+            # Counted while the meter stands still: taken off what it counts when it moves.
+            vehicle.meter_covered += kwh
         vehicle.start_session(now, vehicle.decision.reason)
         vehicle.add_energy(
             now,

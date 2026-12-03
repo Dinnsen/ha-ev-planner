@@ -2,6 +2,12 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
+## [2.5.1b7] - 2026-12-03
+
+### Fixed
+- **"Pause at …" came minutes after the pause.** A car paused by its charger's switch was taken to charge until the car itself said otherwise, and a car read from its cloud every few minutes said so late: paused 33 s after the cable came in, the message came 5 minutes later and looked like 5 minutes of charging. Now a car paused by the switch is paused as soon as the switch is off and the charger measures nothing.
+- **A charger meter that stands still undercounted the charge** (support #7). Its minutes counted nothing, and when it caught up, the jump was thrown away as too big: a 6 kWh night was 0.5 kWh in the history. Now a meter that has stood still for more than 5 minutes is not waited for: the power (or the charging time) counts, and when the meter catches up, the rest is added. A meter that keeps up counts as before. The timeline says when a meter stands still, and the setup test warns for two days.
+
 ## [2.5.1b6] - 2026-12-03
 
 ### Fixed

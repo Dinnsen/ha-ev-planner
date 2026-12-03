@@ -121,6 +121,9 @@ def replacements(hass: HomeAssistant, entity_id: str, used: set[str]) -> list[di
     return out[:4]
 
 
+METER_STILL_DAYS = timedelta(days=2)
+
+
 def check_chargers(household: Household, now: datetime) -> list[Check]:
     """Every charger: the entities it was set up with exist, answer, and have been heard from lately."""
     hass = household.hass
@@ -206,6 +209,11 @@ def check_chargers(household: Household, now: datetime) -> list[Check]:
                 entity=item["fix"]["changes"][CONF_CONNECTED_ENTITY],
             )
         )
+    # A meter that stood still while a car charged (2.5.1b7, support #7): the charge was counted by the power.
+    for charger in household.chargers.values():
+        still = charger.meter_still_at
+        if still is not None and now - still <= METER_STILL_DAYS:
+            out.append(check("meter_still", WARN, charger.name, charger=charger.charger_id))
     for vehicle in household.vehicles.values():
         seen = vehicle.other_charger_at
         if seen is not None and now - seen <= OTHER_CHARGER_DAYS and vehicle.charger_id not in misread:

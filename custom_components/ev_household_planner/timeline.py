@@ -71,6 +71,7 @@ TEXTS: dict[str, dict[str, str]] = {
         "charger_plugged_in": "{charger}: kabel sat i",
         "late": "{car} når det ikke: {soc} af {target}",
         "elsewhere": "{car} sat i et andet sted",
+        "meter_still": "{charger}: måleren står stille, {car} tælles på effekten",
         "elsewhere_ended": "{car} ikke længere et andet sted",
         "charging_elsewhere": "{car} lader et andet sted",
         "current": "{who} {amps} A",
@@ -131,6 +132,7 @@ TEXTS: dict[str, dict[str, str]] = {
         "charger_plugged_in": "{charger}: cable plugged in",
         "late": "{car} will not make it: {soc} of {target}",
         "elsewhere": "{car} plugged in elsewhere",
+        "meter_still": "{charger}: the meter stands still, {car} is counted by the power",
         "elsewhere_ended": "{car} no longer elsewhere",
         "charging_elsewhere": "{car} charges elsewhere",
         "current": "{who} {amps} A",
@@ -415,6 +417,8 @@ def line(
         return t["late"].format(car=car, soc=_pct(item.get("soc")), target=_pct(item.get("target")))
     if kind in ("elsewhere", "elsewhere_ended", "charging_elsewhere", "trip_over", "guard_pause"):
         return t[kind].format(car=car)
+    if kind == "meter_still":
+        return t[kind].format(car=car, charger=clean(item.get("charger") or "?"))
     if kind == "current":
         amps = _num(item.get("amps"))
         who = clean(item.get("vehicle")) if item.get("vehicle") else t["switch"]

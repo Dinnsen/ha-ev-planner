@@ -411,6 +411,8 @@ class Vehicle:
     # The charger's energy meter when the car's charging was last counted by it (kWh).
     meter_kwh: float | None = None
     meter_at: datetime | None = None
+    # kWh counted by the power (or the time) while the meter stood still; taken off when it catches up (2.5.1b7).
+    meter_covered: float = 0.0
     other_cost: float | None = None  # the plan's cost on the other prices (known or forecast), when they differ
     # The week plan's part for the car's stay at home: charge to this (%) by this time. None: not steered.
     week_target: float | None = None
