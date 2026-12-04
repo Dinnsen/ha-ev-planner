@@ -53,7 +53,7 @@
   d="M17.65 6.35A7.95 7.95 0 0 0 12 4a8 8 0 1 0 7.73 10h-2.08A6 6 0 1 1 12 6c1.66 0 3.14.69 4.22 1.78L13 11h7V4z"/></svg></div>
 <script type="module">
 import {
-  getAuth, createConnection, subscribeEntities, getUser, ERR_INVALID_AUTH,
+  getAuth, createConnection, subscribeEntities, getUser, ERR_INVALID_AUTH, ERR_INVALID_AUTH_CALLBACK,
 } from "./haws-9.4.0.js"; // bundled in the integration, no CDN
 
 const KEY = "ev-planner-hass-tokens";
@@ -100,6 +100,26 @@ function say(text, retry) {
 }
 
 const read = (key) => { try { return JSON.parse(localStorage.getItem(key)); } catch { return null; } };
+
+// This Home Assistant only (security, 2.5.1b8). A link with a forged sign-in answer could make the app take tokens
+// from, connect to and load code from another server: the sign-in answer must be this app's own (limitHassInstance),
+// saved tokens are used only when they are this address's, and only EV Planner's own panel is loaded from here.
+const sameOrigin = (url) => { try { return new URL(url, location.href).origin === location.origin; } catch { return false; } };
+const ours = (tokens) => Boolean(tokens && typeof tokens === "object" && typeof tokens.hassUrl === "string" && sameOrigin(tokens.hassUrl));
+function loadTokens() {
+  const mine = read(KEY);
+  if (ours(mine)) return mine;
+  // Another server's (a forged sign-in before 2.5.1b8): removed. Home Assistant's own key is left as it is.
+  if (mine) { try { localStorage.removeItem(KEY); } catch {} }
+  const frontend = read("hassTokens");
+  return ours(frontend) ? frontend : null;
+}
+function saveTokens(tokens) {
+  try {
+    if (ours(tokens)) localStorage.setItem(KEY, JSON.stringify(tokens));
+    else localStorage.removeItem(KEY);
+  } catch {}
+}
 
 // ------------------------------------------------------------------ theme
 // Home Assistant's own defaults, so the panel looks right before (and without) a theme.
@@ -149,10 +169,17 @@ async function start() {
   try {
     auth = await getAuth({
       hassUrl: location.origin,
-      saveTokens: (tokens) => { try { localStorage.setItem(KEY, JSON.stringify(tokens)); } catch {} },
-      loadTokens: async () => read(KEY) || read("hassTokens"),
+      limitHassInstance: true,
+      saveTokens,
+      loadTokens: async () => loadTokens(),
     });
   } catch (err) {
+    if (err === ERR_INVALID_AUTH_CALLBACK) {
+      // A sign-in answer for another server: nothing was sent anywhere. Started again without it; the sign-in
+      // this browser has is kept.
+      location.replace(location.pathname + location.hash);
+      return;
+    }
     if (err === ERR_INVALID_AUTH) {
       try { localStorage.removeItem(KEY); } catch {}
       location.replace(location.pathname);
@@ -161,7 +188,13 @@ async function start() {
     say(T.login, true);
     return;
   }
-  if (location.search.includes("auth_callback")) history.replaceState(null, "", location.pathname);
+  if (location.search.includes("auth_callback")) history.replaceState(null, "", location.pathname + location.hash);
+  if (!ours(auth.data)) {
+    // Never another server, whatever gave these tokens.
+    try { localStorage.removeItem(KEY); } catch {}
+    say(T.login, true);
+    return;
+  }
 
   let conn;
   try {
@@ -198,13 +231,19 @@ async function start() {
     say(T.missing, true);
     return;
   }
+  // EV Planner's own panel, from this Home Assistant: its fixed path, never an address from the answer.
+  const own = `/ev_household_planner_static/ev-planner-panel.js?v=${encodeURIComponent(panel?.config?.version ?? "")}`;
+  if (!sameOrigin(custom.module_url)) {
+    say(T.load, true);
+    return;
+  }
   try {
-    await import(custom.module_url);
+    await import(own);
   } catch {
     say(T.load, true);
     return;
   }
-  const element = document.createElement(custom.name || "ev-planner-panel");
+  const element = document.createElement("ev-planner-panel");
   element.panel = panel;
   element.setAttribute("app", "");
   element.narrow = innerWidth < 870;

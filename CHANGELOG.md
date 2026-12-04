@@ -2,6 +2,11 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
+## [2.5.1b8] - 2026-12-04
+
+### Security
+- **The home-screen app trusted another server named in a sign-in answer** (high). A crafted link to the app could make it sign in with, connect to and load code from another server, which then ran on Home Assistant's address and could read a sign-in this browser had saved. Affects 2.5.0 and earlier versions with the home-screen app. Now the app accepts only sign-in answers for its own Home Assistant, uses saved sign-ins only when they are for this address (any other is removed the next time the app opens), and loads only EV Planner's own panel from Home Assistant itself. Nothing to do after updating. If you ever opened a link to the app that you did not make yourself, remove unknown refresh tokens under Profile → Security in Home Assistant and change your password.
+
 ## [2.5.1b7] - 2026-12-03
 
 ### Fixed
