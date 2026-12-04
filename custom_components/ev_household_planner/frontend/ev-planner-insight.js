@@ -123,6 +123,30 @@ table { border-collapse: collapse; width: 100%; font-size: 13px; } th, td { text
 .chk i { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font: 600 12px/1 Inter, sans-serif; font-style: normal; color: #fff; background: var(--accent); margin-top: 1px; }
 .chk i.new { background: var(--car2); } .chk i.gap { background: var(--sun); color: #201a00; } .chk small { display: block; color: var(--soft); font-size: 12px; overflow-wrap: anywhere; } .chk code { font-size: 11.5px; }
 .card p.small { display: none; }
+/* Prognosen (2.5.2b1) */
+.fq-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 10px; }
+.fq-tile { background: var(--well); border-radius: 16px; padding: 12px 14px; display: grid; gap: 4px; }
+.fq-tile small { color: var(--soft); font-size: 12px; }
+.fq-tile b { font: 800 26px/1.15 var(--x-display, Inter, sans-serif); letter-spacing: -.02em; }
+.fq-tile b.fc, .fq-night b.fc { color: var(--fc); } .fq-tile b.good, .fq-night b.good { color: var(--accent-ink); }
+.fq-learnt { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin: 14px 0 6px; font-size: 12.5px; color: var(--soft); }
+.fq-learnt b { color: var(--ink); }
+.fq-bar { height: 6px; border-radius: 3px; background: var(--well); overflow: hidden; } .fq-bar i { display: block; height: 100%; border-radius: 3px; background: var(--fc); }
+.fqv { margin: 16px 0 10px; }
+.fq-note { margin: 0 0 8px; font-size: 13px; color: var(--soft); }
+#fq-body svg text { fill: var(--faint); font-size: 10px; }
+.fq-k { display: inline-block; width: 14px; height: 0; border-top: 2px solid; vertical-align: middle; margin-right: 6px; }
+.fq-k.blev { height: 10px; border: 0; border-radius: 2px; background: var(--ink); opacity: .3; width: 10px; } .fq-k.raw { border-top: 2px dashed var(--soft); } .fq-k.fix { border-color: var(--fc); }
+.fq-rows { display: grid; gap: 10px; }
+.fq-row { display: grid; grid-template-columns: 96px minmax(0, 1fr) 48px; gap: 10px; align-items: center; font-size: 12.5px; }
+.fq-row div { display: grid; gap: 4px; } .fq-row div i { display: block; height: 7px; border-radius: 4px; } .fq-row i.raw { background: var(--faint); opacity: .7; } .fq-row i.fix { background: var(--fc); }
+.fq-row b { color: var(--accent-ink); text-align: right; font-variant-numeric: tabular-nums; }
+.fq-h3 { margin: 16px 0 8px; font-size: 13px; font-weight: 600; }
+.fq-table { display: grid; grid-template-columns: minmax(96px, 1.3fr) repeat(3, minmax(0, 1fr)); gap: 6px 8px; font-size: 12.5px; }
+.fq-table > span { color: var(--soft); } .fq-table b { font-variant-numeric: tabular-nums; }
+#fq-nights { display: grid; gap: 6px; }
+.fq-night { display: grid; grid-template-columns: minmax(0, 1fr) 64px 16px 64px; gap: 6px; align-items: center; min-height: 40px; padding: 0 12px; background: var(--well); border-radius: 12px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.fq-night s { color: var(--faint); text-align: right; } .fq-night i { color: var(--faint); font-style: normal; text-align: center; } .fq-night b { text-align: right; }
 .card.help-open p.small { display: block; background: var(--well); border-radius: 12px; padding: 10px 12px; }
 .q { flex: none; width: 24px; height: 24px; border-radius: 50%; border: 1px solid var(--line); background: transparent; color: var(--soft); font: 600 13px/1 Inter, sans-serif; cursor: pointer; margin-left: 8px; vertical-align: middle; }
 .card.help-open .q { background: var(--ink); color: var(--card); border-color: var(--ink); }
@@ -821,10 +845,19 @@ function boot(host, root) {
       <div class="note" id="fc-none" hidden>${tr("Prissensoren har ingen prognose ud over de offentliggjorte priser, så usikkerheden kan ikke vises her.", "The price sensor has no forecast past the published prices, so the uncertainty cannot be shown here.")}</div>
       <p class="small" id="view-t"></p>
     </section>
-    <div class="two">
-      <section class="card"><h2>${tr("Hvor godt rammer prognosen?", "How well does the forecast hit?")}</h2><p class="small">${tr("Målt mod de rigtige priser, efter hvor langt frem den så. Det er denne fejl, sandsynligheden regnes ud fra.", "Measured against the real prices, by how far ahead it looked. The probability is worked out from this error.")}</p><div id="acc"></div></section>
-      <section class="card"><h2>${tr("Prisens døgnrytme", "The price's rhythm")}</h2><p class="small">${tr("Lært af de gemte priser: hvornår på ugen strømmen plejer at være billigst (grøn) og dyrest (rød).", "Learned from the kept prices: when in the week power tends to be cheapest (green) and dearest (red).")}</p><div id="rhythm" style="position:relative"></div></section>
-    </div>
+    <!-- Prognosen (2.5.2b1): how far Energi Data Service's forecast has been off, and how far Insight's correction is -->
+    <section class="card fq" id="fq-card">
+      <div class="row"><h2>${tr("Prognosen", "The forecast")}</h2><span class="demo">${tr("Energi Data Service, rettet af Insight", "Energi Data Service, corrected by Insight")}</span></div>
+      <p class="small">${tr("Prognosen kommer fra Energi Data Service (Carnot). Hver dag gemmer Insight den, og når priserne bliver kendt, ser den, hvor meget prognosen ramte ved siden af: for hvert antal dage frem og for nat, dag og aften. De nyeste dage tæller mest. Ugeplanen og aftenens valg bruger prognosen plus det, den plejer at ramme ved siden af. Fejlen er målt, som rettelsen ville have gjort den dengang, kun med det, der var kendt den dag.", "The forecast comes from Energi Data Service (Carnot). Each day Insight keeps it, and when the prices are known it sees how far the forecast was off: for each number of days ahead and for night, day and evening. The newest days count the most. The week plan and the evening's choice use the forecast plus what it tends to be off by. The error is measured as the correction would have made it then, with only what was known that day.")}</p>
+      <div id="fq-top"></div>
+      <div id="fq-more">
+        <div class="chips fqv" id="fq-view" role="group" aria-label="${tr("Visning", "View")}"><button data-fv="hist" class="on">${tr("Historik", "History")}</button><button data-fv="ahead">${tr("Dage frem", "Days ahead")}</button><button data-fv="learn">${tr("Læring", "Learning")}</button></div>
+        <div id="fq-body"></div>
+        <h3 class="fq-h3">${tr("De næste nætter", "The next nights")}</h3>
+        <div id="fq-nights"></div>
+      </div>
+    </section>
+    <section class="card"><h2>${tr("Prisens døgnrytme", "The price's rhythm")}</h2><p class="small">${tr("Lært af de gemte priser: hvornår på ugen strømmen plejer at være billigst (grøn) og dyrest (rød).", "Learned from the kept prices: when in the week power tends to be cheapest (green) and dearest (red).")}</p><div id="rhythm" style="position:relative"></div></section>
   </div>
   <div class="panel" id="p-lad" hidden>
     <!-- The cars' week, from the overview, at the top of Charging (2.5.0b56) -->
@@ -1488,14 +1521,84 @@ function boot(host, root) {
     const who = ids.filter((id) => ((TL.cars[id] || {}).plan || []).length);
     $("#wkheat-l").innerHTML = used.map((k) => `<span><i class="b" style="background:var(--accent);opacity:${op[k]}"></i>${name[k]}</span>`).join("") + who.map((id) => `<span><i style="background:${CARS[id].col}"></i>${esc(CARS[id].name)} ${tr("lader", "charges")}</span>`).join("");
   }
+  /* Prognosen (2.5.2b1): Energi Data Service's forecast against what the prices became, and Insight's correction. */
+  function fq() {
+    const Q = DATA.forecast || {}, view = S.fqv || "hist";
+    const leads = (Q.leads || []).filter((l) => l.hours > 0);
+    if (!Q.hours || !leads.length) {
+      $("#fq-top").innerHTML = none(tr("Insight har ikke kunnet holde en prognose op mod de rigtige priser endnu. Det sker, når en dag med prognose har fået sine priser.", "Insight has not been able to hold a forecast against the real prices yet. That happens once a day with a forecast has its prices."));
+      $("#fq-more").hidden = true;
+      return;
+    }
+    $("#fq-more").hidden = false;
+    const first = leads[0], days = (n) => (n === 1 ? tr("1 dag frem", "1 day ahead") : tr(`${n} dage frem`, `${n} days ahead`));
+    const better = Q.raw ? clamp(Math.round((1 - Q.fixed / Q.raw) * 100), -99, 99) : 0;
+    const sure = clamp(Math.round(((Q.days || 0) / 30) * 100), 4, 100);
+    $("#fq-top").innerHTML = `<div class="fq-tiles">
+        <div class="fq-tile"><small>${tr("Typisk fejl", "Typical error")} ${days(first.lead)}</small><b class="fc">±${money(first.fixed)}</b><small>${tr("Uden Insight", "Without Insight")} ±${money(first.raw)}</small></div>
+        <div class="fq-tile"><small>${tr("Bedre end udgangspunktet", "Better than the start")}</small><b class="${better > 0 ? "good" : ""}">${better} %</b><small>${better >= 0 ? tr("mindre fejl", "less error") : tr("mere fejl", "more error")}</small></div>
+      </div>
+      <div class="fq-learnt"><span>${tr("Lært af", "Learned from")} <b>${Q.days} ${Q.days === 1 ? tr("dag", "day") : tr("dage", "days")}</b> · ${Number(Q.hours).toLocaleString(da ? "da-DK" : "en-GB")} ${tr("timer", "hours")}</span><span>${sure >= 100 ? tr("Sikker", "Sure") : tr("Sikker fra 30 dage", "Sure from 30 days")}</span></div>
+      <div class="fq-bar"><i style="width:${sure}%"></i></div>`;
+    $$("#fq-view button").forEach((b) => b.classList.toggle("on", b.dataset.fv === view));
+    const H = Q.history || [], W = 320, PH = 150;
+    const legend = (items) => `<div class="legend">${items.map(([cls, text]) => `<span><i class="${cls}"></i>${text}</span>`).join("")}</div>`;
+    const poly = (pts) => pts.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(" ");
+    let body = "";
+    if (view === "hist") {
+      const rows = H.slice(-14), top = Math.max(0.5, ...rows.flatMap((r) => [r.actual, r.raw, r.fixed])) * 1.1, col = W / Math.max(1, rows.length);
+      const y = (v) => PH - (Math.max(0, v) / top) * PH, x = (k) => k * col + col / 2;
+      const lab = (r) => { const d = new Date(`${r.day}T12:00:00`); return `${d.getDate()}/${d.getMonth() + 1}`; };
+      body = `<p class="fq-note">${tr("Dagens pris i snit, og hvad prognosen havde sagt om den.", "The day's mean price, and what the forecast had said about it.")}</p>
+        <svg viewBox="0 0 ${W} ${PH + 16}" role="img" aria-label="${tr("Prognosen mod de rigtige priser, dag for dag", "The forecast against the real prices, day by day")}">
+          ${rows.map((r, k) => `<rect x="${(x(k) - Math.min(7, col * 0.3)).toFixed(1)}" y="${y(r.actual).toFixed(1)}" width="${Math.min(14, col * 0.6).toFixed(1)}" height="${(PH - y(r.actual)).toFixed(1)}" rx="3" fill="var(--ink)" opacity=".22"/>`).join("")}
+          <polyline points="${poly(rows.map((r, k) => [x(k), y(r.raw)]))}" fill="none" stroke="var(--soft)" stroke-width="1.6" stroke-dasharray="4 4"/>
+          <polyline points="${poly(rows.map((r, k) => [x(k), y(r.fixed)]))}" fill="none" stroke="var(--fc)" stroke-width="2.4" stroke-linejoin="round"/>
+          ${rows.length ? `<text x="0" y="${PH + 14}">${lab(rows[0])}</text><text x="${W}" y="${PH + 14}" text-anchor="end">${lab(rows.at(-1))}</text>` : ""}
+        </svg>${legend([["fq-k blev", tr("Blev", "Became")], ["fq-k raw", "Energi Data Service"], ["fq-k fix", "Insight"]])}`;
+    } else if (view === "ahead") {
+      const top = Math.max(0.1, ...leads.map((l) => l.raw || 0));
+      body = `<p class="fq-note">${tr("Typisk fejl i kr./kWh, jo længere frem prognosen ser.", "Typical error in kr/kWh, the further ahead the forecast looks.")}</p>
+        <div class="fq-rows">${leads.map((l) => `<div class="fq-row"><span>${days(l.lead)}</span><div><i class="raw" style="width:${((l.raw / top) * 100).toFixed(1)}%"></i><i class="fix" style="width:${((l.fixed / top) * 100).toFixed(1)}%"></i></div><b>${l.raw ? `−${clamp(Math.round((1 - l.fixed / l.raw) * 100), -99, 99)} %` : ""}</b></div>`).join("")}</div>
+        ${legend([["fq-k raw", "Energi Data Service"], ["fq-k fix", tr("Rettet af Insight", "Corrected by Insight")]])}`;
+    } else {
+      const roll = (key) => H.map((_, k) => { const w = H.slice(Math.max(0, k - 6), k + 1).map((r) => r[key]).filter((v) => v != null); return w.length ? w.reduce((a, b) => a + b, 0) / w.length : null; });
+      const raw = roll("raw_err"), fix = roll("fixed_err"), top = Math.max(0.1, ...raw, ...fix) * 1.1, n = Math.max(1, H.length - 1);
+      const pts = (vs) => vs.map((v, k) => [(k / n) * W, PH - ((v ?? 0) / top) * PH]);
+      const C = Q.correction || [], avg = (a, b, p) => { const xs = C.slice(a, b).map((r) => r[p]).filter((v) => v != null); return xs.length ? xs.reduce((s, v) => s + v, 0) / xs.length : 0; };
+      const sign = (v) => `${v >= 0 ? "+" : "−"}${money(Math.abs(v))}`;
+      const rows = [[tr("1 dag frem", "1 day ahead"), 0, 1], [tr("2–3 dage frem", "2–3 days ahead"), 1, 3], [tr("4–6 dage frem", "4–6 days ahead"), 3, 6]];
+      body = `<p class="fq-note">${tr("Typisk fejl, dag for dag, over en uge ad gangen.", "Typical error, day by day, a week at a time.")}</p>
+        <svg viewBox="0 0 ${W} ${PH}" role="img" aria-label="${tr("Fejlen med og uden Insights rettelse", "The error with and without Insight's correction")}">
+          <polygon points="${poly([...pts(raw), ...pts(fix).reverse()])}" fill="var(--good, #3fbf7f)" opacity=".12"/>
+          <polyline points="${poly(pts(raw))}" fill="none" stroke="var(--soft)" stroke-width="1.6" stroke-dasharray="4 4"/>
+          <polyline points="${poly(pts(fix))}" fill="none" stroke="var(--fc)" stroke-width="2.4" stroke-linejoin="round"/>
+        </svg>${legend([["fq-k raw", "Energi Data Service"], ["fq-k fix", tr("Rettet af Insight", "Corrected by Insight")]])}
+        <h3 class="fq-h3">${tr("Det lægger Insight til lige nu", "What Insight adds now")}</h3>
+        <div class="fq-table"><span></span><span>${tr("Nat", "Night")}</span><span>${tr("Dag", "Day")}</span><span>${tr("Aften", "Evening")}</span>
+          ${rows.map(([name, a, b]) => `<span>${name}</span>${[0, 1, 2].map((p) => `<b>${sign(avg(a, b, p))}</b>`).join("")}`).join("")}</div>`;
+    }
+    $("#fq-body").innerHTML = body;
+    // The next nights (21-06): Energi Data Service's forecast struck through and Insight's beside it; a known night in green.
+    const nights = new Map();
+    for (const slot of DATA.ahead || []) {
+      const d = new Date(IN.wall(slot.start)), h = d.getHours();
+      if (h >= 6 && h < 21) continue;
+      const key = new Date(d.getFullYear(), d.getMonth(), d.getDate() - (h < 6 ? 1 : 0)).getTime();
+      const n = nights.get(key) || { p: [], raw: [], fc: false };
+      n.p.push(slot.price); if (slot.raw != null) n.raw.push(slot.raw); n.fc = n.fc || !!slot.forecast;
+      nights.set(key, n);
+    }
+    const mean = (xs) => xs.reduce((a, b) => a + b, 0) / xs.length;
+    $("#fq-nights").innerHTML = [...nights.entries()].filter(([, n]) => n.p.length >= 6).slice(0, 4).map(([key, n]) => `<div class="fq-night"><span>${WDL[new Date(key).getDay()].replace(/^./, (c) => c.toUpperCase())} ${tr("nat", "night")}</span>${n.fc && n.raw.length ? `<s>${money(mean(n.raw))}</s><i aria-hidden="true">→</i><b class="fc">${money(mean(n.p))}</b>` : `<span></span><i></i><b class="good">${money(mean(n.p))}</b>`}</div>`).join("") || none(tr("Ingen priser for de næste nætter.", "No prices for the next nights."));
+  }
   function priser() {
     priceNow(); bars48(); weekHeat();
     weekChart("#wk-pris", { view: S.view, threshold: true });
     $("#fc-none").hidden = !(H >= 2 && K >= H);
     $("#view-t").textContent = viewText();
     $$("#view button").forEach((b) => b.classList.toggle("on", b.dataset.v === S.view));
-    const err = DATA.errors || [];
-    $("#acc").innerHTML = `<svg viewBox="0 0 320 150">${[1, 2, 3, 4, 5, 6].map((d, k) => { const e = err[k] ?? 0.2, hit = clamp(100 - e * 100, 5, 100), w = (hit / 100) * 190; return `<text x="0" y="${k * 23 + 16}">${d} ${d === 1 ? tr("dag", "day") : tr("dage", "days")} ${tr("frem", "ahead")}</text><rect x="84" y="${k * 23 + 6}" width="190" height="12" rx="6" fill="var(--well)"/><rect class="fan" style="animation-delay:${k * 0.08}s" x="84" y="${k * 23 + 6}" width="${w}" height="12" rx="6" fill="var(--fc)"/><text x="${90 + w}" y="${k * 23 + 16}" style="fill:var(--ink);font-weight:600">± ${(e * 100).toFixed(0)} %</text>`; }).join("")}<text x="84" y="148">${tr("typisk afvigelse", "typical miss")} · ${DATA.forecasts || 0} ${tr("dages prognoser gemt", "days of forecasts kept")}</text></svg>`;
+    fq();
     const rh = DATA.rhythm || [], flat = rh.flat().filter((v) => v != null);
     if (!flat.length) { $("#rhythm").innerHTML = none(tr("Ingen priser gemt endnu.", "No prices kept yet.")); return; }
     const lo = Math.min(...flat), hi = Math.max(...flat), cell = 320 / 24;
@@ -1734,7 +1837,7 @@ function boot(host, root) {
   }
   root.addEventListener("click", (ev) => {
     if (!built) return;
-    const t = ev.target.closest("[data-wkno],[data-wkp],[data-tlz],[data-tlnow],[data-day],[data-tlsheet],#tl-close,#tl-sheet,[data-open],[data-tab],[data-car],#view [data-v],[data-trip],[data-name],[data-place],[data-mi],[data-c9q],[data-log]");
+    const t = ev.target.closest("[data-wkno],[data-wkp],[data-tlz],[data-tlnow],[data-day],[data-tlsheet],#tl-close,#tl-sheet,[data-open],[data-tab],[data-car],#view [data-v],[data-fv],[data-trip],[data-name],[data-place],[data-mi],[data-c9q],[data-log]");
     if (!t) return;
     if (t.dataset.wkno) { S.wkNo = clamp((S.wkNo || 0) + Number(t.dataset.wkno), 0, 1); ugeplan(); return; }
     if (t.dataset.log) { const d = t.dataset.log === "x" ? null : +t.dataset.log; S.logDay = d === S.logDay ? null : d; render(true); return; }
@@ -1753,6 +1856,7 @@ function boot(host, root) {
     else if (t.dataset.tab) { S.tab = t.dataset.tab; for (const id of Object.keys(charts)) charts[id].first = true; render(false); if (host.getBoundingClientRect().top < 0) host.scrollIntoView({ block: "start" }); return; }
     else if (t.dataset.car) { S.car = t.dataset.car; S.pickTrip = null; S.naming = false; render(false); return; }
     else if (t.dataset.v) { S.view = t.dataset.v; }
+    else if (t.dataset.fv) { S.fqv = t.dataset.fv; fq(); return; }
     else if (t.dataset.trip) { S.pickTrip = +t.dataset.trip; S.naming = false; }
     render(true);
   });

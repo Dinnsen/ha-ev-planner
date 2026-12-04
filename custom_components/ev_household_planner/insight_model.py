@@ -18,7 +18,6 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from itertools import pairwise
 from math import erf, sqrt
-from statistics import pstdev
 from typing import Any
 
 DEFAULT_KWH_KM = 0.18
@@ -348,25 +347,192 @@ def night_price(
 def forecast_errors(
     forecasts: Mapping[str, Mapping[str, Any]], prices: Mapping[str, Sequence[float | None]]
 ) -> list[float]:
-    """The forecast's relative error for each day ahead, where at least 48 hours can be compared."""
-    found: dict[int, list[float]] = {}
-    for made, forecast in forecasts.items():
+    """The forecast's relative error for each day ahead, where at least 48 hours can be compared.
+
+    Since 2.5.2b1 the error of the forecast as Insight corrects it (``forecast_quality``), its bias included: before,
+    only the spread counted, and a forecast that was always half the price looked sure.
+    """
+    errors: list[float] = forecast_quality(forecasts, prices)["errors"]
+    return errors
+
+
+# ----------------------------------------------------------------------
+# The forecast's correction (PLANREGLER.md, rule 19; 2.5.2b1)
+#
+# Energi Data Service's forecast (Carnot) is compared with the published price of the same hour once that is known.
+# What it was off by, in kr, is learned for each number of days ahead and each part of the day (night, day, evening),
+# newer days counting the most; the forecast Insight plans with is the forecast plus that. Few comparisons correct
+# little: the correction grows with the days it is learned from.
+
+FORECAST_LEADS = 6
+# Night 21-06, day 06-17, evening 17-21 (the grid's dear hours).
+PART_NAMES = ("night", "day", "evening")
+CORRECTION_HALF_LIFE = 7.0
+# Days of comparisons a correction is weighed against: with n days, n / (n + this) of what was found.
+CORRECTION_PRIOR_DAYS = 2.0
+# Days a lead (days ahead) needs of its own before it goes by itself rather than by all leads together.
+CORRECTION_OWN_DAYS = 3
+# Comparisons older than this are not used (their weight is under half a percent).
+CORRECTION_WINDOW_DAYS = 56
+# The forecasts the quality is played over (walk-forward: each corrected only by what was known when it was made).
+QUALITY_SNAPSHOTS = 60
+NO_CORRECTION: tuple[tuple[float, float, float], ...] = tuple((0.0, 0.0, 0.0) for _ in range(FORECAST_LEADS))
+
+
+def day_part(hour: int) -> int:
+    """0 night (21-06), 1 day (06-17), 2 evening (17-21)."""
+    return 2 if 17 <= hour <= 20 else 1 if 6 <= hour <= 16 else 0
+
+
+@dataclass(frozen=True)
+class ForecastPair:
+    """One hour a forecast said something about, and what it became."""
+
+    made: date
+    day: date
+    hour: int
+    lead: int
+    expected: float
+    actual: float
+
+
+def forecast_pairs(
+    forecasts: Mapping[str, Mapping[str, Any]], prices: Mapping[str, Sequence[float | None]]
+) -> list[ForecastPair]:
+    """Every hour of the kept forecasts whose published price is known."""
+    out: list[ForecastPair] = []
+    for made_key, forecast in forecasts.items():
         try:
             start = datetime.fromisoformat(str(forecast.get("start")))
-            base = date.fromisoformat(made)
+            made = date.fromisoformat(str(forecast.get("made") or made_key)[:10])
         except ValueError:
             continue
         for index, expected in enumerate(forecast.get("prices") or []):
             moment = start + timedelta(hours=index)
             actual = (prices.get(moment.date().isoformat()) or [None] * 24)[moment.hour]
-            if expected is None or actual is None or actual <= 0.05:
+            if expected is None or actual is None:
                 continue
-            found.setdefault(max(1, (moment.date() - base).days), []).append((expected - actual) / actual)
+            lead = min(FORECAST_LEADS, max(1, (moment.date() - made).days))
+            out.append(ForecastPair(made, moment.date(), moment.hour, lead, float(expected), float(actual)))
+    return out
+
+
+def _weighted_median(items: Sequence[tuple[float, float]]) -> float:
+    ordered = sorted(items)
+    half = sum(weight for _, weight in ordered) / 2
+    total = 0.0
+    for value, weight in ordered:
+        total += weight
+        if total >= half:
+            return value
+    return ordered[-1][0]
+
+
+def forecast_correction(pairs: Sequence[ForecastPair], today: date) -> tuple[tuple[float, float, float], ...]:
+    """The kr to add to the forecast, for each lead (1-6 days ahead) and part of the day, from hours before today.
+
+    Only hours whose day is before ``today`` count (on ``today`` they are what is being played against).
+    """
+    first = today - timedelta(days=CORRECTION_WINDOW_DAYS)
+    used = [pair for pair in pairs if first <= pair.day < today]
+    if not used:
+        return NO_CORRECTION
+
+    def estimate(group: Sequence[ForecastPair]) -> tuple[float, int]:
+        days = len({pair.day for pair in group})
+        if not days:
+            return 0.0, 0
+        items = [
+            (pair.actual - pair.expected, 0.5 ** ((today - pair.day).days / CORRECTION_HALF_LIFE)) for pair in group
+        ]
+        return _weighted_median(items) * days / (days + CORRECTION_PRIOR_DAYS), days
+
+    table = []
+    for lead in range(1, FORECAST_LEADS + 1):
+        row = []
+        for part in range(3):
+            own, days = estimate([p for p in used if p.lead == lead and day_part(p.hour) == part])
+            if days < CORRECTION_OWN_DAYS:
+                # Too few of its own: the nearest leads, then all leads together.
+                near = [p for p in used if abs(p.lead - lead) <= 1 and day_part(p.hour) == part]
+                own, days = estimate(near)
+                if days < CORRECTION_OWN_DAYS:
+                    own, _ = estimate([p for p in used if day_part(p.hour) == part])
+            row.append(round(own, 4))
+        table.append((row[0], row[1], row[2]))
+    return tuple(table)
+
+
+def corrected_price(price: float, lead: int, hour: int, table: Sequence[Sequence[float]]) -> float:
+    """A forecast price with the correction for its lead and hour."""
+    row = table[min(FORECAST_LEADS, max(1, lead)) - 1] if table else (0.0, 0.0, 0.0)
+    return round(price + row[day_part(hour)], 4)
+
+
+def forecast_quality(
+    forecasts: Mapping[str, Mapping[str, Any]],
+    prices: Mapping[str, Sequence[float | None]],
+    today: date | None = None,
+) -> dict[str, Any]:
+    """How far the forecast has been off, before and after the correction, and the correction now.
+
+    Each forecast is corrected only by what was known the day it was made (walk-forward), so "after" is what the
+    correction would really have done. ``errors`` is the corrected forecast's relative error (root mean square, its
+    bias included) for each day ahead, where 48 hours can be compared; the default until then.
+    """
+    pairs = forecast_pairs(forecasts, prices)
+    today = today or (max((pair.day for pair in pairs), default=date.today()) + timedelta(days=1))
+    made_days = sorted({pair.made for pair in pairs})[-QUALITY_SNAPSHOTS:]
+    tables = {made: forecast_correction(pairs, made) for made in made_days}
+    by_lead: dict[int, list[tuple[float, float, float]]] = {}
+    days: dict[date, list[tuple[float, float, float]]] = {}
+    for pair in pairs:
+        table = tables.get(pair.made)
+        if table is None:
+            continue
+        fixed = corrected_price(pair.expected, pair.lead, pair.hour, table)
+        by_lead.setdefault(pair.lead, []).append((pair.expected, fixed, pair.actual))
+        days.setdefault(pair.day, []).append((pair.expected, fixed, pair.actual))
+
+    def mae(rows: Sequence[tuple[float, float, float]], index: int) -> float | None:
+        return round(sum(abs(row[2] - row[index]) for row in rows) / len(rows), 3) if rows else None
+
+    leads = []
     errors = []
-    for ahead in range(1, 7):
-        values = found.get(ahead) or []
-        errors.append(round(max(0.03, pstdev(values)), 3) if len(values) >= 48 else DEFAULT_ERROR[ahead - 1])
-    return errors
+    for lead in range(1, FORECAST_LEADS + 1):
+        rows = by_lead.get(lead) or []
+        leads.append({"lead": lead, "hours": len(rows), "raw": mae(rows, 0), "fixed": mae(rows, 1)})
+        # A price near nothing is left out of the relative error (it would be all error).
+        rows = [row for row in rows if abs(row[2]) > 0.05]
+        level = sum(abs(row[2]) for row in rows) / len(rows) if rows else 0.0
+        if len(rows) >= 48 and level > 0.05:
+            rmse = sqrt(sum((row[2] - row[1]) ** 2 for row in rows) / len(rows))
+            errors.append(round(max(0.03, rmse / level), 3))
+        else:
+            errors.append(DEFAULT_ERROR[lead - 1])
+    every = [row for rows in by_lead.values() for row in rows]
+    history = [
+        {
+            "day": day.isoformat(),
+            "actual": round(sum(row[2] for row in rows) / len(rows), 3),
+            "raw": round(sum(row[0] for row in rows) / len(rows), 3),
+            "fixed": round(sum(row[1] for row in rows) / len(rows), 3),
+            "raw_err": mae(rows, 0),
+            "fixed_err": mae(rows, 1),
+            "hours": len(rows),
+        }
+        for day, rows in sorted(days.items())[-30:]
+    ]
+    return {
+        "days": len({pair.day for pair in pairs}),
+        "hours": len(pairs),
+        "raw": mae(every, 0),
+        "fixed": mae(every, 1),
+        "leads": leads,
+        "errors": errors,
+        "history": history,
+        "correction": [list(row) for row in forecast_correction(pairs, today)],
+    }
 
 
 def score(

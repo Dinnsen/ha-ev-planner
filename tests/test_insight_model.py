@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 from datetime import date, datetime, timedelta
+from typing import Any
+
+import pytest
 
 from custom_components.ev_household_planner.insight_model import (
     DEFAULT_ERROR,
@@ -11,9 +14,14 @@ from custom_components.ev_household_planner.insight_model import (
     backtest,
     chance_cheaper,
     choose,
+    corrected_price,
     cost_per_km,
+    day_part,
     efficiency,
+    forecast_correction,
     forecast_errors,
+    forecast_pairs,
+    forecast_quality,
     home_price,
     home_share,
     needs,
@@ -161,6 +169,57 @@ def test_the_forecasts_error_is_learned_for_each_day_ahead() -> None:
     errors = forecast_errors(forecasts, prices)
     assert errors[0] == 0.1
     assert errors[1:] == list(DEFAULT_ERROR[1:])
+
+
+def _biased(days: int, bias: float, *, noise: float = 0.0) -> tuple[dict[str, Any], dict[str, list[float | None]]]:
+    """A month of prices and of forecasts made each day for the day after tomorrow, ``bias`` kr under the price."""
+    first = date(2026, 11, 1)
+    prices: dict[str, list[float | None]] = {}
+    forecasts: dict[str, Any] = {}
+    for i in range(days + 3):
+        day = first + timedelta(days=i)
+        prices[day.isoformat()] = [
+            2.5 + (1.5 if 17 <= h <= 20 else 0.0) + noise * ((h * 7 + i) % 5 - 2) for h in range(24)
+        ]
+    for i in range(days):
+        made = first + timedelta(days=i)
+        start = datetime.combine(made + timedelta(days=2), datetime.min.time())
+        target = prices[(made + timedelta(days=2)).isoformat()]
+        forecasts[made.isoformat()] = {"start": start.isoformat(), "prices": [p - bias for p in target]}
+    return forecasts, prices
+
+
+def test_the_forecast_is_corrected_by_what_it_was_off() -> None:
+    """PLANREGLER.md, rule 19: Insight corrects the forecast by what it has been off, the newest days the most."""
+    assert forecast_correction([], date(2026, 12, 1))[0] == (0.0, 0.0, 0.0)
+    forecasts, prices = _biased(30, 1.4, noise=0.1)
+    pairs = forecast_pairs(forecasts, prices)
+    assert {pair.lead for pair in pairs} == {2}
+    table = forecast_correction(pairs, date(2026, 12, 4))
+    # Each lead and part of the day: nearly all of the 1.4 kr (a little is held back until more days are known).
+    assert all(1.2 < value <= 1.4 for row in table for value in row)
+    assert corrected_price(1.0, 2, 3, table) == round(1.0 + table[1][day_part(3)], 4)
+    quality = forecast_quality(forecasts, prices, date(2026, 12, 4))
+    assert quality["raw"] == pytest.approx(1.4, abs=0.01)
+    assert quality["fixed"] < 0.4
+    lead = quality["leads"][1]
+    assert lead["hours"] > 0 and lead["fixed"] < lead["raw"] / 3
+    assert quality["history"] and quality["history"][-1]["fixed"] > quality["history"][-1]["raw"]
+    # Only what was known the day a forecast was made corrects it: the first forecast is not corrected at all.
+    first = quality["history"][0]
+    assert first["fixed"] == first["raw"]
+    # Two days of comparisons correct less than a month does.
+    few = forecast_correction(forecast_pairs(*_biased(2, 1.4)), date(2026, 11, 6))
+    assert 0 < few[1][0] < table[1][0]
+
+
+def test_the_corrected_forecasts_error_counts_its_bias() -> None:
+    """A forecast that is always far off is not sure: before 2.5.2b1 only its spread counted."""
+    forecasts, prices = _biased(30, 1.4)
+    raw = 1.4 / ((2.5 * 20 + 4.0 * 4) / 24)
+    error = forecast_quality(forecasts, prices)["errors"][1]
+    # The first forecasts were not corrected yet: their bias counts, and the corrected ones bring it down.
+    assert 0.03 < error < raw
 
 
 def test_the_ledger_is_scored_against_what_happened() -> None:

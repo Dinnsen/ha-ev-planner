@@ -707,7 +707,7 @@ async def test_what_the_panel_and_the_export_get_and_what_is_kept(
     await client.send_json({"id": 4, "type": "ev_household_planner/settings", "settings": {"insight_names": names}})
     assert (await client.receive_json())["success"]
     assert planner.settings["insight_names"] == names
-    assert all(set(slot) == {"start", "price", "forecast"} for slot in insight.detail()["ahead"])
+    assert all(set(slot) == {"start", "price", "forecast", "raw"} for slot in insight.detail()["ahead"])
     # Saved and read again; a damaged file starts empty.
     await insight.async_save()
     again = Insight(planner)
@@ -1413,3 +1413,17 @@ def test_no_departure_is_a_weekday_or_a_date_and_a_date_of_its_own_goes_by_the_d
     # Thursday 3 December has a choice of its own (Insight's day again): the weekday's is not its.
     assert Insight._off(car, first, 9) == {date(2026, 11, 26), date(2026, 11, 28)}
     assert Insight._off(SimpleNamespace(settings={}), first, 9) == set()
+
+
+def test_without_insight_the_forecast_is_energi_data_services() -> None:
+    """PLANREGLER.md, rules 0 and 19: the forecast is corrected only while Insight is on (2.5.2b1)."""
+    now = datetime(2026, 12, 4, 17, tzinfo=dt_util.UTC)
+    slots = [
+        PriceSlot(now, now + timedelta(hours=1), 2.0, False),
+        PriceSlot(now + timedelta(days=2), now + timedelta(days=2, hours=1), 1.0, True),
+    ]
+    assert Insight.corrected(SimpleNamespace(enabled=False), slots, now) == slots
+    table = [[0.5, 0.5, 0.5]] * 6
+    on = SimpleNamespace(enabled=True, forecast_quality=lambda _now: {"correction": table})
+    fixed = Insight.corrected(on, slots, now)
+    assert fixed[0] == slots[0] and fixed[1].price == 1.5 and fixed[1].forecast

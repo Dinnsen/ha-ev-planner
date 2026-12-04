@@ -2,6 +2,15 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
+## [2.5.2b1] - 2026-12-04
+
+### Changed
+- **Insight learns the price forecast's error and corrects it** (PLANREGLER.md, rule 19). Energi Data Service's forecast (Carnot) is still where it starts. Each day Insight keeps the forecast (now also in the morning, before tomorrow's prices are published) and, once the prices are known, compares every hour: what the forecast was off by, in kr, is learned for each number of days ahead (1-6) and for night, day and evening, the newest days counting the most. With Insight on, the week plan and the evening's choice plan with the forecast plus that correction. Before, Insight only measured how much the forecast scattered: a forecast that was always far too low counted as sure, and nights that only looked cheap were waited for. The forecast's uncertainty is now the corrected forecast's error, its bias included.
+- **Without Insight nothing changes** (rule 0): a car's own planner uses the forecast as Energi Data Service gives it. A forecast price still never counts for the low-price steps (rule 18).
+- **The forecast is shown after the published prices.** The panel gets prices up to two days ahead, the forecast after the published ones, as Insight corrects it (Energi Data Service's own in the tooltip). The car's "Prices the next days" goes on after the known prices with the forecast, striped, and its "Cheapest" is the cheapest known price.
+- **Learning → Prices: the new card "The forecast"** replaces "How well does the forecast hit?": the typical error with and without Insight and how much better it is, how many days it has learned from, and three views: History (each day's price against what Energi Data Service and Insight had said), Days ahead (the error 1-6 days ahead, before and after) and Learning (the error day by day, and what Insight adds now for night, day and evening). Under them the next nights, Energi Data Service's price struck through beside Insight's.
+- The support file has the forecast's error before and after the correction, and the correction.
+
 ## [2.5.1] - 2026-12-04
 
 Everything from 2.5.1b1 to 2.5.1b8. **Update now:** it closes a security hole in the home-screen app.

@@ -74,9 +74,10 @@ from .insight_model import (
     backtest,
     calibrated,
     choose,
+    corrected_price,
     efficiency,
     fitted_styles,
-    forecast_errors,
+    forecast_quality,
     home_price,
     home_share,
     needs,
@@ -301,6 +302,8 @@ class Insight:
         self.data: dict[str, Any] = self._empty()
         self._sources: dict[str, tuple[Any, dict[str, str | None]]] = {}
         self._price_hour: tuple[date, int] | None = None
+        # The forecast's quality and correction, worked out again when a forecast or a day's prices is added.
+        self._quality: tuple[tuple[Any, ...], dict[str, Any]] | None = None
         self._tried: tuple[date, int] | None = None
         self._task: asyncio.Task[None] | None = None
         # What is expected tonight, for the panel: made each hour and when the evening's message goes out.
@@ -690,13 +693,19 @@ class Insight:
         ahead = sorted((slot for slot in slots if slot.forecast and slot.start > now), key=lambda slot: slot.start)
         key = today.isoformat()
         ready = tomorrow.isoformat() in self.data["prices"] or dt_util.as_local(now).hour >= 18
-        if not ahead or key in self.data["forecasts"] or not ready:
+        # The morning's forecast too, before tomorrow's prices come (2.5.2b1): what the planning goes by until then,
+        # and the only one that says something a single day ahead.
+        early = 9 <= dt_util.as_local(now).hour < 12 and tomorrow.isoformat() not in self.data["prices"]
+        if early:
+            key = f"{key}e"
+        if not ahead or key in self.data["forecasts"] or not (ready or early):
             return
         first = dt_util.as_local(ahead[0].start).replace(minute=0, second=0, microsecond=0)
         hours: dict[int, list[float]] = {}
         for slot in ahead:
             hours.setdefault(int((dt_util.as_local(slot.start) - first).total_seconds() // 3600), []).append(slot.price)
         self.data["forecasts"][key] = {
+            "made": today.isoformat(),
             "at": now.isoformat(),
             "start": first.isoformat(),
             "prices": [
@@ -746,9 +755,38 @@ class Insight:
         hour = dt_util.as_local(now).hour
         return start <= hour < end if start < end else hour >= start or hour < end
 
+    def forecast_quality(self, now: datetime) -> dict[str, Any]:
+        """How far the forecast has been off, before and after Insight's correction, and the correction now."""
+        today = dt_util.as_local(now).date()
+        forecasts, prices = self.data["forecasts"], self.data["prices"]
+        key = (today, len(forecasts), max(forecasts, default=""), len(prices), max(prices, default=""))
+        if self._quality is None or self._quality[0] != key:
+            self._quality = (key, forecast_quality(forecasts, prices, today))
+        return self._quality[1]
+
+    def corrected(self, slots: Iterable[PriceSlot], now: datetime) -> list[PriceSlot]:
+        """The prices with each forecast one corrected by what Insight has learned (PLANREGLER.md, rule 19)."""
+        slots = list(slots)
+        if not self.enabled or not any(slot.forecast for slot in slots):
+            return slots
+        table = self.forecast_quality(now)["correction"]
+        today = dt_util.as_local(now).date()
+        out = []
+        for slot in slots:
+            if slot.forecast:
+                local = dt_util.as_local(slot.start)
+                slot = PriceSlot(
+                    slot.start,
+                    slot.end,
+                    corrected_price(slot.price, (local.date() - today).days, local.hour, table),
+                    True,
+                )
+            out.append(slot)
+        return out
+
     def _all_prices(self, now: datetime) -> dict[str, list[float | None]]:
-        """Each day's hourly prices: the published ones, and the forecast for the days after."""
-        slots = self.household.price_slots(now)
+        """Each day's hourly prices: the published ones, and the forecast (as corrected) for the days after."""
+        slots = self.corrected(self.household.price_slots(now), now)
         today = dt_util.as_local(now).date()
         out: dict[str, list[float | None]] = {}
         for ahead in range(LOOKAHEAD_DAYS):
@@ -924,7 +962,7 @@ class Insight:
             prices = self._all_prices(now)
             tonight = night_price(prices, evening, start, end)
             later = [night_price(prices, evening + timedelta(days=ahead), start, end) for ahead in range(1, 4)]
-            errors = forecast_errors(self.data["forecasts"], self.data["prices"])
+            errors = self.forecast_quality(now)["errors"]
             entry: dict[str, Any] = {"at": now.isoformat(), "price": tonight, "cars": {}, "groups": []}
             for group in self.groups():
                 cars = [car for vehicle in group if (car := self.outlook(vehicle, now)) is not None]
@@ -1101,10 +1139,10 @@ class Insight:
         first = local.replace(minute=0, second=0, microsecond=0)
         known: dict[datetime, list[float]] = {}
         guessed: dict[datetime, list[float]] = {}
-        for slot in self.household.price_slots(now):
+        for slot in self.corrected(self.household.price_slots(now), now):
             start = dt_util.as_local(slot.start).replace(minute=0, second=0, microsecond=0)
             (guessed if slot.forecast else known).setdefault(start, []).append(slot.price)
-        errors = forecast_errors(self.data["forecasts"], self.data["prices"]) or list(DEFAULT_ERROR)
+        errors = self.forecast_quality(now)["errors"] or list(DEFAULT_ERROR)
         rhythm = self.rhythm()
         # The usual prices are the years' level: lifted or lowered to this week's from the hours known now.
         ratios = []
@@ -2217,11 +2255,17 @@ class Insight:
             "prices": len(self.data["prices"]),
             "spot": len(self.data["spot"]),
             "forecasts": len(self.data["forecasts"]),
+            "forecast": self._forecast_summary(),
             "done": self.data["done"],
             "tonight": self.tonight,
             "score": self.scored(),
             "window": list(self.window),
         }
+
+    def _forecast_summary(self) -> dict[str, Any]:
+        """The forecast's error before and after the correction, and the correction, for the support file."""
+        quality = self.forecast_quality(dt_util.now())
+        return {key: quality[key] for key in ("days", "hours", "raw", "fixed", "leads", "errors", "correction")}
 
     def replay_inputs(self, now: datetime) -> dict[str, Any] | None:
         """What the week plan is played over: the cars at one charger, their days, their hours at home, the prices."""
@@ -2450,6 +2494,7 @@ class Insight:
                     sums[weekday][hour][1] += 1
         rhythm = [[round(total / count, 3) if count else None for total, count in row] for row in sums]
         now = dt_util.now()
+        every = self.household.price_slots(now)
         # A car whose map is hidden: no tracker to read positions from, and none of its trips.
         hidden = {vid for vid, vehicle in self.household.vehicles.items() if vehicle.hide_map}
         summary = self.summary()
@@ -2479,11 +2524,13 @@ class Insight:
             "rhythm": rhythm,
             # Each hour's price of the last three weeks, for the timeline.
             "price_hours": {key: prices[key] for key in sorted(prices)[-PRICE_HOURS_SHOWN:]},
-            "errors": forecast_errors(self.data["forecasts"], self.data["prices"]),
+            "errors": self.forecast_quality(now)["errors"],
+            # Insight's learning of the price forecast: its error before and after the correction (2.5.2b1).
+            "forecast": self.forecast_quality(now),
             # Every price from now on, the forecast past the published ones included (the panel's own go to tomorrow).
             "ahead": [
-                {"start": slot.start.isoformat(), "price": slot.price, "forecast": slot.forecast}
-                for slot in self.household.price_slots(now)
+                {"start": slot.start.isoformat(), "price": slot.price, "forecast": slot.forecast, "raw": raw.price}
+                for slot, raw in zip(self.corrected(every, now), every, strict=True)
                 if slot.end > now
             ],
             "trips": [trip for trip in self.data["trips"] if trip.get("vehicle") not in hidden][-200:],

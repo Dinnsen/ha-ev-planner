@@ -670,7 +670,7 @@ def _capacity_learned(vehicle: Vehicle) -> dict[str, Any] | None:
 def panel_state(hass: HomeAssistant, household: Household) -> dict[str, Any]:
     """Everything the panel shows."""
     now = dt_util.now()
-    slots = household.visible_slots(household.price_slots(now))
+    slots = household.shown_slots(now)
     vehicles = sorted(household.vehicles.values(), key=lambda vehicle: vehicle.name.casefold())
     chargers = []
     pairing = household.pairing
@@ -722,9 +722,16 @@ def panel_state(hass: HomeAssistant, household: Household) -> dict[str, Any]:
         "insight": household.insight.tonight if household.insight.enabled else {},
         # The week plan in short (empty while Insight is off): each car's coming charges and its stay at home.
         "week": household.insight.week_brief() if household.insight.enabled else {},
+        # A forecast price as Insight corrects it, with Energi Data Service's own in "raw" when that differs.
         "prices": [
-            {"start": s.start.isoformat(), "end": s.end.isoformat(), "price": s.price, "forecast": s.forecast}
-            for s in slots
+            {
+                "start": s.start.isoformat(),
+                "end": s.end.isoformat(),
+                "price": s.price,
+                "forecast": s.forecast,
+                **({"raw": raw} if raw is not None else {}),
+            }
+            for s, raw in slots
         ],
         "price_issue": price_issue(household.price_slots(now), now),
         "supply": household.supply.state(now),

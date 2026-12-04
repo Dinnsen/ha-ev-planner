@@ -579,6 +579,8 @@ RELEASE_HOUSEHOLD: Final = "household_car"
 # Timing
 
 PLANNING_HORIZON: Final = timedelta(hours=48)
+# How far ahead the graphs show the price forecast after the published prices (2.5.2b1).
+SHOWN_FORECAST: Final = timedelta(hours=49)
 RECALCULATE_DELAY: Final = 1.0
 METER_GRACE: Final = timedelta(minutes=10)
 PROGRESS_INTERVAL: Final = timedelta(minutes=1)

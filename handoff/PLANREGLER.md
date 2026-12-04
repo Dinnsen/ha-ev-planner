@@ -315,6 +315,23 @@ mål. Gælder intet trin, planlægger bilen som før. Slås reglen fra, gemmes t
 - Test: `tests_frontend/behaviour.test.mjs` – "Lad ved lav pris in steps: Til and the steps under the rule while it is on, a step added and removed, five at most (2.5.0b110)"
 - Test: `tests_frontend/behaviour.test.mjs` – "a charge at a low price says the price and the step, the same on Forside and the car's page (2.5.0b110)"
 
+## Regel 19 – Insight retter prognosen
+
+Prognosen fra Energi Data Service (Carnot) er udgangspunktet (brugeren 4/12, 2.5.2b1). Insight gemmer den hver dag
+(om morgenen, før morgendagens priser kommer, og igen når de er kommet) og sammenligner hver time med den kendte pris,
+når den bliver kendt. Det, prognosen ramte ved siden af, i kr., læres for hvert antal dage frem (1-6) og hver del af
+døgnet (nat 21-06, dag 06-17, aften 17-21); de nyeste dage vægter mest (halveres hver 7. dag), og med få dage rettes kun
+lidt. Med Insight slået til planlægger ugeplanen og aftenens valg ud fra prognosen plus rettelsen, og prognosens
+usikkerhed er den rettede prognoses fejl, dens skævhed medregnet (før talte kun spredningen). Graferne viser prognosen
+efter de kendte priser, som Insight retter den.
+
+- **Uden Insight** (regel 0) planlægger bilen med prognosen, som Energi Data Service giver den, som før.
+- **Kun kendte priser** (regel 18) gælder stadig: en prognosepris tæller aldrig for Lad ved lav pris, rettet eller ej.
+
+- Test: `tests/test_insight_model.py::test_the_forecast_is_corrected_by_what_it_was_off`
+- Test: `tests/test_insight_model.py::test_the_corrected_forecasts_error_counts_its_bias`
+- Test: `tests/test_insight.py::test_without_insight_the_forecast_is_energi_data_services`
+
 ## Vagten
 
 Efter hver planlægning ser `guard_plans.PlanGuard` efter, at bilens plan og ugeplanen er enige (regel 1-3). Er de

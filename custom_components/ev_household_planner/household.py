@@ -160,6 +160,7 @@ from .const import (
     SET_TARGET_STEP,
     SET_TRIP,
     SET_TRIP_LIMIT_FROM,
+    SHOWN_FORECAST,
     SITE_HOME,
     STORAGE_KEY,
     STORAGE_VERSION,
@@ -1248,6 +1249,22 @@ class Household(DataUpdateCoordinator[None]):
     def solar_of(self, vehicle: Vehicle) -> SolarControl:
         """The sun of the place the car is at."""
         return self.solars[self.site_id_of(vehicle)]
+
+    def shown_slots(self, now: datetime) -> list[tuple[PriceSlot, float | None]]:
+        """The graphs' prices: today's and tomorrow's, then the forecast up to two days from now (2.5.2b1).
+
+        A forecast price is the one Insight plans with, corrected by what it has learned (PLANREGLER.md, rule 19);
+        the second value is Energi Data Service's own where that is different.
+        """
+        every = self.price_slots(now)
+        visible = self.visible_slots(every)
+        after = visible[-1].end if visible else now
+        end = now + SHOWN_FORECAST
+        raw = [*visible, *(slot for slot in every if slot.forecast and after <= slot.start < end)]
+        fixed = self.insight.corrected(raw, now)
+        return [
+            (new, old.price if abs(new.price - old.price) > 1e-9 else None) for new, old in zip(fixed, raw, strict=True)
+        ]
 
     def visible_slots(self, slots: list[PriceSlot]) -> list[PriceSlot]:
         """Today's and tomorrow's prices, for graphs."""

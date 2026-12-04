@@ -99,6 +99,12 @@ This file is for the next Claude session. Reply to the user in Danish. Do not sp
 - **Next:** nothing pending. (artifact idea 3), when the user says go. – see the plan in the chat of 24/11 (in NEXT.md).
   The car page on its own clock (idea 3 in Forside's style in
   the artifact "Bilen på sit ur" (the user chose 3), waiting for go-ahead to build).
+- **2.5.2b1:** Insight retter prisprognosen (PLANREGLER.md regel 19): `insight_model.forecast_pairs/forecast_correction/
+  forecast_quality/corrected_price` (kr pr. dage frem 1-6 × nat/dag/aften, halveringstid 7 dage, n/(n+2)-krympning,
+  walk-forward-måling), `Insight.forecast_quality(now)` (cache), `Insight.corrected(slots, now)` (kun med Insight),
+  brugt i `week_hours` og `_all_prices`; morgen-snapshot `forecasts["<dag>e"]` med `made`. Panelets `prices` via
+  `household.shown_slots` (+ prognose til 49 t frem, `raw` = EDS' egen). Bilens prisgraf stribet efter kendte priser;
+  Læring → Priser: kortet "Prognosen" (`fq()` i ev-planner-insight.js, data `detail().forecast`), godkendt af brugeren.
 - **b112 (2.5.0b112):** færre beskeder som standard for nye husstande (`const.DEFAULT_VEHICLE_SETTINGS` notify_plug/
   receipt/away False, `household.EVENING_DEFAULT["on"]` False; `Household._keep_messages` skriver de gamle værdier ind
   én gang for en husstand fra før, markør `messages_defaults_kept`); Læring til for alle én gang

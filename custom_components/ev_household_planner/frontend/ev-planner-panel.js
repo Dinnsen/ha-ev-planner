@@ -212,6 +212,9 @@ const TEXT = {
     x_week_back: "{car} følger ugeplanen igen",
     x_tip_charges: "{car} lader",
     x_tip_charging: "lader",
+    x_tip_forecast: "prognose",
+    x_tip_forecast_raw: "prognose (Energi Data Service {price})",
+    x_forecast_leg: "Prognose",
     x_ready_clim: "Klima til afgang",
     x_ready_clim_sub: "{temp}° når I kører · {car}",
     x_ready_note: "Skal bruge {kwh} til {when}.",
@@ -1339,6 +1342,9 @@ const TEXT = {
     x_week_back: "{car} follows the week plan again",
     x_tip_charges: "{car} charges",
     x_tip_charging: "charging",
+    x_tip_forecast: "forecast",
+    x_tip_forecast_raw: "forecast (Energi Data Service {price})",
+    x_forecast_leg: "Forecast",
     x_ready_clim: "Climate for the departure",
     x_ready_clim_sub: "{temp}° when you leave · {car}",
     x_ready_note: "Needs {kwh} by {when}.",
@@ -17745,20 +17751,26 @@ Object.assign(EvPlannerPanel.prototype, {
   /* Elpris de næste døgn: 48 hours of prices, the battery over them, and the departure. */
   _xPriceHtml(v, shown) {
     const from = Math.floor(znow() / 3600e3) * 3600e3;
-    const slots = (this._state.prices || []).map((p) => [ZD(p.start).getTime(), Number(p.price)]).filter(([, p]) => Number.isFinite(p));
+    // After the published prices the forecast (2.5.2b1), striped: as Insight corrects it, Energi Data Service's own in raw.
+    const slots = (this._state.prices || []).map((p) => [ZD(p.start).getTime(), Number(p.price), !!p.forecast, isNum(p.raw) ? Number(p.raw) : null]).filter(([, p]) => Number.isFinite(p));
+    const mean = (xs) => (xs.length ? xs.reduce((t, x) => t + x, 0) / xs.length : null);
     const hours = Array.from({ length: 48 }, (_, k) => {
       const a = from + k * 3600e3;
       const inside = slots.filter(([t]) => t >= a && t < a + 3600e3);
-      return { at: a, p: inside.length ? inside.reduce((t, [, p]) => t + p, 0) / inside.length : null };
+      const fc = inside.some(([, , f]) => f);
+      const raw = mean(inside.filter(([, , , r]) => r !== null).map(([, , , r]) => r));
+      return { at: a, p: mean(inside.map(([, p]) => p)), fc, raw };
     });
     const known = hours.filter((h) => h.p !== null);
     if (!known.length) return `<p class="x-soft">${esc(this._t("no_prices"))}</p>`;
     const lo = Math.min(...known.map((h) => h.p)), hi = Math.max(...known.map((h) => h.p));
+    const sure = known.filter((h) => !h.fc);
+    const cheapest = sure.length ? Math.min(...sure.map((h) => h.p)) : lo;
     const top = Math.max(0.01, hi);
     const plan = shown.plan;
     const charging = (h) => plan && hasSegments(plan) && plan.segments.some((s) => ZD(s.start).getTime() < h.at + 3600e3 && ZD(s.end).getTime() > h.at);
     const PW = 326, PH = 132;
-    const bars = hours.map((h, k) => (h.p === null ? "<i></i>" : `<i class="x-bar" style="height:${Math.max(6, (Math.max(0, h.p) / top) * PH).toFixed(1)}px;background:${charging(h) ? "var(--car)" : X_TIER_COLOR[X_TIER(h.p, lo, hi)]};opacity:${charging(h) ? 1 : 0.3};animation-delay:${k * 12}ms"></i>`)).join("");
+    const bars = hours.map((h, k) => (h.p === null ? "<i></i>" : `<i class="x-bar${h.fc ? " fc" : ""}" style="height:${Math.max(6, (Math.max(0, h.p) / top) * PH).toFixed(1)}px;background-color:${charging(h) ? "var(--car)" : X_TIER_COLOR[X_TIER(h.p, lo, hi)]};opacity:${charging(h) ? 1 : 0.3};animation-delay:${k * 12}ms"></i>`)).join("");
     const X = (t) => clamp(((t - from) / (48 * 3600e3)) * PW, 0, PW);
     const Y = (l) => PH - 6 - (clamp(l, 0, 100) / 100) * (PH - 16);
     const points = this._socForecast(v, shown);
@@ -17787,6 +17799,7 @@ Object.assign(EvPlannerPanel.prototype, {
       const lvl = levelAt(h.at + 3600e3);
       const extra = [];
       if (charging(h)) extra.push([color, this._t("x_tip_charging")]);
+      if (h.fc) extra.push(["var(--x-soft)", h.raw !== null ? this._t("x_tip_forecast_raw", { price: this._money(h.raw) }) : this._t("x_tip_forecast")]);
       if (lvl !== null) extra.push(["var(--x-acc)", `${this._t("x_battery")} ${this._pct(lvl)}`]);
       return { x: (k + 0.5) / 48, html: this._xTipHtml(h.at, h.p, extra) };
     };
@@ -17800,7 +17813,7 @@ Object.assign(EvPlannerPanel.prototype, {
         ${depX !== null ? `<span class="x-deptag x-num" style="left:${clamp((depX / PW) * 100, 12, 88).toFixed(1)}%">${esc(`${this._xDayShort(shown.deadline).toLowerCase()} ${this._time(shown.deadline)} · ${this._pct(target)}`)}</span>` : ""}
         <div class="x-pticks x-num">${ticks}</div>
       </div>
-      <div class="x-pfoot x-num"><span>${esc(this._t("x_now_short"))} <b class="hi">${esc(this._money(hours[0].p))}</b></span>${pay !== null ? `<span>${esc(this._t("x_charges_at"))} <b class="good">${esc(this._money(pay))}</b></span>` : ""}<span>${esc(this._t("x_cheapest"))} <b>${esc(this._money(lo))}</b></span></div>`;
+      <div class="x-pfoot x-num"><span>${esc(this._t("x_now_short"))} <b class="hi">${esc(this._money(hours[0].p))}</b></span>${pay !== null ? `<span>${esc(this._t("x_charges_at"))} <b class="good">${esc(this._money(pay))}</b></span>` : ""}<span>${esc(this._t("x_cheapest"))} <b>${esc(this._money(cheapest))}</b></span>${hours.some((h) => h.fc && h.p !== null) ? `<span class="x-fcleg"><i aria-hidden="true"></i>${esc(this._t("x_forecast_leg"))}</span>` : ""}</div>`;
   },
 
   /* Afgange: the car's week as a strip, and its departures, each with its own target and climate. */
@@ -21228,6 +21241,10 @@ button.x-card { font: inherit; text-align: left; cursor: pointer; width: 100%; }
 .x-pchart { position: relative; height: 150px; }
 .x-pbars { position: absolute; inset: 0 0 18px 0; display: grid; grid-template-columns: repeat(48, minmax(0, 1fr)); gap: 1.5px; align-items: end; }
 .x-pbars .x-bar { border-radius: 2px 2px 0 0; }
+/* The forecast after the published prices, striped (2.5.2b1). */
+.x-pbars .x-bar.fc, .x-fcleg i { background-image: repeating-linear-gradient(135deg, rgba(255,255,255,.34) 0 2px, transparent 2px 5px); }
+.x-fcleg { display: inline-flex; align-items: center; gap: 6px; }
+.x-fcleg i { width: 12px; height: 10px; border-radius: 2px; background-color: var(--x-soft); opacity: .6; }
 .x-pchart svg { position: absolute; left: 0; top: 0; }
 .x-deptag { position: absolute; top: -2px; transform: translateX(-50%); white-space: nowrap; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: #ffd27a; color: #2b1d00; }
 .x-pticks { position: absolute; left: 0; right: 0; bottom: 0; display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); font-size: 9.5px; color: var(--x-faint); }

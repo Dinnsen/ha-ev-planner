@@ -3050,3 +3050,53 @@ test("a charge at a low price says the price and the step, the same on Forside a
     assert.equal(await page.locator("ev-planner-panel .car-page .status-line").innerText(), said);
   });
 });
+
+test("Learning's prices: the forecast card holds Energi Data Service against what the prices became, and Insight's correction (2.5.2b1)", async () => {
+  const state = fixture("two-cars");
+  const [a, b] = state.vehicles.map((v) => v.id);
+  const detail = { week: Array.from({ length: 7 }, (_, i) => ({ p50: 5 + i, p90: 20 + i })) };
+  const day = (k) => new Date(Date.UTC(2026, 10, 15 + k)).toISOString().slice(0, 10);
+  const history = Array.from({ length: 20 }, (_, k) => ({ day: day(k), actual: 2.8 + (k % 4) * 0.3, raw: 1.4 + (k % 4) * 0.25, fixed: 2.6 + (k % 4) * 0.3, raw_err: 1.4, fixed_err: Math.max(0.34, 1.3 - k * 0.06), hours: 72 }));
+  const forecast = {
+    days: 20, hours: 2640, raw: 1.42, fixed: 0.34, errors: [0.1, 0.12, 0.15, 0.18, 0.21, 0.24],
+    leads: [1, 2, 3, 4, 5, 6].map((lead) => ({ lead, hours: lead === 6 ? 0 : 400, raw: 1.4 + lead * 0.05, fixed: 0.3 + lead * 0.08 })),
+    history, correction: Array.from({ length: 6 }, () => [1.31, 1.52, 1.18]),
+  };
+  const start = Date.parse(state.now);
+  const ahead = Array.from({ length: 72 }, (_, k) => ({ start: new Date(start + k * 3600e3).toISOString(), price: k < 30 ? 2.4 : 2.37, forecast: k >= 30, raw: k < 30 ? 2.4 : 1.06 }));
+  const insight = { enabled: true, cars: { [a]: { name: "Renault", days: 34 }, [b]: { name: "Tesla", days: 20 } }, detail: { [a]: detail, [b]: detail }, score: { scored: 4, rate: 0.86, saved: 214 }, forecast, ahead, errors: forecast.errors };
+  await withPanel({ ...state, settings: { ...state.settings, insight: true } }, { size: { width: 390, height: 844 } }, async ({ page }) => {
+    await page.evaluate((data) => { window.harness.insight = data; }, insight);
+    await page.evaluate(() => window.harness.panel._setTab("history"));
+    await page.waitForFunction(() => window.harness.panel.shadowRoot.querySelector("ev-planner-insight")?.shadowRoot.querySelector("nav.tabs button"), null, { timeout: 8000 });
+    await page.evaluate(() => { window.harness.panel.shadowRoot.querySelector("ev-planner-insight").tab = "pris"; });
+    const inside = (fn) => page.evaluate((code) => new Function("root", `return (${code})(root)`)(window.harness.panel.shadowRoot.querySelector("ev-planner-insight").shadowRoot), fn.toString());
+    await page.waitForFunction(() => window.harness.panel.shadowRoot.querySelector("ev-planner-insight").shadowRoot.querySelector("#fq-top .fq-tile"), null, { timeout: 8000 });
+    const top = await inside((root) => [...root.querySelectorAll("#fq-top .fq-tile b")].map((b) => b.textContent));
+    assert.equal(top.length, 2);
+    assert.match(top[0], /0[.,]38/, "the corrected error a day ahead");
+    assert.match(top[1], /76 %/, "how much better than Energi Data Service's own");
+    assert.equal(await inside((root) => root.querySelectorAll("#fq-body polyline").length), 2, "History: Energi Data Service and Insight");
+    await inside((root) => root.querySelector('[data-fv="ahead"]').click());
+    assert.equal(await inside((root) => root.querySelectorAll(".fq-row").length), 5, "a row a day ahead that has been compared");
+    await inside((root) => root.querySelector('[data-fv="learn"]').click());
+    assert.match(await inside((root) => root.querySelector(".fq-table").textContent), /\+.*1[.,]31/, "what Insight adds now");
+    const nights = await inside((root) => [...root.querySelectorAll(".fq-night")].map((n) => [n.querySelector("s")?.textContent || "", n.querySelector("b").textContent]));
+    assert.ok(nights.some(([raw, fixed]) => /1[.,]06/.test(raw) && /2[.,]37/.test(fixed)), "a forecast night: Energi Data Service struck through, Insight's beside it");
+  });
+});
+
+test("the car's price chart goes on after the published prices with the forecast, striped (2.5.2b1)", async () => {
+  const state = fixture("two-cars");
+  const start = Math.floor(Date.parse(state.now) / 3600e3) * 3600e3;
+  state.prices = Array.from({ length: 48 }, (_, k) => ({ start: new Date(start + k * 3600e3).toISOString(), end: new Date(start + (k + 1) * 3600e3).toISOString(), price: 2 + (k % 5) * 0.2, forecast: k >= 30, ...(k >= 30 ? { raw: 1 } : {}) }));
+  await withPanel(state, { size: { width: 390, height: 844 } }, async ({ page }) => {
+    await page.evaluate(() => { const P = window.harness.panel; P._setTab("cars"); P._carId = P._cars[0].id; P._render(); });
+    await page.waitForFunction(() => window.harness.panel.shadowRoot.querySelector(".x-pbars .x-bar"), null, { timeout: 8000 });
+    const bars = await page.evaluate(() => [...window.harness.panel.shadowRoot.querySelectorAll(".x-pbars i")].map((i) => i.classList.contains("fc")));
+    assert.equal(bars.length, 48);
+    assert.equal(bars.slice(0, 30).filter(Boolean).length, 0, "the published prices are not striped");
+    assert.equal(bars.slice(30).filter(Boolean).length, 18, "the forecast after them is");
+    assert.ok(await page.evaluate(() => window.harness.panel.shadowRoot.querySelector(".x-pfoot .x-fcleg")), "the foot says what the stripes are");
+  });
+});
