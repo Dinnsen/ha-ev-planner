@@ -2,6 +2,27 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
+## [2.5.1] - 2026-12-04
+
+Everything from 2.5.1b1 to 2.5.1b8. **Update now:** it closes a security hole in the home-screen app.
+
+### Security
+- **The home-screen app trusted another server named in a sign-in answer** (high; 2.5.0 and earlier). A crafted link could make the app load code from another server on Home Assistant's address. The app now talks to its own Home Assistant only, and removes a saved sign-in for any other address the next time it opens. Nothing to do after updating. If you ever opened a link to the app that you did not make yourself, remove unknown refresh tokens under Profile → Security and change your password.
+
+### Fixed
+- **"Én periode" stays one period under a supply limit** (GitHub #33).
+- **"Pause at …" comes as soon as the charger is paused**, not minutes later when the car's cloud is read again.
+- **A charger meter that stands still no longer undercounts the charge**; the setup test warns about it.
+- **A live notification no longer stands still** when the car goes on charging away.
+- **A night's charge in two periods is told as one** (I aften, departures, the clock), and no false "The plans disagree" while a car is out.
+- **Tonight's picture** has the cable only in a car that is plugged in.
+
+### Changed
+- **Week plan, rule 2:** a night another car needs for its next departure goes to that car; the car in the charger charges before the night.
+
+### Added
+- **Guests on or off** under *Billing guests* (GitHub #46).
+
 ## [2.5.1b8] - 2026-12-04
 
 ### Security
