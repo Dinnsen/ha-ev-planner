@@ -872,6 +872,22 @@ async def test_the_cable_decides_who_charges_now_and_every_screen_has_the_cars_o
     assert brief[0]["start"] == first.isoformat()
     await client.send_json({"id": 2, "type": "ev_household_planner/insight"})
     assert (await client.receive_json())["result"]["week"]["cars"][MERCEDES]["charges"][0]["start"] == first.isoformat()
+    # The periods of one charge are one run within a night; far apart, each its own (2.5.2b2: a stay's Sunday
+    # 07.00-07.45 and Monday 04.00-04.30 were told as one charge "07.00-04.30").
+    apart = {
+        **week_car,
+        "laid": {
+            **week_car["laid"],
+            "segments": [
+                [first.isoformat(), (first + timedelta(minutes=45)).isoformat()],
+                [(first + timedelta(hours=1)).isoformat(), (first + timedelta(hours=1, minutes=30)).isoformat()],
+                [(first + timedelta(hours=21)).isoformat(), (first + timedelta(hours=21, minutes=30)).isoformat()],
+            ],
+        },
+        "deadline": (start + timedelta(hours=23)).isoformat(),
+    }
+    runs = [item["run"] for item in insight._periods(mercedes, apart, start, start + timedelta(minutes=5), prices)[:3]]
+    assert runs[0] == runs[1] != runs[2]
     # Nothing laid for the stay (it is charged, or waits): the week plan's own hours stand.
     whole = insight._periods(mercedes, {**week_car, "laid": None}, start, start + timedelta(minutes=5), prices)
     assert (whole[0]["from"], whole[0]["to"], whole[0]["level"]) == (0, 2, 24.0)

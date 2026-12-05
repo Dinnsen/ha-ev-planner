@@ -99,6 +99,8 @@ This file is for the next Claude session. Reply to the user in Danish. Do not sp
 - **Next:** nothing pending. (artifact idea 3), when the user says go. – see the plan in the chat of 24/11 (in NEXT.md).
   The car page on its own clock (idea 3 in Forside's style in
   the artifact "Bilen på sit ur" (the user chose 3), waiting for go-ahead to build).
+- **2.5.2b2:** `Insight._periods.share`: dele af én ladning, der ligger mere end `CHARGE_GAP` (3 t) fra hinanden, får
+  hver sit `run`, så skærmene ikke fortæller "07–04.30" (regel 5).
 - **2.5.2b1:** Insight retter prisprognosen (PLANREGLER.md regel 19): `insight_model.forecast_pairs/forecast_correction/
   forecast_quality/corrected_price` (kr pr. dage frem 1-6 × nat/dag/aften, halveringstid 7 dage, n/(n+2)-krympning,
   walk-forward-måling), `Insight.forecast_quality(now)` (cache), `Insight.corrected(slots, now)` (kun med Insight),

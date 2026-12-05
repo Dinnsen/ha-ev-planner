@@ -148,6 +148,8 @@ SAVE_DELAY = 300.0
 # A trip shorter than this, in a car with an odometer, is the position wandering, not a trip.
 TRIP_MIN_KM = 0.5
 TRIP_MIN_TIME = timedelta(minutes=5)
+# Periods of one charge further apart than this are told as charges of their own (2.5.2b2; rule 5).
+CHARGE_GAP = timedelta(hours=3)
 # A car that says where it is only when it stands still: a new stop this far from the last, with the odometer
 # moved, ends a trip there (a place without a name) and starts the next. Its start is put this fast before the stop.
 PARK_MOVED_M = 300
@@ -2378,14 +2380,22 @@ class Insight:
             total = sum((end - begin).total_seconds() for begin, end in pieces) or 1.0
             level = number(charge.get("level"))
             done = 0.0
+            run: Any = charge.get("run", charge.get("from"))
+            last: datetime | None = None
             for begin, end in pieces:
                 part = (end - begin).total_seconds() / total
                 done += part
+                # Periods far apart are charges of their own (2.5.2b2): a stay's 07.00-07.45 on Sunday and
+                # 04.00-04.30 on Monday were told as one charge "07.00-04.30".
+                if last is not None and begin - last > CHARGE_GAP:
+                    run = int((begin - start).total_seconds() // 3600)
+                last = end
                 out.append(
                     {
                         **charge,
-                        # The periods of one charge share it: the screens tell them as one (rule 5; 2.5.0b104).
-                        "run": charge.get("run", charge.get("from")),
+                        # The periods of one charge share it: the screens tell them as one (rule 5; 2.5.0b104), when
+                        # they are within a few hours of each other (one night).
+                        "run": run,
                         "start": begin.isoformat(),
                         "end": end.isoformat(),
                         "from": int((begin - start).total_seconds() // 3600),

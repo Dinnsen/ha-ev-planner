@@ -2,6 +2,11 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
+## [2.5.2b2] - 2026-12-05
+
+### Fixed
+- **Two charges a day apart were told as one.** A car's stay laid out for the charger in periods far apart (Sunday 07:00-07:45 and Monday 04:00-04:30) was one charge on every screen: "charges Sun 07:00-04:30". The periods of one charge are told as one only within 3 hours of each other (one night, rule 5); further apart, each is a charge of its own, with its own level ("charges Sun 07:00-07:45 → 60 %", then Monday's). The plan itself is unchanged.
+
 ## [2.5.2b1] - 2026-12-04
 
 ### Changed

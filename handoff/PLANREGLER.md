@@ -142,6 +142,12 @@ ladning ("billigst" når ingen bil lader om natten).
 
 - Test: `tests_frontend/behaviour.test.mjs` – "I aften tells the night, each car its next departure, and today's goal after the morning (2.5.0b84)"
 
+En ladning i flere dele fortælles som én, når delene ligger højst 3 timer fra hinanden (én nat: 23.00–23.30 og
+00.00–05.00 er "lader 23–05"). Ligger de længere fra hinanden, er de hver sin ladning (brugeren 5/12, 2.5.2b2: søndag
+07.00–07.45 og mandag 04.00–04.30 stod som "lader 07–04.30").
+
+- Test: `tests/test_insight.py::test_the_cable_decides_who_charges_now_and_every_screen_has_the_cars_own_periods`
+
 ## Regel 6 – Ny plan, når noget sker
 
 Ugeplanen laves om, når en bil kommer hjem, kører, sættes i eller tages ud (inden for et minut), når et mål eller en
