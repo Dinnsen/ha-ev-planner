@@ -1803,11 +1803,11 @@ class SupplyControl:
             why["reading"] = round(reading, 1)
         readings = self._phase_readings()
         if readings is not None:
-            on = self._on_phases(channel, readings)
-            phase = max(on, key=lambda i: readings[i])
+            shown: list[float] = readings
+            phase = max(self._on_phases(channel, shown), key=lambda i: shown[i])
             why["phase"] = phase + 1
-            why["reading"] = round(readings[phase], 1)
-            why["house"] = round(max(0.0, readings[phase] - channel.draw), 1)
+            why["reading"] = round(shown[phase], 1)
+            why["house"] = round(max(0.0, shown[phase] - channel.draw), 1)
         elif reading is not None:
             why["house"] = round(max(0.0, reading - channel.draw), 1)
         if not await self.household.async_pause_for_house(vehicle, why):
