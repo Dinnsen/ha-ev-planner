@@ -2,6 +2,13 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
+## [2.5.2b14] - 2026-12-07
+
+### Fixed
+- **Dashboard cards just added (#50):** a car, car-large, charger, Bubble, climate or learning card without its car or charger is no longer refused with an error; it says what to choose ("Vælg en bil i kortets indstillinger."), so the editor stays open. A card whose drawing fails says so instead of being empty.
+- **The card editor** asks EV Planner for its cars and chargers again when they did not come the first time, and shows its fields even if EV Planner's texts could not be loaded.
+- **"Hele planneren" as a card:** the tab bar, the quick button and the sheets stay inside the card instead of on the screen's bottom, also when the card is shorter than the screen.
+
 ## [2.5.2b13] - 2026-12-06
 
 ### Added
