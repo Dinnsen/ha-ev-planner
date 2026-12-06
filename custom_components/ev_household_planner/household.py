@@ -3611,7 +3611,6 @@ class Household(DataUpdateCoordinator[None]):
         if isinstance(tag, str):
             self.curator.swipe(tag, dt_util.now())
 
-    @callback
     async def _async_notify_outside(self, vehicle: Vehicle, entry: Mapping[str, Any]) -> None:
         """A charge away has ended: what did it cost? Answered in the message, or in EV Planner (2.5.2b8)."""
         if not self.notifier.enabled:
@@ -3691,6 +3690,7 @@ class Household(DataUpdateCoordinator[None]):
             self.price_outside(vehicle_id, None, float(found.group(0).replace(",", ".")), "paid")
         return True
 
+    @callback
     def _handle_notification_action(self, event: Event) -> None:
         action = str(event.data.get("action") or "")
         if self._outside_answer(action, str(event.data.get("reply_text") or "")):
