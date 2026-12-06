@@ -600,6 +600,9 @@ const TEXT = {
     rule_must: "Skal have til klar-tiden",
     rule_phases: "Faser",
     rule_phases_auto: "Auto",
+    liq_goal: "mål {pct}",
+    liq_ready: "Klar kl.",
+    liq_charges: "Lader {when} · {cost}",
     rule_phases_seen1: "Lader på 1 fase ({phase}), set på målerne.",
     rule_phases_seen3: "Lader på 3 faser, set på målerne.",
     rule_phases_unseen: "Findes på målerne, når bilen har ladet et par gange.",
@@ -1750,6 +1753,9 @@ const TEXT = {
     rule_must: "Must have by the ready-by time",
     rule_phases: "Phases",
     rule_phases_auto: "Auto",
+    liq_goal: "target {pct}",
+    liq_ready: "Ready at",
+    liq_charges: "Charges {when} · {cost}",
     rule_phases_seen1: "Charges on 1 phase ({phase}), seen on the meters.",
     rule_phases_seen3: "Charges on 3 phases, seen on the meters.",
     rule_phases_unseen: "Found on the meters once the car has charged a few times.",
@@ -8665,11 +8671,11 @@ class EvPlannerPanel extends HTMLElement {
               ceiling: this._ceilingOf(v, settings, plan),
               mini: true,
               intro: this._intro(`mini:${v.id}`),
-            })}</svg>
-            <div class="dial-center mini">${this._miniCenterHtml(plan, next)}</div>
+            }).replace('class="face"/>', `class="face"/>${this._liquidMarkup(v)}`)}</svg>
+            <div class="dial-center mini${isNum(v.soc) ? " liq" : ""}">${isNum(v.soc) ? this._liquidCenterHtml(v) : this._miniCenterHtml(plan, next)}</div>
           </div>
           <div class="vcard-side">
-            ${this._miniBatteryHtml(v)}
+            ${v.deadline && isNum(v.soc) ? this._readyHtml(v, plan, next) : this._miniBatteryHtml(v)}
             <dl class="mini-facts">
               ${plan ? `<div><dt>${this._t("energy")}</dt><dd>${this._kwh(next && this._steered(v) ? next.kwh : plan.energy)}</dd></div>` : ""}
               ${plan && !this._steered(v) && plan.savings > 0.005 ? `<div><dt>${this._t("savings")}</dt><dd class="good">${this._money(plan.savings)}</dd></div>` : ""}
@@ -8693,6 +8699,63 @@ class EvPlannerPanel extends HTMLElement {
     return `<div><dt>${this._t("card_last")}</dt><dd>${this._kwh(last.energy)}</dd></div>
       ${isNum(last.cost) ? `<div><dt>${this._t("card_paid")}</dt><dd>${this._money(last.cost)}</dd></div>` : ""}
       <div class="wide"><dd class="soft">${esc(when)}${isNum(last.start_soc) && isNum(last.end_soc) ? ` · ${this._pct(last.start_soc)} → ${this._pct(last.end_soc)}` : ""}</dd></div>`;
+  }
+
+  /* The battery in the clock (2.5.2b11): it fills the face from below as a liquid with a slow wave (livelier while it
+     charges), a pale layer up to the target, and a dashed line at the target. Still with reduced motion. */
+  _liquidMarkup(v) {
+    if (!isNum(v.soc)) return "";
+    const soc = clamp(Number(v.soc), 0, 100);
+    const target = clamp(isNum(v.target) ? Number(v.target) : soc, 0, 100);
+    const live = v.control === "charge";
+    const id = `liq-${String(v.id).replace(/[^a-z0-9_-]/gi, "")}`;
+    const color = this._carColor(Math.max(0, this._cars.indexOf(v)));
+    const f = (n) => n.toFixed(1);
+    const y = 316 - 2.32 * soc;
+    const ty = 316 - 2.32 * target;
+    const L = 170;
+    const A = live ? 20 : 15;
+    const wave = (top, amp, ph) => {
+      let d = `M${-L + ph} ${f(top)}`;
+      for (let x = -L + ph; x < 400 + L; x += L) d += ` q${L / 4} ${-amp} ${L / 2} 0 t${L / 2} 0`;
+      return d;
+    };
+    const body = (top, amp, ph) => `${wave(top, amp, ph)} V420 H${-L + ph} Z`;
+    const half = Math.sqrt(Math.max(0, 116 * 116 - (ty - 200) ** 2));
+    const goal = target > soc + 0.5;
+    return `<defs><clipPath id="${id}-c"><circle cx="200" cy="200" r="116"/></clipPath>
+      <linearGradient id="${id}-g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:${color};stop-opacity:.34"/><stop offset="1" style="stop-color:${color};stop-opacity:.2"/></linearGradient>
+      <linearGradient id="${id}-s" x1="0" y1="0" x2="1" y2="0"><stop offset="0" style="stop-color:#fff;stop-opacity:.7"/><stop offset="1" style="stop-color:#fff;stop-opacity:.15"/></linearGradient></defs>
+      <g class="liq${live ? " live" : ""}" clip-path="url(#${id}-c)">
+        ${goal ? `<rect x="80" y="${f(ty)}" width="240" height="${f(320 - ty)}" style="fill:${color}" opacity=".16"/>` : ""}
+        <g class="liq-back"><path d="${body(y - 5, A * 0.85, 60)}" style="fill:${color}" opacity=".2"/></g>
+        <g class="liq-front"><path d="${body(y, A, 0)}" fill="url(#${id}-g)"/><path d="${wave(y + 1.5, A, 0)}" fill="none" stroke="url(#${id}-s)" stroke-width="6" opacity=".9"/><path d="${wave(y, A, 0)}" fill="none" style="stroke:${color}" stroke-width="2.6" stroke-linecap="round"/></g>
+        ${goal ? `<line class="liq-goal" x1="${f(200 - half)}" x2="${f(200 + half)}" y1="${f(ty)}" y2="${f(ty)}"/>
+        <line class="liq-mark" x1="${f(200 - half - 2)}" x2="${f(200 - half + 16)}" y1="${f(ty)}" y2="${f(ty)}"/><line class="liq-mark" x1="${f(200 + half - 16)}" x2="${f(200 + half + 2)}" y1="${f(ty)}" y2="${f(ty)}"/>` : ""}
+      </g>`;
+  }
+
+  _liquidCenterHtml(v) {
+    const target = isNum(v.target) ? Number(v.target) : null;
+    return `<strong class="big">${Math.round(Number(v.soc))}<small>%</small></strong>${target !== null ? `<span class="goal">${esc(this._t("liq_goal", { pct: this._pct(target) }))}</span>` : ""}`;
+  }
+
+  /* Beside the clock: when the car is ready, what it gets, and the charge (the clock's centre has the battery). */
+  _readyHtml(v, plan, next) {
+    const soc = Number(v.soc);
+    const target = isNum(v.target) ? Number(v.target) : soc;
+    const gain = (Number(v.capacity) || 0) * Math.max(0, target - soc) / 100;
+    const charge = plan && next
+      ? this._t("liq_charges", { when: this._whenSpan(next), cost: this._money(next.cost ?? plan.cost) })
+      : plan
+        ? this._t("liq_charges", { when: `${this._time(plan.start || plan.segments[0].start)}–${this._time(plan.end || plan.segments.at(-1).end)}`, cost: this._money(plan.cost) })
+        : "";
+    return `<div class="rdy" style="--car:${this._carColor(Math.max(0, this._cars.indexOf(v)))}">
+      <span class="rdy-k">${esc(this._t("liq_ready"))}</span>
+      <strong class="rdy-t">${this._time(v.deadline)}</strong>
+      ${gain > 0.05 ? `<span class="rdy-pill"><i></i>+${this._kwh(gain)}</span>` : ""}
+      ${charge ? `<span class="rdy-plan${v.control === "charge" ? " good" : ""}">${esc(charge)}</span>` : ""}
+    </div>`;
   }
 
   _miniCenterHtml(plan, next = null) {
@@ -19419,6 +19482,30 @@ code { font-size: 13px; background: color-mix(in srgb, var(--evp-ink) 6%, transp
 .dial-center .big { font-size: clamp(26px, 6.2vw, 40px); font-weight: 650; letter-spacing: -.03em; font-variant-numeric: tabular-nums; line-height: 1.05; }
 .dial-center .big.muted { font-size: 18px; color: var(--evp-soft); }
 .dial-center .range { color: var(--evp-soft); font-variant-numeric: tabular-nums; font-size: 15px; }
+/* The battery in the clock (2.5.2b11). */
+.dial .liq-goal { stroke: var(--evp-ink); stroke-width: 2.5; stroke-dasharray: 7 7; opacity: .5; }
+.dial .liq-mark { stroke: var(--evp-ink); stroke-width: 4; stroke-linecap: round; opacity: .7; }
+.dial .liq-front, .dial .liq-back { will-change: transform; }
+@keyframes evp-wave { from { transform: translateX(0); } to { transform: translateX(-170px); } }
+@keyframes evp-wave-back { from { transform: translateX(-170px); } to { transform: translateX(0); } }
+@keyframes evp-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(5px); } }
+.dial .liq { animation: evp-bob 6s ease-in-out infinite; }
+.dial .liq .liq-front { animation: evp-wave 7s linear infinite; }
+.dial .liq .liq-back { animation: evp-wave-back 11s linear infinite; }
+.dial .liq.live .liq-front { animation-duration: 4.2s; }
+.dial .liq.live .liq-back { animation-duration: 6.5s; }
+@media (prefers-reduced-motion: reduce) { .dial .liq, .dial .liq .liq-front, .dial .liq .liq-back { animation: none; } }
+.dial-center.mini.liq { inset: 26%; gap: 2px; }
+.dial-center.liq .big { font-size: 27px; font-weight: 700; letter-spacing: -.035em; }
+.dial-center.liq .big small { font-size: .52em; font-weight: 600; letter-spacing: 0; margin-left: 1px; }
+.dial-center.liq .goal { font-size: 9.5px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--evp-soft); }
+.rdy { display: grid; gap: 2px; justify-items: start; min-width: 0; }
+.rdy-k { font-size: 11px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--evp-soft); }
+.rdy-t { font-size: 34px; font-weight: 700; letter-spacing: -.035em; line-height: 1.02; font-variant-numeric: tabular-nums; color: var(--evp-ink); }
+.rdy-pill { margin-top: 6px; display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px 4px 8px; border-radius: 999px; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; background: color-mix(in srgb, var(--evp-ink) 5%, transparent); border: 1px solid var(--evp-line); color: var(--evp-ink); }
+.rdy-pill i { width: 7px; height: 7px; border-radius: 50%; background: var(--car); box-shadow: 0 0 0 3px color-mix(in srgb, var(--car) 25%, transparent); }
+.rdy-plan { margin-top: 4px; font-size: 12.5px; color: var(--evp-soft); font-variant-numeric: tabular-nums; }
+.rdy-plan.good { color: var(--evp-good); font-weight: 600; }
 .dial-center .save { color: var(--evp-good); font-weight: 600; font-size: 14px; }
 .dial-center .tag { font-size: 12px; font-weight: 600; color: var(--evp-a); background: color-mix(in srgb, var(--evp-a) 14%, transparent); padding: 2px 8px; border-radius: 999px; }
 .dial-center.mini { inset: 24%; gap: 1px; }

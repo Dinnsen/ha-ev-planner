@@ -2,6 +2,12 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
+## [2.5.2b11] - 2026-12-06
+
+### Changed
+- **The battery in the clock** (Classic and Modern, the car cards and the large car card). The clock's face fills from below with the battery as a liquid with a slow wave, livelier while the car charges; a pale layer goes up to the target, with a dashed line and marks at the edge where the target is. The centre says the level and the target ("27 % · mål 90 %"). The wave stands still with reduced motion.
+- **Beside the clock: when it is ready.** "Klar kl. 07.00" large, what the car gets (+47,3 kWh) and the charge with its cost ("Lader 21–02 · 29,36 kr."), where the battery bar and the price were. Without a ready-by time the card is as before.
+
 ## [2.5.2b10] - 2026-12-06
 
 ### Fixed
