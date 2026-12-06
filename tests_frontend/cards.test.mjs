@@ -105,7 +105,8 @@ test("loading the cards does not fetch the panel; the first card on the page doe
       }
       return { size: card.getCardSize(), stub, refused, editor: customElements.get("ev-planner-car-card").getConfigElement().localName };
     }, state);
-    assert.deepEqual(made, { size: 3, stub: { vehicle: "renault_zoe" }, refused: "Choose a car (vehicle)", editor: "ev-planner-card-editor" });
+    // A card without its car is not refused: it asks for one, and the editor stays open (#50).
+    assert.deepEqual(made, { size: 3, stub: { vehicle: "renault_zoe" }, refused: "", editor: "ev-planner-card-editor" });
     assert.deepEqual(requests.filter((path) => path.includes("ev-planner-panel")), []);
 
     // On the page: now the panel's code comes, once, from the address the panel itself uses.
@@ -248,6 +249,39 @@ test("the whole planner as a card: its own tabs, and the address stays", async (
       return { card: panel.hasAttribute("card"), menu: panel.shadowRoot.querySelector("ha-menu-button") === null, tab: panel._tab, path: location.pathname };
     });
     assert.deepEqual(seen, { card: true, menu: true, tab: "guest", path: before });
+    // The tab bar and the quick button stay inside the card, also when the card is shorter than the screen (2.5.2b14).
+    const inside = await page.evaluate(async () => {
+      const card = document.querySelector("ev-planner-app-card");
+      card.style.cssText = "display:block;margin:40px 0;--evp-app-height:520px";
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      const box = card.shadowRoot.querySelector("ha-card").getBoundingClientRect();
+      const root = card.shadowRoot.querySelector("ev-planner-panel").shadowRoot;
+      return [".tabs", ".qfab"].map((s) => root.querySelector(s)).filter(Boolean).map((el) => {
+        const r = el.getBoundingClientRect();
+        return r.top >= box.top - 1 && r.bottom <= box.bottom + 1 && r.left >= box.left - 1 && r.right <= box.right + 1;
+      });
+    });
+    assert.ok(inside.length > 0 && inside.every(Boolean), `inside the card: ${inside}`);
+  });
+});
+
+test("a card just added, without its car or charger, asks for one instead of failing (#50)", async () => {
+  await withPage({ size: PHONE }, async ({ page, state }) => {
+    const said = await page.evaluate(async (s) => {
+      await window.harness.loadCards();
+      window.harness.makeHass(s);
+      const out = [];
+      for (const [tag, config] of [["ev-planner-car-large-card", {}], ["ev-planner-charger-card", {}], ["ev-planner-bubble-card", {}]]) {
+        const card = document.createElement(tag);
+        card.setConfig({ type: `custom:${tag}`, ...config });
+        card.hass = window.harness.hass;
+        document.body.appendChild(card);
+        out.push(card);
+      }
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      return out.map((card) => card.shadowRoot.querySelector(".evc-msg")?.textContent);
+    }, state);
+    assert.deepEqual(said, ["Choose a car in the card's settings.", "Choose a charger in the card's settings.", "Choose a car, a charger or the guest in the card's settings."]);
   });
 });
 

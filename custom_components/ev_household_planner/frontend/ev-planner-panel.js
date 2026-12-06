@@ -684,6 +684,10 @@ const TEXT = {
     bubble_stop: "Stop",
     card_missing: "EV Planner er ikke sat op.",
     card_unknown: "Findes ikke længere i EV Planner: {id}",
+    card_pick_car: "Vælg en bil i kortets indstillinger.",
+    card_pick_charger: "Vælg en lader i kortets indstillinger.",
+    card_pick_show: "Vælg en bil, en lader eller gæsten i kortets indstillinger.",
+    card_failed: "Kortet kunne ikke tegnes. Åbn EV Planner, eller prøv igen om lidt.",
     ed_vehicle: "Bil",
     ed_charger: "Lader",
     ed_tap: "Tryk på kortet",
@@ -1839,6 +1843,10 @@ const TEXT = {
     bubble_stop: "Stop",
     card_missing: "EV Planner is not set up.",
     card_unknown: "No longer in EV Planner: {id}",
+    card_pick_car: "Choose a car in the card's settings.",
+    card_pick_charger: "Choose a charger in the card's settings.",
+    card_pick_show: "Choose a car, a charger or the guest in the card's settings.",
+    card_failed: "The card could not be drawn. Open EV Planner, or try again in a moment.",
     ed_vehicle: "Car",
     ed_charger: "Charger",
     ed_tap: "Tapping the card",
@@ -7308,7 +7316,9 @@ class EvPlannerPanel extends HTMLElement {
     // Assistant its own sidebar is there; the rail sits beside it, not under it.
     this._onPlace ||= () => {
       const box = this.getBoundingClientRect();
-      const left = `${Math.max(0, Math.round(box.left))}px`, top = `${Math.max(0, Math.round(box.top))}px`;
+      // In the whole-planner card the card is where the fixed parts are placed from: it begins at 0 (2.5.2b14).
+      const inCard = this.hasAttribute("app");
+      const left = `${inCard ? 0 : Math.max(0, Math.round(box.left))}px`, top = `${inCard ? 0 : Math.max(0, Math.round(box.top))}px`;
       if (this.style.getPropertyValue("--evp-left") !== left) this.style.setProperty("--evp-left", left);
       if (this.style.getPropertyValue("--evp-top") !== top) this.style.setProperty("--evp-top", top);
     };

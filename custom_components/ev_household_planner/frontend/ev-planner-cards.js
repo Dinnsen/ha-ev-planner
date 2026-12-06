@@ -399,7 +399,12 @@ class EvPlannerCard extends HTMLElement {
     else if (!this._state) html = `<div class="evc-loading" aria-busy="true"></div>`;
     else {
       this._r._state = this._state;
-      html = this._content();
+      try {
+        html = this._content();
+      } catch (err) {
+        console.warn("EV Planner card", err);
+        html = `<p class="evc-msg">${esc(this._t("card_failed"))}</p>`;
+      }
     }
     if (html === this._html) return;
     this._html = html;
@@ -409,7 +414,9 @@ class EvPlannerCard extends HTMLElement {
   }
 
   _missing(id) {
-    return `<p class="evc-msg">${esc(this._t("card_unknown", { id: id || "–" }))}</p>`;
+    // Not chosen yet (a card just added, #50): what to choose; chosen but gone: which one.
+    if (!id) return `<p class="evc-msg">${esc(this._t(`card_pick_${this._pick || "car"}`))}</p>`;
+    return `<p class="evc-msg">${esc(this._t("card_unknown", { id }))}</p>`;
   }
 
 // The climate card's temperature: a finger (or the mouse) across the number, a step at a time; the wheel too.
@@ -633,7 +640,8 @@ class HouseholdCard extends EvPlannerCard {
 /* One car, small: battery, target, start, cost and savings. */
 class CarCard extends EvPlannerCard {
   setConfig(config) {
-    if (!config?.vehicle) throw new Error("Choose a car (vehicle)");
+    // Without a car the card asks for one, and the editor stays open (#50): no refusal.
+    this._pick = "car";
     super.setConfig(config);
   }
 
@@ -668,7 +676,8 @@ class CarCard extends EvPlannerCard {
 
   static async getStubConfig(hass) {
     const state = await EvPlannerCard._firstState(hass);
-    return { vehicle: state?.vehicles?.[0]?.id || "" };
+    const id = state?.vehicles?.[0]?.id;
+    return id ? { vehicle: id } : {};
   }
 
   getCardSize() {
@@ -763,7 +772,7 @@ class GuestCard extends EvPlannerCard {
 /* One charger: who charges, and who is next. */
 class ChargerCard extends EvPlannerCard {
   setConfig(config) {
-    if (!config?.charger) throw new Error("Choose a charger");
+    this._pick = "charger";
     super.setConfig(config);
   }
 
@@ -790,7 +799,8 @@ class ChargerCard extends EvPlannerCard {
 
   static async getStubConfig(hass) {
     const state = await EvPlannerCard._firstState(hass);
-    return { charger: state?.chargers?.[0]?.id || "" };
+    const id = state?.chargers?.[0]?.id;
+    return id ? { charger: id } : {};
   }
 
   getCardSize() {
@@ -806,7 +816,7 @@ class ChargerCard extends EvPlannerCard {
    Bubble slider, and it takes its colours from the same --bubble-* variables. */
 class BubbleCard extends EvPlannerCard {
   setConfig(config) {
-    if (!config?.vehicle && !config?.charger && !config?.guest) throw new Error("Choose a car (vehicle), a charger or the guest (guest: true)");
+    this._pick = "show";
     super.setConfig(config);
   }
 
@@ -814,6 +824,7 @@ class BubbleCard extends EvPlannerCard {
     const cfg = this._config;
     if (cfg.vehicle) return this._car();
     if (cfg.charger) return this._chargerBubble();
+    if (!cfg.guest) return `<div class="bub">${this._missing(null)}</div>`;
     return this._guestBubble();
   }
 
@@ -1032,7 +1043,8 @@ const svgId = (value) => String(value).replace(/[^A-Za-z0-9_-]/g, "_");
 /* What a climate card shows of the car: drawn once, then only what changed, so the air keeps moving. */
 class ClimateBase extends EvPlannerCard {
   setConfig(config) {
-    if (!config?.vehicle) throw new Error("Choose a car (vehicle)");
+    // Without a car the card asks for one, and the editor stays open (#50): no refusal.
+    this._pick = "car";
     super.setConfig(config);
   }
 
@@ -1171,7 +1183,8 @@ class ClimateTileCard extends ClimateBase {
 /* The climate as a Bubble Card button: the fill shows how far it has come towards the temperature. */
 class ClimateBubbleCard extends EvPlannerCard {
   setConfig(config) {
-    if (!config?.vehicle) throw new Error("Choose a car (vehicle)");
+    // Without a car the card asks for one, and the editor stays open (#50): no refusal.
+    this._pick = "car";
     super.setConfig(config);
   }
 
@@ -1217,7 +1230,8 @@ class ClimateBubbleCard extends EvPlannerCard {
 /* What EV Planner has learned about a car: as on the car's history page. */
 class LearningCard extends EvPlannerCard {
   setConfig(config) {
-    if (!config?.vehicle) throw new Error("Choose a car (vehicle)");
+    // Without a car the card asks for one, and the editor stays open (#50): no refusal.
+    this._pick = "car";
     super.setConfig(config);
   }
 
@@ -1231,7 +1245,8 @@ class LearningCard extends EvPlannerCard {
 
   static async getStubConfig(hass) {
     const state = await EvPlannerCard._firstState(hass);
-    return { vehicle: state?.vehicles?.[0]?.id || "" };
+    const id = state?.vehicles?.[0]?.id;
+    return id ? { vehicle: id } : {};
   }
 
   getCardSize() {
@@ -1337,7 +1352,8 @@ class AppCard extends HTMLElement {
     if (!this.shadowRoot) {
       this.attachShadow({ mode: "open" }).innerHTML = `<style>
         :host { display: block; }
-        ha-card { height: var(--evp-app-height, calc(100dvh - var(--header-height, 56px) - 16px)); overflow: hidden; }
+        /* The card holds what the panel fixes to the screen (the tab bar, the quick button, sheets): they stay in it. */
+        ha-card { position: relative; height: var(--evp-app-height, calc(100dvh - var(--header-height, 56px) - 16px)); overflow: hidden; transform: translateZ(0); }
         ev-planner-panel { display: block; height: 100%; }
       </style><ha-card></ha-card>`;
     }
@@ -1346,6 +1362,7 @@ class AppCard extends HTMLElement {
       if (this._panel) return;
       const panel = document.createElement("ev-planner-panel");
       panel.setAttribute("card", "");
+      panel.setAttribute("app", "");
       panel.panel = { config: {} };
       panel.narrow = this.clientWidth < 870;
       // A route without a prefix: the panel's pages change inside the card, the address stays.
@@ -1455,7 +1472,8 @@ class CarNextCard extends PartCard {
   static PART = "car";
 
   setConfig(config) {
-    if (!config?.vehicle) throw new Error("Choose a car (vehicle)");
+    // Without a car the card asks for one, and the editor stays open (#50): no refusal.
+    this._pick = "car";
     super.setConfig(config);
   }
 
@@ -1465,7 +1483,8 @@ class CarNextCard extends PartCard {
 
   static async getStubConfig(hass) {
     const state = await EvPlannerCard._firstState(hass);
-    return { vehicle: state?.vehicles?.[0]?.id || "" };
+    const id = state?.vehicles?.[0]?.id;
+    return id ? { vehicle: id } : {};
   }
 
   getCardSize() {
@@ -1665,14 +1684,21 @@ class EvPlannerCardEditor extends HTMLElement {
 
   set hass(hass) {
     this._hass = hass;
-    if (!this._state && !this._loading) {
-      this._loading = true;
-      EvPlannerCard._firstState(hass).then((state) => {
-        this._state = state;
-        this._render();
-      });
-    }
+    this._ask();
     this._render();
+  }
+
+  /* EV Planner's cars and chargers for the lists; asked again a little later when they did not come (#50). */
+  _ask() {
+    if (this._state || this._loading || !this._hass) return;
+    this._loading = true;
+    EvPlannerCard._firstState(this._hass).then((state) => {
+      this._loading = false;
+      this._state = state;
+      this._tries = (this._tries || 0) + 1;
+      if (!state && this._tries < 6) setTimeout(() => this._ask(), 2000 * this._tries);
+      this._render();
+    });
   }
 
   get _kind() {
@@ -1742,9 +1768,12 @@ class EvPlannerCardEditor extends HTMLElement {
 
   _render() {
     if (!this._hass || !this._config) return;
-    if (!TEXT) {
-      // The labels are the panel's texts.
-      loadPanel().then(() => this._render(), () => {});
+    if (!TEXT && !this._noText) {
+      // The labels are the panel's texts; without them the form comes all the same, with the fields' names.
+      loadPanel().then(() => this._render(), () => {
+        this._noText = true;
+        this._render();
+      });
       return;
     }
     if (!this._form) {
@@ -1775,7 +1804,7 @@ class EvPlannerCardEditor extends HTMLElement {
     const c = this._config;
     const show = c.vehicle ? `vehicle:${c.vehicle}` : c.charger ? `charger:${c.charger}` : c.guest ? "guest" : undefined;
     this._form.data = { tap_action: "popup", show_cars: true, show_guest: true, show_chargers: true, ...c, ...(this._kind === "bubble" ? { show } : {}) };
-    this._form.computeLabel = (item) => text(labels[item.name] || item.name);
+    this._form.computeLabel = (item) => (TEXT ? text(labels[item.name] || item.name) : item.name);
   }
 }
 
