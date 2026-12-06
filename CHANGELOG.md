@@ -2,6 +2,12 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
+## [2.5.2b5] - 2026-12-06
+
+### Fixed
+- **The dashboard cards did not tell the week plan.** The car, Bubble, household and charger cards read only the car's own plan. A car out of the plug with a charge in the week plan just said "Not plugged in", and a plan with two charges a day apart was told from its first start to its last end ("22:00–02:00" over two days). They now tell the next charge as the panel does (rule 5): the week plan's while it steers, one charge at a time with its own cost, and for a car out of the plug its next charge too ("Thu 01–03"). The large car card's dial, energy and savings follow it; savings are only shown for the car's own plan.
+- **Bubble cards were orange** where Bubble Card sets no colour (Home Assistant's accent colour). They now take EV Planner's own colour; a colour set in Bubble Card still wins.
+
 ## [2.5.2b4] - 2026-12-06
 
 ### Added

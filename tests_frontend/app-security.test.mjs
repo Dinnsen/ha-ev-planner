@@ -169,7 +169,8 @@ test("a sign-in here works as before: tokens kept for this address, and the pane
     assert.deepEqual(evil, []);
     assert.equal(JSON.parse(await stored(page)).hassUrl, HA);
     assert.equal(own.length, 1);
-    assert.equal(await page.evaluate(() => Boolean(document.querySelector("ev-planner-panel"))), true);
+    // The panel element is made a moment after the module has run (the release's run once looked too soon).
+    await page.waitForFunction(() => Boolean(document.querySelector("ev-planner-panel")), null, { timeout: 10000 });
   } finally {
     await context.close();
   }

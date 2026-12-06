@@ -291,3 +291,65 @@ test("the place card's labels stay put when Home Assistant sends an update (they
     assert.equal(same.kept, true);
   });
 });
+
+test("while the week plan steers, the cards tell its next charge as the panel does: one charge at a time, also for a car out of the plug", async () => {
+  await withPage({ lang: "en" }, async ({ page, state }) => {
+    state.settings = { ...state.settings, insight: true, insight_use: true };
+    const tesla = state.vehicles.find((v) => v.id === "tesla_model_y");
+    const zoe = state.vehicles.find((v) => v.id === "renault_zoe");
+    // The Tesla waits for its night, laid out with Thursday's charge in the same plan (2.5.2b2: two charges a day
+    // apart). Before, the cards said "22:00–02:00" from its first start to its last end.
+    tesla.status = "planned";
+    tesla.control = "pause";
+    tesla.plan = {
+      ...tesla.plan,
+      segments: [
+        { start: "2026-11-10T22:00:00+01:00", end: "2026-11-10T22:30:00+01:00" },
+        { start: "2026-11-11T01:00:00+01:00", end: "2026-11-11T04:00:00+01:00" },
+        { start: "2026-11-12T23:00:00+01:00", end: "2026-11-13T02:00:00+01:00" },
+      ],
+      start: "2026-11-10T22:00:00+01:00",
+      end: "2026-11-13T02:00:00+01:00",
+    };
+    zoe.plan = null;
+    state.week = {
+      cars: {
+        tesla_model_y: {
+          steer: true,
+          charges: [
+            { start: "2026-11-10T22:00:00+01:00", end: "2026-11-10T22:30:00+01:00", kwh: 5, cost: 6, level: 35, run: 1 },
+            { start: "2026-11-11T01:00:00+01:00", end: "2026-11-11T04:00:00+01:00", kwh: 30, cost: 30, level: 90, run: 1 },
+            { start: "2026-11-12T23:00:00+01:00", end: "2026-11-13T02:00:00+01:00", kwh: 20, cost: 22, level: 80, run: 2 },
+          ],
+        },
+        renault_zoe: { steer: true, charges: [{ start: "2026-11-12T01:00:00+01:00", end: "2026-11-12T03:00:00+01:00", kwh: 12, cost: 11, level: 80, run: 3 }] },
+      },
+    };
+    const configs = [
+      ["ev-planner-car-card", { vehicle: "tesla_model_y" }],
+      ["ev-planner-car-card", { vehicle: "renault_zoe" }],
+      ["ev-planner-bubble-card", { vehicle: "tesla_model_y" }],
+      ["ev-planner-bubble-card", { vehicle: "renault_zoe" }],
+      ["ev-planner-household-card", {}],
+      ["ev-planner-charger-card", { charger: "garage" }],
+      ["ev-planner-car-large-card", { vehicle: "tesla_model_y" }],
+    ];
+    await page.evaluate(mountAll, [state, configs, "en"]);
+    const texts = await page.evaluate(() => [...document.querySelectorAll("[class], ev-planner-car-card, ev-planner-bubble-card, ev-planner-household-card, ev-planner-charger-card, ev-planner-car-large-card")]
+      .filter((el) => el.shadowRoot && el.localName.startsWith("ev-planner-"))
+      .map((el) => el.shadowRoot.textContent.replace(/\s+/g, " ").trim()));
+    const [car, zoeCard, bubble, zoeBubble, household, charger, large] = texts;
+    // The Tesla's night as one charge, its own cost; not to Thursday.
+    assert.match(car, /22–04/);
+    assert.match(car, /36,00|36\.00/);
+    assert.doesNotMatch(car, /02:00|02\.00/);
+    assert.match(large, /22–04/);
+    assert.match(bubble, /starts 22[:.]00/);
+    // The Zoe out of the plug: its charge on Thursday night, and that it is not plugged in.
+    assert.match(zoeCard, /Thu 01–03/);
+    assert.match(zoeBubble, /Thu 01–03/);
+    assert.match(zoeBubble, /plugged/i);
+    assert.match(household, /22[:.]00/);
+    assert.match(charger, /Tesla Model Y at 22[:.]00/);
+  });
+});

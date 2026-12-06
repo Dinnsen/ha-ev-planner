@@ -8549,8 +8549,18 @@ class EvPlannerPanel extends HTMLElement {
     return `${same ? "" : `${day} `}${hh(a, c.start)}–${hh(b, c.end)}`;
   }
 
+  // A charge's start as it is said: "22.00", or "tor 01.00" on another day (the cards; 2.5.2b5).
+  _startSpan(iso) {
+    const a = ZD(iso), now = ZD(znow());
+    const same = a.toDateString() === now.toDateString() || (a - now < 12 * 3600e3 && a.getHours() < 7);
+    const day = new Intl.DateTimeFormat(this._locale, { weekday: "short" }).format(a).replace(".", "");
+    return `${same ? "" : `${day} `}${this._time(iso)}`;
+  }
+
   _carCardHtml(v) {
     const plan = this._livePlan(v);
+    // The next charge as everywhere else: the week plan's when it steers, one charge at a time (rule 5; 2.5.2b5).
+    const next = this._nextCharge(v);
     const settings = v.settings || {};
     const tone = this._statusTone(v);
     return `<article class="vcard tone-${tone}" data-id="${esc(v.id)}">
@@ -8569,13 +8579,13 @@ class EvPlannerPanel extends HTMLElement {
               mini: true,
               intro: this._intro(`mini:${v.id}`),
             })}</svg>
-            <div class="dial-center mini">${this._miniCenterHtml(plan)}</div>
+            <div class="dial-center mini">${this._miniCenterHtml(plan, next)}</div>
           </div>
           <div class="vcard-side">
             ${this._miniBatteryHtml(v)}
             <dl class="mini-facts">
-              ${plan ? `<div><dt>${this._t("energy")}</dt><dd>${this._kwh(plan.energy)}</dd></div>` : ""}
-              ${plan && plan.savings > 0.005 ? `<div><dt>${this._t("savings")}</dt><dd class="good">${this._money(plan.savings)}</dd></div>` : ""}
+              ${plan ? `<div><dt>${this._t("energy")}</dt><dd>${this._kwh(next && this._steered(v) ? next.kwh : plan.energy)}</dd></div>` : ""}
+              ${plan && !this._steered(v) && plan.savings > 0.005 ? `<div><dt>${this._t("savings")}</dt><dd class="good">${this._money(plan.savings)}</dd></div>` : ""}
               ${!plan && this._weekCharges(v).length ? `<div class="wide"><dt>${this._t("next_charge")}</dt><dd>${esc(this._t("next_charge_text", { when: this._whenSpan(this._weekRuns(v)[0]), kwh: this._kwh(this._weekRuns(v)[0].kwh) }))}</dd></div>` : ""}
               ${!plan && !this._weekCharges(v).length && v.plan_error && TEXT.en[`vstatus_${v.plan_error}`] ? `<div class="wide"><dd class="soft">${esc(this._t(`vstatus_${v.plan_error}`))}</dd></div>` : ""}
               ${this._cardLastHtml(v, plan)}
@@ -8598,7 +8608,11 @@ class EvPlannerPanel extends HTMLElement {
       <div class="wide"><dd class="soft">${esc(when)}${isNum(last.start_soc) && isNum(last.end_soc) ? ` · ${this._pct(last.start_soc)} → ${this._pct(last.end_soc)}` : ""}</dd></div>`;
   }
 
-  _miniCenterHtml(plan) {
+  _miniCenterHtml(plan, next = null) {
+    if (plan && next) {
+      return `<strong class="big">${this._money(next.cost ?? plan.cost)}</strong>
+        <span class="range">${esc(this._whenSpan(next))}</span>`;
+    }
     if (plan) {
       return `<strong class="big">${this._money(plan.cost)}</strong>
         <span class="range">${this._time(plan.start || plan.segments[0].start)}–${this._time(plan.end || plan.segments.at(-1).end)}</span>`;
@@ -8956,9 +8970,10 @@ class EvPlannerPanel extends HTMLElement {
   _chargerNext(c) {
     const now = znow();
     // The week plan's next charge of each car that charges here, else the car's own plan.
+    // Each car's next charge as it is said everywhere (rule 5; 2.5.2b5).
     const plans = this._cars
-      .filter((v) => v.charger?.id === c.id && (this._livePlan(v) || this._weekCharges(v).length))
-      .map((v) => ({ name: v.name, start: this._livePlan(v) ? v.plan.segments.find((seg) => ZD(seg.end).getTime() > now)?.start : this._weekCharges(v)[0]?.start }))
+      .filter((v) => v.charger?.id === c.id)
+      .map((v) => ({ name: v.name, start: (this._nextCharge(v) || (this._weekCharges(v)[0] ?? null))?.start }))
       .filter((item) => item.start);
     const g = this._guest;
     if (g && g.charger?.id === c.id && hasSegments(g.plan) && g.status === "planned") {

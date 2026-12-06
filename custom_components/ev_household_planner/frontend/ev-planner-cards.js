@@ -566,11 +566,12 @@ class HouseholdCard extends EvPlannerCard {
     const here = (item) => !cfg.place || (item.site ?? "home") === cfg.place;
     if (cfg.show_cars !== false) {
       for (const v of s.vehicles.filter(here)) {
-        const plan = hasSegments(v.plan) ? v.plan : null;
+        // The next charge as the panel says it: the week plan's when it steers (rule 5; 2.5.2b5).
+        const next = v.mode === "off" ? null : r._nextCharge(v);
         let sub = r._statusText(v);
         if (v.home === false) sub = r._t("away");
         else if (v.control === "charge") sub = r._t("vstatus_charging");
-        else if (plan && v.status === "planned") sub = r._time(plan.segments.find((seg) => new Date(seg.end) > Date.now())?.start || plan.segments[0].start);
+        else if (next && v.connected !== false) sub = r._startSpan(next.start);
         const pct = isNum(v.soc) ? r._pct(v.soc) : "";
         chips.push(`<button class="evh-chip tone-${r._statusTone(v)} ${v.control === "charge" ? "charging" : ""}" data-view="car/${esc(v.id)}" data-title="${esc(v.name)}" data-f="h-${esc(v.id)}" aria-label="${esc(`${v.name}: ${pct}, ${sub}`)}">
           <span class="evh-ring">${ringSvg(v.soc, socColor(v.soc))}${v.image ? `<img src="${esc(v.image)}" alt="" loading="lazy">${pct ? `<em class="evh-pct">${pct}</em>` : ""}` : `<i>${pct}</i>`}</span>
@@ -621,12 +622,14 @@ class CarCard extends EvPlannerCard {
     const name = this._config.name || v.name;
     const plan = hasSegments(v.plan) ? v.plan : null;
     const tone = r._statusTone(v);
+    // The next charge as the panel says it: the week plan's when it steers, one charge at a time, also for a car
+    // out of the plug (rule 5; 2.5.2b5). Before, only the car's own plan, from its first start to its last end.
+    const next = v.mode === "off" ? null : r._nextCharge(v);
     let line = "";
-    if (plan) {
-      const range = `${r._time(plan.start || plan.segments[0].start)}–${r._time(plan.end || plan.segments.at(-1).end)}`;
-      const per = Number(plan.energy) > 0.05 ? ` · ${r._money(plan.cost / plan.energy)}/kWh` : "";
-      line = `<div class="evc-row"><span>${esc(range)}</span><b>${r._money(plan.cost)}<small class="soft">${esc(per)}</small></b></div>
-        ${plan.savings > 0.005 ? `<div class="evc-row"><span class="soft">${esc(r._t("savings"))}</span><b class="good">${r._money(plan.savings)}</b></div>` : ""}`;
+    if (next) {
+      const per = Number(next.kwh) > 0.05 && isNum(next.cost) ? ` · ${r._money(next.cost / next.kwh)}/kWh` : "";
+      line = `<div class="evc-row"><span>${esc(r._whenSpan(next))}</span><b>${isNum(next.cost) ? r._money(next.cost) : ""}<small class="soft">${esc(per)}</small></b></div>
+        ${plan && !r._steered(v) && plan.savings > 0.005 ? `<div class="evc-row"><span class="soft">${esc(r._t("savings"))}</span><b class="good">${r._money(plan.savings)}</b></div>` : ""}`;
     } else if (v.plan_error) line = `<div class="evc-row"><span class="soft">${esc(r._t(`vstatus_${v.plan_error}`))}</span></div>`;
     return `<button class="evc" data-view="car/${esc(v.id)}" data-title="${esc(name)}" data-f="card" aria-label="${esc(r._t("open_car", { name }))}">
       <span class="evc-head">
@@ -810,23 +813,24 @@ class BubbleCard extends EvPlannerCard {
     const v = r._car(this._config.vehicle);
     if (!v) return `<div class="bub">${this._missing(this._config.vehicle)}</div>`;
     const name = this._config.name || v.name;
-    const plan = hasSegments(v.plan) ? v.plan : null;
     const charging = v.control === "charge";
+    // The next charge as the panel says it: the week plan's when it steers (rule 5; 2.5.2b5).
+    const next = v.mode === "off" ? null : r._nextCharge(v);
+    const plan = next;
     const soc = isNum(v.soc) ? Number(v.soc) : null;
     const target = isNum(v.target) ? Number(v.target) : null;
     const parts = [];
     if (soc !== null) parts.push(`${r._pct(soc)}${target !== null ? ` → ${r._pct(target)}` : ""}`);
     if (v.home === false) parts.push(r._t("away"));
-    else if (charging && plan) parts.push(r._t("bubble_until", { time: r._time(plan.end || plan.segments.at(-1).end) }));
+    else if (charging && next) parts.push(r._t("bubble_until", { time: r._startSpan(next.end) }));
     else if (charging) parts.push(r._t("vstatus_charging"));
-    else if (plan && v.status === "planned") {
-      const start = plan.segments.find((seg) => new Date(seg.end) > Date.now())?.start || plan.segments[0].start;
-      parts.push(r._t("bubble_starts", { time: r._time(start) }));
-    } else parts.push(r._statusText(v));
+    else if (next && v.connected === false) parts.push(r._statusText(v), r._whenSpan(next));
+    else if (next) parts.push(r._t("bubble_starts", { time: r._startSpan(next.start) }));
+    else parts.push(r._statusText(v));
     const mode = v.mode || "smart";
     const climateOn = v.climate?.on === true;
     const subs = [
-      plan ? `<span class="bub-sub info">${r._money(plan.cost)}</span>` : "",
+      plan && isNum(plan.cost) ? `<span class="bub-sub info">${r._money(plan.cost)}</span>` : "",
       this._config.climate && v.climate
         ? `<button class="bub-sub ${climateOn ? "on" : ""}" data-act="clim-power" data-id="${esc(v.id)}" data-f="climate" aria-pressed="${climateOn}" aria-label="${esc(r._t("climate_label"))}">${ICONS.climate}</button>`
         : "",
@@ -1797,7 +1801,7 @@ ha-card > .vcard { border: 0; border-radius: 0; background: none; box-shadow: no
 :host(ev-planner-bubble-card) ha-card, :host(ev-planner-climate-bubble-card) ha-card { background: none; border: 0; box-shadow: none; border-radius: 0; overflow: visible; }
 .bub {
   --bub-radius: var(--bubble-button-border-radius, var(--bubble-border-radius, calc(var(--row-height, 56px) / 2)));
-  --bub-accent: var(--bubble-button-accent-color, var(--bubble-accent-color, var(--bubble-default-color, var(--accent-color, var(--primary-color)))));
+  --bub-accent: var(--bubble-button-accent-color, var(--bubble-accent-color, var(--bubble-default-color, color-mix(in srgb, var(--evp-a, var(--primary-color)) 55%, transparent))));
   --bub-sub-bg: var(--bubble-sub-button-background-color, var(--bubble-icon-background-color, var(--bubble-secondary-background-color, var(--card-background-color, var(--ha-card-background)))));
   position: relative; display: flex; align-items: center; height: 50px; width: 100%; box-sizing: border-box; overflow: hidden; overflow: clip;
   border-radius: var(--bub-radius);
