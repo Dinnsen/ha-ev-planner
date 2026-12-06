@@ -762,7 +762,7 @@ const WHEEL_CSS = `
   :host { display: block; position: relative; color: var(--x-ink, #f1f3ff); font-family: var(--x-text, Inter, system-ui, sans-serif); }
   canvas { display: block; width: 100%; touch-action: pan-y; cursor: grab; border-radius: 22px; -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 12%, #000 88%, transparent 100%); mask-image: linear-gradient(180deg, transparent 0, #000 12%, #000 88%, transparent 100%); }
   /* Out to the card's edges (2.5.0b59: it was a card in the card): the panel says how far. */
-  :host([bleed]) canvas { width: calc(100% + 2 * var(--wheel-bleed, 0px)); margin: calc(-1 * var(--wheel-top, 0px)) calc(-1 * var(--wheel-bleed, 0px)) 4px; border-radius: var(--wheel-radius, 22px) var(--wheel-radius, 22px) 0 0; -webkit-mask-image: linear-gradient(180deg, #000 0, #000 80%, transparent 100%); mask-image: linear-gradient(180deg, #000 0, #000 80%, transparent 100%); }
+  :host([bleed]) canvas { width: calc(100% + 2 * var(--wheel-bleed, 0px)); margin: calc(-1 * var(--wheel-top, 0px)) calc(-1 * var(--wheel-bleed, 0px)) 4px; border-radius: var(--wheel-radius, 22px) var(--wheel-radius, 22px) 0 0; -webkit-mask-image: linear-gradient(180deg, #000 0, #000 93%, transparent 100%); mask-image: linear-gradient(180deg, #000 0, #000 93%, transparent 100%); }
   .scrub { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 10px; margin: 4px 2px 6px; }
   .scrub label { font: 600 10.5px/1 var(--x-mono, ui-monospace, monospace); letter-spacing: .1em; text-transform: uppercase; color: var(--x-soft, #9ba2c6); }
   .scrub input { width: 100%; accent-color: var(--x-acc, #ffb547); }
@@ -821,6 +821,25 @@ const WHEEL_CSS = `
   .tag b sup { font-size: 14px; vertical-align: 11px; margin-left: 2px; letter-spacing: 0; }
   /* Two lines when it needs them (2.5.0b79: "charges tomorrow 03–05" was cut to "03–…"). */
   .tag span { font: 600 12px/1.3 var(--x-text, Inter, system-ui, sans-serif); color: rgba(255,255,255,.9); max-width: calc(100% + 16px); padding: 4px 8px; margin: -4px -8px; overflow: hidden; white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
+  .tag .wg-row { display: flex; align-items: center; gap: 9px; margin-top: 3px; }
+  .tag.r .wg-row { flex-direction: row-reverse; }
+  .wg { width: 46px; height: 46px; flex: none; overflow: visible; filter: drop-shadow(0 2px 6px rgba(4,8,23,.6)); }
+  .wg .trk { fill: none; stroke: rgba(255,255,255,.16); stroke-width: 4.5; }
+  .wg .now { fill: none; stroke: var(--c); stroke-width: 4.5; stroke-linecap: round; filter: drop-shadow(0 0 3px var(--c)); }
+  .wg .plan { fill: none; stroke: var(--c); stroke-width: 4.5; opacity: .3; }
+  .wg .goal { stroke: #fff; stroke-width: 2.2; stroke-linecap: round; }
+  .wg .cup { fill: rgba(4,8,23,.72); }
+  .wg .ghost { fill: var(--c); opacity: .22; }
+  .wg .tline { stroke: #fff; stroke-width: .9; stroke-dasharray: 2 2; opacity: .65; }
+  .wg .wb path { fill: var(--c); opacity: .25; }
+  .wg .wf path { fill: var(--c); opacity: .55; }
+  .wg .wf path.ws { fill: none; stroke: var(--c); stroke-width: 1.2; opacity: 1; }
+  .wg .bolt { fill: #fff; }
+  @keyframes wg-a { from { transform: translateX(0); } to { transform: translateX(-20px); } }
+  @keyframes wg-b { from { transform: translateX(-20px); } to { transform: translateX(0); } }
+  .wg .wf { animation: wg-a 6s linear infinite; } .wg .wb { animation: wg-b 9s linear infinite; }
+  .wg.live .wf { animation-duration: 3.4s; } .wg.live .wb { animation-duration: 5s; }
+  @media (prefers-reduced-motion: reduce) { .wg .wf, .wg .wb { animation: none; } }
   .tag.out b, .tag.out span { opacity: .62; }
   .tag:focus-visible { outline: 2px solid var(--x-acc, #ffb547); outline-offset: 4px; border-radius: 8px; }
   :host([mode="cars"]) .pills { display: none; }
@@ -1117,7 +1136,7 @@ class EvPlannerWheel extends HTMLElement {
     // The disc is held to the canvas' width and height, so it stays whole between the words (2.5.0b64: Husets hjul
     // was cut at its sides).
     const s = Math.min(w * (house ? .42 : .43), h * (house ? .44 : .5)) / (1.2247 * RAD) * st.cam.z;
-    const ox = w / 2 - (st.cam.x - st.cam.y) * C30 * s, oy = h * (house ? .56 : .6) - (st.cam.x + st.cam.y) * .5 * s;
+    const ox = w / 2 - (st.cam.x - st.cam.y) * C30 * s, oy = h * (house ? .56 : .7) - (st.cam.x + st.cam.y) * .5 * s;
     const W = World(ctx, ox, oy, s, light), P = W.P;
     const SIDE = .42 * sc, TOP = house ? 0 : .42;
     this._proj = { ox, oy, s, TOP };
@@ -1317,6 +1336,30 @@ class EvPlannerWheel extends HTMLElement {
       ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(a[0], b[1] - 12); ctx.lineTo(b[0], b[1] - 7); ctx.stroke(); ctx.restore();
     });
   }
+  /* The car's battery as a small ring by its number (2.5.2b12): filled to the level, the plan's part pale, a mark at
+     the target; inside the level as a liquid with a slow wave and a pale layer up to the target. */
+  _gauge(c, V, level) {
+    const P = c.pts || [];
+    const to = clamp(P.length ? Math.max(level, P[P.length - 1][1]) : level, level, 100);
+    const target = Number.isFinite(c.target) ? clamp(c.target, 0, 100) : null;
+    const live = this._charging(c, V);
+    const f = (n) => n.toFixed(2);
+    const R = 20, ring = 2 * Math.PI * R, cr = 15, cy = 23;
+    const lvl = cy + cr - 2 * cr * (level / 100), L = 20, A = live ? 1.8 : 1.2;
+    const wv = (top, amp, ph) => { let d = `M${-L + ph} ${f(top)}`; for (let x = -L + ph; x < 46 + L; x += L) d += ` q${L / 4} ${-amp} ${L / 2} 0 t${L / 2} 0`; return d; };
+    const id = `wg-${String(c.id).replace(/[^a-z0-9_-]/gi, "")}`;
+    const goal = target !== null ? (target / 100) * 2 * Math.PI - Math.PI / 2 : null;
+    const ty = target !== null ? cy + cr - 2 * cr * (target / 100) : null;
+    return `<svg class="wg${live ? " live" : ""}" viewBox="0 0 46 46" aria-hidden="true"><defs><clipPath id="${id}"><circle cx="23" cy="23" r="${cr}"/></clipPath></defs>
+      <circle class="trk" cx="23" cy="23" r="${R}"/>
+      ${to > level + .5 ? `<circle class="plan" cx="23" cy="23" r="${R}" stroke-dasharray="${f(ring * (to - level) / 100)} ${f(ring)}" stroke-dashoffset="${f(-ring * level / 100)}" transform="rotate(-90 23 23)"/>` : ""}
+      <circle class="now" cx="23" cy="23" r="${R}" stroke-dasharray="${f(ring * level / 100)} ${f(ring)}" transform="rotate(-90 23 23)"/>
+      ${goal !== null ? `<line class="goal" x1="${f(23 + 16.5 * Math.cos(goal))}" y1="${f(23 + 16.5 * Math.sin(goal))}" x2="${f(23 + 23.5 * Math.cos(goal))}" y2="${f(23 + 23.5 * Math.sin(goal))}"/>` : ""}
+      <circle class="cup" cx="23" cy="23" r="${cr}"/>
+      <g clip-path="url(#${id})">${ty !== null && target > level + .5 ? `<rect class="ghost" x="0" y="${f(ty)}" width="46" height="46"/><line class="tline" x1="0" x2="46" y1="${f(ty)}" y2="${f(ty)}"/>` : ""}<g class="wb"><path d="${wv(lvl - 1, A * .8, 6)} V48 H${-L + 6} Z"/></g><g class="wf"><path d="${wv(lvl, A, 0)} V48 H${-L} Z"/><path class="ws" d="${wv(lvl, A, 0)}"/></g></g>
+      ${live ? `<path class="bolt" d="M24.2 15.5 19.6 23.5h3.6l-1 5.6 4.8-8h-3.6z"/>` : ""}</svg>`;
+  }
+
   _tags(V) {
     const box = this.shadowRoot.querySelector(".tags");
     if (!box) return;
@@ -1325,7 +1368,8 @@ class EvPlannerWheel extends HTMLElement {
     if (more) { more.hidden = !(this.m.more > 0) || this.mode === "house"; more.textContent = this._t(this.m.more === 1 ? "more" : "more_n", { n: this.m.more }); }
     box.innerHTML = this.m.cars.map((c, k) => {
       const home = this._home(c, V);
-      return `<button type="button" class="tag ${this._side(k).l ? "l" : "r"}${home ? "" : " out"}" data-id="${escH(c.id)}" style="--c:${c.color}" aria-label="${escH(this._t("a_open"))}: ${escH(c.name)}"><small><i></i><em>${escH(this._short(c))}</em></small><b>${Math.round(clamp(this._level(c, V), 0, 100))}<sup>%</sup></b><span>${escH(this._next(c, V, true))}</span></button>`;
+      const level = Math.round(clamp(this._level(c, V), 0, 100));
+      return `<button type="button" class="tag ${this._side(k).l ? "l" : "r"}${home ? "" : " out"}" data-id="${escH(c.id)}" style="--c:${c.color}" aria-label="${escH(this._t("a_open"))}: ${escH(c.name)}"><small><i></i><em>${escH(this._short(c))}</em></small><span class="wg-row">${home ? this._gauge(c, V, level) : ""}<b>${level}<sup>%</sup></b></span><span>${escH(this._next(c, V, true))}</span></button>`;
     }).join("");
     requestAnimationFrame(() => {
       if (!this.cv) return;

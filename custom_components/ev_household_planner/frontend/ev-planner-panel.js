@@ -601,6 +601,8 @@ const TEXT = {
     rule_phases: "Faser",
     rule_phases_auto: "Auto",
     liq_goal: "mål {pct}",
+    x_bl_at: "kl. {time}",
+    x_bl_legend: "{car}s batteri i planen",
     liq_ready: "Klar kl.",
     liq_charges: "Lader {when} · {cost}",
     rule_phases_seen1: "Lader på 1 fase ({phase}), set på målerne.",
@@ -1754,6 +1756,8 @@ const TEXT = {
     rule_phases: "Phases",
     rule_phases_auto: "Auto",
     liq_goal: "target {pct}",
+    x_bl_at: "at {time}",
+    x_bl_legend: "{car}'s battery in the plan",
     liq_ready: "Ready at",
     liq_charges: "Charges {when} · {cost}",
     rule_phases_seen1: "Charges on 1 phase ({phase}), seen on the meters.",
@@ -8536,11 +8540,16 @@ class EvPlannerPanel extends HTMLElement {
       return `<i style="height:${Math.max(8, (h.p / top) * 100).toFixed(1)}%${car >= 0 ? `;background:${this._carColor(car)};opacity:1` : ""}"></i>`;
     }).join("");
     const ticks = hours.map((h) => `<span>${h.hour % 3 === 0 ? pad(h.hour) : ""}</span>`).join("");
+    const lineCar = hours.map((h) => (h.p === null ? -1 : charging(h))).find((k) => k >= 0) ?? -1;
+    const lineV = lineCar >= 0 ? this._cars[lineCar] : null;
+    const lineC = lineV ? this._nextCharge(lineV) : null;
+    const line = this._batteryLineHtml(hours, lineCar, lineV, lineC);
+    const legend = line ? this._batteryLegendHtml(lineV, lineC, lineCar) : "";
     const blocks = cars.map((v, i) => {
       const c = this._nextCharge(v);
       const note = c ? `${this._whenSpan(c)}${isNum(c.cost) ? ` · ${this._money(c.cost, 0)}` : ""}` : this._carSubline(v);
       return `<button class="tn-car${cars.length > 1 && i === 1 ? " r" : ""}" data-act="open-car" data-id="${esc(v.id)}" data-f="tn-${esc(v.id)}" style="--car:${this._carColor(i)}" aria-label="${esc(this._t("tn_open", { car: v.name }))}">
-        <span class="tn-name"><b>${esc(v.name)}</b>${CHEVRON}</span><b class="tn-soc">${isNum(v.soc) ? this._pct(v.soc) : "–"}</b><small class="${c ? "on" : ""}">${esc(note)}</small></button>`;
+        <span class="tn-name"><b>${esc(v.name)}</b>${CHEVRON}</span>${isNum(v.soc) ? `<span class="tn-gauge-row">${this._gaugeSvg(v, { plan: c ? (c.soc ?? v.target) : null, live: v.control === "charge" })}<b class="tn-soc">${Math.round(Number(v.soc))}<small class="tn-pct">%</small></b></span>` : `<b class="tn-soc">–</b>`}<small class="${c ? "on" : ""}">${esc(note)}</small></button>`;
     }).join("");
     const s = this._state.settings || {};
     const one = this._chargers.filter((c) => (c.site ?? "home") === "home").length === 1;
@@ -8554,7 +8563,7 @@ class EvPlannerPanel extends HTMLElement {
       <h2 class="tn-head">${esc(head)}</h2>${sub ? `<p class="tn-sub">${esc(sub.trim())}</p>` : ""}
       <div class="tn-pic" role="img" aria-label="${esc(head)}"></div>
       <div class="tn-cars${cars.length > 1 ? "" : " one"}">${blocks}</div>${swap}
-      ${hours.some((h) => h.p !== null) ? `<div class="tn-rib"><div class="tn-rib-head"><span>${esc(this._t("tn_prices"))}</span>${best ? `<span>${esc(this._t("arc_cheap", { from: pad(best.from), to: pad(best.to), price: this._money(best.avg) }))}</span>` : ""}</div><div class="tn-bars" aria-hidden="true">${bars}</div><div class="tn-ticks" aria-hidden="true">${ticks}</div></div>` : ""}
+      ${hours.some((h) => h.p !== null) ? `<div class="tn-rib"><div class="tn-rib-head"><span>${esc(this._t("tn_prices"))}</span>${best ? `<span>${esc(this._t("arc_cheap", { from: pad(best.from), to: pad(best.to), price: this._money(best.avg) }))}</span>` : ""}</div><div class="tn-plan-wrap"><div class="tn-bars" aria-hidden="true">${bars}</div>${line}</div><div class="tn-ticks" aria-hidden="true">${ticks}</div>${legend}</div>` : ""}
     </section>`;
   }
 
@@ -8699,6 +8708,76 @@ class EvPlannerPanel extends HTMLElement {
     return `<div><dt>${this._t("card_last")}</dt><dd>${this._kwh(last.energy)}</dd></div>
       ${isNum(last.cost) ? `<div><dt>${this._t("card_paid")}</dt><dd>${this._money(last.cost)}</dd></div>` : ""}
       <div class="wide"><dd class="soft">${esc(when)}${isNum(last.start_soc) && isNum(last.end_soc) ? ` · ${this._pct(last.start_soc)} → ${this._pct(last.end_soc)}` : ""}</dd></div>`;
+  }
+
+  /* A car's battery as a small ring (2.5.2b12): the ring filled to the battery, the plan's part pale after it, a
+     mark at the target, and inside the battery as a liquid with a pale layer up to the target (as in the clock). */
+  _gaugeSvg(v, { size = 58, plan = null, live = false } = {}) {
+    if (!isNum(v.soc)) return "";
+    const soc = clamp(Number(v.soc), 0, 100);
+    const target = clamp(isNum(v.target) ? Number(v.target) : soc, 0, 100);
+    const to = clamp(isNum(plan) ? Number(plan) : soc, soc, 100);
+    const f = (n) => n.toFixed(2);
+    const R = 25, ring = 2 * Math.PI * R, cy = 29, cr = 19;
+    const lvl = cy + cr - 2 * cr * (soc / 100);
+    const ty = cy + cr - 2 * cr * (target / 100);
+    const L = 24, A = live ? 2.2 : 1.4;
+    const wv = (top, amp, ph) => {
+      let d = `M${-L + ph} ${f(top)}`;
+      for (let x = -L + ph; x < 58 + L; x += L) d += ` q${L / 4} ${-amp} ${L / 2} 0 t${L / 2} 0`;
+      return d;
+    };
+    const a = (target / 100) * 2 * Math.PI - Math.PI / 2;
+    const id = `g-${String(v.id).replace(/[^a-z0-9_-]/gi, "")}-${size}`;
+    return `<svg class="tn-gauge${live ? " live" : ""}" width="${size}" height="${size}" viewBox="0 0 58 58" aria-hidden="true">
+      <defs><clipPath id="${id}"><circle cx="29" cy="29" r="${cr}"/></clipPath></defs>
+      <circle class="trk" cx="29" cy="29" r="${R}"/>
+      ${to > soc + 0.5 ? `<circle class="plan" cx="29" cy="29" r="${R}" stroke-dasharray="${f((ring * (to - soc)) / 100)} ${f(ring)}" stroke-dashoffset="${f((-ring * soc) / 100)}" transform="rotate(-90 29 29)"/>` : ""}
+      <circle class="now" cx="29" cy="29" r="${R}" stroke-dasharray="${f((ring * soc) / 100)} ${f(ring)}" transform="rotate(-90 29 29)"/>
+      <line class="goal" x1="${f(29 + 21.5 * Math.cos(a))}" y1="${f(29 + 21.5 * Math.sin(a))}" x2="${f(29 + 28.5 * Math.cos(a))}" y2="${f(29 + 28.5 * Math.sin(a))}"/>
+      <circle class="cup" cx="29" cy="29" r="${cr}"/>
+      <g clip-path="url(#${id})">
+        ${target > soc + 0.5 ? `<rect class="ghost" x="0" y="${f(ty)}" width="58" height="58"/><line class="tline" x1="0" x2="58" y1="${f(ty)}" y2="${f(ty)}"/>` : ""}
+        <g class="w-back"><path d="${wv(lvl - 1, A * 0.8, 8)} V60 H${-L + 8} Z" class="wb"/></g>
+        <g class="w-front"><path d="${wv(lvl, A, 0)} V60 H${-L} Z" class="wf"/><path d="${wv(lvl, A, 0)}" class="ws"/></g>
+      </g>
+      ${live ? `<path class="bolt" d="M30.6 21.5 25 30.5h4.4l-1.2 6.5 5.8-9.2h-4.4z"/>` : ""}
+    </svg>`;
+  }
+
+  /* The battery's way through the night over the next day's prices (2.5.2b12): from now at what it has, up through
+     the hours it charges to what it leaves with, and on to the departure. */
+  _batteryLineHtml(hours, car, v, c) {
+    if (car < 0 || !v || !isNum(v.soc)) return "";
+    const n = hours.length;
+    const charging = hours.map((h) => this._chargeAt(h.at, h.at + 3600e3) === car);
+    const count = charging.filter(Boolean).length;
+    if (!count) return "";
+    const from = clamp(Number(v.soc), 0, 100);
+    const to = clamp(isNum(c?.soc) ? Number(c.soc) : isNum(v.target) ? Number(v.target) : from, from, 100);
+    const leave = v.deadline ? hours.findIndex((h) => ZD(v.deadline).getTime() < h.at + 3600e3) : -1;
+    const end = leave >= 0 ? leave : Math.min(n, charging.lastIndexOf(true) + 1);
+    const pts = [];
+    let level = from;
+    const step = (to - from) / count;
+    for (let i = 0; i <= end; i += 1) {
+      pts.push([(i / n) * 100, 100 - level * 0.86]);
+      if (charging[i]) level = Math.min(to, level + step);
+    }
+    const d = pts.map(([x, y], i) => `${i ? "L" : "M"}${x.toFixed(2)} ${y.toFixed(2)}`).join(" ");
+    const ex = (end / n) * 100;
+    const ey = 100 - to * 0.86;
+    const color = this._carColor(car);
+    const at = v.deadline ? ` ${this._t("x_bl_at", { time: this._time(v.deadline).slice(0, 2) })}` : "";
+    return `<svg class="tn-plan" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" style="--bl:${color}"><path class="ar" d="${d} L${ex.toFixed(2)} 100 L0 100 Z"/><path class="ln" d="${d}"/></svg>
+      <i class="tn-dot" style="--bl:${color};left:0%;top:${(100 - from * 0.86).toFixed(1)}%"></i><i class="tn-dot" style="--bl:${color};left:${ex.toFixed(1)}%;top:${ey.toFixed(1)}%"></i>
+      <span class="tn-end" style="--bl:${color};left:${ex.toFixed(1)}%;top:${ey.toFixed(1)}%">${esc(this._pct(to))}${esc(at)}</span>`;
+  }
+
+  _batteryLegendHtml(v, c, car) {
+    if (car < 0 || !v || !isNum(v.soc)) return "";
+    const to = isNum(c?.soc) ? c.soc : v.target;
+    return `<div class="tn-plan-legend" style="--bl:${this._carColor(car)}"><span><i></i>${esc(this._t("x_bl_legend", { car: v.name.split(" ")[0] }))}</span><span><b>${esc(this._pct(v.soc))}</b> → <b>${esc(this._pct(to))}</b></span></div>`;
   }
 
   /* The battery in the clock (2.5.2b11): it fills the face from below as a liquid with a slow wave (livelier while it
@@ -17312,6 +17391,12 @@ Object.assign(EvPlannerPanel.prototype, {
       return { x: (k + 0.5) / hours.length, html: this._xTipHtml(h.at, h.p, car >= 0 ? [[this._carColor(car), this._t("x_tip_charges", { car: this._cars[car].name.split(" ")[0] })]] : []) };
     };
     const steered = (v) => this._steered(v);
+    // The battery's way through the night, for the first car that charges in these hours (2.5.2b12).
+    const lineCar = hours.map((h) => (h.p === null ? -1 : charging(h))).find((k) => k >= 0) ?? -1;
+    const lineV = lineCar >= 0 ? this._cars[lineCar] : null;
+    const lineC = lineV ? this._nextCharge(lineV) : null;
+    const line = this._batteryLineHtml(hours, lineCar, lineV, lineC);
+    const legend = line ? this._batteryLegendHtml(lineV, lineC, lineCar) : "";
     // Every car of the home has its box, also one that is out: it says so (2.5.0b54).
     const shown = cars.slice(0, 4);
     const blocks = shown.map((v, i) => {
@@ -17349,7 +17434,7 @@ Object.assign(EvPlannerPanel.prototype, {
       }
       return `<button class="x-tn-car${shown.length > 1 && i % 2 === 1 ? " r" : ""}" data-act="open-car" data-id="${esc(v.id)}" data-f="tn-${esc(v.id)}" style="--car:${this._carColor(ci)}" aria-label="${esc(this._t("tn_open", { car: v.name }))}">
         <span class="x-tn-name"><b>${esc(v.name)}</b>${xi(XD.chev, { w: 16, sw: 2.4 })}</span>
-        <b class="x-num x-disp x-tn-soc">${isNum(v.soc) ? this._pct(v.soc) : "–"}</b>
+        ${isNum(v.soc) ? `<span class="tn-gauge-row">${this._gaugeSvg(v, { plan: soon ? (c.soc ?? v.target) : null, live: v.control === "charge" })}<b class="x-num x-disp x-tn-soc">${Math.round(Number(v.soc))}<small class="tn-pct">%</small></b></span>` : `<b class="x-num x-disp x-tn-soc">–</b>`}
         <small class="x-num ${down ? "warn" : soon ? "on" : ""}">${esc(note)}</small>
         <small class="x-tag${auto ? " auto" : ""}">${tagHtml}</small></button>`;
     }).join("");
@@ -17375,7 +17460,7 @@ Object.assign(EvPlannerPanel.prototype, {
       ${here.length ? `<div class="x-tpic tn-pic" role="img" aria-label="${esc(this._t("x_cars_tonight"))}"></div>` : `<p class="x-note x-away">${esc(this._t("x_none_home"))}</p>`}
       <div class="x-tn-cars${shown.length > 1 ? "" : " one"}">${blocks}</div>
       ${swap}
-      ${hours.some((h) => h.p !== null) ? `<div class="x-well x-strip" data-scrub="tonight"><div class="x-row x-soft"><span>${esc(this._t("x_next_day_prices"))}</span><span class="x-num">${nightLabel || (best ? esc(this._t(steeredAny ? "x_cheapest_at" : "x_cheap_at", { from: pad(best.from), to: pad(best.to) })) : "")}</span></div><div class="x-bars20">${bars}</div><div class="x-ticks20 x-num">${ticks}</div></div>` : ""}
+      ${hours.some((h) => h.p !== null) ? `<div class="x-well x-strip" data-scrub="tonight"><div class="x-row x-soft"><span>${esc(this._t("x_next_day_prices"))}</span><span class="x-num">${nightLabel || (best ? esc(this._t(steeredAny ? "x_cheapest_at" : "x_cheap_at", { from: pad(best.from), to: pad(best.to) })) : "")}</span></div><div class="tn-plan-wrap"><div class="x-bars20">${bars}</div>${line}</div><div class="x-ticks20 x-num">${ticks}</div>${legend}</div>` : ""}
     </section>`;
   },
 
@@ -19506,6 +19591,42 @@ code { font-size: 13px; background: color-mix(in srgb, var(--evp-ink) 6%, transp
 .rdy-pill i { width: 7px; height: 7px; border-radius: 50%; background: var(--car); box-shadow: 0 0 0 3px color-mix(in srgb, var(--car) 25%, transparent); }
 .rdy-plan { margin-top: 4px; font-size: 12.5px; color: var(--evp-soft); font-variant-numeric: tabular-nums; }
 .rdy-plan.good { color: var(--evp-good); font-weight: 600; }
+/* Tonight (2.5.2b12): each car's battery as a ring, and the battery's way through the night over the prices. */
+.tn-gauge-row { display: flex; align-items: center; gap: 10px; margin: 2px 0; }
+.x-tn-car.r .tn-gauge-row, .tn-car.r .tn-gauge-row { flex-direction: row-reverse; }
+.tn-gauge { flex: none; overflow: visible; }
+.tn-gauge .trk { fill: none; stroke: color-mix(in srgb, var(--x-ink, var(--evp-ink)) 10%, transparent); stroke-width: 5; }
+.tn-gauge .now { fill: none; stroke: var(--car); stroke-width: 5; stroke-linecap: round; filter: drop-shadow(0 0 4px color-mix(in srgb, var(--car) 60%, transparent)); }
+.tn-gauge .plan { fill: none; stroke: var(--car); stroke-width: 5; opacity: .28; }
+.tn-gauge .goal { stroke: var(--x-ink, var(--evp-ink)); stroke-width: 2.4; stroke-linecap: round; }
+.tn-gauge .cup { fill: color-mix(in srgb, var(--evp-ink) 5%, var(--evp-card)); }
+:host([xtheme]) .tn-gauge .cup { fill: color-mix(in srgb, var(--x-bg) 70%, #000); }
+.tn-gauge .ghost { fill: var(--car); opacity: .2; }
+.tn-gauge .tline { stroke: var(--x-ink, var(--evp-ink)); stroke-width: 1; stroke-dasharray: 2.5 2.5; opacity: .6; }
+.tn-gauge .wb { fill: var(--car); opacity: .22; }
+.tn-gauge .wf { fill: var(--car); opacity: .5; }
+.tn-gauge .ws { fill: none; stroke: var(--car); stroke-width: 1.3; }
+.tn-gauge .bolt { fill: var(--x-ink, var(--evp-ink)); }
+.tn-gauge .w-front, .tn-gauge .w-back { will-change: transform; }
+@keyframes tn-wave { from { transform: translateX(0); } to { transform: translateX(-24px); } }
+@keyframes tn-wave-b { from { transform: translateX(-24px); } to { transform: translateX(0); } }
+.tn-gauge .w-front { animation: tn-wave 6s linear infinite; }
+.tn-gauge .w-back { animation: tn-wave-b 9s linear infinite; }
+.tn-gauge.live .w-front { animation-duration: 3.6s; }
+.tn-gauge.live .w-back { animation-duration: 5.4s; }
+@media (prefers-reduced-motion: reduce) { .tn-gauge .w-front, .tn-gauge .w-back { animation: none; } }
+.x-tn-car .x-tn-soc, .tn-car .tn-soc { margin: 0; white-space: nowrap; }
+.tn-soc .tn-pct, .x-tn-soc .tn-pct { font-size: .46em; margin-left: 2px; opacity: .8; }
+.tn-plan-wrap { position: relative; padding-top: 22px; }
+.tn-plan { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.tn-plan .ln { fill: none; stroke: var(--bl); stroke-width: 2.2; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; filter: drop-shadow(0 0 5px color-mix(in srgb, var(--bl) 70%, transparent)); }
+.tn-plan .ar { fill: color-mix(in srgb, var(--bl) 14%, transparent); }
+.tn-dot { position: absolute; width: 9px; height: 9px; border-radius: 50%; background: var(--bl); border: 2px solid var(--x-card, var(--evp-card)); transform: translate(-50%, -50%); box-shadow: 0 0 10px var(--bl); pointer-events: none; }
+.tn-end { position: absolute; transform: translate(9px, -50%); font: 600 10.5px/1 var(--x-mono, "JetBrains Mono", ui-monospace, monospace); color: var(--x-ink, var(--evp-ink)); background: color-mix(in srgb, var(--bl) 26%, var(--x-card, var(--evp-card))); border: 1px solid color-mix(in srgb, var(--bl) 55%, transparent); padding: 3px 5px; border-radius: 6px; white-space: nowrap; pointer-events: none; }
+.tn-plan-legend { display: flex; justify-content: space-between; align-items: center; margin-top: 8px; font-size: 11.5px; color: var(--x-soft, var(--evp-soft)); }
+.tn-plan-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.tn-plan-legend i { width: 14px; height: 2.5px; border-radius: 2px; background: var(--bl); box-shadow: 0 0 6px var(--bl); }
+.tn-plan-legend b { color: var(--x-ink, var(--evp-ink)); font-weight: 600; font-variant-numeric: tabular-nums; }
 .dial-center .save { color: var(--evp-good); font-weight: 600; font-size: 14px; }
 .dial-center .tag { font-size: 12px; font-weight: 600; color: var(--evp-a); background: color-mix(in srgb, var(--evp-a) 14%, transparent); padding: 2px 8px; border-radius: 999px; }
 .dial-center.mini { inset: 24%; gap: 1px; }

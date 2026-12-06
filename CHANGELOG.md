@@ -2,6 +2,13 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
+## [2.5.2b12] - 2026-12-06
+
+### Changed
+- **Tonight: each car's battery as a ring** (all three modes). The ring is filled to the battery, the part the plan adds is pale after it, and a mark shows the target; inside, the battery as a liquid with a slow wave, a pale layer up to the target and a lightning bolt while it charges. The number stands beside it.
+- **Tonight: the battery's way through the night.** Over the next day's prices a line shows the battery of the car that charges: from what it has now, up through the hours it charges, to what it leaves with at the departure ("90 % kl. 07"), with a legend under it.
+- **The clock (Drejeskiven) has the same ring by each car's number**, and the disc sits lower in its card, with the fade at the bottom shorter, so the ring is seen all the way round.
+
 ## [2.5.2b11] - 2026-12-06
 
 ### Changed
