@@ -106,10 +106,11 @@ async function buildAll({ house, width }) {
         else if (path.getTotalLength() <= 0) fail(`a path has no length: "${d.slice(0, 60)}"`);
       }
 
-      // The cables: the first car to stand at a charger is plugged into it, when it is plugged in at all.
+      // The cables: a car at a charger that is plugged in has its cable, also when another car of the same charger
+      // comes first (2.5.2b7: the Mercedes, unplugged, took the Tesla's cable).
       const holder = {};
       cars.forEach(([state, box], i) => {
-        if (box < chargers && !(box in holder)) holder[box] = STATES[state].plugged ? i : -1;
+        if (box < chargers && (!(box in holder) || (holder[box] < 0 && STATES[state].plugged))) holder[box] = STATES[state].plugged ? i : -1;
       });
       for (let box = 0; box < 2; box += 1) {
         const cable = el.querySelectorAll(`.cs-cable[data-i="${box}"]`).length;

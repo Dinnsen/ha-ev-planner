@@ -2,6 +2,11 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
+## [2.5.2b7] - 2026-12-06
+
+### Fixed
+- **The house picture showed the plugged-in car without its cable.** With two cars on one charger, the first car on the list had the charger in the picture, even when it was not plugged in: the Mercedes stood at the charger with nothing in it and the Tesla, plugged in, without its cable. The car in the cable now has it, on the front page, the House page and the place card.
+
 ## [2.5.2b6] - 2026-12-06
 
 ### Added

@@ -4644,8 +4644,9 @@ const ClayScene = (() => {
       const taken = [false, false];
       const boxes = [false, false];
       const out = m.cars.slice(0, 2).map((c) => ({ car: c, box: c.charger != null && c.charger < n ? c.charger : null, slot: null }));
-      // Two cars cannot share a charger: the first one has it.
-      for (const o of out) {
+      // Two cars cannot share a charger: the one in its cable has it, else the first (2.5.2b7: both cars of one
+      // charger, the first unplugged, took the cable from the one plugged in).
+      for (const o of [...out].sort((a, b) => Number(!!b.car.plugged) - Number(!!a.car.plugged))) {
         if (o.box === null) continue;
         if (boxes[o.box]) o.box = null;
         else boxes[o.box] = true;
@@ -4875,8 +4876,9 @@ const ClayScene = (() => {
       const taken = [false, false];
       const boxes = [false, false];
       const out = m.cars.slice(0, 2).map((c) => ({ car: c, box: c.charger != null && c.charger < n ? c.charger : null, slot: null }));
-      // Two cars cannot share a charger: the first one has it.
-      for (const o of out) {
+      // Two cars cannot share a charger: the one in its cable has it, else the first (2.5.2b7: both cars of one
+      // charger, the first unplugged, took the cable from the one plugged in).
+      for (const o of [...out].sort((a, b) => Number(!!b.car.plugged) - Number(!!a.car.plugged))) {
         if (o.box === null) continue;
         if (boxes[o.box]) o.box = null;
         else boxes[o.box] = true;
