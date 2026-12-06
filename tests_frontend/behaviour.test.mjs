@@ -1461,11 +1461,11 @@ test("Insight's page shows the evening, the cars, the prices, the charging, the 
   });
 });
 
-test("A charge elsewhere is a grey line without kWh or price, and a charge over midnight shows both days", async () => {
+test("A charge away has its kWh, its place and Book, which takes its price in the list; a charge over midnight shows both days", async () => {
   const state = fixture("two-cars");
   const zoe = state.vehicles[0];
   zoe.history = [
-    { id: "away", start: "2026-11-10T00:05:00+01:00", end: "2026-11-10T01:10:00+01:00", energy: 10.4, cost: null, start_soc: 60, end_soc: 80, reason: "away", periods: [], charging_minutes: 65, elsewhere: true },
+    { id: "away", start: "2026-11-10T00:05:00+01:00", end: "2026-11-10T01:10:00+01:00", energy: 10.4, cost: null, start_soc: 60, end_soc: 80, reason: "away", periods: [], charging_minutes: 65, elsewhere: true, place: "Clever Kolding" },
     { id: "night", start: "2026-11-08T21:43:00+01:00", end: "2026-11-09T15:29:00+01:00", energy: 15.2, cost: 34.32, start_soc: 75, end_soc: 91, reason: "planned", periods: [], charging_minutes: 111, charger: "Garage" },
     ...zoe.history,
   ];
@@ -1475,12 +1475,25 @@ test("A charge elsewhere is a grey line without kWh or price, and a charge over 
     await tap('[data-act="car-view"][data-view="history"]');
     const rows = await page.evaluate(() => [...window.harness.panel.shadowRoot.querySelectorAll(".car-history .sessions li")].map((li) => ({ cls: li.className, when: li.querySelector(".when b").textContent, nums: li.querySelector(".nums").textContent.trim(), what: li.querySelector(".what span").textContent })));
     assert.equal(rows[0].cls, "elsewhere");
-    assert.equal(rows[0].nums, "");
-    assert.match(rows[0].what, /Charged elsewhere · 60 % → 80 %/);
+    // Kontering (2.5.2b8): its kWh and Book, no price yet; where it was.
+    assert.match(rows[0].nums, /10[.,]4 kWh/);
+    assert.match(rows[0].nums, /Book/);
+    assert.match(rows[0].what, /Clever Kolding · 60 % → 80 %/);
     assert.equal(rows[1].when, "8–9");
     assert.match(rows[1].nums, /34/);
     // The month at the top of the car's history, as drawn.
     assert.ok(await read(".x-hist .x-histbig"), "the month's cost");
+    // Book: the amount and the kind in the row, saved as the charge's price.
+    await tap('.car-history [data-act="out-edit"][data-id="away"]');
+    await page.locator("ev-planner-panel #out-amount").fill("189");
+    await tap('.car-history [data-act="out-save"][data-id="away"]');
+    await page.waitForFunction(() => window.harness.calls.some((c) => c.type === "ev_household_planner/outside_price"), null, { timeout: 5000 });
+    const sent = await page.evaluate(() => window.harness.calls.filter((c) => c.type === "ev_household_planner/outside_price"));
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].vehicle_id, zoe.id);
+    assert.equal(sent[0].history_id, "away");
+    assert.equal(sent[0].cost, 189);
+    assert.equal(sent[0].kind, "paid");
   });
 });
 

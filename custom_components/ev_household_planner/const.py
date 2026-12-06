@@ -648,6 +648,10 @@ PANEL_MODE_SIMPLE: Final = "simple"
 PANEL_MODE_FUTURISTIC: Final = "futuristic"
 PANEL_MODE_DEFAULTS: Final = (PANEL_MODE_SIMPLE, PANEL_MODE_FUTURISTIC)
 HISTORY_LIMIT: Final = 200
+# A charge away from home (kontering, 2.5.2b8): paid by the household, free, paid by the employer, or on a
+# subscription. Free and the employer's count in the kWh and km, not in what the driving cost.
+OUTSIDE_KINDS: Final = ("paid", "free", "work", "sub")
+OUTSIDE_UNPAID: Final = ("free", "work")
 
 SERVICE_RECALCULATE: Final = "recalculate"
 SERVICE_SET_MODE: Final = "set_mode"
@@ -670,6 +674,11 @@ ACTION_KEEP_NIGHT: Final = "EV_PLANNER_KEEP_NIGHT"
 ACTION_SWAP_NIGHT: Final = "EV_PLANNER_SWAP_NIGHT"
 # "Færre af denne slags" on Insight's "I aften" and "I nat" (2.5.0b85).
 ACTION_FEWER: Final = "EV_PLANNER_FEWER"
+# A charge away from home: its price written in the message, or "free" (kontering, 2.5.2b8). Android's companion app
+# answers a written reply as "REPLY".
+ACTION_OUTSIDE: Final = "EV_PLANNER_OUTSIDE"
+ACTION_OUTSIDE_FREE: Final = "EV_PLANNER_OUTFREE"
+ACTION_REPLY: Final = "REPLY"
 EVENT_NOTIFICATION_CLEARED: Final = "mobile_app_notification_cleared"
 
 ISSUE_PRICE_ENTITY_MISSING: Final = "price_entity_missing"
@@ -730,6 +739,7 @@ MESSAGE_KINDS: Final = (
     "done",
     "short",
     "receipt",
+    "outside",
     "pick",
     "problem",
     "pair",

@@ -655,3 +655,56 @@ async def test_a_stop_between_two_of_the_week_plans_periods_sends_nothing(househ
     assert notice(False, False, False, False) == "paused"
     # Paused by someone in the panel: they know.
     assert notice(False, True, True, False) is None
+
+
+async def test_a_charge_away_asks_its_price_and_takes_it_from_the_answer(
+    hass: HomeAssistant, notify: NotifyCalls, household: MockConfigEntry, freezer: FrozenDateTimeFactory
+) -> None:
+    """Kontering (2.5.2b8): after a charge away the message asks what it cost, with a field to write it in (iPhone)
+    and "Free". The answer is the charge's price; Android's "REPLY" goes to the one car waiting for one."""
+    home = household.runtime_data
+    tesla = home.vehicles[TESLA]
+    start = dt_util.now() - timedelta(hours=2)
+
+    def away(entry_id: str) -> dict:
+        entry = {
+            "id": entry_id,
+            "start": start.isoformat(),
+            "end": (start + timedelta(minutes=40)).isoformat(),
+            "energy": 32.0,
+            "cost": None,
+            "start_soc": 27,
+            "end_soc": 70,
+            "elsewhere": True,
+            "place": "Clever Kolding",
+            "kind": None,
+        }
+        tesla.history.insert(0, entry)
+        return entry
+
+    first = away("a")
+    await home._async_notify_outside(tesla, first)
+    sent = [c for c in notify.calls if c.get("data", {}).get("tag") == f"evp_outside_{TESLA}"]
+    assert len(sent) == 1
+    assert "+32 kWh (27 → 70 %) · Clever Kolding" in sent[0]["message"]
+    actions = sent[0]["data"]["actions"]
+    assert actions[0]["action"] == f"EV_PLANNER_OUTSIDE_{TESLA}" and actions[0]["behavior"] == "textInput"
+    assert actions[1]["action"] == f"EV_PLANNER_OUTFREE_{TESLA}"
+
+    hass.bus.async_fire(
+        "mobile_app_notification_action", {"action": f"EV_PLANNER_OUTSIDE_{TESLA}", "reply_text": "189,50 kr"}
+    )
+    await hass.async_block_till_done()
+    assert first["cost"] == 189.5 and first["kind"] == "paid"
+    assert tesla.month(start)["out_cost"] == pytest.approx(189.5)
+
+    second = away("b")
+    hass.bus.async_fire("mobile_app_notification_action", {"action": f"EV_PLANNER_OUTFREE_{TESLA}"})
+    await hass.async_block_till_done()
+    assert second["cost"] == 0 and second["kind"] == "free"
+
+    third = away("c")
+    hass.bus.async_fire("mobile_app_notification_action", {"action": "REPLY", "reply_text": "120"})
+    await hass.async_block_till_done()
+    assert third["cost"] == 120.0
+    assert first["cost"] == 189.5  # the newest without a price, not an earlier one

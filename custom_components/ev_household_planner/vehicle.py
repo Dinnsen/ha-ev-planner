@@ -53,6 +53,7 @@ from .const import (
     MODE_PAUSE,
     NO_CHARGER,
     OPPORTUNISTIC_OFF,
+    OUTSIDE_UNPAID,
     PAUSES_IN_WINDOW,
     PAUSES_WINDOW,
     PERIOD_JOIN,
@@ -1123,14 +1124,17 @@ class Vehicle:
         """Charging stopped; True when a period was running."""
         return self.session is not None and self.session.close_period(now)
 
-    def end_session(self, now: datetime, *, min_energy: float = 0.1) -> dict[str, Any] | None:
-        """Close the session; returns the history entry when something was charged."""
+    def end_session(self, now: datetime, *, min_energy: float = 0.1, place: str | None = None) -> dict[str, Any] | None:
+        """Close the session; returns the history entry when something was charged.
+
+        ``place``: where a charge away from home was (a zone's name), when that is known.
+        """
         session, self.session = self.session, None
         if session is None:
             return None
         session.close_period(now)
         if session.elsewhere:
-            return self._end_elsewhere(session, now)
+            return self._end_elsewhere(session, now, place)
         if session.energy < min_energy:
             return None
         month = self.months.setdefault(month_key(session.start), {"energy": 0.0, "cost": 0.0, "sessions": 0.0})
@@ -1155,9 +1159,10 @@ class Vehicle:
         self.history = [entry, *self.history][:HISTORY_LIMIT]
         return entry
 
-    def _end_elsewhere(self, session: Session, now: datetime) -> dict[str, Any] | None:
+    def _end_elsewhere(self, session: Session, now: datetime, place: str | None = None) -> dict[str, Any] | None:
         """A charge away from the household's chargers: in the history as charged elsewhere, with what the
-        level rose (and about the energy that is), without a price; not in the month's figures."""
+        level rose (and about the energy that is), without a price until the household gives it (kontering,
+        2.5.2b8); in the month's figures for away, not the home's."""
         end_soc = self.current_soc
         if session.start_soc is None or end_soc is None or end_soc - session.start_soc < 1:
             return None
@@ -1177,9 +1182,90 @@ class Vehicle:
             "solar": 0.0,
             "charger": None,
             "elsewhere": True,
+            "place": place,
+            "kind": None,
         }
+        self._count_outside(entry, 1)
         self.history = [entry, *self.history][:HISTORY_LIMIT]
         return entry
+
+    # ------------------------------------------------------------------
+    # Charges away from home: their price, given by the household (kontering, 2.5.2b8)
+
+    @staticmethod
+    def outside_paid(entry: Mapping[str, Any]) -> float:
+        """What a charge away cost the household: its price, unless it was free or the employer paid."""
+        cost = entry.get("cost")
+        if not isinstance(cost, int | float) or entry.get("kind") in OUTSIDE_UNPAID:
+            return 0.0
+        return float(cost)
+
+    def _count_outside(self, entry: Mapping[str, Any], sign: int) -> None:
+        """A charge away in (sign 1) or out of (-1) its month's figures for away."""
+        try:
+            key = month_key(datetime.fromisoformat(str(entry["start"])))
+        except (KeyError, ValueError):
+            return
+        month = self.months.setdefault(key, {"energy": 0.0, "cost": 0.0, "sessions": 0.0})
+        energy = float(entry.get("energy") or 0.0)
+        month["out_energy"] = round(max(0.0, month.get("out_energy", 0.0) + sign * energy), 4)
+        month["out_sessions"] = max(0.0, month.get("out_sessions", 0.0) + sign)
+        month["out_cost"] = round(max(0.0, month.get("out_cost", 0.0) + sign * self.outside_paid(entry)), 4)
+        if entry.get("kind") in OUTSIDE_UNPAID:
+            month["out_free"] = round(max(0.0, month.get("out_free", 0.0) + sign * energy), 4)
+
+    def price_outside(self, entry_id: str, cost: float | None, kind: str | None) -> dict[str, Any] | None:
+        """The household gives a charge away its price and kind ("paid", "free", "work", "sub"); None clears it."""
+        entry = next((e for e in self.history if e.get("id") == entry_id and e.get("elsewhere")), None)
+        if entry is None:
+            return None
+        self._count_outside(entry, -1)
+        entry["cost"] = None if cost is None else round(max(0.0, float(cost)), 2)
+        entry["kind"] = kind
+        self._count_outside(entry, 1)
+        return entry
+
+    def add_outside(
+        self,
+        start: datetime,
+        energy: float,
+        *,
+        cost: float | None = None,
+        kind: str | None = None,
+        place: str | None = None,
+    ) -> dict[str, Any]:
+        """A charge away the household writes in itself (EV Planner did not see it)."""
+        entry = {
+            "id": uuid4().hex,
+            "start": start.isoformat(),
+            "end": start.isoformat(),
+            "energy": round(max(0.0, float(energy)), 2),
+            "cost": None if cost is None else round(max(0.0, float(cost)), 2),
+            "start_soc": None,
+            "end_soc": None,
+            "reason": "manual",
+            "periods": [],
+            "charging_minutes": 0,
+            "plugged": False,
+            "source": "manual",
+            "solar": 0.0,
+            "charger": None,
+            "elsewhere": True,
+            "place": place,
+            "kind": kind,
+        }
+        self._count_outside(entry, 1)
+        self.history = sorted([entry, *self.history], key=lambda e: str(e.get("start") or ""), reverse=True)[
+            :HISTORY_LIMIT
+        ]
+        return entry
+
+    def forget(self, entry_id: str | None) -> None:
+        """One history entry deleted (all with None); a charge away also leaves its month's figures for away."""
+        for entry in self.history:
+            if entry.get("elsewhere") and (entry_id is None or entry.get("id") == entry_id):
+                self._count_outside(entry, -1)
+        self.history = [] if entry_id is None else [e for e in self.history if e.get("id") != entry_id]
 
     def _mark_away_charges(self) -> None:
         """Charges kept before 2.5.0b30 while the car was away: charged elsewhere now, and taken out of the

@@ -649,7 +649,10 @@ def test_a_charge_elsewhere_is_kept_but_not_counted_in_the_month() -> None:
     entry = vehicle.end_session(NOW + timedelta(hours=1))
     assert entry is not None and entry["elsewhere"] is True and entry["cost"] is None
     assert entry["energy"] == pytest.approx(12)  # 20 % of 60 kWh
-    assert vehicle.month(NOW) == {"energy": 0.0, "cost": 0.0, "sessions": 0.0}
+    month = vehicle.month(NOW)
+    # Not in the home's figures; in the month's figures for away (kontering, 2.5.2b8).
+    assert (month["energy"], month["cost"], month["sessions"]) == (0.0, 0.0, 0.0)
+    assert month["out_energy"] == pytest.approx(12) and month["out_sessions"] == 1 and month["out_cost"] == 0
     # No rise in level: nothing to keep.
     vehicle.start_session(NOW, "away")
     assert vehicle.session is not None
@@ -700,3 +703,41 @@ def test_a_learned_speed_is_never_faster_than_the_charger() -> None:
     # A speed that no charger of 11 kW could give is planned at the most it could, with room for a smaller battery.
     vehicle.learned.speed = 40.0
     assert vehicle.charge_speed(11.0)[0] == pytest.approx(11.0 / 80 * 100 * 1.25)
+
+
+def test_a_charge_away_gets_its_price_and_kind_and_counts_for_away() -> None:
+    """Kontering (2.5.2b8): a charge away gets the price the household gives it, in the month's figures for away;
+    free and the employer's count their kWh, not their price; a new price replaces the old; one written in by hand
+    counts the same; deleting it takes it out again."""
+    vehicle = make()
+    vehicle.settings["manual_soc"] = 30
+    vehicle.start_session(NOW, "away")
+    assert vehicle.session is not None
+    vehicle.session.elsewhere = True
+    vehicle.settings["manual_soc"] = 80
+    entry = vehicle.end_session(NOW + timedelta(hours=1), place="Clever Kolding")
+    assert entry is not None and entry["place"] == "Clever Kolding" and entry["kind"] is None
+    assert vehicle.price_outside(entry["id"], 189.0, "paid") is entry
+    assert entry["cost"] == 189.0 and entry["kind"] == "paid"
+    month = vehicle.month(NOW)
+    assert month["out_cost"] == 189.0 and month["out_energy"] == pytest.approx(30) and month["out_sessions"] == 1
+    # Another price: replaces, not adds.
+    vehicle.price_outside(entry["id"], 150.0, "paid")
+    assert vehicle.month(NOW)["out_cost"] == 150.0
+    # Paid by the employer: its kWh, not its price.
+    vehicle.price_outside(entry["id"], 150.0, "work")
+    month = vehicle.month(NOW)
+    assert month["out_cost"] == 0 and month["out_free"] == pytest.approx(30)
+    assert vehicle.outside_paid(entry) == 0.0
+    # Not a charge away, or not one of this car's: nothing.
+    assert vehicle.price_outside("nope", 10.0, "paid") is None
+    # Written in by hand.
+    added = vehicle.add_outside(NOW - timedelta(days=1), 20.0, cost=100.0, kind="paid", place="Ionity")
+    assert added["elsewhere"] and added["source"] == "manual"
+    month = vehicle.month(NOW)
+    assert month["out_cost"] == 100.0 and month["out_energy"] == pytest.approx(50) and month["out_sessions"] == 2
+    # Deleted: out of the month again.
+    vehicle.forget(added["id"])
+    month = vehicle.month(NOW)
+    assert month["out_cost"] == 0 and month["out_energy"] == pytest.approx(30) and month["out_sessions"] == 1
+    assert all(e["id"] != added["id"] for e in vehicle.history)

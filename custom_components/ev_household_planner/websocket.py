@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable, Mapping
-from datetime import datetime
+from datetime import datetime, timedelta
 import functools
 from typing import Any
 
@@ -41,6 +41,7 @@ from .const import (
     MODES,
     OCCUPANT_GUEST,
     OPPORTUNISTIC_OPTIONS,
+    OUTSIDE_KINDS,
     PAINT_OPTIONS,
     PRIORITY_OPTIONS,
     REASON_NO_ROOM,
@@ -592,6 +593,17 @@ def vehicle_state(household: Household, vehicle: Vehicle) -> dict[str, Any]:
         "month": vehicle.month(now),
         "months": vehicle.months,
         "history": vehicle.history[:60],
+        # Charges away without a price, for kontering (2.5.2b8): the last 120 days, newest first.
+        "outside_open": [
+            {k: e.get(k) for k in ("id", "start", "end", "energy", "start_soc", "end_soc", "place")}
+            for e in vehicle.history
+            if e.get("elsewhere")
+            and e.get("cost") is None
+            and e.get("kind") is None
+            and str(e.get("start") or "") >= (now - timedelta(days=120)).isoformat()
+        ][:10],
+        # How far the car drove (Insight's log): each month, and each of the last 62 days.
+        **dict(zip(("km_months", "km_days"), household.insight.km(vehicle.vehicle_id, now.date()), strict=True)),
     }
 
 
@@ -1023,12 +1035,70 @@ async def ws_delete_history(
     history_id = msg.get("history_id")
     if vehicle_id := msg.get("vehicle_id"):
         vehicle = _vehicle(household, vehicle_id)
-        vehicle.history = [] if history_id is None else [e for e in vehicle.history if e.get("id") != history_id]
+        vehicle.forget(history_id)
         household.async_save()
         household.async_update_listeners()
     else:
         await household.guest.async_delete_history(history_id)
     connection.send_result(msg["id"])
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/outside_price",
+        ENTRY: str,
+        vol.Required("vehicle_id"): str,
+        vol.Optional("history_id"): vol.Any(None, str),
+        vol.Required("cost"): vol.Any(None, vol.All(vol.Coerce(float), vol.Range(min=0, max=100000))),
+        vol.Optional("kind"): vol.Any(None, vol.In(OUTSIDE_KINDS)),
+    }
+)
+@websocket_api.async_response
+@_errors
+async def ws_outside_price(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """A charge away gets its price and kind (kontering, 2.5.2b8); answers with the entry."""
+    household = _household(hass, msg)
+    _vehicle(household, msg["vehicle_id"])
+    entry = household.price_outside(msg["vehicle_id"], msg.get("history_id"), msg["cost"], msg.get("kind") or "paid")
+    if entry is None:
+        raise ServiceValidationError(translation_domain=DOMAIN, translation_key="history_not_found")
+    connection.send_result(msg["id"], entry)
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/outside_add",
+        ENTRY: str,
+        vol.Required("vehicle_id"): str,
+        vol.Required("start"): str,
+        vol.Required("energy"): vol.All(vol.Coerce(float), vol.Range(min=0.1, max=500)),
+        vol.Optional("cost"): vol.Any(None, vol.All(vol.Coerce(float), vol.Range(min=0, max=100000))),
+        vol.Optional("kind"): vol.Any(None, vol.In(OUTSIDE_KINDS)),
+        vol.Optional("place"): vol.Any(None, vol.All(str, vol.Length(max=80))),
+    }
+)
+@websocket_api.async_response
+@_errors
+async def ws_outside_add(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """A charge away EV Planner did not see, written in by the household (2.5.2b8)."""
+    household = _household(hass, msg)
+    vehicle = _vehicle(household, msg["vehicle_id"])
+    start = dt_util.parse_datetime(msg["start"])
+    if start is None:
+        raise ServiceValidationError(translation_domain=DOMAIN, translation_key="bad_period")
+    entry = vehicle.add_outside(
+        dt_util.as_local(start),
+        msg["energy"],
+        cost=msg.get("cost"),
+        kind=msg.get("kind") or ("paid" if msg.get("cost") is not None else None),
+        place=msg.get("place") or None,
+    )
+    household.events.add(dt_util.now(), "outside_added", vehicle=vehicle.name, energy=entry["energy"])
+    household.async_save()
+    household.async_update_listeners()
+    connection.send_result(msg["id"], entry)
 
 
 @websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/insight", ENTRY: str})
@@ -1342,6 +1412,8 @@ def async_register_websocket(hass: HomeAssistant) -> None:
         ws_charger_occupant,
         ws_restore_image,
         ws_delete_history,
+        ws_outside_price,
+        ws_outside_add,
         ws_settings,
         ws_insight,
         ws_history,

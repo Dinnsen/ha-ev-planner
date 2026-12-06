@@ -74,6 +74,8 @@ TEXTS: dict[str, dict[str, str]] = {
         "meter_still": "{charger}: måleren står stille, {car} tælles på effekten",
         "elsewhere_ended": "{car} ikke længere et andet sted",
         "charging_elsewhere": "{car} lader et andet sted",
+        "outside_priced": "{car}: ladning ude konteret",
+        "outside_added": "{car}: ladning ude skrevet ind",
         "current": "{who} {amps} A",
         "current_outside": "laderens strøm uden for området: {amps} A",
         "current_unclamp": "laderens strøm tilbage til {amps} A",
@@ -136,6 +138,8 @@ TEXTS: dict[str, dict[str, str]] = {
         "meter_still": "{charger}: the meter stands still, {car} is counted by the power",
         "elsewhere_ended": "{car} no longer elsewhere",
         "charging_elsewhere": "{car} charges elsewhere",
+        "outside_priced": "{car}: charge away booked",
+        "outside_added": "{car}: charge away written in",
         "current": "{who} {amps} A",
         "current_outside": "the charger's current outside its range: {amps} A",
         "current_unclamp": "the charger's current back to {amps} A",
@@ -417,7 +421,15 @@ def line(
         return t["charger_plugged_in"].format(charger=clean(item.get("charger") or "?"))
     if kind == "late":
         return t["late"].format(car=car, soc=_pct(item.get("soc")), target=_pct(item.get("target")))
-    if kind in ("elsewhere", "elsewhere_ended", "charging_elsewhere", "trip_over", "guard_pause"):
+    if kind in (
+        "elsewhere",
+        "elsewhere_ended",
+        "charging_elsewhere",
+        "trip_over",
+        "guard_pause",
+        "outside_priced",
+        "outside_added",
+    ):
         return t[kind].format(car=car)
     if kind == "meter_still":
         return t[kind].format(car=car, charger=clean(item.get("charger") or "?"))

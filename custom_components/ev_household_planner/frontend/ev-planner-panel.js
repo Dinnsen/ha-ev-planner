@@ -2338,6 +2338,26 @@ Object.assign(TEXT.da, {
   hist_avg: "Gns. pris",
   hist_sessions: "Opladninger",
   hist_sun: "Fra solen",
+  hist_drive_cost: "Kørslen har kostet",
+  hist_per_km: "Pr. km",
+  hist_km: "Kørt",
+  hist_avg_home: "Gns. pris hjemme",
+  hist_avg_out: "Gns. pris ude",
+  hist_out: "Ude",
+  hist_home: "Hjemme",
+  hist_free: "Gratis",
+  out_tag: "Ude",
+  out_open: "{n} ladninger ude mangler pris",
+  out_open_one: "1 ladning ude mangler pris",
+  out_open_hint: "Tryk Kontér, eller skriv beløbet i quick-menuens søgefelt.",
+  out_book: "Kontér",
+  out_save: "Gem",
+  out_amount: "Beløb",
+  out_kind_paid: "Betalt selv",
+  out_kind_free: "Gratis",
+  out_kind_work: "Arbejdsgiver betaler",
+  out_kind_sub: "Abonnement",
+  out_work_hint: "Tæller i km og kWh, ikke i hvad kørslen har kostet.",
   hist_none: "Ingen opladninger i perioden.",
   hist_export: "Eksportér CSV",
   csv_start: "Start",
@@ -2453,6 +2473,26 @@ Object.assign(TEXT.en, {
   hist_avg: "Avg. price",
   hist_sessions: "Charges",
   hist_sun: "From the sun",
+  hist_drive_cost: "Driving cost",
+  hist_per_km: "Per km",
+  hist_km: "Driven",
+  hist_avg_home: "Avg. price at home",
+  hist_avg_out: "Avg. price away",
+  hist_out: "Away",
+  hist_home: "At home",
+  hist_free: "Free",
+  out_tag: "Away",
+  out_open: "{n} charges away have no price",
+  out_open_one: "1 charge away has no price",
+  out_open_hint: "Tap Book, or write the amount in the quick menu's search field.",
+  out_book: "Book",
+  out_save: "Save",
+  out_amount: "Amount",
+  out_kind_paid: "Paid myself",
+  out_kind_free: "Free",
+  out_kind_work: "Employer pays",
+  out_kind_sub: "Subscription",
+  out_work_hint: "Counts in km and kWh, not in the driving cost.",
   hist_none: "No charging in this period.",
   hist_export: "Export CSV",
   csv_start: "Start",
@@ -12641,6 +12681,29 @@ class EvPlannerPanel extends HTMLElement {
     let sun = 0;
     let count = 0;
     const indexOf = (t) => buckets.findIndex(([a, b]) => t >= a.getTime() && t < b.getTime());
+    // Charges away and the km driven (the History's regnskab, 2.5.2b8): the cars' own, not a charger's or the guests'.
+    const own = !scope.startsWith("charger:") && scope !== "guests" && scope !== "house";
+    const out = { energy: 0, cost: 0, free: 0, count: 0, open: 0 };
+    let km = 0;
+    let kmKnown = false;
+    for (const s of own ? series : []) {
+      const v = s.car;
+      if (!v) continue;
+      if (period === "year" || period === "month") {
+        for (const [key, value] of Object.entries(v.km_months || {})) {
+          const [y, mo] = key.split("-").map(Number);
+          const t = new Date(y, mo - 1, 1).getTime();
+          if (t >= start.getTime() && t < end.getTime()) { km += Number(value) || 0; kmKnown = true; }
+        }
+      } else {
+        for (const [key, value] of Object.entries(v.km_days || {})) {
+          const [y, mo, d] = key.split("-").map(Number);
+          const t = new Date(y, mo - 1, d).getTime();
+          if (t >= start.getTime() && t < end.getTime()) { km += Number(value) || 0; kmKnown = true; }
+        }
+      }
+    }
+    const paid = (e) => (isNum(e.cost) && e.kind !== "free" && e.kind !== "work" ? Number(e.cost) : 0);
     for (const s of series) {
       if (period === "year" && s.months) {
         for (const [key, m] of Object.entries(s.months)) {
@@ -12651,11 +12714,33 @@ class EvPlannerPanel extends HTMLElement {
           energy += Number(m.energy) || 0;
           cost += Number(m.cost) || 0;
           count += Number(m.sessions) || 0;
+          if (own && Number(m.out_energy) > 0) {
+            grid[i].__out = (grid[i].__out || 0) + Number(m.out_energy);
+            out.energy += Number(m.out_energy) || 0;
+            out.cost += Number(m.out_cost) || 0;
+            out.free += Number(m.out_free) || 0;
+            out.count += Number(m.out_sessions) || 0;
+          }
+        }
+        if (own) for (const e of s.sessions) {
+          const t = ZD(e.start).getTime();
+          if (e.elsewhere && !isNum(e.cost) && !e.kind && t >= start.getTime() && t < end.getTime()) out.open += 1;
         }
         continue;
       }
       for (const e of s.sessions) {
-        if (e.elsewhere) continue; // charged away: not the home's energy or price
+        if (e.elsewhere) {
+          // Charged away: not the home's energy or price, but the driving's (the regnskab).
+          const i = own ? indexOf(ZD(e.start).getTime()) : -1;
+          if (i < 0) continue;
+          grid[i].__out = (grid[i].__out || 0) + (Number(e.energy) || 0);
+          out.energy += Number(e.energy) || 0;
+          out.cost += paid(e);
+          if (e.kind === "free" || e.kind === "work") out.free += Number(e.energy) || 0;
+          out.count += 1;
+          if (!isNum(e.cost) && !e.kind) out.open += 1;
+          continue;
+        }
         const i = indexOf(ZD(e.start).getTime());
         if (i < 0) continue;
         grid[i][s.key] = (grid[i][s.key] || 0) + (Number(e.energy) || 0);
@@ -12673,12 +12758,23 @@ class EvPlannerPanel extends HTMLElement {
     const houseCost = house ? house.rows.map((r) => r.cost).filter(isNum).reduce((a, b) => a + Number(b), 0) : null;
     // The numbers that count up.
     const nums = [];
-    const num = (label, value, kind, cls = "") => nums.push(`<div class="${cls}"><dt>${esc(label)}</dt><dd data-count="${Number(value).toFixed(3)}" data-unit="${kind}">${kind === "kwh" ? this._kwh(value) : kind === "money" ? this._money(value) : kind === "pct" ? this._pct(value) : this._num(value, 0)}</dd></div>`);
+    const num = (label, value, kind, cls = "") => nums.push(`<div class="${cls}"><dt>${esc(label)}</dt><dd data-count="${Number(value).toFixed(3)}" data-unit="${kind}">${kind === "kwh" ? this._kwh(value) : kind === "money" ? this._money(value) : kind === "pct" ? this._pct(value) : kind === "km" ? `${this._num(value, 0)} km` : this._num(value, 0)}</dd></div>`);
     if (houseKwh !== null) {
       num(this._t("hist_house"), houseKwh, "kwh");
       if (houseCost) num(this._t("hist_cost"), houseCost, "money");
       num(this._t("home_today_cars"), energy, "kwh");
       if (houseKwh > 0) num(this._t("hist_cars_share", { pct: "" }).replace(/\s+$/, ""), Math.min(100, (energy / houseKwh) * 100), "pct");
+    } else if (out.energy > 0.05 || (kmKnown && km > 0)) {
+      // The regnskab: what the driving cost, at home and away, and per km where the km are known (2.5.2b8).
+      const total = cost + out.cost;
+      num(this._t("hist_drive_cost"), total, "money");
+      if (kmKnown && km > 0) num(this._t("hist_per_km"), total / km, "money");
+      if (kmKnown && km > 0) num(this._t("hist_km"), km, "km");
+      num(this._t("hist_energy"), energy + out.energy, "kwh");
+      if (energy > 0) num(this._t("hist_avg_home"), cost / energy, "money", "small");
+      if (out.energy - out.free > 0.05 && out.cost > 0) num(this._t("hist_avg_out"), out.cost / (out.energy - out.free), "money", "small");
+      num(this._t("hist_sessions"), count + out.count, "n");
+      if (sun > 0.05 && energy > 0) num(this._t("hist_sun"), Math.min(100, (sun / energy) * 100), "pct", "sun");
     } else {
       num(this._t("hist_energy"), energy, "kwh");
       num(this._t("hist_cost"), cost, "money");
@@ -12686,8 +12782,13 @@ class EvPlannerPanel extends HTMLElement {
       num(this._t("hist_sessions"), count, "n");
       if (sun > 0.05 && energy > 0) num(this._t("hist_sun"), Math.min(100, (sun / energy) * 100), "pct", "sun");
     }
+    // Home, away and free side by side, by kWh (2.5.2b8).
+    const split = own && out.energy > 0.05
+      ? `<div class="hist-split" aria-label="${esc(`${this._t("hist_home")} ${this._kwh(energy)} · ${this._t("hist_out")} ${this._kwh(out.energy - out.free)} · ${this._t("hist_free")} ${this._kwh(out.free)}`)}"><div class="hs-bar">${[["home", energy], ["out", out.energy - out.free], ["free", out.free]].filter(([, v]) => v > 0.05).map(([k, v]) => `<i class="hs-${k}" style="flex:${v.toFixed(2)}"></i>`).join("")}</div>
+        <div class="home-legend"><span><i class="hs-home"></i>${esc(this._t("hist_home"))} ${esc(this._money(cost))}</span><span><i class="hs-out"></i>${esc(this._t("hist_out"))} ${esc(this._money(out.cost))}</span>${out.free > 0.05 ? `<span><i class="hs-free"></i>${esc(this._t("hist_free"))} ${esc(this._kwh(out.free))}</span>` : ""}</div></div>`
+      : "";
     // The chart: one bar per bucket, the cars stacked, the rest of the house behind them.
-    const totals = buckets.map((_, i) => Object.values(grid[i]).reduce((a, b) => a + b, 0));
+    const totals = buckets.map((_, i) => Object.values(grid[i]).reduce((a, b) => a + b, 0)); // with away (__out)
     // The scale in round numbers, so the lines can say what they are: 0, 20, 40, 60 kWh.
     const most = Math.max(0.1, ...totals, ...(houseRows || []));
     const raw = most / 4;
@@ -12718,7 +12819,7 @@ class EvPlannerPanel extends HTMLElement {
         bars += `<rect class="hb-bar house" x="${x.toFixed(1)}" y="${(ch - h).toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="${Math.min(4, w / 3).toFixed(1)}" style="--d:${i * 18}ms"><title>${esc(`${this._bucketLabel(period, a)}: ${this._kwh(houseRows[i], 2)}`)}</title></rect>`;
       }
       let top = ch;
-      for (const s of series) {
+      for (const s of [...series, ...(grid[i].__out ? [{ key: "__out", name: this._t("hist_out"), color: "var(--evp-out, #e0a33a)" }] : [])]) {
         const value = grid[i][s.key] || 0;
         if (!value) continue;
         const h = (value / peak) * ch;
@@ -12729,7 +12830,7 @@ class EvPlannerPanel extends HTMLElement {
       if (i % every === 0) axis.push(`<span style="left:${(((x + w / 2) / cw) * 100).toFixed(2)}%">${esc(this._bucketLabel(period, a))}</span>`);
     });
     const chart = `<div class="hist-chart-wrap"><svg class="hist-chart" viewBox="0 -6 ${cw} ${ch + 8}" preserveAspectRatio="none" role="img" aria-label="${esc(this._periodTitle(period, start, end))}">${bars}</svg><div class="hb-y" aria-hidden="true">${ticks.join("")}</div></div><div class="hb-axis">${axis.join("")}</div>
-      <div class="home-legend">${houseRows ? `<span><i style="background:var(--evp-line)"></i>${esc(this._t("hist_house"))}</span>` : ""}${series.map((s) => `<span><i style="background:${s.color}"></i>${esc(s.name)}</span>`).join("")}</div>`;
+      <div class="home-legend">${houseRows ? `<span><i style="background:var(--evp-line)"></i>${esc(this._t("hist_house"))}</span>` : ""}${series.map((s) => `<span><i style="background:${s.color}"></i>${esc(s.name)}</span>`).join("")}${out.energy > 0.05 ? `<span><i style="background:var(--evp-out, #e0a33a)"></i>${esc(this._t("hist_out"))}</span>` : ""}</div>`;
     // A year: every day as a square, coloured by how much was charged.
     let calendar = "";
     if (period === "year" && scope !== "house") {
@@ -12760,7 +12861,10 @@ class EvPlannerPanel extends HTMLElement {
     const exportButton = sessions.length
       ? `<div class="row-buttons"><button class="btn ghost" data-act="hist-export" data-f="hist-export">${ICONS.download}<span>${esc(this._t("hist_export"))}</span></button></div>`
       : "";
-    return `<section class="panel hist-hero"><dl class="hist-nums">${nums.join("")}</dl>${empty}${chart}${calendar}</section>${list}${exportButton}`;
+    const open = out.open
+      ? `<div class="out-open" role="status"><b>${esc(out.open === 1 ? this._t("out_open_one") : this._t("out_open", { n: out.open }))}</b><span>${esc(this._t("out_open_hint"))}</span></div>`
+      : "";
+    return `<section class="panel hist-hero"><dl class="hist-nums">${nums.join("")}</dl>${split}${empty}${chart}${calendar}</section>${open}${list}${exportButton}`;
   }
 
   /* The charges of the period and scope shown, as a CSV file: {name, text}. Danish spreadsheets
@@ -13093,8 +13197,8 @@ class EvPlannerPanel extends HTMLElement {
   _carSessionHtml(v, e, { name = false } = {}) {
     const parts = [];
     if (name) parts.push(v.name);
-    // Charged away from the household's chargers: kept for what is learned, without kWh or price.
-    if (e.elsewhere) parts.push(this._t("charged_elsewhere"));
+    // Charged away from the household's chargers: where, when the car's tracker knew (2.5.2b8).
+    if (e.elsewhere && e.place) parts.push(e.place);
     if (e.charger) parts.push(e.charger);
     if (isNum(e.start_soc) || isNum(e.end_soc)) parts.push(`${this._pct(e.start_soc)} → ${this._pct(e.end_soc)}`);
     const periods = (e.periods || []).length;
@@ -13106,13 +13210,30 @@ class EvPlannerPanel extends HTMLElement {
     const first = ZD(e.start);
     const last = e.end ? ZD(e.end) : first;
     const days = last.getDate() !== first.getDate() || last.getMonth() !== first.getMonth() ? `${first.getDate()}–${last.getDate()}` : `${first.getDate()}`;
-    return `<li class="${e.elsewhere ? "elsewhere" : ""}">
+    // A charge away: its price once booked (kontering), else Kontér, which opens the amount here (2.5.2b8).
+    const open = e.elsewhere && !isNum(e.cost) && !e.kind;
+    const editing = e.elsewhere && this._outEdit === e.id;
+    const kindTag = e.elsewhere && (e.kind === "free" || e.kind === "work" || e.kind === "sub") ? ` · ${this._t(`out_kind_${e.kind}`)}` : "";
+    const editor = editing
+      ? `<div class="out-edit"><div class="out-row"><label class="unit-input"><input id="out-amount" type="number" min="0" step="0.01" inputmode="decimal" aria-label="${esc(this._t("out_amount"))}" placeholder="${esc(this._t("out_amount"))}" value="${isNum(e.cost) ? esc(e.cost) : ""}"><span>${esc(this._unit)}</span></label>
+          <button class="btn" data-act="out-save" data-vid="${esc(v.id)}" data-id="${esc(e.id)}" data-f="out-save">${esc(this._t("out_save"))}</button></div>
+          <div class="chips out-kinds">${["paid", "free", "work", "sub"].map((k) => `<button data-act="out-kind" data-value="${k}" data-f="out-kind-${k}" class="${(this._outKind || e.kind || "paid") === k ? "on" : ""}" aria-pressed="${(this._outKind || e.kind || "paid") === k}">${esc(this._t(`out_kind_${k}`))}</button>`).join("")}</div>
+          ${(this._outKind || e.kind) === "work" ? `<small class="hint">${esc(this._t("out_work_hint"))}</small>` : ""}</div>`
+      : "";
+    return `<li class="${e.elsewhere ? "elsewhere" : ""}${editing ? " editing" : ""}">
       <div class="when${days.includes("–") ? " two" : ""}"><b>${days}</b><span>${new Intl.DateTimeFormat(this._locale, { month: "short" }).format(first)}</span></div>
       <div class="what">
-        <strong>${this._time(e.start)}–${this._time(e.end)}</strong>
-        <span>${esc(soc)}</span>
+        <strong>${e.source === "manual" ? "" : `${this._time(e.start)}–${this._time(e.end)}`}${e.elsewhere ? `<em class="out-tag">${esc(this._t("out_tag"))}</em>` : ""}</strong>
+        <span>${esc(soc + kindTag)}</span>
+        ${editor}
       </div>
-      <div class="nums">${e.elsewhere ? "" : `<b>${this._money(e.cost)}</b><span>${this._kwh(e.energy)}</span>${
+      <div class="nums">${e.elsewhere
+        ? open
+          ? `<span>${this._kwh(e.energy)}</span>${editing ? "" : `<button class="btn ghost out-book" data-act="out-edit" data-vid="${esc(v.id)}" data-id="${esc(e.id)}" data-f="out-edit-${esc(e.id)}">${esc(this._t("out_book"))}</button>`}`
+          : `<b>${e.kind === "free" || e.kind === "work" ? esc(this._t(`out_kind_${e.kind}`)) : this._money(e.cost)}</b><span>${this._kwh(e.energy)}</span>${
+            isNum(e.cost) && e.kind !== "free" && e.kind !== "work" && Number(e.energy) > 0.05 ? `<span class="per-kwh">${this._money(e.cost / e.energy)}/kWh</span>` : ""
+          }${editing ? "" : `<button class="icon out-re" data-act="out-edit" data-vid="${esc(v.id)}" data-id="${esc(e.id)}" aria-label="${esc(this._t("out_book"))}">${ICONS.receipt}</button>`}`
+        : `<b>${this._money(e.cost)}</b><span>${this._kwh(e.energy)}</span>${
         isNum(e.cost) && Number(e.energy) > 0.05 ? `<span class="per-kwh">${this._money(e.cost / e.energy)}/kWh</span>` : ""
       }`}</div>
       <div class="row-actions">
@@ -15023,6 +15144,27 @@ class EvPlannerPanel extends HTMLElement {
       case "del":
         this._deleteHistory(button.dataset.vid, id);
         break;
+      case "out-edit":
+        this._outEdit = id;
+        this._outKind = null;
+        this._render();
+        this.shadowRoot.getElementById("out-amount")?.focus();
+        break;
+      case "out-kind":
+        this._outKind = button.dataset.value;
+        this._render();
+        break;
+      case "out-save": {
+        const value = this.shadowRoot.getElementById("out-amount")?.value;
+        const kind = this._outKind || "paid";
+        const cost = kind === "free" || kind === "work" ? (value === "" ? 0 : Number(value)) : value === "" ? null : Number(value);
+        if (cost !== null && !(cost >= 0)) break;
+        this._outEdit = null;
+        this._outKind = null;
+        this._render();
+        this._run("outside", "ev_household_planner/outside_price", { vehicle_id: button.dataset.vid, history_id: id, cost, kind });
+        break;
+      }
       case "del-all":
         if (confirm(this._t("confirm_delete_all"))) this._deleteHistory(null, null);
         break;
@@ -19643,8 +19785,22 @@ input[type="range"] { width: 100%; accent-color: var(--evp-a); }
 .when { display: grid; justify-items: center; line-height: 1.1; }
 .when b { font-size: 22px; }
 .when.two b { font-size: 16px; white-space: nowrap; }
-.sessions li.elsewhere { background: transparent; color: var(--evp-soft); }
-.sessions li.elsewhere strong { color: var(--evp-soft); }
+/* A charge away (kontering, 2.5.2b8): a card like the others, with its tag, its price or Kontér. */
+.sessions li.elsewhere strong { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.out-tag { font-style: normal; font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; padding: 2px 7px; border-radius: 7px; background: color-mix(in srgb, var(--evp-out, #e0a33a) 22%, transparent); color: color-mix(in srgb, var(--evp-out, #e0a33a) 55%, var(--evp-text, #222)); }
+.sessions .out-book { min-height: 36px; padding: 0 12px; margin-top: 4px; }
+.sessions .out-re { opacity: .6; }
+.out-edit { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+.out-edit .out-row { display: flex; gap: 8px; }
+.out-edit .unit-input { flex: 1; min-width: 0; }
+.out-edit .chips { flex-wrap: wrap; }
+.out-open { display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; border-radius: 14px; background: color-mix(in srgb, var(--evp-out, #e0a33a) 14%, var(--evp-card)); border: 1px solid color-mix(in srgb, var(--evp-out, #e0a33a) 45%, transparent); }
+.out-open span { font-size: 13px; color: var(--evp-soft); }
+.hist-split { display: flex; flex-direction: column; gap: 6px; margin: 4px 0 10px; }
+.hist-split .hs-bar { display: flex; gap: 2px; height: 10px; border-radius: 5px; overflow: hidden; }
+.hs-home { background: var(--evp-a); }
+.hs-out { background: var(--evp-out, #e0a33a); }
+.hs-free { background: var(--evp-line); }
 .when span { color: var(--evp-soft); font-size: 12px; }
 .what { display: grid; gap: 4px; min-width: 0; }
 .what strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }

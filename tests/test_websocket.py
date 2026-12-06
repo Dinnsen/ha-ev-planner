@@ -501,3 +501,66 @@ async def test_the_low_price_steps_are_kept_checked_and_said(
     slots = household.price_slots(dt_util.now())
     assert slots and all(slot.forecast for slot in slots)
     assert mercedes.decision.reason == "full" and mercedes.low_step is None
+
+
+async def test_charges_away_are_booked_and_written_in(
+    hass: HomeAssistant, init_integration: MockConfigEntry, hass_ws_client: WebSocketGenerator
+) -> None:
+    """Kontering (2.5.2b8): the state lists the charges away without a price and the km driven; one gets its price
+    and kind, and one EV Planner did not see is written in."""
+    home = init_integration.runtime_data
+    tesla = home.vehicles[TESLA]
+    start = dt_util.now() - timedelta(days=1)
+    tesla.history.insert(
+        0,
+        {
+            "id": "away",
+            "start": start.isoformat(),
+            "end": start.isoformat(),
+            "energy": 32.0,
+            "cost": None,
+            "start_soc": 27,
+            "end_soc": 70,
+            "elsewhere": True,
+            "place": "Clever Kolding",
+            "kind": None,
+        },
+    )
+    day = (dt_util.now().date() - timedelta(days=2)).isoformat()
+    home.insight.data.setdefault("days", {}).setdefault(TESLA, {})[day] = {"km": 42.5}
+    client = await hass_ws_client(hass)
+    msg = await _ws(client, 1, type="ev_household_planner/state")
+    car = next(v for v in msg["result"]["vehicles"] if v["id"] == TESLA)
+    assert [e["id"] for e in car["outside_open"]] == ["away"]
+    assert car["outside_open"][0]["place"] == "Clever Kolding"
+    assert car["km_days"][day] == 42.5 and car["km_months"][day[:7]] == 42.5
+
+    msg = await _ws(
+        client, 2, type="ev_household_planner/outside_price", vehicle_id=TESLA, history_id="away", cost=189, kind="paid"
+    )
+    assert msg["success"] and msg["result"]["cost"] == 189
+    msg = await _ws(client, 3, type="ev_household_planner/state")
+    car = next(v for v in msg["result"]["vehicles"] if v["id"] == TESLA)
+    assert car["outside_open"] == []
+    # Not a charge of this car's: an error.
+    msg = await _ws(
+        client, 4, type="ev_household_planner/outside_price", vehicle_id=TESLA, history_id="nope", cost=1, kind="paid"
+    )
+    assert not msg["success"]
+    msg = await _ws(
+        client, 5, type="ev_household_planner/outside_price", vehicle_id=TESLA, history_id="away", cost=1, kind="other"
+    )
+    assert not msg["success"]
+
+    msg = await _ws(
+        client,
+        6,
+        type="ev_household_planner/outside_add",
+        vehicle_id=TESLA,
+        start=(dt_util.now() - timedelta(days=3)).isoformat(),
+        energy=20,
+        cost=100,
+        place="Ionity",
+    )
+    assert msg["success"] and msg["result"]["kind"] == "paid" and msg["result"]["source"] == "manual"
+    assert any(e["id"] == msg["result"]["id"] for e in tesla.history)

@@ -110,6 +110,15 @@ const harness = {
       case "vehicle_trip":
       case "vehicle_climate":
         return null;
+      // A charge away gets its price, or is written in (kontering, 2.5.2b8).
+      case "outside_price": {
+        const car = state.vehicles.find((v) => v.id === message.vehicle_id);
+        const entry = (car?.history || []).find((e) => e.id === message.history_id && e.elsewhere);
+        if (!entry) throw { code: "history_not_found", message: "history_not_found" };
+        return { ...entry, cost: message.cost, kind: message.kind };
+      }
+      case "outside_add":
+        return { id: "added", start: message.start, end: message.start, energy: message.energy, cost: message.cost ?? null, kind: message.kind ?? null, elsewhere: true, source: "manual" };
       case "vehicle_preview": {
         const car = state.vehicles.find((v) => v.id === message.vehicle_id);
         if (!car) throw { code: "car_not_found", message: "car_not_found" };

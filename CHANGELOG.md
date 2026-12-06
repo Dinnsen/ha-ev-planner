@@ -2,6 +2,16 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
+## [2.5.2b8] - 2026-12-06
+
+### Added
+- **Charges away get a price (kontering), and History says what the driving cost.**
+  - A charge away from home is now a card in History like the others, with its kWh, where it was (the zone, when the car's tracker knows it) and **Book**: the amount, and whether it was paid, free, paid by the employer or a subscription. Booked, it shows its price and kr/kWh; the pencil books it again.
+  - When a charge away ends, a message asks what it cost: write the amount in the message (iPhone; on Android "Reply" when one car is waiting), or tap **Free**. A new card in the message centre, "Charged away", on unless turned off.
+  - History's numbers for the cars, when there are charges away or km: **what the driving cost** (home and away), **per km** and **km driven** (from Insight's log of the odometer), the energy, the average price at home and away, and a bar of home, away and free. Away is its own colour in the chart. "N charges away have no price" above the list.
+  - Free and the employer's count in kWh and km, not in what the driving cost.
+- Commands `outside_price` and `outside_add` (a charge away EV Planner did not see, written in).
+
 ## [2.5.2b7] - 2026-12-06
 
 ### Fixed

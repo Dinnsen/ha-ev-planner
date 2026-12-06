@@ -379,6 +379,28 @@ class Insight:
     # ------------------------------------------------------------------
     # What each car has to read from
 
+    def km(self, vehicle_id: str, today: date) -> tuple[dict[str, float], dict[str, float]]:
+        """How far the car drove: each month's km, and each day's of the last 62 days (the History; 2.5.2b8)."""
+        months: dict[str, float] = {}
+        days: dict[str, float] = {}
+        since = (today - timedelta(days=62)).isoformat()
+        for day, line in (self.data.get("days", {}).get(vehicle_id) or {}).items():
+            km = line.get("km") if isinstance(line, Mapping) else None
+            if not isinstance(km, int | float) or km <= 0:
+                continue
+            months[day[:7]] = round(months.get(day[:7], 0.0) + float(km), 1)
+            if day >= since:
+                days[day] = round(float(km), 1)
+        return months, days
+
+    def place_now(self, vehicle: Vehicle) -> str | None:
+        """Where the car stands now, when its tracker is in a zone away from home: the zone's name."""
+        tracker = self.sources(vehicle).get("tracker")
+        state = self.hass.states.get(tracker) if tracker else None
+        if state is None or state.state in MISSING or state.state in ("home", "not_home"):
+            return None
+        return str(state.state)
+
     def sources(self, vehicle: Vehicle) -> dict[str, str | None]:
         """The car's sensors for the log, found on the device its battery sensor belongs to."""
         key = (vehicle.soc_entity, vehicle.home_entity)

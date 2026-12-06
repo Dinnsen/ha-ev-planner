@@ -36,6 +36,9 @@ from .const import (
     ACTION_FEWER,
     ACTION_FOLLOW_PLAN,
     ACTION_KEEP_NIGHT,
+    ACTION_OUTSIDE,
+    ACTION_OUTSIDE_FREE,
+    ACTION_REPLY,
     ACTION_SWAP_NIGHT,
     BLIP_HOLD,
     BLIP_KWH,
@@ -3156,8 +3159,13 @@ class Household(DataUpdateCoordinator[None]):
                 await self._async_notify_stopped(vehicle, now)
         if self._session_over(vehicle, now):
             blip = vehicle.session_is_blip() and not vehicle.plug_sessions
-            vehicle.end_session(now, min_energy=BLIP_KWH if blip else 0.1)
+            away = vehicle.session is not None and vehicle.session.elsewhere
+            entry = vehicle.end_session(
+                now, min_energy=BLIP_KWH if blip else 0.1, place=self.insight.place_now(vehicle) if away else None
+            )
             self.async_save()
+            if entry is not None and entry.get("elsewhere"):
+                await self._async_notify_outside(vehicle, entry)
 
     def _session_over(self, vehicle: Vehicle, now: datetime) -> bool:
         """Whether the stopped charge goes to the history now.
@@ -3604,8 +3612,89 @@ class Household(DataUpdateCoordinator[None]):
             self.curator.swipe(tag, dt_util.now())
 
     @callback
+    async def _async_notify_outside(self, vehicle: Vehicle, entry: Mapping[str, Any]) -> None:
+        """A charge away has ended: what did it cost? Answered in the message, or in EV Planner (2.5.2b8)."""
+        if not self.notifier.enabled:
+            return
+        place = entry.get("place")
+        await self.notifier.send(
+            title=self._text("outside_title", name=vehicle.name),
+            message=self._text(
+                "outside",
+                energy=self._num(entry.get("energy"), 0),
+                start=self._num(entry.get("start_soc"), 0),
+                end=self._num(entry.get("end_soc"), 0),
+                place=f" \u00b7 {place}" if place else "",
+            ),
+            tag=tag_for("outside", vehicle.vehicle_id),
+            icon="mdi:ev-station",
+            color=COLOR_WARN,
+            actions=[
+                {
+                    "action": f"{ACTION_OUTSIDE}_{vehicle.vehicle_id}",
+                    "title": self._text("outside_reply"),
+                    "behavior": "textInput",
+                    "textInputButtonTitle": self._text("outside_save"),
+                    "textInputPlaceholder": self._text("outside_hint"),
+                },
+                {"action": f"{ACTION_OUTSIDE_FREE}_{vehicle.vehicle_id}", "title": self._text("outside_free")},
+            ],
+            to=vehicle.notify_to,
+        )
+
+    def price_outside(
+        self, vehicle_id: str, entry_id: str | None, cost: float | None, kind: str | None
+    ) -> dict[str, Any] | None:
+        """A charge away gets its price (the newest without one when no entry is named)."""
+        vehicle = self.vehicles.get(vehicle_id)
+        if vehicle is None:
+            return None
+        if entry_id is None:
+            entry_id = next(
+                (str(e["id"]) for e in vehicle.history if e.get("elsewhere") and e.get("cost") is None and e.get("id")),
+                None,
+            )
+        entry = vehicle.price_outside(entry_id, cost, kind) if entry_id else None
+        if entry is not None:
+            self.events.add(dt_util.now(), "outside_priced", vehicle=vehicle.name, cost=entry.get("cost"), how=kind)
+            self.async_save()
+            self.async_update_listeners()
+        return entry
+
+    def _outside_answer(self, action: str, reply: str) -> bool:
+        """A message's answer about a charge away: its price written in, or "free"."""
+        free = action.startswith(f"{ACTION_OUTSIDE_FREE}_")
+        if free:
+            vehicle_id = action.removeprefix(f"{ACTION_OUTSIDE_FREE}_")
+        elif action.startswith(f"{ACTION_OUTSIDE}_"):
+            vehicle_id = action.removeprefix(f"{ACTION_OUTSIDE}_")
+        elif action == ACTION_REPLY:
+            # Android: the reply has no car. The one car with a charge away without a price in the last day.
+            since = (dt_util.now() - timedelta(days=1)).isoformat()
+            waiting = [
+                v.vehicle_id
+                for v in self.vehicles.values()
+                if any(
+                    e.get("elsewhere") and e.get("cost") is None and str(e.get("end") or "") >= since for e in v.history
+                )
+            ]
+            if len(waiting) != 1:
+                return action == ACTION_REPLY
+            vehicle_id = waiting[0]
+        else:
+            return False
+        if free or "gratis" in reply.lower() or "free" in reply.lower():
+            self.price_outside(vehicle_id, None, 0.0, "free")
+            return True
+        found = re.search(r"\d+(?:[.,]\d+)?", reply)
+        if found is not None:
+            self.price_outside(vehicle_id, None, float(found.group(0).replace(",", ".")), "paid")
+        return True
+
     def _handle_notification_action(self, event: Event) -> None:
         action = str(event.data.get("action") or "")
+        if self._outside_answer(action, str(event.data.get("reply_text") or "")):
+            return
         if (answer := self.pairing.action(action)) is not None:
             self.config_entry.async_create_task(
                 self.hass, self.pairing.async_set(*answer), f"{DOMAIN} who is at the charger"
@@ -4377,6 +4466,12 @@ TEXT_EN: dict[str, str] = {
     "digest_intro": "While you slept:",
     "receipt": "Ready at {time}: {soc} % of {target} %, {energy} kWh for {cost}.",
     "receipt_none": "At {time}: {soc} %. Nothing charged \u2013 it had enough.",
+    "outside_title": "{name} charged away",
+    "outside": "+{energy} kWh ({start} \u2192 {end} %){place}. What did it cost? Write it here or in EV Planner.",
+    "outside_reply": "Write the price",
+    "outside_free": "Free",
+    "outside_save": "Save",
+    "outside_hint": "Amount in kr",
     "receipt_short": "Not quite ready at {time}: {soc} % of {target} % (planned {planned} %). {energy} kWh for {cost}.",
     "receipt_margin": "From now on it aims to be done {minutes} minutes earlier.",
     "short_warning": "{name} cannot reach {target} % by {time}: about {soc} %. Charge now, or set a later time.",
@@ -4443,6 +4538,12 @@ TEXT_DA: dict[str, str] = {
     "digest_intro": "Mens du sov:",
     "receipt": "Klar kl. {time}: {soc} % af {target} %, {energy} kWh for {cost}.",
     "receipt_none": "Kl. {time}: {soc} %. Intet ladet \u2013 den havde nok.",
+    "outside_title": "{name} har ladet ude",
+    "outside": "+{energy} kWh ({start} \u2192 {end} %){place}. Hvad kostede den? Skriv det her eller i EV Planner.",
+    "outside_reply": "Skriv prisen",
+    "outside_free": "Gratis",
+    "outside_save": "Gem",
+    "outside_hint": "Beløb i kr",
     "receipt_short": "Ikke helt klar kl. {time}: {soc} % af {target} % (planlagt {planned} %). {energy} kWh for {cost}.",
     "receipt_margin": "Fremover sigter den efter at være færdig {minutes} minutter før.",
     "short_warning": "{name} kan ikke nå {target} % til kl. {time}: ca. {soc} %. Lad nu, eller vælg et senere tidspunkt.",

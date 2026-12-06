@@ -158,6 +158,8 @@ EVERY_KIND = [
     {"kind": "elsewhere", "vehicle": "Tesla"},
     {"kind": "elsewhere_ended", "vehicle": "Tesla"},
     {"kind": "charging_elsewhere", "vehicle": "Tesla"},
+    {"kind": "outside_priced", "vehicle": "Tesla", "cost": 189, "how": "paid"},
+    {"kind": "outside_added", "vehicle": "Tesla", "energy": 20},
     {"kind": "meter_still", "vehicle": "Tesla", "charger": "Carport"},
     {"kind": "current", "vehicle": "Tesla", "amps": 10, "error": "no"},
     {"kind": "current", "amps": None},

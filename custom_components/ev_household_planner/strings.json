@@ -1208,6 +1208,9 @@
     "bad_entity": {
       "message": "The entity must be of the same kind as the one it replaces, and answer."
     },
+    "history_not_found": {
+      "message": "That charge is not in the history."
+    },
     "bad_period": {
       "message": "The period is not valid."
     },

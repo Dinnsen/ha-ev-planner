@@ -1208,6 +1208,9 @@
     "bad_entity": {
       "message": "Enheden skal være af samme slags som den, den afløser, og svare."
     },
+    "history_not_found": {
+      "message": "Den ladning findes ikke i historikken."
+    },
     "bad_period": {
       "message": "Perioden er ikke gyldig."
     },
