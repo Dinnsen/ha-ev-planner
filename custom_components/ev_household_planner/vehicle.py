@@ -240,6 +240,9 @@ class Session:
     # Charged away from the household's chargers (out, at a fast charger, at a charger at home EV Planner does
     # not have): kept for what is learned, not counted in the month or its price.
     elsewhere: bool = False
+    # What the same kWh had cost at the mean price of the day they were charged on (the History's receipt,
+    # 2.5.2b13): the cost itself where that day's mean is not known, so nothing is saved that was not.
+    mean_cost: float = 0.0
 
     @property
     def charging(self) -> bool:
@@ -294,6 +297,7 @@ class Session:
             "solar": self.solar,
             "charger": self.charger,
             "elsewhere": self.elsewhere,
+            "mean_cost": self.mean_cost,
         }
 
     @classmethod
@@ -325,6 +329,10 @@ class Session:
             solar=float(data.get("solar") or 0.0),
             charger=str(data["charger"]) if data.get("charger") else None,
             elsewhere=data.get("elsewhere") is True,
+            # An older session has none: as if it cost what it cost, so nothing of it counts as saved.
+            mean_cost=float(data["mean_cost"])
+            if isinstance(data.get("mean_cost"), int | float)
+            else float(data.get("cost") or 0.0),
         )
 
 
@@ -1074,11 +1082,13 @@ class Vehicle:
         source: str = "power",
         solar: float = 0.0,
         solar_price: float = 0.0,
+        mean: float | None = None,
     ) -> None:
         """Count charged energy for the running session and the month.
 
         ``solar`` of it came from the sun: it costs ``solar_price`` per kWh
-        (what it would have been sold for), nothing without one.
+        (what it would have been sold for), nothing without one. ``mean``: the mean price of the day, for
+        what the same kWh had cost then (the receipt in History, 2.5.2b13).
         """
         if kwh <= 0:
             return
@@ -1092,6 +1102,9 @@ class Vehicle:
         if self.session is not None:
             self.session.energy += kwh
             self.session.cost += cost
+            self.session.mean_cost += (
+                (kwh - solar) * mean + solar * max(0.0, solar_price) if mean is not None and price is not None else cost
+            )
             self.session.solar += solar
             self.session.sources[source] = round(self.session.sources.get(source, 0.0) + kwh, 4)
         for key in sorted(self.months)[:-MONTHS_KEPT]:
@@ -1148,6 +1161,7 @@ class Vehicle:
             "end": now.isoformat(),
             "energy": round(session.energy, 2),
             "cost": round(session.cost, 2),
+            "mean_cost": round(session.mean_cost, 2),
             "start_soc": session.start_soc,
             "end_soc": self.current_soc,
             "reason": session.reason,

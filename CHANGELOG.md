@@ -2,6 +2,19 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
+## [2.5.2b13] - 2026-12-06
+
+### Added
+- **History: the month as a receipt.** Above the numbers, what the charging at home had cost at the day's mean price, struck out, what it cost with the plan, and what was saved, with the percentage in a stamp beside it. Under the split, what was saved each day, the best day in gold. "?" says how it is counted.
+- **Each charge at home keeps what it had cost at the mean price of the day it was charged on**, so the receipt needs no Insight. Charges from before keep counting through Insight's day prices, where it knows them.
+
+### Changed
+- **History: the charges in weeks** (in months for a year): a group to a week with its sum, its kWh and a bar of who charged, the newest open and the older folded, so a month is short.
+- **Sorting** by time, price or kWh (by price or kWh one list, the first 8, then "Vis alle"), and **filters** Alle / Hjemme / Ude / Gæster where there is more than one kind.
+- **A charge away opens into its receipt** (kWh × the price, the total, what it had cost at home), with Ret and delete. A charge at home opens into its details and what it saved; a guest's into its total and Afregn.
+- **The newest charge away without a price waits on top** as a receipt to fill in: the amount, and Betalt / Gratis / Arbejde / Abonnement. It replaces the yellow notice.
+- An amount being typed in History is no longer drawn away by an update.
+
 ## [2.5.2b12] - 2026-12-06
 
 ### Changed

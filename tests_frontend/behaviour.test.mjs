@@ -478,8 +478,9 @@ test("the history as CSV: what the view shows, for Excel in English", async () =
       "2026-11-02 02:15,2026-11-02 04:00,Tesla Model Y,Garage,18.60,21.67,DKK,57,80,0.00,Power reading",
       "",
     ]);
-    // The rows are the charges in the list on the page.
-    assert.equal(await tools.page.evaluate(() => window.harness.panel.shadowRoot.querySelectorAll(".hist-body .sessions > li").length), 6);
+    // The rows are the charges in the list on the page (by price, all of them in one list).
+    await tools.tap('[data-act="hist-sort"][data-value="price"]');
+    assert.equal(await tools.page.evaluate(() => window.harness.panel.shadowRoot.querySelectorAll(".hist-body .lg-r").length), 6);
 
     // Another scope and period: one car, last month.
     await tools.tap('[data-act="hist-scope"][data-value="car:renault_zoe"]');
@@ -496,6 +497,44 @@ test("the history as CSV: what the view shows, for Excel in English", async () =
     // A period without charges has nothing to export.
     await tools.tap('[data-act="hist-period"][data-value="day"]');
     assert.equal(await tools.read('[data-act="hist-export"]'), null);
+  });
+});
+
+test("History: the month's receipt, the charges in weeks, sorting and a charge away's receipt (2.5.2b13)", async () => {
+  const state = fixture("two-cars");
+  const [zoe, tesla] = state.vehicles;
+  zoe.history[0].mean_cost = 30; // 22,40 kr. at the plan's hours, 30 kr. at the day's mean price
+  tesla.history.unshift(
+    { id: "away", start: "2026-11-09T14:10:00+01:00", end: "2026-11-09T14:52:00+01:00", energy: 32, cost: 189, kind: "paid", place: "Clever Kolding", elsewhere: true, start_soc: 27, end_soc: 70 },
+    { id: "open", start: "2026-11-03T17:20:00+01:00", end: "2026-11-03T17:58:00+01:00", energy: 24.5, cost: null, kind: null, place: "Ionity Fredericia", elsewhere: true, start_soc: 31, end_soc: 76 },
+  );
+  await withPanel(state, { lang: "da" }, async ({ page, tap, read, calls }) => {
+    const all = (selector, f) => page.evaluate(([s, f]) => [...window.harness.panel.shadowRoot.querySelectorAll(s)].map((el) => new Function("el", `return ${f}`)(el)), [selector, f]);
+    await tap('.tabs button[data-tab="past"]');
+    // The receipt: the charges at the day's mean price against what they cost.
+    assert.equal(await read(".rc-hero .rc-big"), "7,60kr.");
+    assert.equal(await read(".rc-hero .rc-burst b"), "−25 %");
+    // The charges in weeks, the newest open, its sum; the older folded.
+    assert.deepEqual(await all(".lg-wh", "[el.querySelector('b').textContent, el.getAttribute('aria-expanded')]"), [["Uge 469. nov. · 2 ladninger", "true"], ["Uge 452.–8. nov. · 6 ladninger", "false"]]);
+    assert.equal((await read(".lg-week .sum")).replace(/\s/g, " "), "211,40 kr.51,8 kWh");
+    await tap('[data-act="hist-group"][data-value="w45"]');
+    assert.equal((await all(".lg-r", "el.dataset.id")).length, 8);
+    // The one away without a price waits on top: its amount, and Kontér.
+    assert.equal(await read(".lg-wait .rc-row strong"), "Ionity Fredericia");
+    await tap('[data-act="out-kind"][data-wait="1"][data-value="sub"]');
+    await page.locator("ev-planner-panel #out-amount-wait").fill("99");
+    await tap('[data-act="out-save"][data-wait="1"]');
+    const { vehicle_id, history_id, cost, kind } = (await calls("outside_price")).at(-1);
+    assert.deepEqual({ vehicle_id, history_id, cost, kind }, { vehicle_id: "tesla_model_y", history_id: "open", cost: 99, kind: "sub" });
+    // By price: one list, the dearest first; a charge away opens into its receipt.
+    await tap('[data-act="hist-sort"][data-value="price"]');
+    assert.equal((await all(".lg-r", "el.dataset.id"))[0], "away");
+    await tap('[data-act="hist-row"][data-id="away"]');
+    assert.equal((await read(".lg-rc .rc-tot b")).replace(/\s/g, " "), "189,00 kr.");
+    assert.match(await read(".lg-rc .rc-foot"), /^Hjemme havde det kostet ca\. /);
+    // Only away: the filter.
+    await tap('[data-act="hist-filter"][data-value="out"]');
+    assert.deepEqual(await all(".lg-r", "el.dataset.id"), ["away", "open"]);
   });
 });
 

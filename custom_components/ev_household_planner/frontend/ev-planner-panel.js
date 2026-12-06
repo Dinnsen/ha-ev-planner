@@ -2394,6 +2394,42 @@ Object.assign(TEXT.da, {
   out_kind_work: "Arbejdsgiver betaler",
   out_kind_sub: "Abonnement",
   out_work_hint: "Tæller i km og kWh, ikke i hvad kørslen har kostet.",
+  rc_home: "Ladning hjemme · {period}",
+  rc_at_mean: "Til døgnets snitpris",
+  rc_with_plan: "Med planen",
+  rc_saved: "Sparet",
+  rc_on_power: "på strømmen",
+  rc_saved_help: "Hvad de samme kWh havde kostet til snitprisen den dag, bilen ladede, minus hvad de kostede. Ældre ladninger tæller kun med, når Indsigt kender dagens priser.",
+  rc_n: "{n} opladninger",
+  rc_one: "1 opladning",
+  rc_days: "Sparet hver dag",
+  rc_days_vs: "mod døgnets snitpris",
+  rc_best: "Bedste dag · {amount}",
+  rc_wait: "Ladning ude · mangler pris",
+  rc_away: "Ladning ude",
+  rc_eg: "fx 189",
+  rc_wait_hint: "Skriv beløbet fra kvitteringen.",
+  rc_receipt: "Kvittering · ladning ude",
+  rc_total: "I alt",
+  rc_home_would: "Hjemme havde det kostet ca. {cost} ({per}/kWh).",
+  rc_edit: "Ret",
+  rc_home_k: "Ladning hjemme",
+  rc_guest_k: "Gæst",
+  rc_charged: "Ladede i",
+  out_k_paid: "Betalt",
+  out_k_free: "Gratis",
+  out_k_work: "Arbejde",
+  out_k_sub: "Abonnement",
+  hist_s_weeks: "Uger",
+  hist_s_months: "Måneder",
+  hist_s_time: "Tid",
+  hist_s_price: "Pris",
+  hist_s_kwh: "kWh",
+  hist_sort: "Sortér",
+  hist_f_all: "Alle",
+  hist_show_all: "Vis alle {n} ladninger",
+  hist_group_n: "{n} ladninger",
+  hist_group_one: "1 ladning",
   hist_none: "Ingen opladninger i perioden.",
   hist_export: "Eksportér CSV",
   csv_start: "Start",
@@ -2529,6 +2565,42 @@ Object.assign(TEXT.en, {
   out_kind_work: "Employer pays",
   out_kind_sub: "Subscription",
   out_work_hint: "Counts in km and kWh, not in the driving cost.",
+  rc_home: "Charging at home · {period}",
+  rc_at_mean: "At the day's mean price",
+  rc_with_plan: "With the plan",
+  rc_saved: "Saved",
+  rc_on_power: "on power",
+  rc_saved_help: "What the same kWh had cost at the mean price of the day the car charged, minus what they cost. Older charges only count when Insight knows the day's prices.",
+  rc_n: "{n} charges",
+  rc_one: "1 charge",
+  rc_days: "Saved each day",
+  rc_days_vs: "against the day's mean price",
+  rc_best: "Best day · {amount}",
+  rc_wait: "Charged away · no price",
+  rc_away: "Charged away",
+  rc_eg: "e.g. 189",
+  rc_wait_hint: "Type the amount from the receipt.",
+  rc_receipt: "Receipt · charged away",
+  rc_total: "Total",
+  rc_home_would: "At home it would have cost about {cost} ({per}/kWh).",
+  rc_edit: "Edit",
+  rc_home_k: "Charged at home",
+  rc_guest_k: "Guest",
+  rc_charged: "Charged for",
+  out_k_paid: "Paid",
+  out_k_free: "Free",
+  out_k_work: "Work",
+  out_k_sub: "Subscription",
+  hist_s_weeks: "Weeks",
+  hist_s_months: "Months",
+  hist_s_time: "Time",
+  hist_s_price: "Price",
+  hist_s_kwh: "kWh",
+  hist_sort: "Sort",
+  hist_f_all: "All",
+  hist_show_all: "Show all {n} charges",
+  hist_group_n: "{n} charges",
+  hist_group_one: "1 charge",
   hist_none: "No charging in this period.",
   hist_export: "Export CSV",
   csv_start: "Start",
@@ -2698,6 +2770,11 @@ function dayNow(settings, now = new Date()) {
   return null;
 }
 /* The ISO week of a date on the household's clock. */
+/* A local day as "2026-11-09". */
+function dayKey(d) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
 function isoWeek(d) {
   const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
   t.setUTCDate(t.getUTCDate() + 4 - (t.getUTCDay() || 7));
@@ -7374,6 +7451,8 @@ class EvPlannerPanel extends HTMLElement {
     // again at once (its focus is kept by data-f), so it shows what it was set to.
     const typing = root.activeElement?.matches?.("input:not([type=checkbox]):not([type=radio]):not([type=range]), textarea, select");
     if ((this._tab === "settings" || this._xSetKey) && typing && root.activeElement.closest(".content")) return "skip";
+    // An amount being typed in the history (kontering) is not drawn away (2.5.2b13).
+    if (typing && root.activeElement.closest(".hist-page")) return "skip";
     return "render";
   }
 
@@ -13043,19 +13122,240 @@ class EvPlannerPanel extends HTMLElement {
       }
       calendar = `<div class="cal-wrap"><svg class="cal" viewBox="0 0 ${54 * 11} 77" aria-hidden="true">${cells}</svg></div>`;
     }
-    // The charges in the period.
+    // The charges in the period: a list in weeks, with the receipts (2.5.2b13).
     const sessions = scope === "house" ? [] : this._sessionsIn(start, end, scope);
     const list = sessions.length
-      ? `<ul class="sessions">${sessions.slice(0, 40).map((e) => (e.series.car ? this._carSessionHtml(e.series.car, e, { name: scope === "all" || scope.startsWith("charger:") }) : this._guestSessionHtml(e))).join("")}</ul>`
+      ? this._histListHtml(sessions, { period, homeAvg: energy > 0.05 ? cost / energy : 0 })
       : scope === "house" ? "" : `<p class="hint">${esc(this._t("hist_none"))}</p>`;
+    // What the plan saved at home, as a receipt, and day by day (2.5.2b13).
+    const saved = scope === "house" || scope === "guests" ? null : this._histSaved(sessions);
+    const receipt = this._histReceiptHtml(saved, period, start, end);
+    const daily = this._histDaysHtml(saved, buckets, period);
     const empty = scope === "house" && !house.rows.length ? `<p class="hint">${esc(this._t("hist_house_none"))}</p>` : "";
     const exportButton = sessions.length
       ? `<div class="row-buttons"><button class="btn ghost" data-act="hist-export" data-f="hist-export">${ICONS.download}<span>${esc(this._t("hist_export"))}</span></button></div>`
       : "";
-    const open = out.open
-      ? `<div class="out-open" role="status"><b>${esc(out.open === 1 ? this._t("out_open_one") : this._t("out_open", { n: out.open }))}</b><span>${esc(this._t("out_open_hint"))}</span></div>`
-      : "";
-    return `<section class="panel hist-hero"><dl class="hist-nums">${nums.join("")}</dl>${split}${empty}${chart}${calendar}</section>${open}${list}${exportButton}`;
+    return `${receipt}<section class="panel hist-hero"><dl class="hist-nums">${nums.join("")}</dl>${split}${daily}${empty}${chart}${calendar}</section>${list}${exportButton}`;
+  }
+
+  /* What the plan saved at home in the period (the receipt, 2.5.2b13): each charge at the day's mean price against
+     what it cost. A charge from before 2.5.2b13 has no mean of its own: Insight's day prices, where they are known. */
+  _histSaved(sessions) {
+    const days = this._insight?.price_days || {};
+    const out = { cost: 0, mean: 0, energy: 0, count: 0, sun: 0, days: new Map() };
+    for (const e of sessions) {
+      if (!e.series.car || e.elsewhere || !isNum(e.cost) || !(Number(e.energy) > 0)) continue;
+      const at = ZD(e.start);
+      const day = dayKey(at);
+      const mean = isNum(e.mean_cost) ? Number(e.mean_cost) : isNum(days[day]?.mean) ? Number(e.energy) * Number(days[day].mean) : null;
+      if (mean === null) continue;
+      out.cost += Number(e.cost);
+      out.mean += mean;
+      out.energy += Number(e.energy);
+      out.sun += Number(e.solar) || 0;
+      out.count += 1;
+      out.days.set(day, (out.days.get(day) || 0) + mean - Number(e.cost));
+    }
+    return out.count ? out : null;
+  }
+
+  _histReceiptHtml(saved, period, start, end) {
+    const kept = saved ? saved.mean - saved.cost : 0;
+    if (!saved || !(kept >= 0.5) || !(saved.mean > 0)) return "";
+    const foot = [this._kwh(saved.energy), saved.count === 1 ? this._t("rc_one") : this._t("rc_n", { n: saved.count })];
+    if (saved.sun > 0.05) foot.push(this._t("history_solar", { pct: this._pct(Math.min(100, (saved.sun / saved.energy) * 100)) }));
+    return `<div class="rc-hero">
+      <div class="rc-paper">
+        <div class="rc-k">${esc(this._t("rc_home", { period: this._periodTitle(period, start, end) }))}</div>
+        <div class="rc-line"><span>${esc(this._t("rc_at_mean"))}</span><s>${esc(this._money(saved.mean))}</s></div>
+        <div class="rc-line"><span>${esc(this._t("rc_with_plan"))}</span><b>${esc(this._money(saved.cost))}</b></div>
+        <hr class="rc-rule">
+        <div class="rc-k ink">${esc(this._t("rc_saved"))}</div>
+        <div class="rc-big">${esc(new Intl.NumberFormat(this._locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(kept))}<small>${esc(this._unit)}</small></div>
+        <div class="rc-foot">${esc(foot.join(" · "))}</div>
+      </div>
+      <div class="rc-side">
+        <div class="rc-burst"><b>−${esc(this._pct((kept / saved.mean) * 100))}</b><span>${esc(this._t("rc_on_power"))}</span></div>
+        ${this._helpButton("rc-saved", this._t("rc_saved"))}
+      </div>
+      ${this._helpBubble("rc-saved", this._t("rc_saved_help"))}
+    </div>`;
+  }
+
+  /* What was saved each day of a week or a month, the best day in gold. */
+  _histDaysHtml(saved, buckets, period) {
+    if (!saved || (period !== "week" && period !== "month")) return "";
+    const values = buckets.map(([a]) => (saved.days.has(dayKey(a)) ? saved.days.get(dayKey(a)) : null));
+    if (values.filter((v) => v !== null && v > 0.05).length < 2) return "";
+    const most = Math.max(...values.filter((v) => v !== null));
+    const best = values.indexOf(most);
+    const n = buckets.length;
+    const bars = values
+      .map((v, i) => (v === null ? '<i class="off"></i>' : `<i class="${i === best ? "best" : ""}" style="height:${Math.max(4, (Math.max(0, v) / most) * 60).toFixed(0)}px" title="${esc(`${this._date(buckets[i][0].toISOString())}: ${this._money(v)}`)}"></i>`))
+      .join("");
+    const late = best > n * 0.6;
+    const place = late ? `right:calc(${(((n - best - 1) / n) * 100).toFixed(2)}% + 2px)` : `left:calc(${((best / n) * 100).toFixed(2)}% + 2px)`;
+    const label = (i) => (period === "week" ? this._bucketLabel(period, buckets[i][0]) : new Intl.DateTimeFormat(this._locale, { day: "numeric", month: "short" }).format(buckets[i][0]));
+    return `<div class="rc-days">
+      <div class="rc-days-h"><b>${esc(this._t("rc_days"))}</b><span>${esc(this._t("rc_days_vs"))}</span></div>
+      <div class="rc-bars">${bars}<span class="rc-best${late ? " end" : ""}" style="${place}">${esc(this._t("rc_best", { amount: this._money(most) }))}</span></div>
+      <div class="rc-axis"><span>${esc(label(0))}</span><span>${esc(label(Math.floor(n / 2)))}</span><span>${esc(label(n - 1))}</span></div>
+    </div>`;
+  }
+
+  /* The charges of the period (2.5.2b13): a week to a group with its sum (a month to a group in a year), the newest
+     open; or one list by price or kWh. A charge away opens into its receipt; one without a price waits on top. */
+  _histListHtml(sessions, { period, homeAvg }) {
+    const t = (key, vars) => this._t(key, vars);
+    const isOut = (e) => Boolean(e.series.car && e.elsewhere);
+    const isGuest = (e) => !e.series.car;
+    const isHome = (e) => Boolean(e.series.car && !e.elsewhere);
+    const paid = (e) => (isOut(e) ? (isNum(e.cost) && e.kind !== "free" && e.kind !== "work" ? Number(e.cost) : 0) : Number(e.cost) || 0);
+    const unpriced = (e) => isOut(e) && !isNum(e.cost) && !e.kind;
+    const counts = { all: sessions.length, home: sessions.filter(isHome).length, out: sessions.filter(isOut).length, guest: sessions.filter(isGuest).length };
+    const filters = [["all", t("hist_f_all")], ["home", t("hist_home")], ["out", t("hist_out")], ["guest", t("hist_guests")]].filter(([k]) => k === "all" || (counts[k] > 0 && counts[k] < counts.all));
+    const filter = filters.some(([k]) => k === this._histFilter) ? this._histFilter : "all";
+    const shown = sessions.filter((e) => filter === "all" || (filter === "out" ? isOut(e) : filter === "guest" ? isGuest(e) : isHome(e)));
+    const grouped = period === "month" || period === "year";
+    const sorts = [["time", grouped ? t(period === "year" ? "hist_s_months" : "hist_s_weeks") : t("hist_s_time")], ["price", t("hist_s_price")], ["kwh", t("hist_s_kwh")]];
+    const sort = sorts.some(([k]) => k === this._histSort) ? this._histSort : "time";
+    const maxK = Math.max(0.1, ...shown.map((e) => Number(e.energy) || 0));
+    const month = (d) => new Intl.DateTimeFormat(this._locale, { month: "short" }).format(d);
+    const chev = '<svg class="lg-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>';
+    const kinds = (k) => (k === "free" || k === "work" ? t(`out_k_${k}`) : null);
+    const soc = (e) => (isNum(e.start_soc) || isNum(e.end_soc) ? `${this._pct(e.start_soc)} → ${this._pct(e.end_soc)}` : "");
+    const color = (e) => (isOut(e) ? "var(--evp-out, #e0a33a)" : e.series.color);
+    const row = (e) => {
+      const v = e.series.car;
+      const open = this._histRow === e.id;
+      const first = ZD(e.start);
+      const last = e.end ? ZD(e.end) : first;
+      const days = last.getDate() !== first.getDate() || last.getMonth() !== first.getMonth() ? `${first.getDate()}–${last.getDate()}` : `${first.getDate()}`;
+      const title = isOut(e) ? `<em>${esc(t("out_tag"))}</em>${esc(e.place || v.name)}` : esc(v ? v.name : e.car || t("unknown_car"));
+      const sub = [];
+      if (isOut(e) && e.place) sub.push(v.name);
+      if (isGuest(e) && e.plate) sub.push(e.plate);
+      if (e.source !== "manual") sub.push(`${this._time(e.start)}–${this._time(e.end)}`);
+      if (v && soc(e)) sub.push(soc(e));
+      if ((e.periods || []).length > 1) sub.push(t("periods_n", { n: e.periods.length }));
+      if (isHome(e) && isNum(e.solar) && e.solar > 0.05 && e.energy > 0) sub.push(t("history_solar", { pct: this._pct(Math.min(100, (e.solar / e.energy) * 100)) }));
+      const price = unpriced(e) ? `<span class="lg-book">${esc(t("out_book"))}</span>` : kinds(e.kind) ? esc(kinds(e.kind)) : `${isOut(e) ? ICONS.receipt : ""}${esc(this._money(e.cost))}`;
+      const per = !unpriced(e) && !kinds(e.kind) && isNum(e.cost) && Number(e.energy) > 0.05 ? ` · ${this._money(e.cost / e.energy)}/kWh` : "";
+      return `<button class="lg-r${isOut(e) ? " away" : ""}${open ? " open" : ""}" data-act="hist-row" data-id="${esc(e.id)}" data-f="hr-${esc(e.id)}" aria-expanded="${open}">
+        <span class="lg-d${days.includes("–") ? " two" : ""}"><b>${days}</b><small>${esc(month(first))}</small></span>
+        <span class="lg-w"><span class="t"><i style="background:${color(e)}"></i>${title}</span><span class="s">${esc(sub.join(" · "))}</span>
+          <span class="kb"><i style="width:${(((Number(e.energy) || 0) / maxK) * 100).toFixed(0)}%;background:${color(e)}"></i></span></span>
+        <span class="lg-n"><b>${price}</b><small>${esc(this._kwh(e.energy))}${esc(per)}</small></span>
+      </button>${open ? `<div class="lg-rc">${this._histPaperHtml(e, homeAvg)}</div>` : ""}`;
+    };
+    const mix = (list) => {
+      const by = new Map();
+      for (const e of list) by.set(color(e), (by.get(color(e)) || 0) + (Number(e.energy) || 0));
+      return `<span class="lg-mix">${[...by].filter(([, k]) => k > 0).map(([c, k]) => `<i style="flex:${k.toFixed(1)};background:${c}"></i>`).join("")}</span>`;
+    };
+    const many = (n) => (n === 1 ? t("hist_group_one") : t("hist_group_n", { n }));
+    let body;
+    if (sort === "time" && grouped) {
+      const groups = new Map();
+      for (const e of shown) {
+        const d = ZD(e.start);
+        const key = period === "year" ? `m${d.getFullYear()}-${d.getMonth()}` : `w${isoWeek(d)}`;
+        if (!groups.has(key)) groups.set(key, { key, d, list: [] });
+        groups.get(key).list.push(e);
+      }
+      const keys = [...groups.keys()];
+      body = [...groups.values()]
+        .map((g, i) => {
+          const open = this._histGroups?.[g.key] ?? i === 0;
+          const days = g.list.map((e) => ZD(e.start));
+          const lo = new Date(Math.min(...days));
+          const hi = new Date(Math.max(...days));
+          const name = period === "year" ? new Intl.DateTimeFormat(this._locale, { month: "long" }).format(g.d) : this._t("hist_week_of", { week: isoWeek(g.d) });
+          const span = period === "year" ? "" : `${lo.getDate() === hi.getDate() ? lo.getDate() : `${lo.getDate()}.–${hi.getDate()}`}. ${month(hi)} · `;
+          const kwh = g.list.reduce((a, e) => a + (Number(e.energy) || 0), 0);
+          return `<section class="lg-week${open ? " open" : ""}">
+            <button class="lg-wh" data-act="hist-group" data-value="${esc(g.key)}" data-f="hg-${esc(g.key)}" aria-expanded="${open}"><b>${esc(name)}<span>${esc(span + many(g.list.length))}</span></b><span class="sum">${esc(this._money(g.list.reduce((a, e) => a + paid(e), 0)))}<small>${esc(this._kwh(kwh))}</small></span>${chev}${mix(g.list)}</button>
+            ${open ? `<div class="lg-rows">${g.list.map(row).join("")}</div>` : ""}</section>`;
+        })
+        .join("");
+      if (!keys.length) body = "";
+    } else {
+      const list = sort === "price" ? [...shown].sort((a, b) => paid(b) - paid(a)) : sort === "kwh" ? [...shown].sort((a, b) => (Number(b.energy) || 0) - (Number(a.energy) || 0)) : shown;
+      const all = this._histAll || list.length <= 8;
+      body = list.length
+        ? `<section class="lg-week open"><div class="lg-rows flat">${(all ? list : list.slice(0, 8)).map(row).join("")}</div>${all ? "" : `<button class="lg-more" data-act="hist-all" data-f="hist-all">${esc(t("hist_show_all", { n: list.length }))}</button>`}</section>`
+        : "";
+    }
+    // The newest charge away without a price, on top: the amount from the receipt, and what kind it was.
+    const waiting = sessions.filter(unpriced);
+    const w = waiting[0];
+    let wait = "";
+    if (w) {
+      const kind = this._waitKind || "paid";
+      const when = `${new Intl.DateTimeFormat(this._locale, { weekday: "short", day: "numeric", month: "short" }).format(ZD(w.start))}${w.source === "manual" ? "" : ` · ${this._time(w.start)}–${this._time(w.end)}`}`;
+      wait = `<div class="lg-wait"><div class="rc-paper">
+        <div class="rc-tot"><span class="rc-k warn">${esc(t("rc_wait"))}</span><span class="rc-chip warn">${esc(t("out_book"))}</span></div>
+        <div class="rc-row"><strong>${esc(w.place || t("rc_away"))}</strong><span>${esc(when)}</span></div>
+        <div class="rc-line"><span>${esc([w.series.car.name, soc(w)].filter(Boolean).join(" · "))}</span><b>+${esc(this._kwh(w.energy))}</b></div>
+        <hr class="rc-rule dash">
+        <label class="rc-amount"><span>${esc(t("out_amount"))}</span><input id="out-amount-wait" type="number" min="0" step="0.01" inputmode="decimal" placeholder="${esc(t("rc_eg"))}" aria-label="${esc(t("out_amount"))}"><b>${esc(this._unit)}</b></label>
+        <div class="rc-kinds">${["paid", "free", "work", "sub"].map((k) => `<button data-act="out-kind" data-wait="1" data-value="${k}" data-f="wk-${k}" class="${kind === k ? "on" : ""}" aria-pressed="${kind === k}">${esc(t(`out_k_${k}`))}</button>`).join("")}</div>
+        ${kind === "work" ? `<div class="rc-foot">${esc(t("out_work_hint"))}</div>` : ""}
+        <div class="rc-acts"><span class="rc-foot">${esc(waiting.length > 1 ? t("out_open", { n: waiting.length }) : t("rc_wait_hint"))}</span><button class="rc-btn go" data-act="out-save" data-wait="1" data-input="out-amount-wait" data-vid="${esc(w.series.car.id)}" data-id="${esc(w.id)}" data-f="wait-save">${esc(t("out_book"))}</button></div>
+      </div></div>`;
+    }
+    const sortBar = sessions.length > 3 ? `<div class="lg-sort" role="radiogroup" aria-label="${esc(t("hist_sort"))}">${sorts.map(([k, l]) => `<button role="radio" data-act="hist-sort" data-value="${k}" data-f="hso-${k}" aria-checked="${k === sort}" class="${k === sort ? "on" : ""}">${esc(l)}</button>`).join("")}</div>` : "";
+    const chips = filters.length > 1 ? `<div class="lg-chips">${filters.map(([k, l]) => `<button data-act="hist-filter" data-value="${k}" data-f="hf-${k}" aria-pressed="${k === filter}" class="${k === filter ? "on" : ""}${k === "out" ? " out" : ""}">${k === "out" ? "<i></i>" : ""}${esc(k === "all" ? l : `${l} · ${counts[k]}`)}</button>`).join("")}</div>` : "";
+    return `<div class="lg">${wait}<div class="lg-head"><h3>${esc(t("hist_sessions"))}<small>${esc(String(shown.length))}</small></h3>${sortBar}</div>${chips}${body}</div>`;
+  }
+
+  /* A charge opened in the list: a receipt for one away (or its amount, while it has none), the details of one at home. */
+  _histPaperHtml(e, homeAvg) {
+    const t = (key, vars) => this._t(key, vars);
+    const v = e.series.car;
+    const icon = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
+    const del = v ? `<button class="rc-btn" data-act="del" data-vid="${esc(v.id)}" data-id="${esc(e.id)}" aria-label="${esc(t("delete"))}">${icon("M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12")}</button>` : "";
+    const soc = isNum(e.start_soc) || isNum(e.end_soc) ? ` · ${this._pct(e.start_soc)} → ${this._pct(e.end_soc)}` : "";
+    if (v && e.elsewhere && (this._outEdit === e.id || (!isNum(e.cost) && !e.kind))) {
+      const kind = this._outKind || e.kind || "paid";
+      return `<div class="rc-paper">
+        <div class="rc-tot"><span class="rc-k">${esc(t("rc_receipt"))}</span></div>
+        <div class="rc-line"><span>${esc(v.name + soc)}</span><b>${esc(this._kwh(e.energy))}</b></div>
+        <label class="rc-amount"><span>${esc(t("out_amount"))}</span><input id="out-amount" type="number" min="0" step="0.01" inputmode="decimal" placeholder="${esc(t("rc_eg"))}" value="${isNum(e.cost) ? esc(e.cost) : ""}" aria-label="${esc(t("out_amount"))}"><b>${esc(this._unit)}</b></label>
+        <div class="rc-kinds">${["paid", "free", "work", "sub"].map((k) => `<button data-act="out-kind" data-value="${k}" data-f="out-kind-${k}" class="${kind === k ? "on" : ""}" aria-pressed="${kind === k}">${esc(t(`out_k_${k}`))}</button>`).join("")}</div>
+        ${kind === "work" ? `<div class="rc-foot">${esc(t("out_work_hint"))}</div>` : ""}
+        <div class="rc-acts">${del}<button class="rc-btn go" data-act="out-save" data-vid="${esc(v.id)}" data-id="${esc(e.id)}" data-f="out-save">${esc(t("out_save"))}</button></div>
+      </div>`;
+    }
+    if (v && e.elsewhere) {
+      const free = e.kind === "free" || e.kind === "work";
+      const would = homeAvg > 0 && Number(e.energy) > 0.05 ? `<div class="rc-foot">${esc(t("rc_home_would", { cost: this._money(e.energy * homeAvg), per: this._money(homeAvg) }))}</div>` : "";
+      return `<div class="rc-paper">
+        <div class="rc-tot"><span class="rc-k">${esc(t("rc_receipt"))}</span><span class="rc-chip">${esc(t(`out_k_${e.kind || "paid"}`))}</span></div>
+        <div class="rc-line"><span>${esc(v.name + soc)}</span><span>${esc(free ? this._kwh(e.energy) : `${this._kwh(e.energy)} × ${this._money(Number(e.energy) > 0.05 ? e.cost / e.energy : null)}`)}</span></div>
+        <hr class="rc-rule">
+        <div class="rc-tot"><span class="rc-k ink">${esc(t("rc_total"))}</span><b>${esc(free ? t(`out_k_${e.kind}`) : this._money(e.cost))}</b></div>
+        ${would}
+        <div class="rc-acts"><button class="rc-btn" data-act="out-edit" data-vid="${esc(v.id)}" data-id="${esc(e.id)}" data-f="out-edit-${esc(e.id)}">${icon("M4 20h4L19 9l-4-4L4 16v4z")}${esc(t("rc_edit"))}</button>${del}</div>
+      </div>`;
+    }
+    const lines = [];
+    const line = (label, value, cls = "") => lines.push(`<div class="rc-line"><span>${esc(label)}</span>${cls === "s" ? `<s>${esc(value)}</s>` : `<b>${esc(value)}</b>`}</div>`);
+    if (v) {
+      if (soc) line(e.charger || v.name, soc.slice(3));
+      if (isNum(e.charging_minutes) && e.charging_minutes > 0) line(t("rc_charged"), this._duration(e.charging_minutes));
+      if (isNum(e.mean_cost) && e.mean_cost - e.cost >= 0.01) {
+        line(t("rc_at_mean"), this._money(e.mean_cost), "s");
+        line(t("rc_saved"), this._money(e.mean_cost - e.cost));
+      }
+    } else line(e.car || t("unknown_car"), [e.plate, `${this._time(e.start)}–${this._time(e.end)}`].filter(Boolean).join(" · "));
+    return `<div class="rc-paper">
+      <div class="rc-k">${esc(v ? t("rc_home_k") : t("rc_guest_k"))}</div>
+      ${lines.join("")}
+      <hr class="rc-rule">
+      <div class="rc-tot"><span class="rc-k ink">${esc(t("rc_total"))}</span><b>${esc(this._money(e.cost))}</b></div>
+      <div class="rc-acts">${v ? del : `<button class="rc-btn" data-act="bill" data-id="${esc(e.id)}" data-f="bill-${esc(e.id)}">${ICONS.receipt}${esc(t("bill"))}</button>`}</div>
+    </div>`;
   }
 
   /* The charges of the period and scope shown, as a CSV file: {name, text}. Danish spreadsheets
@@ -13172,6 +13472,8 @@ class EvPlannerPanel extends HTMLElement {
       return;
     }
     const scope = this.shadowRoot.querySelector(".hist-body")?.dataset.scope;
+    // Insight's day prices, for what older charges saved (the receipt, 2.5.2b13).
+    if (this._state.settings?.insight && !this._insight) this._insightLoad(() => this._tab === "past" || this._tab === "history");
     if (scope !== "house") return;
     const period = HIST_PERIODS.includes(this._histPeriod) ? this._histPeriod : "month";
     const offset = Math.min(0, this._histOffset || 0);
@@ -14864,6 +15166,30 @@ class EvPlannerPanel extends HTMLElement {
         this._histScope = button.dataset.value || "all";
         this._render();
         break;
+      case "hist-sort":
+        this._histSort = button.dataset.value;
+        this._histAll = false;
+        this._render();
+        break;
+      case "hist-filter":
+        this._histFilter = button.dataset.value;
+        this._render();
+        break;
+      case "hist-group": {
+        const groups = (this._histGroups = this._histGroups || {});
+        groups[button.dataset.value] = button.getAttribute("aria-expanded") !== "true";
+        this._render();
+        break;
+      }
+      case "hist-row":
+        this._histRow = this._histRow === id ? null : id;
+        if (this._outEdit && this._outEdit !== this._histRow) this._outEdit = null;
+        this._render();
+        break;
+      case "hist-all":
+        this._histAll = true;
+        this._render();
+        break;
       case "hist-move":
         this._histOffset = Math.min(0, (this._histOffset || 0) + Number(button.dataset.step || 0));
         this._render();
@@ -15345,16 +15671,20 @@ class EvPlannerPanel extends HTMLElement {
         this.shadowRoot.getElementById("out-amount")?.focus();
         break;
       case "out-kind":
-        this._outKind = button.dataset.value;
+        if (button.dataset.wait) this._waitKind = button.dataset.value;
+        else this._outKind = button.dataset.value;
         this._render();
         break;
       case "out-save": {
-        const value = this.shadowRoot.getElementById("out-amount")?.value;
-        const kind = this._outKind || "paid";
+        const value = this.shadowRoot.getElementById(button.dataset.input || "out-amount")?.value;
+        const kind = (button.dataset.wait ? this._waitKind : this._outKind) || "paid";
         const cost = kind === "free" || kind === "work" ? (value === "" ? 0 : Number(value)) : value === "" ? null : Number(value);
         if (cost !== null && !(cost >= 0)) break;
-        this._outEdit = null;
-        this._outKind = null;
+        if (button.dataset.wait) this._waitKind = null;
+        else {
+          this._outEdit = null;
+          this._outKind = null;
+        }
         this._render();
         this._run("outside", "ev_household_planner/outside_price", { vehicle_id: button.dataset.vid, history_id: id, cost, kind });
         break;
@@ -20153,6 +20483,111 @@ input[type="range"] { width: 100%; accent-color: var(--evp-a); }
 .out-edit .chips { flex-wrap: wrap; }
 .out-open { display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; border-radius: 14px; background: color-mix(in srgb, var(--evp-out, #e0a33a) 14%, var(--evp-card)); border: 1px solid color-mix(in srgb, var(--evp-out, #e0a33a) 45%, transparent); }
 .out-open span { font-size: 13px; color: var(--evp-soft); }
+/* History's receipts and the charges in weeks (2.5.2b13): paper on every look, the rest in the mode's colours. */
+.rc-hero { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 112px; gap: 4px 8px; align-items: start; }
+.rc-hero > .help-pop { grid-column: 1 / -1; }
+.rc-paper { --paper: #fffdf7; --ink: #17181c; position: relative; background: var(--paper); color: var(--ink); border-radius: 10px 10px 0 0; padding: 16px 18px 26px; box-shadow: 0 1px 0 rgba(0,0,0,.03), 0 14px 30px -14px rgba(23,24,28,.28); -webkit-mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% / 13px 100%; mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% / 13px 100%; min-width: 0; }
+:host([xtheme]) .rc-paper { --paper: #f3efe4; box-shadow: 0 22px 44px -18px rgba(0,0,0,.8); }
+:host(:not([xtheme])) .rc-paper { outline: 1px solid #ece4d0; outline-offset: -1px; }
+.rc-k { font: 600 10px/1.2 ui-monospace, "SF Mono", Menlo, monospace; letter-spacing: .14em; text-transform: uppercase; color: #6f6a5d; }
+.rc-k.ink { color: var(--ink); }
+.rc-k.warn { color: #8a5a00; }
+.rc-line { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 2px 10px; font-size: 13.5px; font-variant-numeric: tabular-nums; margin-top: 8px; color: #4b4a45; }
+.rc-line b { color: var(--ink); font-weight: 600; }
+.rc-line s { color: #c2412d; text-decoration-thickness: 1.5px; }
+.rc-rule { border: 0; border-top: 2px solid var(--ink); margin: 12px 0 10px; }
+.rc-rule.dash { border-top: 1.5px dashed #bdb4a0; margin: 10px 0 8px; }
+.rc-big { font-family: var(--x-display, inherit); font-size: 40px; font-weight: 800; letter-spacing: -.02em; line-height: 1; color: #138a52; margin-top: 4px; }
+.rc-big small { font-size: .45em; letter-spacing: 0; margin-left: 3px; }
+.rc-foot { font-size: 11.5px; color: #6f6a5d; margin-top: 8px; font-variant-numeric: tabular-nums; }
+.rc-side { display: grid; gap: 10px; justify-items: center; padding-top: 6px; }
+.rc-burst { width: 100px; height: 100px; display: grid; place-content: center; text-align: center; transform: rotate(10deg); clip-path: polygon(100.0% 50.0%,91.2% 58.2%,96.2% 69.1%,84.9% 73.3%,85.4% 85.4%,73.3% 84.9%,69.1% 96.2%,58.2% 91.2%,50.0% 100.0%,41.8% 91.2%,30.9% 96.2%,26.7% 84.9%,14.6% 85.4%,15.1% 73.3%,3.8% 69.1%,8.8% 58.2%,0.0% 50.0%,8.8% 41.8%,3.8% 30.9%,15.1% 26.7%,14.6% 14.6%,26.7% 15.1%,30.9% 3.8%,41.8% 8.8%,50.0% 0.0%,58.2% 8.8%,69.1% 3.8%,73.3% 15.1%,85.4% 14.6%,84.9% 26.7%,96.2% 30.9%,91.2% 41.8%); background: var(--evp-a); color: #04231a; }
+:host([xtheme]) .rc-burst { background: var(--x-acc, var(--evp-a)); filter: drop-shadow(0 0 18px color-mix(in srgb, var(--x-acc, var(--evp-a)) 45%, transparent)); }
+.rc-burst b { font-family: var(--x-display, inherit); font-size: 24px; font-weight: 800; letter-spacing: -.03em; line-height: 1; white-space: nowrap; }
+.rc-burst span { font: 700 7.5px/1.2 ui-monospace, "SF Mono", Menlo, monospace; letter-spacing: .1em; text-transform: uppercase; margin-top: 3px; }
+.rc-days { margin: 4px 0 12px; }
+.rc-days-h { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 2px 10px; font-size: 13px; color: var(--x-soft, var(--evp-soft)); }
+.rc-days-h b { color: var(--x-ink, var(--evp-ink)); font-size: 14.5px; }
+.rc-bars { position: relative; height: 84px; display: flex; align-items: flex-end; gap: 3px; padding-top: 22px; margin-top: 6px; box-sizing: border-box; }
+.rc-bars i { flex: 1; border-radius: 3px 3px 1px 1px; background: var(--evp-a); min-height: 3px; }
+.rc-bars i.off { background: color-mix(in srgb, var(--x-ink, var(--evp-ink)) 9%, transparent); }
+.rc-bars i.best { background: var(--evp-sand); box-shadow: 0 0 12px -2px var(--evp-sand); }
+.rc-best { position: absolute; top: 0; font: 700 10.5px/1 ui-monospace, "SF Mono", Menlo, monospace; color: color-mix(in srgb, var(--evp-sand) 70%, var(--x-ink, var(--evp-ink))); white-space: nowrap; border-left: 1.5px solid var(--evp-sand); padding: 2px 0 8px 5px; }
+.rc-best.end { border-left: 0; border-right: 1.5px solid var(--evp-sand); padding: 2px 5px 8px 0; }
+.rc-axis { display: flex; justify-content: space-between; font: 500 10px/1 ui-monospace, "SF Mono", Menlo, monospace; color: var(--x-soft, var(--evp-soft)); margin-top: 6px; }
+.rc-tot { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+.rc-tot b { font-family: var(--x-display, inherit); font-size: 28px; font-weight: 800; letter-spacing: -.02em; }
+.rc-row { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 2px 10px; margin-top: 6px; }
+.rc-row strong { font-size: 16px; font-weight: 700; }
+.rc-row span { font-size: 12.5px; color: #4b4a45; font-variant-numeric: tabular-nums; }
+.rc-chip { font-size: 11px; font-weight: 600; padding: 3px 9px; border-radius: 999px; background: #ece5d3; color: #3d3a32; }
+.rc-chip.warn { background: #f8e3b5; color: #6b4a06; }
+.rc-acts { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+.rc-acts .rc-foot { margin: 0; flex: 1; min-width: 0; }
+.rc-btn { min-height: 40px; padding: 0 14px; border-radius: 11px; border: 1.5px solid #d8cfb9; background: transparent; color: var(--ink); font: inherit; font-size: 13px; font-weight: 600; display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.rc-btn svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.rc-btn.go { background: var(--ink); border-color: var(--ink); color: #fff; margin-left: auto; padding: 0 18px; }
+.rc-amount { display: flex; align-items: center; gap: 8px; margin-top: 10px; background: #fff; border: 1.5px solid #d8cfb9; border-radius: 12px; padding: 0 12px; min-height: 48px; }
+.rc-amount:focus-within { border-color: var(--ink); }
+.rc-amount span { font-size: 13px; color: #6f6a5d; }
+.rc-amount input { flex: 1; min-width: 0; border: 0; background: none; font: inherit; font-size: 20px; font-weight: 700; text-align: right; color: var(--ink); outline: none; }
+.rc-amount b { font-size: 15px; }
+.rc-kinds { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
+.rc-kinds button { flex: 1 1 auto; min-height: 36px; border-radius: 10px; border: 1.5px solid #d8cfb9; background: transparent; font: inherit; font-size: 12px; font-weight: 600; color: var(--ink); padding: 0 10px; white-space: nowrap; cursor: pointer; }
+.rc-kinds button.on { background: var(--ink); border-color: var(--ink); color: #fff; }
+.lg { display: grid; gap: 10px; min-width: 0; grid-template-columns: minmax(0, 1fr); }
+.lg > * { min-width: 0; }
+.lg-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin: 6px 2px 0; }
+.lg-head h3 { margin: 0; font-size: 17px; font-weight: 700; color: var(--x-ink, var(--evp-ink)); }
+.lg-head h3 small { font-size: 13px; font-weight: 500; color: var(--x-soft, var(--evp-soft)); margin-left: 6px; }
+.lg-sort { display: inline-flex; gap: 2px; padding: 3px; border-radius: 12px; background: color-mix(in srgb, var(--x-ink, var(--evp-ink)) 7%, transparent); }
+.lg-sort button { border: 0; background: none; font: inherit; font-size: 12.5px; font-weight: 600; color: var(--x-soft, var(--evp-soft)); padding: 6px 10px; border-radius: 9px; min-height: 32px; cursor: pointer; }
+.lg-sort button.on { background: var(--x-card, var(--evp-card)); color: var(--x-ink, var(--evp-ink)); box-shadow: 0 1px 3px rgba(0,0,0,.18); }
+.lg-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.lg-chips button { font: inherit; font-size: 12px; font-weight: 600; min-height: 32px; padding: 0 11px; border-radius: 999px; border: 1px solid var(--x-line, var(--evp-line)); background: none; color: var(--x-soft, var(--evp-soft)); display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.lg-chips button.on { color: var(--x-ink, var(--evp-ink)); border-color: color-mix(in srgb, var(--x-ink, var(--evp-ink)) 35%, transparent); background: color-mix(in srgb, var(--x-ink, var(--evp-ink)) 7%, transparent); }
+.lg-chips button.out.on { border-color: color-mix(in srgb, var(--evp-out, #e0a33a) 70%, transparent); background: color-mix(in srgb, var(--evp-out, #e0a33a) 14%, transparent); }
+.lg-chips i { width: 7px; height: 7px; border-radius: 50%; background: var(--evp-out, #e0a33a); }
+.lg-week { border-radius: 18px; background: var(--x-card, var(--evp-card)); border: 1px solid var(--x-line, var(--evp-line)); overflow: hidden; }
+.lg-wh { all: unset; box-sizing: border-box; width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto 18px; gap: 6px 10px; align-items: center; padding: 13px 14px; cursor: pointer; }
+.lg-wh:focus-visible, .lg-r:focus-visible { outline: 2px solid var(--x-acc, var(--evp-a)); outline-offset: -2px; }
+.lg-wh b { font-size: 14.5px; color: var(--x-ink, var(--evp-ink)); min-width: 0; }
+.lg-wh b span { font-weight: 500; color: var(--x-soft, var(--evp-soft)); font-size: 12.5px; margin-left: 6px; }
+.lg-wh .sum { text-align: right; font-weight: 700; font-size: 14.5px; font-variant-numeric: tabular-nums; color: var(--x-ink, var(--evp-ink)); }
+.lg-wh .sum small { display: block; font-weight: 500; font-size: 11.5px; color: var(--x-soft, var(--evp-soft)); }
+.lg-chev { width: 16px; height: 16px; fill: none; stroke: var(--x-soft, var(--evp-soft)); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; transition: transform .2s; }
+.lg-week.open .lg-chev { transform: rotate(90deg); }
+.lg-mix { grid-column: 1 / -1; display: flex; height: 5px; border-radius: 3px; overflow: hidden; gap: 2px; }
+.lg-mix i { display: block; }
+.lg-rows { border-top: 1px solid var(--x-line, var(--evp-line)); }
+.lg-rows.flat { border-top: 0; }
+.lg-r { all: unset; box-sizing: border-box; width: 100%; display: grid; grid-template-columns: 38px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 10px 14px; min-height: 56px; cursor: pointer; }
+.lg-rows > * + .lg-r { border-top: 1px solid color-mix(in srgb, var(--x-line, var(--evp-line)) 70%, transparent); }
+.lg-d { text-align: center; line-height: 1.05; display: grid; }
+.lg-d b { font-size: 17px; font-weight: 700; color: var(--x-ink, var(--evp-ink)); font-variant-numeric: tabular-nums; }
+.lg-d.two b { font-size: 13px; white-space: nowrap; }
+.lg-d small { font-size: 10.5px; color: var(--x-soft, var(--evp-soft)); }
+.lg-w { min-width: 0; display: grid; gap: 3px; }
+.lg-w .t { display: flex; align-items: center; gap: 7px; font-size: 13.5px; font-weight: 600; color: var(--x-ink, var(--evp-ink)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lg-w .t i { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.lg-w .t em { font-style: normal; font-size: 10px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; padding: 2px 6px; border-radius: 5px; background: color-mix(in srgb, var(--evp-out, #e0a33a) 20%, transparent); color: color-mix(in srgb, var(--evp-out, #e0a33a) 65%, var(--x-ink, var(--evp-ink))); }
+.lg-w .s { font-size: 12px; color: var(--x-soft, var(--evp-soft)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.lg-w .kb { height: 3px; border-radius: 2px; background: color-mix(in srgb, var(--x-ink, var(--evp-ink)) 8%, transparent); overflow: hidden; }
+.lg-w .kb i { display: block; height: 100%; border-radius: 2px; }
+.lg-n { text-align: right; font-variant-numeric: tabular-nums; display: grid; justify-items: end; }
+.lg-n b { display: flex; align-items: center; gap: 5px; font-size: 14.5px; font-weight: 700; color: var(--x-ink, var(--evp-ink)); white-space: nowrap; }
+.lg-n b svg { width: 14px; height: 14px; fill: none; stroke: color-mix(in srgb, var(--evp-out, #e0a33a) 80%, var(--x-ink, var(--evp-ink))); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.lg-n small { font-size: 11.5px; color: var(--x-soft, var(--evp-soft)); white-space: nowrap; }
+.lg-book { font-size: 12px; font-weight: 700; padding: 4px 10px; border-radius: 999px; background: color-mix(in srgb, var(--evp-out, #e0a33a) 22%, transparent); color: color-mix(in srgb, var(--evp-out, #e0a33a) 55%, var(--x-ink, var(--evp-ink))); }
+.lg-r.open { background: color-mix(in srgb, var(--x-ink, var(--evp-ink)) 4%, transparent); }
+.lg-r.away.open { background: color-mix(in srgb, var(--evp-out, #e0a33a) 8%, transparent); }
+.lg-rc { padding: 0 12px 12px; }
+.lg-r.open + .lg-rc { background: color-mix(in srgb, var(--x-ink, var(--evp-ink)) 4%, transparent); }
+.lg-r.away.open + .lg-rc { background: color-mix(in srgb, var(--evp-out, #e0a33a) 8%, transparent); }
+.lg-rc .rc-paper { border-radius: 12px 12px 0 0; padding: 12px 14px 22px; }
+.lg-more { all: unset; box-sizing: border-box; display: block; width: 100%; text-align: center; font-size: 13px; font-weight: 600; color: var(--x-acc-ink, var(--evp-a)); padding: 12px; border-top: 1px solid var(--x-line, var(--evp-line)); cursor: pointer; }
+.lg-wait .rc-paper { border-radius: 14px 14px 0 0; padding: 14px 16px 24px; }
+@media (max-width: 420px) { .rc-hero { grid-template-columns: minmax(0, 1fr) 92px; } .rc-burst { width: 86px; height: 86px; } .rc-burst b { font-size: 20px; } .rc-big { font-size: 34px; } }
 .hist-split { display: flex; flex-direction: column; gap: 6px; margin: 4px 0 10px; }
 .hist-split .hs-bar { display: flex; gap: 2px; height: 10px; border-radius: 5px; overflow: hidden; }
 .hs-home { background: var(--evp-a); }

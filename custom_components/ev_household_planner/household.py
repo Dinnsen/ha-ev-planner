@@ -195,7 +195,7 @@ from .guest import GuestSession
 from .help import Help
 from .home import HomeInfo
 from .house_meter import INCLUDES_AUTO, MeterWatch, includes
-from .insight import INSIGHT_SETTINGS, SET_INSIGHT, SET_INSIGHT_NOTIFY, SET_INSIGHT_USE, Insight
+from .insight import INSIGHT_SETTINGS, SET_INSIGHT, SET_INSIGHT_NOTIFY, SET_INSIGHT_USE, Insight, hourly
 from .layout import clean_layouts
 from .learning import MIN_POWER_KW
 from .notifications import COLOR_CHARGE, COLOR_ERROR, COLOR_WARN, Notifier, tag_for
@@ -1228,6 +1228,13 @@ class Household(DataUpdateCoordinator[None]):
         """The prices where the car is (or charges): the place's own sensor, or the household's."""
         return self.price_slots(now, self.site_id_of(vehicle))
 
+    def day_mean(self, vehicle: Vehicle, now: datetime) -> float | None:
+        """The mean price of the day where the car charges, for the receipt in History (2.5.2b13): what a charge
+        had cost at it. None while fewer than 20 of the day's hours have a published price."""
+        day = dt_util.as_local(now).date()
+        prices = [price for price in hourly(self.vehicle_prices(vehicle, now), day) if price is not None]
+        return round(sum(prices) / len(prices), 4) if len(prices) >= 20 else None
+
     def plan_on_forecast(self, vehicle: Vehicle, now: datetime) -> bool:
         """Whether a car's plan has hours whose price is a forecast, not a published price."""
         plan = vehicle.plan
@@ -1722,7 +1729,13 @@ class Household(DataUpdateCoordinator[None]):
                 vehicle.start_session(now, vehicle.decision.reason)
             # A car that reports its power has its energy counted by that, every minute.
             if not self._power_counted(vehicle, now):
-                vehicle.add_energy(now, kwh, current_price(self.vehicle_prices(vehicle, now), now), "soc")
+                vehicle.add_energy(
+                    now,
+                    kwh,
+                    current_price(self.vehicle_prices(vehicle, now), now),
+                    "soc",
+                    mean=self.day_mean(vehicle, now),
+                )
                 if vehicle.meter_at is not None and vehicle.meter_kwh is not None:
                     vehicle.meter_covered += kwh
             self.async_save()
@@ -2533,6 +2546,7 @@ class Household(DataUpdateCoordinator[None]):
             source,
             solar=kwh * self.solar_of(vehicle).share_now(vehicle),
             solar_price=self.export_price(self.site_id_of(vehicle)),
+            mean=self.day_mean(vehicle, now),
         )
         if not vehicle.has_soc_sensor:
             speed, _source = vehicle.charge_speed(self.vehicle_power(vehicle))

@@ -741,3 +741,22 @@ def test_a_charge_away_gets_its_price_and_kind_and_counts_for_away() -> None:
     month = vehicle.month(NOW)
     assert month["out_cost"] == 0 and month["out_energy"] == pytest.approx(30) and month["out_sessions"] == 1
     assert all(e["id"] != added["id"] for e in vehicle.history)
+
+
+def test_a_charge_keeps_what_it_had_cost_at_the_days_mean() -> None:
+    """The receipt in History (2.5.2b13): each home charge keeps what the same kWh had cost at the day's mean price."""
+    vehicle = make()
+    vehicle.start_session(NOW, "planned")
+    vehicle.add_energy(NOW, 10, 1.0, mean=1.5)  # charged cheap: 10 kr., 15 kr. at the day's mean
+    vehicle.add_energy(NOW, 2, 2.0, mean=None)  # the day's mean not known: as it cost, nothing saved
+    vehicle.add_energy(NOW, 4, 1.0, solar=4, solar_price=0.5, mean=1.5)  # the sun: as it cost either way
+    assert vehicle.session is not None and vehicle.session.mean_cost == pytest.approx(15 + 4 + 2)
+    again = make()
+    again.load(vehicle.to_store())
+    assert again.session is not None and again.session.mean_cost == pytest.approx(21)
+    entry = vehicle.end_session(NOW + timedelta(hours=1))
+    assert entry is not None and entry["cost"] == pytest.approx(16) and entry["mean_cost"] == pytest.approx(21)
+    # A session stored before 2.5.2b13: as if it cost what it cost.
+    old = make()
+    old.load({"session": {"start": NOW.isoformat(), "energy": 5, "cost": 7.5}})
+    assert old.session is not None and old.session.mean_cost == pytest.approx(7.5)
