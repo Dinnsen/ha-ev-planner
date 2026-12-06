@@ -398,6 +398,11 @@ const TEXT = {
     prof_houseday: "Husets døgn",
     tn_title: "I aften",
     q_open: "Hurtigt",
+    q_search: "Søg, kontér eller spørg",
+    q_back: "Tilbage",
+    q_undone: "Fortrudt",
+    q_why: "Hvorfor",
+    q_undo: "Fortryd",
     look_top: "Toppen",
     look_top_house: "Huset, tingene og mærkerne",
     look_top_edit: "Tilpas",
@@ -1536,6 +1541,11 @@ const TEXT = {
     prof_houseday: "The house's day",
     tn_title: "Tonight",
     q_open: "Quick",
+    q_search: "Search, book or ask",
+    q_back: "Back",
+    q_undone: "Undone",
+    q_why: "Why",
+    q_undo: "Undo",
     look_top: "The top",
     look_top_house: "The house, its things and labels",
     look_top_edit: "Edit",
@@ -18422,8 +18432,60 @@ Object.assign(EvPlannerPanel.prototype, {
         <span class="x-qnote x-num">${esc(late ? this._t("x_time_gone") : need > 0.05 ? this._t("x_ready_note", { kwh: this._kwh(need), when }) : this._t("x_has_enough"))}</span>
       </div>`;
     }
+    const field = this._xSearchField();
+    const body = q.search || q.answer || q.done ? this._xSearchHtml() : `${chips}${tiles}${panel}`;
     return `<div class="x-scrim fade" data-q="close"></div>
-      <section class="x-quick" role="dialog" aria-label="${esc(this._t("q_open"))}">${chips}${tiles}${panel}${q.toast ? `<div class="x-qtoast">${xi(XD.check, { w: 16, sw: 2.6 })}<span>${esc(q.toast)}</span></div>` : ""}</section>`;
+      <section class="x-quick" role="dialog" aria-label="${esc(this._t("q_open"))}">${field}${body}${q.toast ? `<div class="x-qtoast">${xi(XD.check, { w: 16, sw: 2.6 })}<span>${esc(q.toast)}</span></div>` : ""}</section>`;
+  },
+
+  /* The search field at the top of the quick menu (2.5.2b9): its hints change quietly inside it, so it takes no
+     more room. Its markup stays the same while typing, so it is kept (what is typed, the caret). */
+  _xSearchField() {
+    if (!this._searchMod && !this._searchWait) {
+      const url = new URL(import.meta.url);
+      this._searchWait = import(`${new URL("./ev-planner-search.js", url).href}${url.search}`)
+        .then((mod) => { this._searchMod = mod; if (this._quick) this._renderQuick(); })
+        .catch(() => { this._searchWait = null; });
+    }
+    const hints = this._searchMod ? this._searchMod.hintsFor(this) : [];
+    return `<label class="x-qsearch"><svg class="xi" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input data-q="search" type="search" enterkeyhint="go" autocomplete="off" spellcheck="false" placeholder=" " aria-label="${esc(this._t("q_search"))}"><span class="x-qhints" aria-hidden="true">${hints.map((h, i) => `<i style="--i:${i}">${esc(h)}</i>`).join("")}</span></label>`;
+  },
+
+  /* What the search found, an answer, or what was just done (with Undo). */
+  _xSearchHtml() {
+    const q = this._quick;
+    if (q.done) return `<div class="x-qres"><div class="x-qdone" role="status">${xi(XD.check, { w: 18, sw: 2.6 })}<span>${esc(q.done.text)}</span>${q.done.undo ? `<button data-q="undo">${esc(this._t("q_undo"))}</button>` : ""}</div></div>`;
+    if (q.answer) {
+      const a = q.answer;
+      const bars = a.bars?.items?.length
+        ? `<div class="x-qbars" aria-hidden="true">${a.bars.items.map((b) => `<i class="${b.on ? "on" : ""}" style="height:${b.h}%"></i>`).join("")}</div><div class="x-qbaxis x-num" aria-hidden="true"><span>${esc(a.bars.from)}</span><span>${esc(a.bars.to)}</span></div>`
+        : "";
+      return `<div class="x-qres"><div class="x-qans" role="status"><small>${esc(this._t("q_why"))}</small><b>${esc(a.head || "")}</b>${bars}${(a.lines || []).filter(Boolean).map((l) => `<p>${esc(l)}</p>`).join("")}${a.fix ? `<button class="x-save" data-q="ans-fix">${xi(XD.check, { w: 18, sw: 2.6 })}${esc(a.fix.label)}</button>` : ""}${a.open ? `<button class="x-qlink" data-q="ans-open">${esc(a.open.label)}</button>` : ""}<button class="x-qlink" data-q="ans-back">${esc(this._t("q_back"))}</button></div></div>`;
+    }
+    const found = this._searchMod ? this._searchMod.search(this, q.search, TEXT) : { hits: [] };
+    q.hits = found.hits;
+    return `<div class="x-qres" role="list">${found.head ? `<p class="x-qhead">${esc(found.head)}</p>` : ""}${found.hits.map((h, i) => `<button role="listitem" class="x-qhit ${esc(h.kind || "")}" data-q="hit" data-i="${i}"${h.run ? "" : " disabled"}><span class="x-qhic"${h.color ? ` style="--car:${h.color}"` : ""}>${esc(h.icon || "")}</span><span class="x-qhtx"><b>${esc(h.title)}</b>${h.sub ? `<small>${esc(h.sub)}</small>` : ""}</span>${h.act ? `<em>${esc(h.act)}</em>` : ""}</button>`).join("")}</div>`;
+  },
+
+  async _xSearchRun(make) {
+    const q = this._quick;
+    let result;
+    try {
+      result = await make();
+    } catch (err) {
+      if (this._quick) { this._quick.toast = err?.message || String(err); this._renderQuick(); }
+      return;
+    }
+    if (!this._quick || result?.closed) return;
+    if (result?.answer) q.answer = result.answer;
+    else if (result?.toast) {
+      q.done = { text: result.toast, undo: result.undo || null };
+      q.answer = null;
+      q.search = "";
+      const input = this.shadowRoot.querySelector('.x-qsearch [data-q="search"]');
+      if (input) input.value = "";
+    }
+    this._renderQuick();
   },
 
   _renderQuick() {
@@ -18443,10 +18505,15 @@ Object.assign(EvPlannerPanel.prototype, {
       const old = [...sheet.children].filter((el) => !el.classList.contains("x-qmeasure"));
       const fresh = [...next.children];
       const same = old.length === fresh.length && old.every((el, i) => el.className.split(" ")[0] === fresh[i].className.split(" ")[0]);
-      if (same) old.forEach((el, i) => { if (el.outerHTML !== fresh[i].outerHTML) el.replaceWith(fresh[i]); });
+      if (same) old.forEach((el, i) => { if (el !== old[0] || !el.classList.contains("x-qsearch")) { if (el.outerHTML !== fresh[i].outerHTML) el.replaceWith(fresh[i]); } else if (el.querySelector(".x-qhints")?.innerHTML !== fresh[i].querySelector(".x-qhints")?.innerHTML) el.querySelector(".x-qhints").innerHTML = fresh[i].querySelector(".x-qhints").innerHTML; });
+      // The search field stays as it is (what is typed, the caret), whatever else changes below it (2.5.2b9).
+      else if (old[0]?.classList.contains("x-qsearch") && fresh[0]?.classList.contains("x-qsearch")) sheet.replaceChildren(old[0], ...fresh.slice(1));
       else sheet.replaceChildren(...fresh);
       if (swap) sheet.querySelector(".x-qpanel")?.classList.add("swap");
       sheet.dataset.tab = this._quick.tab;
+      const searching = Boolean(this._quick.search || this._quick.answer || this._quick.done);
+      sheet.classList.toggle("searching", searching);
+      sheet.style.minHeight = searching && this._quick.idleH ? `${Math.round(this._quick.idleH)}px` : "";
       this._xQuickFit(sheet);
       const back = key && [...root.querySelectorAll("[data-q]")].find((el) => [el.dataset.q, el.dataset.id, el.dataset.tabQ, el.dataset.p, el.dataset.v].join("|") === key);
       if (back && back !== this.shadowRoot.activeElement) back.focus({ preventScroll: true });
@@ -18460,6 +18527,16 @@ Object.assign(EvPlannerPanel.prototype, {
     (back || root.querySelector(".x-qtile.sel"))?.focus({ preventScroll: true });
     root.onclick = (ev) => this._onQuickClick(ev);
     root.oninput = (ev) => {
+      if (ev.target.matches?.('[data-q="search"]')) {
+        // The window keeps its height while searching, so the field does not jump (2.5.2b9).
+        const sheet = root.querySelector("section.x-quick");
+        if (sheet && !this._quick.search && !this._quick.answer && !this._quick.done) this._quick.idleH = sheet.getBoundingClientRect().height;
+        this._quick.search = ev.target.value;
+        this._quick.answer = null;
+        this._quick.done = null;
+        this._renderQuick();
+        return;
+      }
       const input = ev.target.closest('[data-q="to"]');
       if (!input) return;
       this._quick.to[input.dataset.id] = Number(input.value);
@@ -18479,7 +18556,15 @@ Object.assign(EvPlannerPanel.prototype, {
       const input = ev.target.closest('[data-q="time-in"]');
       if (input?.value) { this._quick.time = input.value.slice(0, 5); this._renderQuick(); }
     };
-    root.onkeydown = (ev) => ev.key === "Escape" && this._closeQuick();
+    root.onkeydown = (ev) => {
+      if (ev.key === "Escape") this._closeQuick();
+      // Enter in the search field: the first thing found that can be done.
+      else if (ev.key === "Enter" && ev.target.matches?.('[data-q="search"]')) {
+        ev.preventDefault();
+        const hit = (this._quick?.hits || []).find((h) => h.run);
+        if (hit) this._xSearchRun(() => hit.run(this));
+      }
+    };
     this._xDock();
   },
 
@@ -18532,6 +18617,28 @@ Object.assign(EvPlannerPanel.prototype, {
       case "close":
         this._closeQuick();
         return;
+      case "search":
+        return;
+      case "hit": {
+        const hit = (q.hits || [])[Number(el.dataset.i)];
+        if (hit?.run) await this._xSearchRun(() => hit.run(this));
+        return;
+      }
+      case "ans-fix":
+        if (q.answer?.fix) await this._xSearchRun(() => q.answer.fix.run());
+        return;
+      case "ans-open":
+        if (q.answer?.open) await this._xSearchRun(() => q.answer.open.run());
+        return;
+      case "ans-back":
+        q.answer = null;
+        break;
+      case "undo": {
+        const undo = q.done?.undo;
+        q.done = null;
+        if (undo) { await undo(); q.toast = this._t("q_undone"); }
+        break;
+      }
       case "tab":
         q.tab = el.dataset.tabQ;
         q.toast = "";
@@ -21600,6 +21707,40 @@ button.x-card { font: inherit; text-align: left; cursor: pointer; width: 100%; }
 .x-qchips button.on b { color: var(--x-ink); }
 .x-qone { display: flex; align-items: center; gap: 8px; font-size: 14px; }
 .x-qone > i { width: 9px; height: 9px; border-radius: 50%; }
+/* The search field (2.5.2b9): the hints fade in and out inside it, one at a time; gone once something is typed. */
+.x-qsearch { position: relative; display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 14px; border-radius: 16px; border: 1.5px solid var(--x-line2); background: color-mix(in srgb, var(--x-ink) 4%, transparent); color: var(--x-soft); cursor: text; }
+.x-qsearch:focus-within { border-color: var(--x-acc); }
+.x-quick .x-qsearch input:focus, .x-quick .x-qsearch input:focus-visible { outline: none !important; box-shadow: none !important; }
+.x-quick.searching .x-qres { flex: 1; }
+.x-qsearch input { flex: 1; min-width: 0; height: 44px; border: 0; background: none; color: var(--x-ink); font: inherit; font-size: 16px; outline: none; -webkit-appearance: none; appearance: none; }
+.x-qsearch input::-webkit-search-cancel-button { opacity: .5; }
+.x-qhints { position: absolute; left: 42px; right: 14px; top: 0; bottom: 0; pointer-events: none; overflow: hidden; }
+.x-qhints i { position: absolute; left: 0; right: 0; top: 50%; font-style: normal; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: 0; transform: translateY(-50%); animation: x-hint 27.2s linear infinite; animation-delay: calc(var(--i) * 3.4s); }
+.x-qsearch input:not(:placeholder-shown) ~ .x-qhints { display: none; }
+@keyframes x-hint { 0% { opacity: 0; transform: translateY(-20%); } 2% { opacity: 1; transform: translateY(-50%); } 10.5% { opacity: 1; transform: translateY(-50%); } 12.5% { opacity: 0; transform: translateY(-80%); } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .x-qhints i { animation: none; } .x-qhints i:first-child { opacity: 1; } }
+.x-qres { display: flex; flex-direction: column; gap: 8px; max-height: min(58vh, 520px); overflow-y: auto; }
+.x-qhead { margin: 2px 2px 0; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--x-soft); }
+.x-qhit { display: flex; align-items: center; gap: 12px; min-height: 58px; padding: 10px 12px; border-radius: 16px; border: 1px solid var(--x-line2); background: color-mix(in srgb, var(--x-ink) 4%, transparent); color: var(--x-ink); font: inherit; text-align: left; cursor: pointer; }
+.x-qhit:disabled { cursor: default; opacity: .8; }
+.x-qhic { flex: none; width: 34px; height: 34px; border-radius: 11px; display: grid; place-items: center; font-size: 14px; font-weight: 700; background: color-mix(in srgb, var(--car, var(--x-acc)) 18%, transparent); color: color-mix(in srgb, var(--car, var(--x-acc)) 75%, var(--x-ink)); }
+.x-qhit.why .x-qhic { --car: var(--x-vio); }
+.x-qhtx { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.x-qhtx b { font-size: 14px; }
+.x-qhtx small { font-size: 12px; color: var(--x-soft); overflow: hidden; text-overflow: ellipsis; }
+.x-qhit em { flex: none; font-style: normal; font-size: 13px; font-weight: 700; color: var(--x-acc); }
+.x-qans { display: flex; flex-direction: column; gap: 8px; padding: 14px; border-radius: 18px; border: 1px solid var(--x-line2); background: color-mix(in srgb, var(--x-ink) 4%, transparent); }
+.x-qans small { font-size: 11px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--x-vio); }
+.x-qans b { font-size: 16px; line-height: 1.35; }
+.x-qans p { margin: 0; font-size: 14px; line-height: 1.45; color: var(--x-ink2, var(--x-ink)); }
+.x-qbars { display: flex; align-items: flex-end; gap: 2px; height: 54px; margin-top: 4px; }
+.x-qbars i { flex: 1; border-radius: 3px 3px 0 0; background: var(--x-line2); }
+.x-qbars i.on { background: var(--x-acc); }
+.x-qbaxis { display: flex; justify-content: space-between; font-size: 11px; color: var(--x-soft); }
+.x-qlink { align-self: flex-start; min-height: 40px; padding: 0 4px; border: 0; background: none; color: var(--x-acc); font: inherit; font-weight: 700; cursor: pointer; }
+.x-qdone { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-radius: 16px; border: 1px solid color-mix(in srgb, var(--x-acc) 50%, transparent); background: color-mix(in srgb, var(--x-acc) 12%, transparent); }
+.x-qdone span { flex: 1; font-weight: 600; }
+.x-qdone button { min-height: 40px; border: 0; background: none; color: var(--x-acc); font: inherit; font-weight: 700; cursor: pointer; }
 .x-qtiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .x-qtile { margin: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; min-height: 100px; padding: 12px; border-radius: 20px; border: 1px solid var(--x-line2); background: color-mix(in srgb, var(--x-ink) 4%, transparent); color: var(--x-ink); font: inherit; text-align: left; cursor: pointer; }
 .x-qtile b { font-size: 15px; margin-top: 4px; }

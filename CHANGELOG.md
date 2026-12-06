@@ -2,6 +2,17 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
+## [2.5.2b9] - 2026-12-06
+
+### Added
+- **A search field in the quick menu, in all three modes.** One field at the top; its hints change quietly inside it (no list under it), and what is typed stays while the results change below. The words can come in any order. It runs on what EV Planner already has: nothing leaves the house.
+  - **Book a charge away:** "189" or "189 kr" lists the charges away without a price, with kr/kWh for each; tap the right one. Undo right after. "Free", "employer" and "subscription" set the kind. With the kWh ("150 kr 20 kWh") it writes in a charge away EV Planner did not see.
+  - **Departures:** "Tesla Friday 6.30" offers this Friday only, or every Friday; "90 %" sets the target; "climate 21" (or "21 degrees", or just "climate") comes with it, once or every week. "No departure Saturday" too.
+  - **Do something:** charge now (to a per cent), follow the plan, pause, climate now or at a time.
+  - **Ask:** why it charges then, why the charge is split (with the price in the pause and what it saves, and "Charge in one period" when the car plans itself), why it does not charge, why that target, when it is ready, where the car is, how much it has and how far it goes, what power costs now and when it is cheapest, what the driving cost this month or year (home, away, km, per km), the last charge, who is at the charger, what Insight does. The answers say what the plan says, with the day's prices as bars and the hours charged lit.
+  - **Find:** every page, every setting of a car and of the household, the messages, the cars and the chargers, and every explanation behind a "?".
+  - **It need not be written exactly.** A letter or two off, or two swapped ("tesal fredga"), is the word meant; a car's name with an ending ("teslaen") or just its start ("merc") is that car. Many words mean the same ("varm", "forvarm" and "klima"; "elprisen" and "pris"; "regnskab" and "brugt"; "delt op" and "split"). The time as it is said: "halv 7", "kvart over 6", "kvart i 7". A question needs no "why" when it is clear what is asked ("elprisen nu", "tesla delt op", "regnskab november"); a month by name, or "sidste måned", gives that month. When nothing fits all the words, it offers what comes closest: "Mente du: …?".
+
 ## [2.5.2b8] - 2026-12-06
 
 ### Added
