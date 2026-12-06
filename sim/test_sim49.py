@@ -28,7 +28,7 @@ def water_heater_on(phase: int):
 
 
 def car(**kw) -> SupplyCar:
-    return SupplyCar("a", 9, 100, capacity=6.8, max_amps=16, phases=1, phase=0, settings={"continuous": True, "join_period": True}, **kw)
+    return SupplyCar("a", 9, 100, capacity=6.8, max_amps=16, phases=1, phase=0, settings={"continuous": True, "join_period": True, "phases": 1}, **kw)
 
 
 NIGHTS = [

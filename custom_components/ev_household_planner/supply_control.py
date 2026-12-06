@@ -345,7 +345,7 @@ class SupplyControl:
         """
         charger = self.household.chargers.get(vehicle.charger_id or "")
         power = vehicle.configured_power if charger is None else min(vehicle.configured_power, charger.power)
-        amps = min(MAX_AMPS, amps_for(power, self.phases))
+        amps = min(MAX_AMPS, amps_for(power, self.car_phases(vehicle)))
         entity = entity or self.current_entity(vehicle)
         if entity:
             low, high = self.bounds(entity)
@@ -377,8 +377,18 @@ class SupplyControl:
     def _started(self, vehicle: Vehicle) -> bool:
         return vehicle.decision is not None and vehicle.decision.control == CONTROL_CHARGE
 
-    def _power_amps(self, kw_value: float | None) -> float | None:
-        return None if kw_value is None else max(0.0, amps_for(kw_value, self.phases))
+    def _power_amps(self, kw_value: float | None, phases: int | None = None) -> float | None:
+        return None if kw_value is None else max(0.0, amps_for(kw_value, phases or self.phases))
+
+    def car_phases(self, vehicle: Vehicle) -> int:
+        """The phases the car charges on (EXPERIMENT for GitHub #49: set by hand)."""
+        value = vehicle.settings.get("phases")
+        return 1 if str(value) == "1" else self.phases
+
+    def start_need(self, vehicle: Vehicle) -> float:
+        """The amps there must be room for before a car the guard stopped is started again: the least a charger gives
+        when its current can be set, else all the car draws (it cannot be turned down)."""
+        return MIN_AMPS if self.current_entity(vehicle) else self.full_amps(vehicle)
 
     def channels(self, now: datetime) -> list[Channel]:
         """Every charger at this place that charges now, or is about to: the household's cars, the guest's, and
@@ -414,7 +424,7 @@ class SupplyControl:
             # Its charger's meter counts whether or not the car says it charges yet (a car that has just started
             # draws all the same, and its current is not the house's); the car's own reading, from its cloud,
             # only while it charges.
-            measured = self._power_amps(self.car_kw(vehicle) if charging else self._charger_kw(vehicle))
+            measured = self._power_amps(self.car_kw(vehicle) if charging else self._charger_kw(vehicle), self.car_phases(vehicle))
             if entity is not None:
                 low, high = self.bounds(entity)
                 high = max(low, min(high, float(round(self.full_amps(vehicle, raw)))))
@@ -451,7 +461,7 @@ class SupplyControl:
                 )
             else:
                 power = self.household.vehicle_power(vehicle)
-                full = min(MAX_AMPS, amps_for(power, self.phases))
+                full = min(MAX_AMPS, amps_for(power, self.car_phases(vehicle)))
                 draw = measured if measured is not None else (full if charging else 0.0)
                 if draw >= 0.5:  # it can only be stopped, and is only worth stopping when it draws
                     out.append(Channel(None, WHO_CAR, vehicle.name, vehicle, None, draw, draw, draw, draw, None))
@@ -922,7 +932,7 @@ class SupplyControl:
         until = self._paused.get(vehicle.vehicle_id)
         if until is not None:
             free = self.free_now(now)
-            if not self.guard or (now >= until and (free is None or free >= MIN_AMPS)):
+            if not self.guard or (now >= until and (free is None or free >= self.start_need(vehicle))):
                 del self._paused[vehicle.vehicle_id]
                 return False
             return True
@@ -958,7 +968,7 @@ class SupplyControl:
             until = self._paused.get(vehicle.vehicle_id)
             if until is not None:
                 free = self.free_now(now)
-                ready = now >= until and (free is None or free >= MIN_AMPS)
+                ready = now >= until and (free is None or free >= self.start_need(vehicle))
             else:
                 ready = vehicle.vehicle_id in self._waiting and not self.no_room_to_start(vehicle, now)
             if ready:
