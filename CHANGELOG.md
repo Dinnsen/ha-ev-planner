@@ -2,6 +2,16 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
+## [2.5.2b6] - 2026-12-06
+
+### Added
+- **Four dashboard cards in the newer design**, each a part of EV Planner's own pages, drawn and kept up by the panel itself, so they look and behave as there:
+  - **Car, new design** (`custom:ev-planner-car-next-card`, `vehicle:`): the car's next departure, its clock, the battery with the target and the modes. The large car card stays as it was.
+  - **Tonight** (`custom:ev-planner-tonight-card`): the cars by the house, who charges tonight and the night's prices.
+  - **The clock** (`custom:ev-planner-wheel-card`): the price clock with the cars, as on the front page.
+  - **Week plan** (`custom:ev-planner-week-card`): the week's charges for every car over the price.
+  What would open another page (a car in Tonight, a car on the clock) opens it in the pop-up, or in EV Planner with `tap_action: panel`.
+
 ## [2.5.2b5] - 2026-12-06
 
 ### Fixed

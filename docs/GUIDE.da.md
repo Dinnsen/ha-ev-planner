@@ -219,6 +219,10 @@ EV Planner har tolv kort til jeres egne dashboards. De følger med integrationen
 | **Det har den lært** `custom:ev-planner-learning-card` | Hvad EV Planner har lært om en bil: hastighed, hvornår den sættes til, hvor meget den lader, og hvor tit planen holdt. | Hel |
 | **Sted** `custom:ev-planner-place-card` | Et steds hus med live-tal og laderne; en fane for hvert sted, eller `place:` for ét. | Hel |
 | **Hele planneren** `custom:ev-planner-app-card` | Hele EV Planner i en visning på jeres dashboard (vælg visningstypen *Panel*), med sine egne faner: til en tablet på væggen eller en telefon uden Home Assistants sidemenu, som så kommer tilbage med dashboardets egne faner. `view:` åbner den på en side (`home`, `guest`, `history`, `car/<id>`). | Hele visningen |
+| **Bil, nyt design** `custom:ev-planner-car-next-card` | Som bilen i EV Planner: næste afgang, uret med bilen, batteriet og tilstandene. `vehicle:` vælger bilen. | Hel |
+| **I aften** `custom:ev-planner-tonight-card` | Bilerne ved huset, hvem der lader i nat og nattens priser, som under Biler. | Hel |
+| **Uret** `custom:ev-planner-wheel-card` | Prisuret med bilerne, som på forsiden. | Hel |
+| **Ugeplan** `custom:ev-planner-week-card` | Ugens ladninger for alle biler over prisen, som under Biler. | Hel |
 
 **Tryk på et kort** åbner en pop-up med bilens, gæstens eller laderens side: prisuret, batteriet med håndtag, klar kl., ugeplanen og plantypen for en bil; det hele for gæsten; og bilerne på en lader, som man kan trykke videre på. Regler og beskeder ligger i EV Planner – pop-up'ens **Åbn i EV Planner** går dertil. Pop-up'en er Home Assistants egen dialog, så den ligger over alt andet (også inde i en Bubble Card pop-up) og lukkes med tilbage-knappen eller ved at trække den ned på telefonen.
 

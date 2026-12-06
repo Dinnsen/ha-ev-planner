@@ -266,6 +266,10 @@ EV Planner brings twelve cards for your own dashboards. They come with the integ
 | **What it learned** `custom:ev-planner-learning-card` | What EV Planner has learned about a car: its speed, when it is plugged in, how much it charges and how often the plan held. | Full width |
 | **Place** `custom:ev-planner-place-card` | A place's house with its live numbers and its chargers; a tab for each place, or `place:` for one. | Full width |
 | **The whole planner** `custom:ev-planner-app-card` | All of EV Planner in a view of your dashboard (choose the view type *Panel*), with its own tabs: for a wall tablet or a phone without Home Assistant's sidebar, which then goes back with the dashboard's own tabs. `view:` opens it at a page (`home`, `guest`, `history`, `car/<id>`). | Whole view |
+| **Car, new design** `custom:ev-planner-car-next-card` | As the car in EV Planner: the next departure, the clock with the car, the battery and the modes. `vehicle:` picks the car. | Full width |
+| **Tonight** `custom:ev-planner-tonight-card` | The cars by the house, who charges tonight and the night's prices, as under Cars. | Full width |
+| **The clock** `custom:ev-planner-wheel-card` | The price clock with the cars, as on the front page. | Full width |
+| **Week plan** `custom:ev-planner-week-card` | The week's charges for every car over the price, as under Cars. | Full width |
 
 **Tapping a card** opens a pop-up with that car's, the guest's or the charger's page: the price clock, the battery with handles, ready by, the weekly plan and the plan type for a car; everything for the guest; and the cars on a charger, which you can tap to go on. Rules and notifications stay in EV Planner – the pop-up's **Open in EV Planner** goes there. The pop-up is Home Assistant's own dialog, so it opens above everything (also from inside a Bubble Card pop-up) and closes with the back button or by pulling it down on a phone.
 

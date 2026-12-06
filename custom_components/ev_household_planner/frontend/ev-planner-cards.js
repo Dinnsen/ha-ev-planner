@@ -19,6 +19,12 @@
      type: custom:ev-planner-place-card        place: <id>     a place's house, its numbers and chargers
      type: custom:ev-planner-app-card          view: <page>    all of EV Planner in a dashboard view
 
+   In the newer design, drawn by the panel itself (2.5.2b6):
+     type: custom:ev-planner-car-next-card     vehicle: <id>   the car's next departure, clock, battery and modes
+     type: custom:ev-planner-tonight-card                       "I aften": the cars by the house, tonight's charge
+     type: custom:ev-planner-wheel-card                         the price clock with the cars
+     type: custom:ev-planner-week-card                          the week plan for every car
+
    tap_action: popup (default) | panel | none
 */
 
@@ -75,6 +81,14 @@ const CARD_TEXT = {
     card_place_desc: "Et steds hus, dets tal og ladere.",
     card_app: "EV Planner – hele planneren",
     card_app_desc: "Hele EV Planner i en visning på jeres dashboard: til en tablet uden sidemenu.",
+    card_car_next: "EV Planner – bil, nyt design",
+    card_car_next_desc: "Som bilen i EV Planner: næste afgang, uret, batteriet og tilstande.",
+    card_tonight: "EV Planner – i aften",
+    card_tonight_desc: "Bilerne ved huset, og hvem der lader i nat.",
+    card_wheel: "EV Planner – uret",
+    card_wheel_desc: "Prisuret med bilerne, som på forsiden.",
+    card_week: "EV Planner – ugeplan",
+    card_week_desc: "Ugens ladninger for alle biler, med prisen.",
   },
   en: {
     card_household: "EV Planner – household",
@@ -101,6 +115,14 @@ const CARD_TEXT = {
     card_place_desc: "A place's house, its numbers and its chargers.",
     card_app: "EV Planner – the whole planner",
     card_app_desc: "All of EV Planner in a view of your dashboard: for a tablet without the sidebar.",
+    card_car_next: "EV Planner – car, new design",
+    card_car_next_desc: "As the car in EV Planner: the next departure, the clock, the battery and the modes.",
+    card_tonight: "EV Planner – tonight",
+    card_tonight_desc: "The cars by the house, and who charges tonight.",
+    card_wheel: "EV Planner – the clock",
+    card_wheel_desc: "The price clock with the cars, as on the front page.",
+    card_week: "EV Planner – week plan",
+    card_week_desc: "The week's charges for every car, with the price.",
   },
 };
 
@@ -1352,6 +1374,128 @@ class AppCard extends HTMLElement {
   }
 }
 
+/* ------------------------------------------------------------------ parts of the pages, in the newer design */
+
+/* One part of EV Planner's pages on a dashboard (2.5.2b6): the panel itself draws it, as on its page, and keeps it up.
+   What would open another page opens it in the pop-up (or EV Planner, with tap_action: panel). */
+class PartCard extends HTMLElement {
+  static PART = "";
+
+  setConfig(config) {
+    if (!config || typeof config !== "object") throw new Error("Invalid configuration");
+    if (config.tap_action && !TAP_ACTIONS.includes(config.tap_action)) {
+      throw new Error(`tap_action must be one of: ${TAP_ACTIONS.join(", ")}`);
+    }
+    this._config = { ...config };
+    if (this._panel) this._panel.embed = { view: this._view(), part: this.constructor.PART };
+  }
+
+  _view() {
+    return "cars";
+  }
+
+  set hass(hass) {
+    this._hass = hass;
+    if (this._panel) this._panel.hass = hass;
+  }
+
+  get hass() {
+    return this._hass;
+  }
+
+  connectedCallback() {
+    if (!this.shadowRoot) {
+      this.attachShadow({ mode: "open" }).innerHTML = `<style>
+        :host { display: block; }
+        ha-card { background: none; border: none; box-shadow: none; overflow: visible; }
+        ev-planner-panel { display: block; }
+      </style><ha-card></ha-card>`;
+      this.shadowRoot.addEventListener("evp-part-open", (ev) => {
+        ev.stopPropagation();
+        const view = ev.detail?.view;
+        const action = this._config?.tap_action || "popup";
+        if (!view || action === "none") return;
+        if (action === "panel") navigate(`${PANEL_PATH}/${view}`);
+        else openPopup(this, view, "EV Planner");
+      });
+    }
+    if (this._panel) return;
+    loadPanel().then(() => {
+      if (this._panel) return;
+      const panel = document.createElement("ev-planner-panel");
+      panel.setAttribute("card", "");
+      panel.panel = { config: {} };
+      panel.narrow = this.clientWidth < 870;
+      panel.embed = { view: this._view(), part: this.constructor.PART };
+      this.shadowRoot.querySelector("ha-card").appendChild(panel);
+      this._panel = panel;
+      if (this._hass) panel.hass = this._hass;
+    }, () => {});
+  }
+
+  static getConfigElement() {
+    return document.createElement("ev-planner-card-editor");
+  }
+
+  static async getStubConfig() {
+    return {};
+  }
+
+  getCardSize() {
+    return 6;
+  }
+
+  getGridOptions() {
+    return { columns: 12, min_columns: 6, rows: "auto" };
+  }
+}
+
+/* A car as on its page in EV Planner: the next departure, its clock, the battery and the modes. */
+class CarNextCard extends PartCard {
+  static PART = "car";
+
+  setConfig(config) {
+    if (!config?.vehicle) throw new Error("Choose a car (vehicle)");
+    super.setConfig(config);
+  }
+
+  _view() {
+    return `car/${this._config?.vehicle || ""}`;
+  }
+
+  static async getStubConfig(hass) {
+    const state = await EvPlannerCard._firstState(hass);
+    return { vehicle: state?.vehicles?.[0]?.id || "" };
+  }
+
+  getCardSize() {
+    return 8;
+  }
+}
+
+/* "I aften": the cars by the house, and who charges tonight. */
+class TonightCard extends PartCard {
+  static PART = "tonight";
+}
+
+/* The price clock with the cars on it, as on the front page. */
+class WheelCard extends PartCard {
+  static PART = "wheel";
+
+  _view() {
+    return "front";
+  }
+}
+
+/* The week plan: every car's charges this week, over the prices. */
+class WeekCard extends PartCard {
+  static PART = "week";
+
+  getCardSize() {
+    return 5;
+  }
+}
+
 /* ------------------------------------------------------------------ the pop-up */
 
 class EvPlannerDialog extends HTMLElement {
@@ -1546,6 +1690,7 @@ class EvPlannerCardEditor extends HTMLElement {
     switch (this._kind) {
       case "car":
       case "car-large":
+      case "car-next":
       case "learning":
         return [{ name: "vehicle", required: true, selector: { select: { mode: "dropdown", options: options(this._state?.vehicles) } } }, name, tap];
       case "climate":
@@ -1929,6 +2074,10 @@ const CARDS = [
   ["ev-planner-learning-card", LearningCard, "card_learning"],
   ["ev-planner-place-card", PlaceCard, "card_place"],
   ["ev-planner-app-card", AppCard, "card_app"],
+  ["ev-planner-car-next-card", CarNextCard, "card_car_next"],
+  ["ev-planner-tonight-card", TonightCard, "card_tonight"],
+  ["ev-planner-wheel-card", WheelCard, "card_wheel"],
+  ["ev-planner-week-card", WeekCard, "card_week"],
 ];
 
 for (const [tag, cls] of CARDS) if (!customElements.get(tag)) customElements.define(tag, cls);

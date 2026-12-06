@@ -7087,8 +7087,11 @@ class EvPlannerPanel extends HTMLElement {
   /* Shown in a pop-up from a dashboard card: one view ("car/<id>", "guest", "charger/<id>")
      without the header and tabs. Nothing is remembered for the panel. */
   set embed(embed) {
-    this._embed = embed?.view ? { view: String(embed.view) } : null;
+    // ``part``: one part of a page alone, for the dashboard cards in the newer design (2.5.2b6): "car" (the car's
+    // next departure, its clock, battery and modes), "tonight", "wheel" (the cars' clock) or "week".
+    this._embed = embed?.view ? { view: String(embed.view), part: embed.part ? String(embed.part) : null } : null;
     this.toggleAttribute("embed", Boolean(this._embed));
+    this.toggleAttribute("part", Boolean(this._embed?.part));
     if (this._embed) this._applyPath(this._embed.view);
   }
 
@@ -7438,8 +7441,16 @@ class EvPlannerPanel extends HTMLElement {
     this._renderToast();
   }
 
+  /* A part on a dashboard card does not move to another page: its card opens it (in a pop-up, 2.5.2b6). */
+  _partOpen(view) {
+    if (!this._embed?.part) return false;
+    this.dispatchEvent(new CustomEvent("evp-part-open", { bubbles: true, composed: true, detail: { view } }));
+    return true;
+  }
+
   _setTab(tab) {
     if (!PAGES.includes(tab)) return;
+    if (tab !== this._tab && this._partOpen(tab)) return;
     if (tab === "guest" && !this._guestsOn()) tab = "cars";
     // The page change slides and fades where the browser can (the View Transitions API, 2.5.0b54).
     if (tab !== this._tab && document.startViewTransition && !navigator.webdriver && !matchMedia("(prefers-reduced-motion: reduce)").matches && this.getAttribute("look") === "evp") {
@@ -7465,6 +7476,7 @@ class EvPlannerPanel extends HTMLElement {
   }
 
   _openCar(id, { render = true } = {}) {
+    if (id && id !== this._carId && this._partOpen(`car/${id}`)) return;
     if (id !== this._carId) {
       this._carView = "now";
       this._sheet = null;
@@ -7484,6 +7496,7 @@ class EvPlannerPanel extends HTMLElement {
   }
 
   _openCharger(id) {
+    if (id && this._partOpen(`charger/${id}`)) return;
     this._tab = "home";
     this._chargerId = id;
     this._carId = null;
@@ -8151,7 +8164,13 @@ class EvPlannerPanel extends HTMLElement {
     if (classic && this._tab === "front") this._tab = this._homeShown && !this._isSimple() ? "home" : "cars";
     // Classic without Insight has no Læring (2.5.0b111): its front page instead.
     if (this._tab === "history" && this._simpleBare()) this._tab = "cars";
-    if (classic) this._renderClassic(content, car);
+    const part = !classic && this._embed?.part;
+    if (part) {
+      // Drawn again only when its frame changed: what is filled in after (the clock, the battery) stays and moves on.
+      const html = this._xPartHtml(part, car);
+      if (html !== this._partHtml || !content.querySelector(":scope > .x-part, :scope > .x-wrap")) content.innerHTML = this._partHtml = html;
+    }
+    else if (classic) this._renderClassic(content, car);
     else if (this._tab === "front") content.innerHTML = this._xFrontHtml();
     else if (this._tab === "guest") content.innerHTML = page(this._t("tab_guest"), this._guestHtml());
     else if (this._tab === "home" && this._currentCharger) content.innerHTML = page(this._currentCharger.name, this._chargerPageHtml(this._currentCharger));
@@ -16277,6 +16296,7 @@ Object.assign(EvPlannerPanel.prototype, {
 
   /* What a wheel asks for: a car's page, or the quick menu on one of its tabs for that car. */
   _xWheelSaid({ act, id }) {
+    if (act === "open-car" && id && this._partOpen(`car/${id}`)) return;
     if (act === "open-car" && id) { this._openCar(id, { render: false }); this._setTab("cars"); return; }
     const tab = { "quick-now": "now", "quick-ready": "ready", "quick-climate": "climate" }[act];
     if (tab && id) {
@@ -17724,7 +17744,19 @@ Object.assign(EvPlannerPanel.prototype, {
     return `${top}<div class="x-wrap x-carpage car-page view-now" data-id="${esc(v.id)}">${views}
       <section class="x-card x-car3d" aria-label="${esc(v.name)}"><div class="x-c3d-stage"></div></section>
       <div class="x-cargrid">
-        <section class="x-card x-hero-card x-next" aria-label="${esc(this._t("x_next_dep"))}">
+        ${this._xNextCard(v)}
+        <div class="x-side">
+          <section class="x-card x-deps" aria-label="${esc(this._t("x_deps"))}"><div class="x-head"><h2>${esc(this._t("x_deps"))}</h2><button class="x-link" data-act="x-tab" data-tab="cars">${esc(this._t("x_household_week"))}</button></div><div class="x-deps-body"></div></section>
+          <section class="x-card x-price" aria-label="${esc(this._t("prices_title"))}"><div class="x-head"><h2>${esc(this._t("x_price_days"))}</h2><span class="x-legend"><span><i class="line acc"></i>${esc(this._t("x_battery"))}</span></span></div><div class="x-price-body"></div></section>
+        </div>
+      </div>
+    </div>`;
+  },
+
+  /* The car's next departure, its clock, battery and modes: the heart of its page, and the newer car card (2.5.2b6). */
+  _xNextCard(v, { name = false } = {}) {
+    return `<section class="x-card x-hero-card x-next" aria-label="${esc(this._t("x_next_dep"))}">
+          ${name ? `<div class="x-part-name"><b>${esc(v.name)}</b><span>${esc(this._carSubline(v))}</span></div>` : ""}
           <div class="x-nexthead"></div>
           <div class="x-wheel-host x-carwheel" data-mode="car" data-car="${esc(v.id)}"></div>
           <div class="x-slider">
@@ -17735,13 +17767,21 @@ Object.assign(EvPlannerPanel.prototype, {
           <div class="go-box x-gobox"></div>
           <div class="status-line"></div>
           <div class="car-notes"></div>
-        </section>
-        <div class="x-side">
-          <section class="x-card x-deps" aria-label="${esc(this._t("x_deps"))}"><div class="x-head"><h2>${esc(this._t("x_deps"))}</h2><button class="x-link" data-act="x-tab" data-tab="cars">${esc(this._t("x_household_week"))}</button></div><div class="x-deps-body"></div></section>
-          <section class="x-card x-price" aria-label="${esc(this._t("prices_title"))}"><div class="x-head"><h2>${esc(this._t("x_price_days"))}</h2><span class="x-legend"><span><i class="line acc"></i>${esc(this._t("x_battery"))}</span></span></div><div class="x-price-body"></div></section>
-        </div>
-      </div>
-    </div>`;
+        </section>`;
+  },
+
+  /* One part of a page alone, for a dashboard card (2.5.2b6): drawn and kept up as on its page. */
+  _xPartHtml(part, car) {
+    const empty = (key) => `<section class="x-card x-part-empty"><p>${esc(this._t(key))}</p></section>`;
+    if (part === "car") {
+      return car
+        ? `<div class="x-wrap x-carpage car-page view-now x-part" data-id="${esc(car.id)}"><div class="x-cargrid">${this._xNextCard(car, { name: true })}</div></div>`
+        : empty("no_cars_title");
+    }
+    if (part === "tonight") return `<div class="x-wrap x-cars x-part">${this._xTonightCard() || empty("no_cars_title")}</div>`;
+    if (part === "wheel") return `<div class="x-wrap x-part">${this._xWheelCard("cars") || empty("no_cars_title")}</div>`;
+    if (part === "week") return `<div class="x-wrap x-cars x-part">${this._xWeekCard() || empty("no_cars_title")}</div>`;
+    return empty("no_cars_title");
   },
 
   /* The next departure: when, at what, and what decides its target (Insight: Auto or Fast). */
@@ -18840,6 +18880,22 @@ code { font-size: 13px; background: color-mix(in srgb, var(--evp-ink) 6%, transp
 :host([card]) .menu { display: none; }
 :host([card]) { background: none; }
 :host([embed]) .content { padding-bottom: calc(24px + var(--evp-safe-bottom)); }
+/* One part of a page on a dashboard card (2.5.2b6): as tall as it is, nothing around it. */
+:host([part]) { display: block; height: auto; min-height: 0; }
+:host([part]) .app { height: auto; }
+:host([part]) .content { flex: none; overflow: visible; padding: 0 !important; }
+:host([part]) .x-part { padding: 0; margin: 0; max-width: none; width: auto; }
+:host([part]) .x-part .x-cargrid { display: block; margin: 0; }
+:host([part]) .x-part > .x-card, :host([part]) .x-part .x-cargrid > .x-card { margin: 0; }
+.x-part-name { display: flex; flex-direction: column; gap: 2px; margin: 0 0 10px; }
+.x-part-name b { font-size: 17px; }
+.x-part-name span { font-size: 13px; opacity: .7; }
+.x-part-empty p { margin: 0; opacity: .7; }
+/* The page's own background is the dashboard's, and a part is one column as wide as its card. */
+:host([part]), :host([part][xtheme]), :host([part][look="evp"]) { background: none !important; }
+:host([part]) .app, :host([part]) .content, :host([part][xtheme]) .content, :host([part][look="evp"][xlight]) .content { background: none !important; }
+:host([part]) .x-wrap.x-part { grid-template-columns: minmax(0, 1fr) !important; padding: 0 !important; margin: 0 !important; max-width: none !important; }
+:host([part]) .app::before, :host([part]) .app::after { display: none !important; }
 :host([embed]:not([drilled])) .car-head .back { display: none; }
 :host([embed]) .car-page .rules, :host([embed]) .car-page .notify, :host([embed]) .car-page > .prices { display: none; }
 .page {

@@ -9,7 +9,7 @@ import { DESKTOP, PHONE, fixture, keepPicture, launch, openPage, serve } from ".
 const DOMAIN = "ev_household_planner";
 const PANEL = "/frontend/ev-planner-panel.js?v=test";
 const CARDS = "/frontend/ev-planner-cards.js?v=test";
-const TAGS = ["household", "car", "car-large", "guest", "charger", "bubble", "climate", "climate-tile", "climate-bubble", "learning", "place", "app"].map((kind) => `ev-planner-${kind}-card`);
+const TAGS = ["household", "car", "car-large", "guest", "charger", "bubble", "climate", "climate-tile", "climate-bubble", "learning", "place", "app", "car-next", "tonight", "wheel", "week"].map((kind) => `ev-planner-${kind}-card`);
 
 /* Every card, as a dashboard would configure it for the two-cars household. */
 const CONFIGS = [
@@ -351,5 +351,52 @@ test("while the week plan steers, the cards tell its next charge as the panel do
     assert.match(zoeBubble, /plugged/i);
     assert.match(household, /22[:.]00/);
     assert.match(charger, /Tesla Model Y at 22[:.]00/);
+  });
+});
+
+test("the cards in the newer design: each a part of the panel's pages, drawn by the panel, and another page opens in the pop-up", async () => {
+  await withPage({ lang: "en", size: DESKTOP }, async ({ page, state }) => {
+    state.settings = { ...state.settings, insight: true, insight_use: true };
+    const seen = await page.evaluate(async (s) => {
+      const harness = window.harness;
+      await harness.loadCards();
+      harness.makeHass(s, { lang: "en" });
+      const cards = [
+        ["ev-planner-car-next-card", { vehicle: "tesla_model_y" }],
+        ["ev-planner-tonight-card", {}],
+        ["ev-planner-wheel-card", {}],
+        ["ev-planner-week-card", {}],
+      ].map(([type, config]) => harness.mountCard(type, config));
+      const inner = (card) => card.shadowRoot.querySelector("ev-planner-panel")?.shadowRoot;
+      for (let i = 0; i < 400 && cards.some((card) => !inner(card)?.querySelector(".x-part .x-card")); i += 1) await new Promise((r) => setTimeout(r, 10));
+      await new Promise((r) => setTimeout(r, 800));
+      const out = cards.map((card) => ({
+        part: card.shadowRoot.querySelector("ev-planner-panel")?.hasAttribute("part"),
+        text: inner(card)?.querySelector(".content")?.textContent.replace(/\s+/g, " ").trim() || "",
+        tabs: Boolean(inner(card)?.querySelector("nav.tabs button:not([hidden])")?.offsetParent),
+        wide: card.getBoundingClientRect().width,
+        inner: inner(card)?.querySelector(".x-part > .x-card, .x-part .x-next")?.getBoundingClientRect().width || 0,
+        wheel: Boolean(inner(card)?.querySelector("ev-planner-wheel")),
+      }));
+      // Another page asked for from a part (a car in "I aften") opens in the pop-up; the card stays as it is.
+      cards[1].shadowRoot.querySelector("ev-planner-panel")._openCar("renault_zoe");
+      await new Promise((r) => setTimeout(r, 300));
+      const dialog = document.querySelector("ev-planner-dialog");
+      return { out, popup: dialog && !dialog.hidden ? dialog.shadowRoot.querySelector("ev-planner-panel")?._embed?.view : null, still: inner(cards[1]).querySelector(".x-part .x-tn-h") !== null };
+    }, state);
+    const [car, tonight, wheel, week] = seen.out;
+    for (const one of seen.out) {
+      assert.equal(one.part, true);
+      assert.equal(one.tabs, false, "no tabs in a card");
+      assert.ok(Math.abs(one.inner - one.wide) < 2, `the part is as wide as its card: ${one.inner} in ${one.wide}`);
+    }
+    assert.match(car.text, /Tesla Model Y/);
+    assert.match(car.text, /Smart/);
+    assert.equal(car.wheel, true, "the car's clock");
+    assert.match(tonight.text, /Renault Zoe/);
+    assert.equal(wheel.wheel, true, "the cars' clock");
+    assert.match(week.text, /Renault Zoe/);
+    assert.equal(seen.popup, "car/renault_zoe");
+    assert.equal(seen.still, true);
   });
 });
