@@ -338,6 +338,13 @@ efter de kendte priser, som Insight retter den.
 - Test: `tests/test_insight_model.py::test_the_corrected_forecasts_error_counts_its_bias`
 - Test: `tests/test_insight.py::test_without_insight_the_forecast_is_energi_data_services`
 
+Strømligning (brugeren 6/12, 2.5.2b3): morgendagen er en prognose, så længe Strømligning siger det (`forecast_data`), og
+ikke en kendt pris. Strømlignings egen prognosesensor (dag 3 og frem) læses kun af ugeplanen; bilens egen planlægger
+får den ikke, så uden Insight er planen som før (regel 0).
+
+- Test: `tests/test_prices.py::test_stromligning_tomorrow_is_a_forecast_while_it_says_so`
+- Test: `tests/test_stromligning.py::test_stromlignings_later_forecast_reaches_only_the_week_plan`
+
 ## Vagten
 
 Efter hver planlægning ser `guard_plans.PlanGuard` efter, at bilens plan og ugeplanen er enige (regel 1-3). Er de

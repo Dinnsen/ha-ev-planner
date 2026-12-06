@@ -121,3 +121,60 @@ def test_the_night_winter_time_begins_keeps_both_hours_without_offsets() -> None
     assert all(
         slot.end.astimezone(dt_util.UTC) - slot.start.astimezone(dt_util.UTC) == timedelta(hours=1) for slot in slots
     )
+
+
+def test_stromligning_tomorrow_is_a_forecast_while_it_says_so() -> None:
+    """Strømligning puts tomorrow's forecast in raw_tomorrow before tomorrow is published, and says so only by
+    forecast_data. Then tomorrow is a forecast; once published (forecast_data false) it is a price (2.5.2b3)."""
+    midnight = NOW.replace(hour=0)
+
+    def rows(day: datetime, price: float) -> list[dict]:
+        return [
+            {
+                "value": price,
+                "start": (day + timedelta(hours=h)).isoformat(),
+                "end": (day + timedelta(hours=h + 1)).isoformat(),
+            }
+            for h in range(24)
+        ]
+
+    attrs = {"raw_today": rows(midnight, 2.0), "raw_tomorrow": rows(midnight + timedelta(days=1), 1.0)}
+    forecast = extract_price_slots(State("sensor.stromligning_daily", "2.0", {**attrs, "forecast_data": True}), NOW)
+    assert len(forecast) == 48
+    assert not any(slot.forecast for slot in forecast[:24])
+    assert all(slot.forecast for slot in forecast[24:])
+    published = extract_price_slots(State("sensor.stromligning_daily", "2.0", {**attrs, "forecast_data": False}), NOW)
+    assert not any(slot.forecast for slot in published)
+
+
+def test_stromlignings_days_after_tomorrow_are_a_forecast() -> None:
+    """Strømligning's forecasts sensor (its own, state the time it was made) adds the days after tomorrow as a
+    forecast; a published hour is not replaced by it (2.5.2b3)."""
+    midnight = NOW.replace(hour=0)
+    known = [
+        {
+            "value": 2.0,
+            "start": (midnight + timedelta(hours=h)).isoformat(),
+            "end": (midnight + timedelta(hours=h + 1)).isoformat(),
+        }
+        for h in range(48)
+    ]
+    later = [
+        {
+            "price": 1.0 + h / 100,
+            "start": (midnight + timedelta(hours=h)).isoformat(),
+            "end": (midnight + timedelta(hours=h + 1)).isoformat(),
+        }
+        for h in range(40, 96)
+    ]
+    state = State("sensor.stromligning_daily", "2.0", {"raw_today": known[:24], "raw_tomorrow": known[24:]})
+    forecasts = State("sensor.stromligning_forecasts", "2026-11-09T13:00:00+01:00", {"prices": later})
+    slots = extract_price_slots(state, NOW, forecasts)
+    assert len(slots) == 96
+    assert all(not slot.forecast and slot.price == 2.0 for slot in slots[:48])
+    assert all(slot.forecast and slot.price == pytest.approx(1.0 + (48 + i) / 100) for i, slot in enumerate(slots[48:]))
+    # Unavailable: as without it.
+    assert (
+        len(extract_price_slots(state, NOW, State("sensor.stromligning_forecasts", "unavailable", {"prices": later})))
+        == 48
+    )

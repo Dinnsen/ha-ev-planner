@@ -33,6 +33,12 @@ LIST_ATTRIBUTES = (
     "tomorrow",
 )
 FORECAST_ATTRIBUTE = "forecast"
+# Strømligning gives tomorrow's forecast, before tomorrow is published, in the same lists as the published prices,
+# and says so only by this flag for them all (2.5.2b3). Its days after tomorrow are a sensor of their own, with
+# its prices in FORECAST_LIST.
+FORECAST_FLAG = "forecast_data"
+TOMORROW_KEYS = ("raw_tomorrow", "prices_tomorrow", "tomorrow_interval_prices", "tomorrow")
+FORECAST_LIST = "prices"
 START_KEYS = ("hour", "start", "time", "start_time", "startsAt", "datetime", "from")
 VALUE_KEYS = ("price", "value", "total", "electricity_price", "price_ct_per_kwh")
 # Prices given in cents (or øre) per kWh by their key are turned into the currency per kWh.
@@ -43,7 +49,7 @@ PRICE_GAPS = "gaps"
 PRICE_UNIT = "unit"
 
 
-def extract_price_slots(state: State | None, now: datetime) -> list[PriceSlot]:
+def extract_price_slots(state: State | None, now: datetime, forecast: State | None = None) -> list[PriceSlot]:
     """Return sorted price slots from a supported price sensor.
 
     Supported layouts, with hourly, 30 or 15 minute prices:
@@ -57,15 +63,21 @@ def extract_price_slots(state: State | None, now: datetime) -> list[PriceSlot]:
     Prices that are not numbers (or not finite) are left out, a price given
     twice counts once (a published price before a forecast), and a start
     without a time zone is local time.
+
+    Strømligning: tomorrow is a forecast while ``forecast_data`` is true, and ``forecast`` (the state of its
+    forecasts sensor, when it has one) adds the days after tomorrow as a forecast.
     """
     if state is None or state.state in (STATE_UNKNOWN, STATE_UNAVAILABLE):
         return []
 
     attrs = state.attributes
+    flagged = attrs.get(FORECAST_FLAG) is True
     starts: list[tuple[datetime, datetime | None, float, bool]] = []
     for key in LIST_ATTRIBUTES:
-        starts.extend((*row, False) for row in _rows(attrs.get(key)))
+        starts.extend((*row, flagged and key in TOMORROW_KEYS) for row in _rows(attrs.get(key)))
     forecast_rows = list(_rows(attrs.get(FORECAST_ATTRIBUTE)))
+    if forecast is not None and forecast.state not in (STATE_UNKNOWN, STATE_UNAVAILABLE):
+        forecast_rows.extend(_rows(forecast.attributes.get(FORECAST_LIST)))
     if forecast_has_market(forecast_rows, [row[2] for row in starts]):
         starts.extend((*row, True) for row in forecast_rows)
 
@@ -82,23 +94,23 @@ def extract_price_slots(state: State | None, now: datetime) -> list[PriceSlot]:
                 price = _to_float(value)
                 if price is not None:
                     start = dt_util.as_local(day + step * idx)
-                    starts.append((start, start + step, price, False))
+                    starts.append((start, start + step, price, flagged and key == "tomorrow"))
 
     # A published price wins over a forecast for the same time.
     by_start: dict[datetime, tuple[datetime | None, float, bool]] = {}
-    for start, end, price, forecast in starts:
-        if start not in by_start or not forecast:
-            by_start[start] = (end, price, forecast)
+    for start, end, price, guess in starts:
+        if start not in by_start or not guess:
+            by_start[start] = (end, price, guess)
     ordered = sorted(by_start)
     step = _common_step(ordered)
 
     slots: list[PriceSlot] = []
     for index, start in enumerate(ordered):
-        end, price, forecast = by_start[start]
+        end, price, guess = by_start[start]
         if end is None or end <= start:
             following = ordered[index + 1] if index + 1 < len(ordered) else None
             end = following if following and following - start <= step else start + step
-        slots.append(PriceSlot(start, end, price, forecast))
+        slots.append(PriceSlot(start, end, price, guess))
     return slots
 
 

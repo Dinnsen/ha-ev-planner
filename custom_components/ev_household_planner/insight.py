@@ -685,7 +685,7 @@ class Insight:
 
     def _prices(self, now: datetime) -> None:
         """Keep the published prices of today and tomorrow, and today's forecast once it reaches past them."""
-        slots = self.household.price_slots(now)
+        slots = self.household.price_slots(now, week=True)
         today = dt_util.as_local(now).date()
         tomorrow = today + timedelta(days=1)
         for day in (today, tomorrow):
@@ -788,7 +788,7 @@ class Insight:
 
     def _all_prices(self, now: datetime) -> dict[str, list[float | None]]:
         """Each day's hourly prices: the published ones, and the forecast (as corrected) for the days after."""
-        slots = self.corrected(self.household.price_slots(now), now)
+        slots = self.corrected(self.household.price_slots(now, week=True), now)
         today = dt_util.as_local(now).date()
         out: dict[str, list[float | None]] = {}
         for ahead in range(LOOKAHEAD_DAYS):
@@ -1141,7 +1141,7 @@ class Insight:
         first = local.replace(minute=0, second=0, microsecond=0)
         known: dict[datetime, list[float]] = {}
         guessed: dict[datetime, list[float]] = {}
-        for slot in self.corrected(self.household.price_slots(now), now):
+        for slot in self.corrected(self.household.price_slots(now, week=True), now):
             start = dt_util.as_local(slot.start).replace(minute=0, second=0, microsecond=0)
             (guessed if slot.forecast else known).setdefault(start, []).append(slot.price)
         errors = self.forecast_quality(now)["errors"] or list(DEFAULT_ERROR)
@@ -2504,7 +2504,7 @@ class Insight:
                     sums[weekday][hour][1] += 1
         rhythm = [[round(total / count, 3) if count else None for total, count in row] for row in sums]
         now = dt_util.now()
-        every = self.household.price_slots(now)
+        every = self.household.price_slots(now, week=True)
         # A car whose map is hidden: no tracker to read positions from, and none of its trips.
         hidden = {vid for vid, vehicle in self.household.vehicles.items() if vehicle.hide_map}
         summary = self.summary()

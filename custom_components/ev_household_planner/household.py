@@ -216,6 +216,7 @@ from .rules import (
 )
 from .selftest import SelfTest
 from .solar_control import SolarControl
+from .stromligning import forecast_sibling
 from .supply_control import SupplyControl
 from .vehicle import Vehicle, elapsed, is_charging_state, to_float
 
@@ -673,7 +674,7 @@ class Household(DataUpdateCoordinator[None]):
         # One evaluation at a time: two at once would send the same command twice.
         self._control_lock = asyncio.Lock()
         self._save_due: float | None = None
-        self._slots_cache: dict[str, tuple[State | None, date, float, list[PriceSlot]]] = {}
+        self._slots_cache: dict[str, tuple[State | None, date, float, list[PriceSlot], State | None]] = {}
         # The day the evening status went out.
         self._evening_sent: str | None = None
         self._verify_unknown: dict[str, int] = {}
@@ -1197,18 +1198,25 @@ class Household(DataUpdateCoordinator[None]):
     # ------------------------------------------------------------------
     # Prices
 
-    def price_slots(self, now: datetime | None = None, site: str | None = None) -> list[PriceSlot]:
-        """The prices at a place (the home's by default), read once for each time the sensor changes."""
+    def price_slots(self, now: datetime | None = None, site: str | None = None, week: bool = False) -> list[PriceSlot]:
+        """The prices at a place (the home's by default), read once for each time the sensor changes.
+
+        ``week``: for Insight's week plan, also Strømligning's forecasts for the days after tomorrow (2.5.2b3). The
+        car's own planner does not get them, so a household without Insight plans as before (rule 0).
+        """
         entity = self.site_price_entity(site)
         state = self.hass.states.get(entity)
+        sibling = forecast_sibling(self.hass, entity) if week else None
+        forecast = self.hass.states.get(sibling) if sibling else None
         day = dt_util.as_local(now or dt_util.now()).date()
         add = self.price_add
-        cache = self._slots_cache.get(entity)
-        if cache is None or cache[0] is not state or cache[1] != day or cache[2] != add:
-            slots = extract_price_slots(state, now or dt_util.now())
+        key = f"{entity} week" if week else entity
+        cache = self._slots_cache.get(key)
+        if cache is None or cache[0] is not state or cache[1] != day or cache[2] != add or cache[4] is not forecast:
+            slots = extract_price_slots(state, now or dt_util.now(), forecast)
             if add:
                 slots = [replace(slot, price=slot.price + add) for slot in slots]
-            cache = self._slots_cache[entity] = (state, day, add, slots)
+            cache = self._slots_cache[key] = (state, day, add, slots, forecast)
         return list(cache[3])
 
     def vehicle_prices(self, vehicle: Vehicle, now: datetime | None = None) -> list[PriceSlot]:
@@ -1251,7 +1259,7 @@ class Household(DataUpdateCoordinator[None]):
         return self.solars[self.site_id_of(vehicle)]
 
     def shown_slots(self, now: datetime) -> list[tuple[PriceSlot, float | None]]:
-        """The graphs' prices: today's and tomorrow's, then the forecast up to two days from now (2.5.2b1).
+        """The graphs' prices: today's and tomorrow's, then the forecast up to two days from now (2.5.2b3).
 
         A forecast price is the one Insight plans with, corrected by what it has learned (PLANREGLER.md, rule 19);
         the second value is Energi Data Service's own where that is different.

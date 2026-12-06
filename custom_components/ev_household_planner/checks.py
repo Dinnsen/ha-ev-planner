@@ -25,7 +25,16 @@ from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
-from .const import CONF_CONNECTED_ENTITY, CONF_SUPPLY_GUARD, DOMAIN, MODE_OFF, SET_CAPACITY, SET_USE_EARLIEST_START
+from .const import (
+    CONF_CONNECTED_ENTITY,
+    CONF_PRICE_ENTITY,
+    CONF_SUPPLY_GUARD,
+    DOMAIN,
+    MODE_OFF,
+    SET_CAPACITY,
+    SET_USE_EARLIEST_START,
+)
+from .stromligning import current_only
 
 if TYPE_CHECKING:
     from .household import Household
@@ -245,6 +254,39 @@ def check_charger_status(household: Household, now: datetime) -> list[Finding]:
     return out
 
 
+def check_price_today_only(household: Household, now: datetime) -> list[Finding]:
+    """Strømligning's "current price" has today only, so no night to plan in (2.5.2b3).
+
+    Its "daily prices" have today and tomorrow: one tap uses them when Strømligning has them on, as the setup would.
+    Without them on, the card says where to turn them on.
+    """
+    entity = household.price_entity
+    current, daily = current_only(household.hass, entity)
+    if not current:
+        return []
+    now_name = _name(household, entity)
+    if daily is None:
+        return [finding("price_daily_off", None, {"now": now_name})]
+    return [
+        finding(
+            "price_today_only",
+            None,
+            {"now": now_name, "better": _name(household, daily)},
+            {"kind": "price", "changes": {CONF_PRICE_ENTITY: daily}},
+        )
+    ]
+
+
+def _name(household: Household, entity_id: str) -> str:
+    state = household.hass.states.get(entity_id)
+    entry = er.async_get(household.hass).async_get(entity_id)
+    if state is not None and state.name:
+        return str(state.name)
+    if entry is not None:
+        return str(entry.name or entry.original_name or entity_id)
+    return entity_id
+
+
 CAR_CHECKS: tuple[Callable[[Household, Vehicle, datetime], list[Finding]], ...] = (
     check_limit,
     check_window,
@@ -253,6 +295,7 @@ CAR_CHECKS: tuple[Callable[[Household, Vehicle, datetime], list[Finding]], ...] 
 )
 HOUSE_CHECKS: tuple[Callable[[Household, datetime], list[Finding]], ...] = (
     check_prices,
+    check_price_today_only,
     check_fuse,
     check_charger_status,
 )
@@ -367,10 +410,12 @@ class Checks:
             undo = {"kind": "place", "places": before_places}
         elif kind == "charger":
             undo = self._set_charger(str(item["subject"]), dict(fix["changes"]), now)
+        elif kind == "price":
+            undo = self._set_price(str(fix["changes"][CONF_PRICE_ENTITY]), now)
         household.events.add(now, "fix", key=item["key"], vehicle=item["vars"].get("car"))
         self._undo = (finding_id, undo, now + UNDO_FOR) if undo else None
         kept = self.hass.data.setdefault(UNDO_KEY, {})
-        if kind == "charger" and self._undo is not None:
+        if kind in ("charger", "price") and self._undo is not None:
             # The household reloads with the charger's new entity: the undo is kept past it.
             kept[household.config_entry.entry_id] = self._undo
         else:
@@ -395,6 +440,18 @@ class Checks:
         self.hass.config_entries.async_update_subentry(entry, subentry, data={**subentry.data, **changes})
         return {"kind": "charger", "charger": charger_id, "changes": before}
 
+    def _set_price(self, entity_id: str, now: datetime) -> dict[str, Any]:
+        """The household's price sensor changed as the setup would: the household reloads with it."""
+        entry = self.household.config_entry
+        before = self.household.price_entity
+        self.household.events.add(now, "price_entity", old=before, new=entity_id)
+        self.hass.config_entries.async_update_entry(
+            entry,
+            data={**entry.data, CONF_PRICE_ENTITY: entity_id},
+            options={k: v for k, v in entry.options.items() if k != CONF_PRICE_ENTITY},
+        )
+        return {"kind": "price", "entity": before}
+
     async def async_undo(self, finding_id: str) -> None:
         """Put back what the last fix changed (within two minutes)."""
         if self._undo is None:
@@ -414,5 +471,8 @@ class Checks:
         elif undo["kind"] == "charger":
             self.hass.data.get(UNDO_KEY, {}).pop(household.config_entry.entry_id, None)
             self._set_charger(undo["charger"], undo["changes"], dt_util.now())
+        elif undo["kind"] == "price":
+            self.hass.data.get(UNDO_KEY, {}).pop(household.config_entry.entry_id, None)
+            self._set_price(undo["entity"], dt_util.now())
         household.events.add(dt_util.now(), "fix", key=f"undo {finding_id.split(':', 1)[0]}")
         household.async_update_listeners()

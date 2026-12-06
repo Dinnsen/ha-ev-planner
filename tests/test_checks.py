@@ -261,3 +261,72 @@ async def test_an_ocpp_charger_read_by_the_charge_points_status_is_found_set_and
     hass.config_entries.async_update_subentry(entry, subentry, data={**subentry.data, "connected_entity": other})
     await hass.async_block_till_done()
     assert not any(item["key"] == "charger_status" for item in entry.runtime_data.checks.shown())
+
+
+async def test_stromlignings_current_price_is_found_and_its_daily_prices_used(
+    hass: HomeAssistant, init_integration: MockConfigEntry
+) -> None:
+    """Strømligning's "Aktuel pris" has today only, so EV Planner sees no night. The check finds it, one tap uses
+    "Daglige priser" (today and tomorrow) from the same Strømligning, and Fortryd puts it back, past the reload. Without
+    the daily prices on, it says where to turn them on, with no button (2.5.2b3)."""
+    strom = MockConfigEntry(domain="stromligning")
+    strom.add_to_hass(hass)
+    registry = er.async_get(hass)
+    current = registry.async_get_or_create(
+        "sensor", "stromligning", "home_current_price_vat", config_entry=strom, translation_key="current_price_vat"
+    ).entity_id
+    start = dt_util.start_of_local_day()
+    today = [
+        {
+            "price": 2.0,
+            "start": (start + timedelta(hours=h)).isoformat(),
+            "end": (start + timedelta(hours=h + 1)).isoformat(),
+        }
+        for h in range(24)
+    ]
+    hass.states.async_set(current, "2.0", {"prices": today})
+    daily = registry.async_get_or_create(
+        "sensor",
+        "stromligning",
+        "home_daily_prices",
+        config_entry=strom,
+        translation_key="daily_prices",
+        disabled_by=er.RegistryEntryDisabler.INTEGRATION,
+    ).entity_id
+    entry = init_integration
+    hass.config_entries.async_update_entry(entry, data={**entry.data, "price_entity": current})
+    await hass.async_block_till_done()
+
+    # Daily prices off: said where to turn them on, nothing to tap.
+    found = {item["id"]: item for item in entry.runtime_data.checks.shown()}
+    assert "price_daily_off:" in found and found["price_daily_off:"]["fix"] is None
+    assert "price_today_only:" not in found
+
+    registry.async_update_entity(daily, disabled_by=None)
+    rows = [
+        {
+            "value": 1.5,
+            "start": (start + timedelta(hours=h)).isoformat(),
+            "end": (start + timedelta(hours=h + 1)).isoformat(),
+        }
+        for h in range(48)
+    ]
+    hass.states.async_set(daily, "2.0", {"raw_today": rows[:24], "raw_tomorrow": rows[24:]})
+    await hass.async_block_till_done()
+    found = {item["id"]: item for item in entry.runtime_data.checks.shown()}
+    assert found["price_today_only:"]["fix"] == {"kind": "price", "changes": {"price_entity": daily}}
+    assert "price_daily_off:" not in found
+
+    assert await entry.runtime_data.checks.async_fix("price_today_only:") is True
+    await hass.async_block_till_done()
+    assert entry.data["price_entity"] == daily
+    assert not any(item["key"].startswith("price_") for item in entry.runtime_data.checks.shown())
+
+    await entry.runtime_data.checks.async_undo("price_today_only:")
+    await hass.async_block_till_done()
+    assert entry.data["price_entity"] == current
+
+    # Another integration's sensor is not touched.
+    hass.config_entries.async_update_entry(entry, data={**entry.data, "price_entity": PRICE_ENTITY})
+    await hass.async_block_till_done()
+    assert not any(item["key"].startswith("price_") for item in entry.runtime_data.checks.shown())

@@ -2,6 +2,16 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
+## [2.5.2b3] - 2026-12-06
+
+### Added
+- **Strømligning: the week plan sees the days after tomorrow.** With Strømligning's forecasts on, its own forecast sensor (with or without VAT, as the price sensor) is found by itself and gives Insight's week plan prices for day 3 and on. The car's own planner does not read it, so without Insight nothing changes (rule 0).
+- **Settings check: a price sensor with today only.** Strømligning's "Current price" has today's prices only, so EV Planner cannot see the night. When the same Strømligning has "Daily prices" (today and tomorrow), one tap uses it, with Undo; otherwise the card says to turn on "Daily prices in Nord Pool format" in Strømligning's options.
+
+### Fixed
+- **Strømligning's forecast for tomorrow counted as a published price.** Before tomorrow's prices are out, Strømligning puts its forecast in the same list and says so only by `forecast_data`. Tomorrow is now a forecast until it is published, as with Energi Data Service.
+- The setup test showed "meter_still" instead of its text for an energy meter that does not keep up.
+
 ## [2.5.2b2] - 2026-12-05
 
 ### Fixed

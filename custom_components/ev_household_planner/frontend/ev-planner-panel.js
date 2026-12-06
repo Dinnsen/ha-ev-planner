@@ -1034,6 +1034,11 @@ const TEXT = {
     hm_yes: "Ja",
     hm_no: "Nej",
     ck_charger_status: "{charger}: kablet læses fra laderens status, ikke stikkets",
+    ck_price_today_only: "Prissensoren har kun dagens priser",
+    ck_price_today_only_fix: "Brug {better}",
+    ck_h_price_today_only: "Strømlignings \"{now}\" har kun dagens priser, så EV Planner kan ikke se natten. \"{better}\" har både i dag og i morgen.",
+    ck_price_daily_off: "Prissensoren har kun dagens priser",
+    ck_h_price_daily_off: "Strømlignings \"{now}\" har kun dagens priser, så EV Planner kan ikke se natten. Slå \"Daglige priser i Nord Pool-format\" til i Strømlignings indstillinger. Så foreslår EV Planner den sensor her.",
     ck_charger_status_fix: "Brug {better}",
     ck_h_charger_status: "Laderens \"{now}\" viser hele laderen og står på \"Available\", også med en bil i kablet. Så tror EV Planner, at bilen sidder i en anden lader. \"{better}\" viser selve stikket.",
     ck_capacity: "{car} ser ud til at have {kwh} kWh, ikke {have} kWh",
@@ -2158,6 +2163,11 @@ const TEXT = {
     hm_yes: "Yes",
     hm_no: "No",
     ck_charger_status: "{charger}: the cable is read from the charger's status, not the connector's",
+    ck_price_today_only: "The price sensor has today's prices only",
+    ck_price_today_only_fix: "Use {better}",
+    ck_h_price_today_only: "Strømligning's \"{now}\" has today's prices only, so EV Planner cannot see the night. \"{better}\" has both today and tomorrow.",
+    ck_price_daily_off: "The price sensor has today's prices only",
+    ck_h_price_daily_off: "Strømligning's \"{now}\" has today's prices only, so EV Planner cannot see the night. Turn on \"Daily prices in Nord Pool format\" in Strømligning's options. EV Planner then suggests that sensor here.",
     ck_charger_status_fix: "Use {better}",
     ck_h_charger_status: "The charger's \"{now}\" is the whole charge point and says \"Available\" with a car in the cable too. EV Planner then takes the car to be at another charger. \"{better}\" is the connector itself.",
     ck_capacity: "{car} looks to have {kwh} kWh, not {have} kWh",
@@ -13658,6 +13668,8 @@ class EvPlannerPanel extends HTMLElement {
         return t("st_other_charger_ok");
       case "charger_status":
         return t("st_charger_status_warn");
+      case "meter_still":
+        return t("st_meter_still_warn");
       case "soc":
         return row.state === "fail" ? t("st_soc_fail") : v.why === "manual" ? t("st_soc_manual") : row.state === "warn" ? t("st_soc_old") : t("st_soc_ok");
       case "limit":
