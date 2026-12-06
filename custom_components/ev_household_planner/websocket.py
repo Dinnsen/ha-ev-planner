@@ -43,6 +43,7 @@ from .const import (
     OPPORTUNISTIC_OPTIONS,
     OUTSIDE_KINDS,
     PAINT_OPTIONS,
+    PHASES_CHOICES,
     PRIORITY_OPTIONS,
     REASON_NO_ROOM,
     SCHEDULE_DEFAULT,
@@ -103,6 +104,7 @@ from .const import (
     SET_OPPORTUNISTIC,
     SET_OPPORTUNISTIC_LEVEL,
     SET_PAINT,
+    SET_PHASES,
     SET_PRIORITY,
     SET_READY_BY,
     SET_REMINDER,
@@ -174,6 +176,7 @@ VEHICLE_SCHEMA = vol.Schema(
         vol.Optional(SET_EARLIEST_START): _hhmm,
         vol.Optional(SET_USE_EARLIEST_START): cv.boolean,
         vol.Optional(SET_CONTINUOUS): cv.boolean,
+        vol.Optional(SET_PHASES): vol.In(PHASES_CHOICES),
         vol.Optional(SET_JOIN_ENABLED): cv.boolean,
         vol.Optional(SET_JOIN_WITHIN): vol.All(vol.Coerce(float), vol.Range(min=0, max=2)),
         vol.Optional(SET_CEILING_ENABLED): cv.boolean,
@@ -589,6 +592,16 @@ def vehicle_state(household: Household, vehicle: Vehicle) -> dict[str, Any]:
         # page, Forside and the messages say the same (PLANREGLER.md, rules 5 and 18; 2.5.0b110).
         "low_step": {"price": step[2], "step": step[0], "level": _r(step[1], 1)}
         if (step := vehicle.low_step) is not None and vehicle.decision.reason == "low_price"
+        else None,
+        # The phases the car charges on, as the guard counts it, and as the meters have shown it (GitHub #49).
+        "phases": {
+            "used": supply.car_phases(vehicle),
+            "seen": vehicle.phases_seen,
+            "place_phases": supply.phases,
+            "meters": len(supply.meters),
+            "limit": bool(supply.active),
+        }
+        if (supply := household.supply_of(vehicle)) is not None
         else None,
         "month": vehicle.month(now),
         "months": vehicle.months,

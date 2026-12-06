@@ -75,6 +75,25 @@ def amps_for(kw_value: float, phases: int) -> float:
     return kw_value * 1000 / (VOLTS * phases)
 
 
+def phase_shape(before: list[float], after: list[float], kw_value: float) -> tuple[int, int | None] | None:
+    """How a car that has just started charging draws, from the place's three phase meters before and after the start
+    (GitHub #49): (1, the phase) when one phase rose by about all of it, (3, None) when all three rose by about a third,
+    None when it cannot be told (the house changed at the same time, or the car draws too little to tell).
+    """
+    if len(before) != 3 or len(after) != 3 or kw_value < 1.0:
+        return None
+    rise = [b - a for a, b in zip(before, after, strict=True)]
+    one = amps_for(kw_value, 1)
+    top = max(range(3), key=lambda i: rise[i])
+    others = [rise[i] for i in range(3) if i != top]
+    if rise[top] >= 0.6 * one and all(abs(value) <= 0.3 * one for value in others):
+        return 1, top
+    third = amps_for(kw_value, 3)
+    if all(value >= 0.5 * third for value in rise) and max(rise) <= 1.8 * third:
+        return 3, None
+    return None
+
+
 # ----------------------------------------------------------------------
 # The house
 

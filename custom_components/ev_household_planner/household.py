@@ -643,6 +643,8 @@ class Household(DataUpdateCoordinator[None]):
         self.originals: dict[str, str] = {}
         # What happened and why, for the support export.
         self.events = EventLog(hass, entry.entry_id)
+        # When each car was last told the guard stopped it (GitHub #49): at most once an hour.
+        self._guard_told: dict[str, datetime] = {}
         # The log of the cars' days, trips and prices, and what is expected from it (off until turned on).
         self.insight = Insight(self)
         # Test your setup: the last result, and the test that runs by itself after an update.
@@ -2657,13 +2659,46 @@ class Household(DataUpdateCoordinator[None]):
             self._maybe_refresh_widgets(now)
         self.async_update_listeners()
 
-    async def async_pause_for_house(self, vehicle: Vehicle) -> bool:
-        """The guard: stop this car now, as the house needs the current. True when it was stopped."""
+    async def async_pause_for_house(self, vehicle: Vehicle, why: Mapping[str, Any] | None = None) -> bool:
+        """The guard: stop this car now, as the house needs the current. True when it was stopped.
+
+        ``why`` has the numbers (GitHub #49): the phase over the limit, the house on it and the car's amps; they go in
+        the timeline, and a message says it (at most once an hour for each car, the night's in the morning).
+        """
         vehicle.decision = Decision(CONTROL_PAUSE, REASON_NO_ROOM)
         stopped = await self._async_apply(vehicle, force=True, urgent=True)
-        self.events.add(dt_util.now(), "guard_pause", vehicle=vehicle.name, stopped=stopped)
+        now = dt_util.now()
+        self.events.add(now, "guard_pause", vehicle=vehicle.name, stopped=stopped, **dict(why or {}))
+        if stopped and why:
+            told = self._guard_told.get(vehicle.vehicle_id)
+            if told is None or now - told >= timedelta(hours=1):
+                self._guard_told[vehicle.vehicle_id] = now
+                await self._async_notify_guard(vehicle, why)
         self.async_update_listeners()
         return stopped
+
+    async def _async_notify_guard(self, vehicle: Vehicle, why: Mapping[str, Any]) -> None:
+        """The guard stopped the car: the phase was over the limit (the message centre's "guard" card)."""
+        if not self.notifier.enabled:
+            return
+        reading, house, car = why.get("reading"), why.get("house"), why.get("car_amps")
+        if reading is None:
+            return
+        await self.notifier.send(
+            title=self._text("guard_title", name=vehicle.name),
+            message=self._text(
+                "guard_phase" if why.get("phase") else "guard_plain",
+                phase=why.get("phase") or "",
+                reading=self._num(reading, 1),
+                limit=self._num(why.get("limit"), 0),
+                house=self._num(house, 1) if house is not None else "?",
+                car=self._num(car, 1) if car is not None else "?",
+            ),
+            tag=tag_for("guard", vehicle.vehicle_id),
+            icon="mdi:fuse-alert",
+            color=COLOR_WARN,
+            to=vehicle.notify_to,
+        )
 
     def control_sources(self, vehicle: Vehicle) -> list[tuple[str, str]]:
         """What can start and pause the car, the chosen one first: ("car" or "charger", its switch).
@@ -4467,6 +4502,9 @@ TEXT_EN: dict[str, str] = {
     "receipt": "Ready at {time}: {soc} % of {target} %, {energy} kWh for {cost}.",
     "receipt_none": "At {time}: {soc} %. Nothing charged \u2013 it had enough.",
     "outside_title": "{name} charged away",
+    "guard_title": "The guard stopped {name}",
+    "guard_phase": "Phase L{phase} was at {reading} A, over the {limit} A fuse (the house {house} A + the car {car} A). It starts again when there is room for the car.",
+    "guard_plain": "The supply was at {reading} A, over the {limit} A fuse (the house {house} A + the car {car} A). It starts again when there is room for the car.",
     "outside": "+{energy} kWh ({start} \u2192 {end} %){place}. What did it cost? Write it here or in EV Planner.",
     "outside_reply": "Write the price",
     "outside_free": "Free",
@@ -4539,6 +4577,9 @@ TEXT_DA: dict[str, str] = {
     "receipt": "Klar kl. {time}: {soc} % af {target} %, {energy} kWh for {cost}.",
     "receipt_none": "Kl. {time}: {soc} %. Intet ladet \u2013 den havde nok.",
     "outside_title": "{name} har ladet ude",
+    "guard_title": "Vagten stoppede {name}",
+    "guard_phase": "Fase L{phase} var på {reading} A, over sikringens {limit} A (huset {house} A + bilen {car} A). Den starter igen, når der er plads til bilen.",
+    "guard_plain": "Forsyningen var på {reading} A, over sikringens {limit} A (huset {house} A + bilen {car} A). Den starter igen, når der er plads til bilen.",
     "outside": "+{energy} kWh ({start} \u2192 {end} %){place}. Hvad kostede den? Skriv det her eller i EV Planner.",
     "outside_reply": "Skriv prisen",
     "outside_free": "Gratis",

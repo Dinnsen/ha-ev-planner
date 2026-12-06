@@ -55,6 +55,11 @@ async def test_supply_night(hass: HomeAssistant, freezer: FrozenDateTimeFactory,
         broken.extend(f"undid a change in the app: {item}" for item in run.fought)
         broken.extend(f"left under its full current with nothing charging: {item}" for item in run.left_low)
         broken.extend(f"waited too long to start: {item}" for item in run.late_starts)
+    # GitHub #49: a car on one phase at a charger that can only be switched is not stopped and started over and
+    # over: once stopped for the house, it starts again only when there is room for all it draws.
+    if "one-phase" in night.tags and run.stops > 2:
+        switched = [line for line in run.log if "switched" in line]
+        broken.append(f"stopped {run.stops} times: {'; '.join(switched[:8])}")
     if ("frank" in night.tags and night.until) or "tight" in night.tags:
         pass  # charged at once (no ready-by time), or a night shown for comparison
     elif "shortage" in night.tags:

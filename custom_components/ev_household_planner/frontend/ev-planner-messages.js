@@ -41,6 +41,7 @@ const KINDS = {
   short: { icon: "warn", c: "#D0424F", own: true, important: true },
   receipt: { icon: "sun", c: "#0FA3A3", flag: "notify_receipt" },
   outside: { icon: "coin", c: "#C98A00", isNew: true },
+  guard: { icon: "warn", c: "#E8761E", isNew: true },
   pick: { icon: "cars", c: "#5B5BD6", insight: true },
   problem: { icon: "warn", c: "#D0424F", always: true, important: true },
   pair: { icon: "plug", c: "#E8761E", always: true, important: true },
@@ -51,9 +52,9 @@ const TEXT = {
   da: {
     evening: ["Aftenstatus", "Fast tid, også når bilen sidder i"], reminder: ["Husk at sætte i", "Når bilen er lav og ikke sidder i"], plug: ["Sat i laderen", "Laderen, klar-tiden og planen"],
     live: ["Lader nu", "Procent og tid, mens den lader"], done: ["Ladet eller pause", "Når ladningen stopper"], short: ["Når målet ikke nås", "Advarsel med «Lad nu»"],
-    receipt: ["Morgenkvittering", "Ved klar-tiden: hvordan det gik"], outside: ["Ladet ude", "Hvad kostede den? Svar i beskeden"], pick: ["Hvilken bil skal i", "Fra Læring, to biler om én lader"], problem: ["Når noget går galt", "Bilen eller laderen svarer ikke"],
+    receipt: ["Morgenkvittering", "Ved klar-tiden: hvordan det gik"], outside: ["Ladet ude", "Hvad kostede den? Svar i beskeden"], guard: ["Vagten stoppede bilen", "Når en fase går over sikringen"], pick: ["Hvilken bil skal i", "Fra Læring, to biler om én lader"], problem: ["Når noget går galt", "Bilen eller laderen svarer ikke"],
     pair: ["Hvem holder ved laderen?", "Spørger med knapper"],
-    when: { plug: "1 min efter tilslutning", live: "Mens den lader", done: "Når ladningen stopper", short: "Så snart planen viser det", receipt: "Ved klar-tiden", outside: "Når en ladning ude slutter", problem: "Efter tre forsøg", pair: "Når en bil sættes i, og ingen ved hvilken" },
+    when: { plug: "1 min efter tilslutning", live: "Mens den lader", done: "Når ladningen stopper", short: "Så snart planen viser det", receipt: "Ved klar-tiden", outside: "Når en ladning ude slutter", guard: "Højst én gang i timen pr. bil", problem: "Efter tre forsøg", pair: "Når en bil sættes i, og ingen ved hvilken" },
     all: "Beskeder", quiet: "Stille", after: "Bagefter", digest: "Én samlet besked", drop: "Ingenting", away: "Også når bilen er ude", quietTip: "Kort mærket «Går igennem» kommer også i de stille timer. De andre samles i én besked, når de stille timer slutter, eller droppes. Ikon og farve vises som et rundt mærke på iPhone og Android.",
     phoneHead: "Alle beskeder, der er slået til", phoneTip: "Ét eksempel på hver besked, der er slået til, i den rækkefølge de kommer. Tryk på en besked for at åbne dens kort.", cardsHead: "Dine beskeder", cardsTip: "Hvert kort er én besked. Slå til og fra, vælg hvornår, hvilke biler og hvilke mobiler. «Går igennem» betyder, at den også kommer i de stille timer.",
     tonight: "I aften", night: "I nat", tomorrow: "I morgen", afterQuiet: "Efter stille timer", slept: "Mens du sov", allOff: "Alle beskeder er slået fra.", noneOn: "Ingen beskeder er slået til.", held: "Holdt tilbage · ",
@@ -66,14 +67,14 @@ const TEXT = {
     by: "Hvem vælger", byMe: "Mig", byInsight: "Insight", between: "Mellem", byTip: "Med Insight samles «Sat i», aftenstatus, «Ladet» og morgenkvitteringen i én besked om aftenen og én om morgenen for hele huset, og kun inden for tidsrummet. Det, der skal svares på, og fejl kommer stadig med det samme. Live-beskeder mens bilen lader er uændrede. Kræver Læring.", byOff: "Slå Læring til for at lade Insight vælge",
     onlyTodo: "Kun når der er noget at gøre", onlyTip: "«I aften» kommer så kun, når en bil skal sættes i til natten, og «I nat» kun, når der er noget at gøre i dag. Det samme som «Færre af denne slags» på beskeden.", swipedB: "Du stryger ofte «{what}» væk.", fewer: "færre",
     eveningAll: "I aften", morningAll: "I nat", keep: "Behold {car}", swap: "Jeg sætter {car} i", logHead: "Seneste", sent: "Sendt", heldL: "Samlet", skipped: "Sprunget over", nothing: "intet nyt", budget: "nok for i dag",
-    pickB: "Sæt {car} i laderen i aften. {other} kan vente.", outsideT: "{car} har ladet ude", outsideB: "+32 kWh (27 → 70 %). Hvad kostede den?", outsideA: "Skriv prisen", outsideF: "Gratis", problemB: "Laderen svarer ikke. Tjek strøm og netværk.", pairB: "Hvilken bil holder ved laderen?", plugB: "Ugeplan – kl. {ready} · {target} %. {plan}", guest: "Gæst", chargeNow: "Lad nu", follow: "Følg planen", full: "fuld",
+    pickB: "Sæt {car} i laderen i aften. {other} kan vente.", outsideT: "{car} har ladet ude", outsideB: "+32 kWh (27 → 70 %). Hvad kostede den?", outsideA: "Skriv prisen", outsideF: "Gratis", guardT: "Vagten stoppede {car}", guardB: "Fase L1 var på 28,7 A, over sikringens 25 A (huset 12,7 A + bilen 16 A). Den starter igen, når der er plads til bilen.", problemB: "Laderen svarer ikke. Tjek strøm og netværk.", pairB: "Hvilken bil holder ved laderen?", plugB: "Ugeplan – kl. {ready} · {target} %. {plan}", guest: "Gæst", chargeNow: "Lad nu", follow: "Følg planen", full: "fuld",
   },
   en: {
     evening: ["Evening status", "At a set time, also when the car is plugged in"], reminder: ["Plug in reminder", "When the car is low and not plugged in"], plug: ["Plugged in", "The charger, the ready time and the plan"],
     live: ["Charging now", "Per cent and time while it charges"], done: ["Charged or paused", "When charging stops"], short: ["When the target is not reached", "A warning with «Charge now»"],
-    receipt: ["Morning receipt", "At the ready time: how it went"], outside: ["Charged away", "What did it cost? Answer in the message"], pick: ["Which car to plug in", "From Learning, two cars sharing a charger"], problem: ["When something goes wrong", "The car or the charger does not answer"],
+    receipt: ["Morning receipt", "At the ready time: how it went"], outside: ["Charged away", "What did it cost? Answer in the message"], guard: ["The guard stopped the car", "When a phase goes over the fuse"], pick: ["Which car to plug in", "From Learning, two cars sharing a charger"], problem: ["When something goes wrong", "The car or the charger does not answer"],
     pair: ["Who is at the charger?", "Asks with buttons"],
-    when: { plug: "1 min after plugging in", live: "While it charges", done: "When charging stops", short: "As soon as the plan shows it", receipt: "At the ready time", outside: "When a charge away ends", problem: "After three tries", pair: "When a car is plugged in and nobody knows which" },
+    when: { plug: "1 min after plugging in", live: "While it charges", done: "When charging stops", short: "As soon as the plan shows it", receipt: "At the ready time", outside: "When a charge away ends", guard: "At most once an hour for each car", problem: "After three tries", pair: "When a car is plugged in and nobody knows which" },
     all: "Messages", quiet: "Quiet", after: "Afterwards", digest: "One message", drop: "Nothing", away: "Also when the car is away", quietTip: "Cards marked «Goes through» also come in the quiet hours. The others come together in one message when the quiet hours end, or are dropped. The icon and colour show as a round badge on iPhone and Android.",
     phoneHead: "Every message that is on", phoneTip: "One example of each message that is on, in the order they come. Tap a message to open its card.", cardsHead: "Your messages", cardsTip: "Each card is one message. Turn it on and off, choose when, which cars and which phones. «Goes through» means it also comes in the quiet hours.",
     tonight: "Tonight", night: "Overnight", tomorrow: "Tomorrow", afterQuiet: "After the quiet hours", slept: "While you slept", allOff: "All messages are off.", noneOn: "No messages are on.", held: "Held back · ",
@@ -86,7 +87,7 @@ const TEXT = {
     by: "Who chooses", byMe: "Me", byInsight: "Insight", between: "Between", byTip: "With Insight, «Plugged in», the evening status, «Charged» and the morning receipt come together in one message in the evening and one in the morning for the whole household, and only between these times. What needs an answer, and problems, still come at once. Live messages while a car charges stay as they are. Needs Learning.", byOff: "Turn Learning on to let Insight choose",
     onlyTodo: "Only when there is something to do", onlyTip: "«Tonight» then comes only when a car is to be plugged in for the night, and «Overnight» only when there is something to do today. The same as «Fewer like this» on the message.", swipedB: "You often swipe «{what}» away.", fewer: "fewer",
     eveningAll: "Tonight", morningAll: "Overnight", keep: "Keep {car}", swap: "I'll plug {car} in", logHead: "Lately", sent: "Sent", heldL: "Held together", skipped: "Left out", nothing: "nothing new", budget: "enough for today",
-    pickB: "Plug {car} in tonight. {other} can wait.", outsideT: "{car} charged away", outsideB: "+32 kWh (27 → 70 %). What did it cost?", outsideA: "Write the price", outsideF: "Free", problemB: "The charger does not answer. Check power and network.", pairB: "Which car is at the charger?", plugB: "Week plan – {ready} · {target} %. {plan}", guest: "Guest", chargeNow: "Charge now", follow: "Follow the plan", full: "full",
+    pickB: "Plug {car} in tonight. {other} can wait.", outsideT: "{car} charged away", outsideB: "+32 kWh (27 → 70 %). What did it cost?", outsideA: "Write the price", outsideF: "Free", guardT: "The guard stopped {car}", guardB: "Phase L1 was at 28.7 A, over the 25 A fuse (the house 12.7 A + the car 16 A). It starts again when there is room for the car.", problemB: "The charger does not answer. Check power and network.", pairB: "Which car is at the charger?", plugB: "Week plan – {ready} · {target} %. {plan}", guest: "Guest", chargeNow: "Charge now", follow: "Follow the plan", full: "full",
   },
 };
 
@@ -233,6 +234,7 @@ export function mountMessages(el, first) {
       case "short": add("22:05", first.name, tf(t.shortB, { car: first.name, target: Math.round(first.target || 80), ready: first.ready || "07.00" }), { acts: [t.chargeNow] }); break;
       case "receipt": add(String(first.ready || "07.00").replace(".", ":"), first.name, tf(t.receiptB, { ready: first.ready || "07.00", target: Math.round(first.target || 80) })); break;
       case "outside": add("14:55", tf(t.outsideT, { car: first.name }), t.outsideB, { acts: [t.outsideA, t.outsideF] }); break;
+      case "guard": add("03:01", tf(t.guardT, { car: first.name }), t.guardB); break;
       case "pick": if (all.length > 1) add(r.at, "Læring", tf(t.pickB, { car: all[1].name, other: all[0].name }), all[0].connected === true ? { acts: [tf(t.swap, { car: all[1].name }), tf(t.keep, { car: all[0].name })] } : {}); break;
       case "problem": add("23:40", api.charger || "Lader", t.problemB); break;
       case "pair": add("19:10", api.charger || "Lader", t.pairB, { acts: [...all.slice(0, 2).map((c) => c.name), t.guest] }); break;

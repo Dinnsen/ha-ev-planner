@@ -221,6 +221,9 @@ SET_EARLIEST_START: Final = "earliest_start"
 SET_CAPACITY: Final = "capacity"
 SET_USE_EARLIEST_START: Final = "use_earliest_start"
 SET_CONTINUOUS: Final = "continuous"
+# The phases the car charges on (GitHub #49, 2.5.2b10): "auto" (as seen on the place's meters), "1" or "3".
+SET_PHASES: Final = "phases"
+PHASES_CHOICES: Final = ("auto", "1", "3")
 # Split plans: one period instead, when that costs at most this much more per kWh.
 SET_JOIN_ENABLED: Final = "join_period"
 SET_JOIN_WITHIN: Final = "join_within"
@@ -388,6 +391,7 @@ DEFAULT_VEHICLE_SETTINGS: Final[dict[str, object]] = {
     SET_EARLIEST_START: "18:00",
     SET_USE_EARLIEST_START: False,
     SET_CONTINUOUS: False,
+    SET_PHASES: "auto",
     SET_JOIN_ENABLED: False,
     SET_JOIN_WITHIN: 0.05,
     SET_CEILING_ENABLED: False,
@@ -740,6 +744,7 @@ MESSAGE_KINDS: Final = (
     "short",
     "receipt",
     "outside",
+    "guard",
     "pick",
     "problem",
     "pair",

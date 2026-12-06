@@ -29,6 +29,13 @@ from .nights import ZONE, day_prices, wall_time
 from .runner import DOMAIN, PRICE, version
 
 KW_PER_A = 3 * 230 / 1000
+METERS = ["sensor.sim_l1_current", "sensor.sim_l2_current", "sensor.sim_l3_current"]
+
+
+def kw_per_a(car) -> float:
+    return car.phases * 230 / 1000
+
+
 METER = "sensor.sim_house_current"
 WEATHER = "weather.sim"
 HEAT_PUMP_POWER = "sensor.sim_heat_pump_power"
@@ -49,6 +56,9 @@ class SupplyCar:
     easee: bool = False  # the current goes through Easee's own action, not a number
     mode: str | None = None  # "charge_now": charged at once, outside any plan
     known: bool = True  # False: a car EV Planner does not know charges at the charger (it only sees the charger)
+    phases: int = 3  # 1: the car charges on one phase (a plug-in hybrid)
+    phase: int = 0  # which phase (0-2) when it charges on one
+    settings: dict = field(default_factory=dict)  # the car's settings in EV Planner
 
     @property
     def entities(self) -> dict[str, str]:
@@ -105,6 +115,8 @@ class SupplyNight:
     mode_sets: list[tuple[str, str, str]] = field(default_factory=list)  # (local time, car, mode) chosen in the app
     # (from, by local time, car, amps): the car starts in that time, at that current at least (0: any).
     expect_start: list[tuple[str, str, str, float]] = field(default_factory=list)
+    house3: Callable[[datetime], tuple[float, float, float]] | None = None  # the house on each phase
+    weekplan: bool = False
 
     def meter_lost(self, local: datetime) -> bool:
         now = local.strftime("%H:%M")
@@ -142,7 +154,7 @@ def _entry(night: SupplyNight) -> MockConfigEntry:
             continue
         data: dict[str, Any] = {
             "battery_capacity": car.capacity,
-            "charge_power": car.max_amps * KW_PER_A,
+            "charge_power": car.max_amps * kw_per_a(car),
             "soc_entity": e["soc"],
             "target_entity": e["limit"],
             "connected_entity": e["cable"],
@@ -168,7 +180,7 @@ def _entry(night: SupplyNight) -> MockConfigEntry:
         "supply_guard": night.guard,
     }
     if night.meter:
-        options["supply_meter"] = [METER]
+        options["supply_meter"] = METERS if night.house3 else [METER]
     if night.share != "queue":
         options["supply_share"] = night.share
     if night.wait is not None:
@@ -236,7 +248,7 @@ class SupplyResult:
     idle_changes: int = 0  # current changes to a charger while no car charged at it
     not_back: list[str] = field(default_factory=list)  # expect_back that did not come
     fought: list[str] = field(default_factory=list)  # a change in the app that EV Planner undid at once
-    log: list[str] = field(default_factory=list)  # every current change, for the report
+    log: list[str] = field(default_factory=list)  # every current change (and switch), for the report
     left_low: list[str] = field(default_factory=list)  # chargers left under their full current with nothing charging
     late_starts: list[str] = field(default_factory=list)  # expect_start that did not come
 
@@ -331,6 +343,10 @@ async def run_supply_night(
             if entity_id == car.entities["switch"]:
                 if switch_on[car.key] and not on and socs[car.key] < car.target - 0.5:
                     stops += 1
+                if switch_on[car.key] != on:
+                    log.append(
+                        f"{clock['now'].astimezone(ZONE):%H:%M:%S} car {car.key}: switched {'on' if on else 'off'} at {socs[car.key]:.0f} %"
+                    )
                 switch_on[car.key] = on
                 commands.append((clock["now"], car.key))
                 hass.states.async_set(entity_id, "on" if on else "off")
@@ -429,12 +445,14 @@ async def run_supply_night(
                 hass.states.async_set(e["cable"], "on" if plugged else "off")
                 hass.states.async_set(e["charging"], "on" if told else "off")
                 hass.states.async_set(
-                    e["power"], str(round(got[car.key] * KW_PER_A, 2) if told else 0.0), {"unit_of_measurement": "kW"}
+                    e["power"],
+                    str(round(got[car.key] * kw_per_a(car), 2) if told else 0.0),
+                    {"unit_of_measurement": "kW"},
                 )
             if night.charger_meter:
                 hass.states.async_set(
                     e["meter"],
-                    str(round(got[car.key] * KW_PER_A, 3)),
+                    str(round(got[car.key] * kw_per_a(car), 3)),
                     {"unit_of_measurement": "kW", "device_class": "power"},
                 )
             if car.adjustable and hass.states.get(e["amps"]) is None:
@@ -472,7 +490,15 @@ async def run_supply_night(
             pass  # the meter reports only every so often: until then its last value stands
         else:
             meter_at["at"] = moment
-            hass.states.async_set(METER, str(round(house + sum(got.values()), 1)), {"unit_of_measurement": "A"})
+            if night.house3:
+                three = night.house3(local)
+                for i, meter in enumerate(METERS):
+                    amps = three[i] + sum(got[c.key] for c in night.cars if c.phases == 3 or c.phase == i)
+                    hass.states.async_set(
+                        meter, str(round(amps, 1)), {"unit_of_measurement": "A", "device_class": "current"}
+                    )
+            else:
+                hass.states.async_set(METER, str(round(house + sum(got.values()), 1)), {"unit_of_measurement": "A"})
 
     async def tick(moment: datetime) -> None:
         freezer.move_to(moment)
@@ -503,7 +529,7 @@ async def run_supply_night(
         for car in night.cars:
             if not car.known:
                 continue
-            settings: dict[str, Any] = {"ready_by": night.ready_by, "use_ready_by": True}
+            settings: dict[str, Any] = {"ready_by": night.ready_by, "use_ready_by": True, **car.settings}
             if car.must:
                 settings["must_soc"] = car.must
             if car.priority != "normal":
@@ -535,6 +561,8 @@ async def run_supply_night(
                 log.append(f"{moment.astimezone(ZONE):%H:%M:%S} car {key}: set to {amps:g} A in the app")
                 hass.states.async_set(car.entities["amps"], str(amps), {"min": 6, "max": car.max_amps})
             house = night.house(moment.astimezone(ZONE)) + heat_pump(moment.astimezone(ZONE))
+            if night.house3:
+                house = max(night.house3(moment.astimezone(ZONE)))
             plan_now = getattr(getattr(household, "supply", None), "plan", None)
             if plan_now is not None and night.at(night.day, night.plug_in) <= moment < deadline:
                 expected = next((e for s, en, _l, e in plan_now.capacity if s <= moment < en), None)
@@ -548,6 +576,16 @@ async def run_supply_night(
             ]
             given = share(requests, max(0.0, night.fuse - house)) if night.equalizer else requests
             above = house + sum(given) - night.fuse
+            if night.house3:
+                three = night.house3(moment.astimezone(ZONE))
+                above = (
+                    max(
+                        three[i]
+                        + sum(g for c, g in zip(night.cars, given, strict=True) if c.phases == 3 or c.phase == i)
+                        for i in range(3)
+                    )
+                    - night.fuse
+                )
             if above > 0.5 and night.meter_lost(moment.astimezone(ZONE)):
                 blind += 1  # nobody can see it: the cars are at the least they can take
                 runs_over = 0.0
@@ -571,7 +609,7 @@ async def run_supply_night(
                 elif amps <= 0:
                     drawing_since[car.key] = None
                 got[car.key] = amps
-                wall = amps * KW_PER_A / 60 * share_of_minute
+                wall = amps * kw_per_a(car) / 60 * share_of_minute
                 socs[car.key] = min(car.target, socs[car.key] + wall * car.efficiency / car.capacity * 100)
                 price = next((p for s, p in prices if s <= moment < s + timedelta(hours=1)), 0.0)
                 cost += wall * price
@@ -590,6 +628,7 @@ async def run_supply_night(
                     if used + expected > limit + 1e-6:
                         over += 1
         guard_events = int(getattr(getattr(household, "supply", None), "guard_events", 0) or 0)
+
         await hass.config_entries.async_unload(entry.entry_id)
         await hass.async_block_till_done()
     if (since := blocked["since"]) is not None:
@@ -741,9 +780,61 @@ def _spiky_evening(base: float) -> Callable[[datetime], float]:
     return house
 
 
+def _quiet_phases(local: datetime) -> tuple[float, float, float]:
+    """A quiet house on three phases: the fridge cycling on the first."""
+    return (2.5 + (1.2 if local.minute % 20 < 8 else 0.0), 2.0, 1.8)
+
+
+def _water_heater_on(phase: int) -> Callable[[datetime], tuple[float, float, float]]:
+    """The quiet house, with 9 A more on one phase from 02:00 to 04:30 (a water heater, a dryer)."""
+
+    def house(local: datetime) -> tuple[float, float, float]:
+        three = list(_quiet_phases(local))
+        if local.hour in (2, 3) or (local.hour == 4 and local.minute < 30):
+            three[phase] += 9.0
+        return (three[0], three[1], three[2])
+
+    return house
+
+
+def _hybrid() -> SupplyCar:
+    """GitHub #49: a plug-in hybrid (6.8 kWh) on one phase at 16 A, at a charger that can only be switched."""
+    return SupplyCar("a", 9, 100, capacity=6.8, max_amps=16, phases=1, phase=0, settings={"continuous": True})
+
+
 def supply_nights() -> list[SupplyNight]:
     monday = date(2026, 11, 16)
     return [
+        SupplyNight(
+            "supply-one-phase-car-quiet-house",
+            date(2026, 11, 30),
+            [_hybrid()],
+            fuse=25,
+            limit=25,
+            house=lambda local: 0.0,
+            house3=_quiet_phases,
+            equalizer=False,
+            guard=True,
+            plug_in="19:45",
+            ready_by="06:00",
+            step=30,
+            tags=["one-phase"],
+        ),
+        SupplyNight(
+            "supply-one-phase-car-water-heater-on-its-phase",
+            date(2026, 11, 30),
+            [_hybrid()],
+            fuse=25,
+            limit=25,
+            house=lambda local: 0.0,
+            house3=_water_heater_on(0),
+            equalizer=False,
+            guard=True,
+            plug_in="19:45",
+            ready_by="06:00",
+            step=30,
+            tags=["one-phase", "tight"],
+        ),
         SupplyNight(
             "supply-room-for-both",
             monday,

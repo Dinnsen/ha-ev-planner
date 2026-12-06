@@ -598,6 +598,14 @@ const TEXT = {
     supply_wait: "Fælles forsyning: venter på sin tur · huset ventes at trække {house} af {limit}.",
     supply_short: "Fælles forsyning: der er ikke strøm nok til hele målet – {kwh} mangler.",
     rule_must: "Skal have til klar-tiden",
+    rule_phases: "Faser",
+    rule_phases_auto: "Auto",
+    rule_phases_seen1: "Lader på 1 fase ({phase}), set på målerne.",
+    rule_phases_seen3: "Lader på 3 faser, set på målerne.",
+    rule_phases_unseen: "Findes på målerne, når bilen har ladet et par gange.",
+    rule_phases_nometers: "Uden en måler på hver fase regnes den som stedet.",
+    rule_phases_set: "Sat her: vagten regner med det.",
+    rule_phases_help: "En plug-in hybrid lader tit på én fase: dens 16 A ligger alle på den ene fase, ikke en tredjedel på hver. Vagten regner med det, når den ser, hvad huset bruger, og venter med at starte bilen igen, til der er plads til den. Auto finder det selv, når der er en måler på hver fase.",
     rule_must_hint: "Ved fælles forsyning får alle biler først det, de skal have; så fyldes de op efter prioritet. 0 = hele målet.",
     priority_normal: "Normal",
     priority_first: "Først",
@@ -1740,6 +1748,14 @@ const TEXT = {
     supply_wait: "Shared supply: waiting for its turn · the house is expected to draw {house} of {limit}.",
     supply_short: "Shared supply: not enough current for the whole target – {kwh} short.",
     rule_must: "Must have by the ready-by time",
+    rule_phases: "Phases",
+    rule_phases_auto: "Auto",
+    rule_phases_seen1: "Charges on 1 phase ({phase}), seen on the meters.",
+    rule_phases_seen3: "Charges on 3 phases, seen on the meters.",
+    rule_phases_unseen: "Found on the meters once the car has charged a few times.",
+    rule_phases_nometers: "Without a meter on each phase it counts as the place.",
+    rule_phases_set: "Set here: the guard counts it so.",
+    rule_phases_help: "A plug-in hybrid often charges on one phase: its 16 A are all on that phase, not a third on each. The guard counts it so when it works out what the house uses, and waits to start the car again until there is room for it. Auto finds it by itself when there is a meter on each phase.",
     rule_must_hint: "On a shared supply every car first gets what it must have; then they fill up by priority. 0 = the whole target.",
     priority_normal: "Normal",
     priority_first: "First",
@@ -10960,7 +10976,7 @@ class EvPlannerPanel extends HTMLElement {
       "min_soc", "must_soc", "priority", "price_ceiling_enabled", "price_ceiling", "price_ceiling_relative", "price_ceiling_above", "low_price_charging", "low_price_level", "low_soc_charging", "low_soc_level", "low_soc_margin",
       "opportunistic", "opportunistic_level", "follow_level", "keep_charger_on", "charge_on_late", "use_earliest_start", "earliest_start",
       "morning_time", "midday_time", "evening_time", "climate_temperature", "climate_minutes", "climate_auto", "climate_below", "climate_plugged_only",
-      "join_period", "join_within", "continuous", "prefer_early", "early_within", "topup", "topup_level",
+      "join_period", "join_within", "continuous", "phases", "prefer_early", "early_within", "topup", "topup_level",
       "low_price_soc", "low_price_steps", "full_charge", "full_level", "full_days", "charge_amount",
       "solar", "body", "paint", "spot", "target_step", "climate_entity", "week_parity",
     ].map((key) => s[key]);
@@ -11231,6 +11247,29 @@ class EvPlannerPanel extends HTMLElement {
           ).join("")}</div></div>`,
         }),
       );
+      // The phases the car charges on (GitHub #49, 2.5.2b10): the guard counts a car on one phase with all its amps
+      // on that phase. Auto: as the place's three meters have shown it.
+      const ph = v.phases || {};
+      if ((ph.place_phases ?? 3) === 3) {
+        const set = ["1", "3"].includes(String(s.phases)) ? String(s.phases) : "auto";
+        const seen = ph.seen && Number(ph.seen.count) >= 2 && [1, 3].includes(ph.seen.phases) ? ph.seen : null;
+        const auto = seen
+          ? this._t(seen.phases === 1 ? "rule_phases_seen1" : "rule_phases_seen3", { phase: Number.isInteger(seen.phase) ? `L${seen.phase + 1}` : "" }).replace(/\s+\.$/, ".").replace(/ \(\)/, "")
+          : this._t(ph.meters === 3 ? "rule_phases_unseen" : "rule_phases_nometers");
+        groups.supply.push(
+          this._ruleRow({
+            icon: "charge",
+            title: this._t("rule_phases"),
+            hint: set === "auto" ? auto : this._t("rule_phases_set"),
+            help: { key: "phases", text: this._t("rule_phases_help") },
+            control: `<div class="segmented" role="radiogroup" aria-label="${this._t("rule_phases")}">${[
+              ["auto", this._t("rule_phases_auto")],
+              ["1", "1"],
+              ["3", "3"],
+            ].map(([value, label]) => `<button role="radio" data-act="car-phases" data-value="${value}" data-f="phases-${value}" aria-checked="${value === set}" class="${value === set ? "on" : ""}">${label}</button>`).join("")}</div>`,
+          }),
+        );
+      }
     }
     groups.price.push(
       this._ruleRow({
@@ -14917,6 +14956,9 @@ class EvPlannerPanel extends HTMLElement {
         break;
       case "car-cont":
         this._vchange({ continuous: button.dataset.mode === "continuous" });
+        break;
+      case "car-phases":
+        this._vchange({ phases: button.dataset.value });
         break;
       case "sched-day":
         this._schedDay = button.dataset.day;

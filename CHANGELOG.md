@@ -2,6 +2,17 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
+## [2.5.2b10] - 2026-12-06
+
+### Fixed
+- **The supply guard counted a car on one phase as a third on each phase** (GitHub #49). A plug-in hybrid at 3.4 kW draws about 16 A on one phase; the guard counted about 5 A, so the house looked 10 A bigger than it was on that phase. The guard now counts each car on the phases it charges on.
+- **A car the guard stopped at a charger that can only be switched was started again with only 6 A free.** It draws all its current at once, so the fuse was over again a minute later, and the car was stopped and started every six minutes (in a simulation of the night in #49). Now it starts again only when there is room for what it drew when it was stopped.
+
+### Added
+- **Phases on each car** (Settings → the car → Supply): Auto, 1 or 3. Auto finds it on the place's meters when there is one on each phase: one phase up by all the car draws, or all three by a third, when it starts or when the guard stops it. Shown under the setting ("Charges on 1 phase (L1), seen on the meters").
+- **The guard says why.** The timeline has the numbers each time it stops a car: "Golf paused by the guard: phase L1 28.7 A over 25 A (house 12.7 A + car 16.0 A)". A new card in the message centre, "The guard stopped the car", sends it to the phone, at most once an hour for each car; in the quiet hours it comes in the morning.
+- The simulator has the night from #49: a plug-in hybrid on one phase behind a 25 A fuse, with a water heater on its phase.
+
 ## [2.5.2b9] - 2026-12-06
 
 ### Added

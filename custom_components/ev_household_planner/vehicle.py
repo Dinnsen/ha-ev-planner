@@ -475,6 +475,8 @@ class Vehicle:
     # How the last morning went (for the panel), and the ready-by time a "cannot make it" warning went for.
     last_receipt: dict[str, Any] | None = None
     warned_for: str | None = None
+    # How the car has been seen to charge on the place's three phase meters (GitHub #49): {phases, phase, count}.
+    phases_seen: dict[str, Any] | None = None
 
     def __post_init__(self) -> None:
         imported = self.config.get("imported_settings")
@@ -1346,6 +1348,7 @@ class Vehicle:
             "night": self.night,
             "last_receipt": self.last_receipt,
             "warned_for": self.warned_for,
+            "phases_seen": self.phases_seen,
         }
 
     def load(self, data: Mapping[str, Any] | None) -> None:
@@ -1413,6 +1416,8 @@ class Vehicle:
         self.night = dict(night) if isinstance(night, Mapping) else None
         self.last_receipt = dict(receipt) if isinstance(receipt, Mapping) else None
         self.warned_for = warned if isinstance(warned, str) else None
+        seen = data.get("phases_seen")
+        self.phases_seen = dict(seen) if isinstance(seen, Mapping) else None
         if self.learned.check_basis(self.basis):
             # The capacity or power was changed: what was measured with the old one goes too.
             self.meter = ChargeMeter()

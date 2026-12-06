@@ -50,6 +50,7 @@ from .const import (
     REASON_SOLAR,
     SET_KNOWN_PRICES,
     SET_MUST_SOC,
+    SET_PHASES,
     SET_PRIORITY,
     SHARE_NEED,
     SHARE_QUEUE,
@@ -65,6 +66,7 @@ from .supply import (
     amps_for,
     cheap_hours,
     kw,
+    phase_shape,
     plan_supply,
     share_room,
 )
@@ -117,6 +119,15 @@ CHARGES_KW = 0.5
 PLAN_MARGIN = 2.0
 # A car waiting for room makes the household decide again at most this often, when the meter shows the room.
 WAKE_EVERY = timedelta(seconds=10)
+# A car's phases from the place's three meters (GitHub #49, 2.5.2b10): looked at between this long and ...
+PHASE_LOOK_FROM = timedelta(seconds=60)
+PHASE_LOOK_UNTIL = timedelta(minutes=10)
+# ... after it starts, against the meters at most this long before; and believed when seen alike this many times.
+PHASE_BEFORE = timedelta(minutes=5)
+PHASES_SEEN_ENOUGH = 1
+# After the guard stops a car, the meters are read again this long after: what fell is what the car drew on its
+# phase, and what there must be room for before it is started again (GitHub #49).
+STOP_MEASURE = timedelta(seconds=30)
 # The house's peaks are kept this long: a charger goes up only into what has been free all the time
 # since it last changed (at least the place's window), so a dishwasher or a dryer that heats in bursts
 # every ten minutes is not given to a car in the gap between two of them.
@@ -213,6 +224,14 @@ class SupplyControl:
         # The guest waits for room on the supply before it is started.
         self._guest_waiting = False
         self._fading: dict[str, tuple[float, datetime]] = {}
+        # The phases' readings while a car did not charge, when a car began to charge, and the cars already looked at
+        # this time (for the car's phases, GitHub #49).
+        self._probe: dict[str, tuple[list[float], datetime]] = {}
+        self._charging_since: dict[str, datetime] = {}
+        self._probed: set[str] = set()
+        # The meters when the guard stopped a car, and what the car was found to draw on its busiest phase then.
+        self._stop_seen: dict[str, tuple[list[float], datetime, float | None]] = {}
+        self._stop_need: dict[str, float] = {}
 
     @property
     def hass(self) -> HomeAssistant:
@@ -345,7 +364,7 @@ class SupplyControl:
         """
         charger = self.household.chargers.get(vehicle.charger_id or "")
         power = vehicle.configured_power if charger is None else min(vehicle.configured_power, charger.power)
-        amps = min(MAX_AMPS, amps_for(power, self.phases))
+        amps = min(MAX_AMPS, amps_for(power, self.car_phases(vehicle)))
         entity = entity or self.current_entity(vehicle)
         if entity:
             low, high = self.bounds(entity)
@@ -377,8 +396,139 @@ class SupplyControl:
     def _started(self, vehicle: Vehicle) -> bool:
         return vehicle.decision is not None and vehicle.decision.control == CONTROL_CHARGE
 
-    def _power_amps(self, kw_value: float | None) -> float | None:
-        return None if kw_value is None else max(0.0, amps_for(kw_value, self.phases))
+    def _power_amps(self, kw_value: float | None, phases: int | None = None) -> float | None:
+        return None if kw_value is None else max(0.0, amps_for(kw_value, phases or self.phases))
+
+    # ------------------------------------------------------------------
+    # The car's phases (GitHub #49, 2.5.2b10)
+
+    def car_phases(self, vehicle: Vehicle) -> int:
+        """The phases the car charges on: as set for the car, else as seen on the place's three meters, else the
+        place's. A plug-in hybrid often charges on one: its 16 A are all on that phase, not a third on each."""
+        if self.phases == 1:
+            return 1
+        setting = str(vehicle.settings.get(SET_PHASES) or "auto")
+        if setting in ("1", "3"):
+            return int(setting)
+        seen = vehicle.phases_seen or {}
+        if int(seen.get("count") or 0) >= PHASES_SEEN_ENOUGH and seen.get("phases") in (1, 3):
+            return int(seen["phases"])
+        return self.phases
+
+    def car_phase(self, vehicle: Vehicle) -> int | None:
+        """The phase (0-2) a car charging on one charges on, when the meters have shown it."""
+        seen = vehicle.phases_seen or {}
+        phase = seen.get("phase")
+        if self.car_phases(vehicle) == 1 and seen.get("phases") == 1 and isinstance(phase, int) and 0 <= phase <= 2:
+            return phase
+        return None
+
+    def start_need(self, vehicle: Vehicle) -> float:
+        """The amps there must be room for before a car the guard stopped is started again: the least a charger gives
+        when its current can be set, else all the car draws (a charger that can only be switched cannot turn it
+        down, so with less the fuse would be over again a minute later)."""
+        if self.current_entity(vehicle):
+            return MIN_AMPS
+        return max(self.full_amps(vehicle), self._stop_need.get(vehicle.vehicle_id, 0.0))
+
+    def _measure_stops(self, now: datetime) -> None:
+        """A car the guard stopped: what fell on the meters is what it drew (on its phase, with a meter on each), and
+        what there must be room for before it starts again. With a meter on each phase it also shows the phases."""
+        for vid, (before, at, power) in list(self._stop_seen.items()):
+            if elapsed(now, at) < STOP_MEASURE:
+                continue
+            del self._stop_seen[vid]
+            after = self._phase_readings() if len(before) == 3 else None
+            if after is None:
+                reading = self._meter_reading()
+                after = [reading] if reading is not None and len(before) == 1 else None
+            if after is None:
+                continue
+            drop = max(b - a for a, b in zip(after, before, strict=True))
+            if drop > 0.5:
+                self._stop_need[vid] = round(drop, 1)
+            vehicle = next((v for v in self.cars() if v.vehicle_id == vid), None)
+            if vehicle is not None and power and len(before) == 3 and (shape := phase_shape(after, before, power)):
+                self._note_phases(vehicle, shape, now)
+
+    def _note_phases(self, vehicle: Vehicle, shape: tuple[int, int | None], now: datetime) -> None:
+        phases, phase = shape
+        seen = vehicle.phases_seen or {}
+        same = seen.get("phases") == phases and seen.get("phase") == phase
+        vehicle.phases_seen = {
+            "phases": phases,
+            "phase": phase,
+            "count": (int(seen.get("count") or 0) + 1) if same else 1,
+        }
+        if not same:
+            self.household.events.add(now, "phases_seen", vehicle=vehicle.name, phases=phases, phase=phase)
+        self.household.async_save()
+
+    def _phase_readings(self) -> list[float] | None:
+        """The three phases as the meters show them, cars included (None without a meter on each phase)."""
+        if len(self.meters) != 3:
+            return None
+        values = [self._amps(entity) for entity in self.meters]
+        return (
+            None if any(value is None for value in values) else [float(value) for value in values if value is not None]
+        )
+
+    def _on_phases(self, channel: Channel, readings: list[float]) -> list[int]:
+        """The phases a charger draws its amps on: all three, or the one a car on one phase charges on (the busiest
+        one when the meters have not shown which)."""
+        vehicle = channel.vehicle
+        if vehicle is None or self.car_phases(vehicle) != 1:
+            return [0, 1, 2]
+        phase = self.car_phase(vehicle)
+        return [phase if phase is not None else max(range(3), key=lambda i: readings[i])]
+
+    def _house_phases(self, channels: list[Channel]) -> tuple[list[float], list[float]] | None:
+        """The house on each phase without the chargers, and what the chargers draw on each (None without a meter on
+        each phase)."""
+        readings = self._phase_readings()
+        if readings is None:
+            return None
+        drawn = [0.0, 0.0, 0.0]
+        for channel in channels:
+            for i in self._on_phases(channel, readings):
+                drawn[i] += channel.draw
+        return [max(0.0, readings[i] - drawn[i]) for i in range(3)], drawn
+
+    def _learn_phases(self, now: datetime) -> None:
+        """Watch a car start on the place's three meters: one phase up by all it draws, or all three by a third."""
+        readings = self._phase_readings()
+        if readings is None or self.phases == 1:
+            return
+        cars = self.cars()
+        for vehicle in cars:
+            vid = vehicle.vehicle_id
+            if not self.household.is_charging(vehicle):
+                self._probe[vid] = (list(readings), now)
+                self._charging_since.pop(vid, None)
+                self._probed.discard(vid)
+                continue
+            since = self._charging_since.setdefault(vid, now)
+            if vid in self._probed or elapsed(now, since) < PHASE_LOOK_FROM:
+                continue
+            self._probed.add(vid)
+            before = self._probe.get(vid)
+            if before is None or elapsed(since, before[1]) > PHASE_BEFORE or elapsed(now, since) > PHASE_LOOK_UNTIL:
+                continue
+            # Another car that began at the same time would be counted as this one's.
+            if any(
+                other is not vehicle
+                and (t := self._charging_since.get(other.vehicle_id))
+                and elapsed(now, t) < PHASE_LOOK_UNTIL
+                for other in cars
+            ):
+                continue
+            power = self.car_kw(vehicle) or self._charger_kw(vehicle) or self.household.power_reading(vehicle)
+            if not power:
+                continue
+            shape = phase_shape(before[0], readings, float(power))
+            if shape is None:
+                continue
+            self._note_phases(vehicle, shape, now)
 
     def channels(self, now: datetime) -> list[Channel]:
         """Every charger at this place that charges now, or is about to: the household's cars, the guest's, and
@@ -414,7 +564,9 @@ class SupplyControl:
             # Its charger's meter counts whether or not the car says it charges yet (a car that has just started
             # draws all the same, and its current is not the house's); the car's own reading, from its cloud,
             # only while it charges.
-            measured = self._power_amps(self.car_kw(vehicle) if charging else self._charger_kw(vehicle))
+            measured = self._power_amps(
+                self.car_kw(vehicle) if charging else self._charger_kw(vehicle), self.car_phases(vehicle)
+            )
             if entity is not None:
                 low, high = self.bounds(entity)
                 high = max(low, min(high, float(round(self.full_amps(vehicle, raw)))))
@@ -451,7 +603,7 @@ class SupplyControl:
                 )
             else:
                 power = self.household.vehicle_power(vehicle)
-                full = min(MAX_AMPS, amps_for(power, self.phases))
+                full = min(MAX_AMPS, amps_for(power, self.car_phases(vehicle)))
                 draw = measured if measured is not None else (full if charging else 0.0)
                 if draw >= 0.5:  # it can only be stopped, and is only worth stopping when it draws
                     out.append(Channel(None, WHO_CAR, vehicle.name, vehicle, None, draw, draw, draw, draw, None))
@@ -516,6 +668,8 @@ class SupplyControl:
             return None
         if channels is None:
             channels = self.channels(self._now())
+        if (per := self._house_phases(channels)) is not None:
+            return max(per[0])
         return max(0.0, reading - sum(channel.draw for channel in channels))
 
     @staticmethod
@@ -921,9 +1075,10 @@ class SupplyControl:
         """The guard stopped this car, or there is no room on the supply to start it: it waits for room."""
         until = self._paused.get(vehicle.vehicle_id)
         if until is not None:
-            free = self.free_now(now)
-            if not self.guard or (now >= until and (free is None or free >= MIN_AMPS)):
+            free = self.free_for(vehicle, now)
+            if not self.guard or (now >= until and (free is None or free >= self.start_need(vehicle))):
                 del self._paused[vehicle.vehicle_id]
+                self._stop_need.pop(vehicle.vehicle_id, None)
                 return False
             return True
         waits = self.no_room_to_start(vehicle, now)
@@ -957,8 +1112,8 @@ class SupplyControl:
                 continue
             until = self._paused.get(vehicle.vehicle_id)
             if until is not None:
-                free = self.free_now(now)
-                ready = now >= until and (free is None or free >= MIN_AMPS)
+                free = self.free_for(vehicle, now)
+                ready = now >= until and (free is None or free >= self.start_need(vehicle))
             else:
                 ready = vehicle.vehicle_id in self._waiting and not self.no_room_to_start(vehicle, now)
             if ready:
@@ -987,7 +1142,23 @@ class SupplyControl:
         if house is None:
             return None
         held = self._held_amps if self._held_until is not None else 0.0
+        if (per := self._house_phases(channels)) is not None:
+            loads, drawn = per
+            return min(self.limit - loads[i] - held - self.margin - drawn[i] for i in range(3))
         return self.limit - house - held - self.margin - sum(channel.draw for channel in channels)
+
+    def free_for(self, vehicle: Vehicle, now: datetime) -> float | None:
+        """What the meters show free on the phases this car charges on: its one phase when the meters have shown
+        which, else the least free of all."""
+        phase = self.car_phase(vehicle) if self.car_phases(vehicle) == 1 else None
+        if phase is None:
+            return self.free_now(now)
+        channels = [channel for channel in self.channels(now) if channel.vehicle is not vehicle]
+        if self.note_house(now, channels) is None or (per := self._house_phases(channels)) is None:
+            return self.free_now(now)
+        loads, drawn = per
+        held = self._held_amps if self._held_until is not None else 0.0
+        return self.limit - loads[phase] - held - self.margin - drawn[phase]
 
     def no_room_to_start(self, vehicle: Vehicle, now: datetime) -> bool:
         """A car whose current is set, about to start, for which the meter does not show the least a charger
@@ -1500,6 +1671,8 @@ class SupplyControl:
     def _handle_meter(self, _event: Event[EventStateChangedData] | None) -> None:
         # Every reading counts for the window the raises look back over, also a short burst.
         self.note_house(self._now())
+        self._learn_phases(self._now())
+        self._measure_stops(self._now())
         if self._guard_running:
             # One run at a time: two at once would both cut for the same amps.
             self._guard_again = True
@@ -1602,7 +1775,7 @@ class SupplyControl:
                 if share < channel.value - 0.5:
                     await self._async_cut(channel, share, now)
                 continue
-            await self._async_stop(channel, now)
+            await self._async_stop(channel, now, reading)
 
     async def _async_cut(self, channel: Channel, value: float, now: datetime) -> None:
         """Turn a charger down; until the meter has caught up, it counts at what it drew."""
@@ -1613,7 +1786,7 @@ class SupplyControl:
             self._cuts.append((now, max(0.0, channel.draw - value)))
             self.guard_events += 1
 
-    async def _async_stop(self, channel: Channel, now: datetime) -> None:
+    async def _async_stop(self, channel: Channel, now: datetime, reading: float | None = None) -> None:
         """No room for even the least: the guest's charger or the car is stopped for a while; a charger
         EV Planner cannot stop goes to its least."""
         if channel.value > channel.low + 0.5:
@@ -1624,10 +1797,28 @@ class SupplyControl:
         vehicle = channel.vehicle
         if vehicle is None or self.household.control_entity(vehicle) is None:
             return
-        if not await self.household.async_pause_for_house(vehicle):
+        # What the household is told (GitHub #49): the phase over the limit, the house on it and the car.
+        why: dict[str, Any] = {"limit": round(self.limit, 1), "car_amps": round(channel.draw, 1)}
+        if reading is not None:
+            why["reading"] = round(reading, 1)
+        readings = self._phase_readings()
+        if readings is not None:
+            on = self._on_phases(channel, readings)
+            phase = max(on, key=lambda i: readings[i])
+            why["phase"] = phase + 1
+            why["reading"] = round(readings[phase], 1)
+            why["house"] = round(max(0.0, readings[phase] - channel.draw), 1)
+        elif reading is not None:
+            why["house"] = round(max(0.0, reading - channel.draw), 1)
+        if not await self.household.async_pause_for_house(vehicle, why):
             # It did not stop: not counted as done, and the next reading tries again.
             return
         self._paused[vehicle.vehicle_id] = now + GUARD_PAUSE
+        readings = self._phase_readings()
+        before = readings if readings is not None else ([reading] if reading is not None else None)
+        if before is not None:
+            power = self.car_kw(vehicle) or self._charger_kw(vehicle) or self.household.power_reading(vehicle)
+            self._stop_seen[vehicle.vehicle_id] = (list(before), now, float(power) if power else None)
         self._cuts.append((now, min(channel.draw, channel.low) if channel.entity else channel.draw))
         self.guard_events += 1
 
@@ -1691,7 +1882,7 @@ class SupplyControl:
         for vehicle in self.cars():
             reading = self.household.power_reading(vehicle)
             if reading is not None and reading > 0 and self.household.is_charging(vehicle):
-                out[vehicle.vehicle_id] = round(amps_for(reading, self.phases), 1)
+                out[vehicle.vehicle_id] = round(amps_for(reading, self.car_phases(vehicle)), 1)
         return out
 
     def timeline(self, now: datetime, hours: int = 14) -> list[dict[str, Any]]:

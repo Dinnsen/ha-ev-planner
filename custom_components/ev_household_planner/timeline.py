@@ -65,6 +65,10 @@ TEXTS: dict[str, dict[str, str]] = {
         "guard": "vagt: {reading} A, grænse {limit} A",
         "guard_blind": "vagt: ingen måling",
         "guard_pause": "{car} sat på pause af vagten",
+        "guard_pause_why": "{car} sat på pause af vagten: {where} {reading} A over {limit} A (hus {house} A + bil {amps} A)",
+        "guard_phase": "fase L{phase}",
+        "guard_supply": "forsyningen",
+        "phases_seen": "{car} lader på {phases} fase{s}{on}",
         "climate_on": "{car} klima til",
         "climate_off": "{car} klima fra",
         "plugged_note": "{car} besked: {message}",
@@ -129,6 +133,10 @@ TEXTS: dict[str, dict[str, str]] = {
         "guard": "guard: {reading} A, limit {limit} A",
         "guard_blind": "guard: no reading",
         "guard_pause": "{car} paused by the guard",
+        "guard_pause_why": "{car} paused by the guard: {where} {reading} A over {limit} A (house {house} A + car {amps} A)",
+        "guard_phase": "phase L{phase}",
+        "guard_supply": "the supply",
+        "phases_seen": "{car} charges on {phases} phase{s}{on}",
         "climate_on": "{car} climate on",
         "climate_off": "{car} climate off",
         "plugged_note": "{car} message: {message}",
@@ -409,7 +417,28 @@ def line(
             limit=_dec(limit, lang, 0) if limit is not None else "?",
         )
     if kind == "guard_pause":
-        return t["guard_pause"].format(car=car)
+        reading, limit = _num(item.get("reading")), _num(item.get("limit"))
+        if reading is None or limit is None:
+            return t["guard_pause"].format(car=car)
+        house, amps = _num(item.get("house")), _num(item.get("car_amps"))
+        phase = item.get("phase")
+        return t["guard_pause_why"].format(
+            car=car,
+            where=t["guard_phase"].format(phase=phase) if phase else t["guard_supply"],
+            reading=_dec(reading, lang, 1),
+            limit=_dec(limit, lang, 0),
+            house=_dec(house, lang, 1) if house is not None else "?",
+            amps=_dec(amps, lang, 1) if amps is not None else "?",
+        )
+    if kind == "phases_seen":
+        phases = _num(item.get("phases")) or 3
+        phase = item.get("phase")
+        return t["phases_seen"].format(
+            car=car,
+            phases=int(phases),
+            s="r" if phases != 1 and lang == "da" else ("s" if phases != 1 else ""),
+            on=f" (L{int(phase) + 1})" if isinstance(phase, int) else "",
+        )
     if kind == "climate":
         text = t["climate_on" if item.get("on") else "climate_off"].format(car=car)
         if item.get("error"):
