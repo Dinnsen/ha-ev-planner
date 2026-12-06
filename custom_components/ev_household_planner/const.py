@@ -260,6 +260,8 @@ SET_NOTIFY_AWAY: Final = "notify_away"
 # Charge earlier when it costs at most ``early_within`` more per kWh than the cheapest plan.
 SET_EARLY_ENABLED: Final = "prefer_early"
 SET_KNOWN_PRICES: Final = "known_prices"
+# Insight learns the car's even and odd weeks apart (GitHub #48; 2.5.2b4).
+SET_WEEK_PARITY: Final = "week_parity"
 SET_CHARGE_ON_LATE: Final = "charge_on_late"
 # A one-off ready-by time (a preset: tomorrow morning, this afternoon, the weekend, a holiday), before the week plan.
 SET_TRIP: Final = "trip"
@@ -419,6 +421,7 @@ DEFAULT_VEHICLE_SETTINGS: Final[dict[str, object]] = {
     SET_NOTIFY_AWAY: False,
     SET_EARLY_ENABLED: False,
     SET_KNOWN_PRICES: False,
+    SET_WEEK_PARITY: False,
     SET_CHARGE_ON_LATE: True,
     SET_TRIP: None,
     SET_MORNING: "06:00",

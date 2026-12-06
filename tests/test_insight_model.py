@@ -17,6 +17,7 @@ from custom_components.ev_household_planner.insight_model import (
     corrected_price,
     cost_per_km,
     day_part,
+    day_row,
     efficiency,
     forecast_correction,
     forecast_errors,
@@ -28,6 +29,7 @@ from custom_components.ev_household_planner.insight_model import (
     night_price,
     quantile,
     score,
+    week_parity,
 )
 
 TODAY = date(2026, 11, 15)  # a Sunday
@@ -339,3 +341,60 @@ def test_the_careful_steps_are_fitted_to_one_more_night_a_week_each() -> None:
     assert nights[-1] - nights[0] >= 2.5
     # Too few days: the fixed steps are used.
     assert fitted_styles([{**cars[0], "used": cars[0]["used"][:10]}]) is None
+
+
+def test_even_and_odd_weeks_are_learned_apart_once_seen() -> None:
+    """A car at work on Mondays 8-16 in even weeks only, home on Mondays of the odd weeks; it drives 30 kWh on an even
+    Monday and 2 kWh on an odd one. With its even and odd weeks apart, each Monday is learned for its kind of week;
+    without, both are one Monday. Until a weekday of a kind of week has been seen 3 times, the weekday counts
+    (PLANREGLER.md rule 20; GitHub #48)."""
+
+    def trips(first: date, days: int) -> list[tuple[datetime, datetime, str, str]]:
+        out = []
+        for ago in range(days):
+            day = first + timedelta(days=ago)
+            if day.weekday() == 0 and week_parity(day) == 0:
+                out.append(
+                    (
+                        datetime(day.year, day.month, day.day, 8),
+                        datetime(day.year, day.month, day.day, 8, 30),
+                        "home",
+                        "work",
+                    )
+                )
+                out.append(
+                    (
+                        datetime(day.year, day.month, day.day, 16),
+                        datetime(day.year, day.month, day.day, 16, 30),
+                        "work",
+                        "home",
+                    )
+                )
+        return out
+
+    first = TODAY - timedelta(days=56)
+    plain = home_share(trips(first, 56), first, TODAY - timedelta(days=1))
+    apart = home_share(trips(first, 56), first, TODAY - timedelta(days=1), parity=True)
+    assert len(plain) == 7 and plain[0][12] == 0.5
+    assert len(apart) == 14 and apart[0][12] == 0.0 and apart[7][12] == 1.0
+    even_monday, odd_monday = datetime(2026, 11, 23, 12), datetime(2026, 11, 16, 12)
+    assert week_parity(even_monday.date()) == 0 and week_parity(odd_monday.date()) == 1
+    assert day_row(apart, even_monday)[12] == 0.0 and day_row(apart, odd_monday)[12] == 1.0
+    assert day_row(plain, even_monday)[12] == day_row(plain, odd_monday)[12] == 0.5
+    # Two weeks: each Monday seen once in its kind of week, so the Monday counts, both kinds together.
+    short = TODAY - timedelta(days=14)
+    early = home_share(trips(short, 14), short, TODAY - timedelta(days=1), parity=True)
+    assert early[0] == early[7] == home_share(trips(short, 14), short, TODAY - timedelta(days=1))[0]
+
+    history = []
+    for ago in range(1, 57):
+        day = TODAY - timedelta(days=ago)
+        history.append((day, (30.0 if week_parity(day) == 0 else 2.0) if day.weekday() == 0 else 5.0))
+    history.sort()
+    both = CarOutlook("a", 40.0, 75.0, 60.0, history, TODAY)
+    split = CarOutlook("a", 40.0, 75.0, 60.0, history, TODAY, parity=True)
+    # Tomorrow is an odd Monday (a short one), the Monday after an even one (a long one). Together, every Monday is
+    # counted as the long one.
+    assert split.need(1, 0.9) == 5.0 and split.need(8, 0.9) == 30.0
+    assert both.need(1, 0.9) == both.need(8, 0.9) == 30.0
+    assert quantile(history[-14:], 0, 0.5, TODAY, parity=1) == quantile(history[-14:], 0, 0.5, TODAY)

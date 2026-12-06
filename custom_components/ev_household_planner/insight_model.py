@@ -23,6 +23,9 @@ from typing import Any
 DEFAULT_KWH_KM = 0.18
 HALF_LIFE_WEEKS = 6.0
 SAME_WEEKDAY = 3.0
+# "Forskellige lige og ulige uger" (GitHub #48; 2.5.2b4): a weekday of the even or the odd weeks is learned on its
+# own once it has been seen this many times; until then the weekday counts, both kinds of week together.
+PARITY_MIN = 3
 # Days of driving before a car's pattern is used for anything.
 RIPE_DAYS = 28
 RESERVE = 0.10
@@ -95,13 +98,40 @@ def needs(days: Mapping[str, Mapping[str, Any]], base: float, slope: float) -> l
     return sorted(out)
 
 
-def quantile(history: Sequence[tuple[date, float]], weekday: int, p: float, today: date) -> float | None:
-    """What a weekday stays under ``p`` of the time (kWh), weighing the same weekday and newer weeks most."""
+def week_parity(day: date) -> int:
+    """0 in an even week, 1 in an odd one (the ISO week's number)."""
+    return day.isocalendar().week % 2
+
+
+def day_row(share: Sequence[Sequence[float]], moment: datetime) -> Sequence[float]:
+    """A weekday's row of how often the car is home: of its kind of week when it has both (14 rows), else the
+    weekday's."""
+    if len(share) == 14:
+        return share[moment.weekday() + 7 * week_parity(moment.date())]
+    return share[moment.weekday()]
+
+
+def quantile(
+    history: Sequence[tuple[date, float]], weekday: int, p: float, today: date, parity: int | None = None
+) -> float | None:
+    """What a weekday stays under ``p`` of the time (kWh), weighing the same weekday and newer weeks most.
+
+    ``parity`` (0 even, 1 odd; None: both): the same weekday of that kind of week weighs the most, once it has been
+    seen ``PARITY_MIN`` times; until then the weekday does, as without it.
+    """
+    if (
+        parity is not None
+        and sum(day.weekday() == weekday and week_parity(day) == parity for day, _ in history) < PARITY_MIN
+    ):
+        parity = None
+
+    def same(day: date) -> bool:
+        return day.weekday() == weekday and (parity is None or week_parity(day) == parity)
+
     weighted = sorted(
         (
             value,
-            0.5 ** (max(0, (today - day).days) / 7 / HALF_LIFE_WEEKS)
-            * (SAME_WEEKDAY if day.weekday() == weekday else 1),
+            0.5 ** (max(0, (today - day).days) / 7 / HALF_LIFE_WEEKS) * (SAME_WEEKDAY if same(day) else 1),
         )
         for day, value in history
     )
@@ -134,6 +164,8 @@ class CarOutlook:
     # hours this car is usually home: by day as well as by night. None: the household's night prices count.
     now_price: float | None = None
     later: Sequence[float | None] | None = None
+    # "Forskellige lige og ulige uger": each weekday of the even and the odd weeks on its own (GitHub #48).
+    parity: bool = False
 
     @property
     def ripe(self) -> bool:
@@ -141,7 +173,7 @@ class CarOutlook:
 
     def need(self, ahead: int, p: float) -> float:
         day = self.today + timedelta(days=ahead)
-        return quantile(self.history, day.weekday(), p, self.today) or 0.0
+        return quantile(self.history, day.weekday(), p, self.today, week_parity(day) if self.parity else None) or 0.0
 
     def floor(self, ahead: int = 1) -> float:
         """What the car must have the morning ``ahead`` days from now: a hard day and the reserve."""
@@ -241,14 +273,21 @@ def choose(
 
 
 def home_share(
-    trips: Iterable[tuple[datetime, datetime, str | None, str | None]], first: date, last: date, home: str = "home"
+    trips: Iterable[tuple[datetime, datetime, str | None, str | None]],
+    first: date,
+    last: date,
+    home: str = "home",
+    parity: bool = False,
 ) -> list[list[float]]:
     """How often the car is home at each hour of each weekday (Monday first, 0 to 1), from its trips.
 
     Away from a trip that leaves home until one that comes back; ``trips`` in local time, oldest first.
+
+    ``parity``: 14 rows, the even weeks' Monday to Sunday and then the odd weeks' (read with ``day_row``). A weekday
+    of one kind of week seen fewer than ``PARITY_MIN`` times has the weekday's row (GitHub #48; 2.5.2b4).
     """
-    away = [[0] * 24 for _ in range(7)]
-    seen = [0] * 7
+    away = [[0] * 24 for _ in range(14)]
+    seen = [0] * 14
     out_at: datetime | None = None
     spans: list[tuple[datetime, datetime]] = []
     for start, end, origin, place in trips:
@@ -259,7 +298,7 @@ def home_share(
             out_at = None
     day = first
     while day <= last:
-        seen[day.weekday()] += 1
+        seen[day.weekday() + 7 * week_parity(day)] += 1
         day += timedelta(days=1)
     for begin, end in spans:
         moment = begin.replace(minute=30, second=0, microsecond=0)
@@ -267,9 +306,17 @@ def home_share(
             moment += timedelta(hours=1)
         while moment < end:
             if first <= moment.date() <= last:
-                away[moment.weekday()][moment.hour] += 1
+                away[moment.weekday() + 7 * week_parity(moment.date())][moment.hour] += 1
             moment += timedelta(hours=1)
-    return [[1.0 - away[wd][hour] / seen[wd] if seen[wd] else 1.0 for hour in range(24)] for wd in range(7)]
+
+    def share(rows: Sequence[int]) -> list[float]:
+        days = sum(seen[row] for row in rows)
+        return [1.0 - sum(away[row][hour] for row in rows) / days if days else 1.0 for hour in range(24)]
+
+    plain = [share((wd, wd + 7)) for wd in range(7)]
+    if not parity:
+        return plain
+    return [share((row,)) if seen[row] >= PARITY_MIN else plain[row % 7] for row in range(14)]
 
 
 def back_home(
@@ -321,7 +368,7 @@ def home_price(
     moment = begin.replace(minute=0, second=0, microsecond=0)
     while moment < end:
         price = (prices.get(moment.date().isoformat()) or [None] * 24)[moment.hour]
-        home = share is None or share[moment.weekday()][moment.hour] >= 0.5
+        home = share is None or day_row(share, moment)[moment.hour] >= 0.5
         if price is not None and home:
             known.append(price)
         moment += timedelta(hours=1)

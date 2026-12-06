@@ -2,6 +2,11 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
+## [2.5.2b4] - 2026-12-06
+
+### Added
+- **Different even and odd weeks** (GitHub #48; PLANREGLER.md, rule 20). A new switch for each car under Settings → the car → Time, shown when Learning is on. For a car that drives differently every other week (shared custody, rotating shifts), Insight learns the hours at home, the departures and the driving for each weekday of the even and the odd weeks apart (ISO week). Until a weekday has been seen 3 times in that kind of week, the weekday counts as before. Off by default; without Insight nothing changes (rule 0).
+
 ## [2.5.2b3] - 2026-12-06
 
 ### Added

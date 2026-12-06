@@ -797,6 +797,9 @@ const TEXT = {
     rule_join_continuous: "Plantypen er Én periode, så bilen lader allerede i ét stræk.",
     rule_keep_on: "Hold laderen tændt",
     rule_late: "Lad videre efter klar-tiden",
+    rule_parity: "Forskellige lige og ulige uger",
+    rule_parity_hint: "Insight lærer lige og ulige uger hver for sig.",
+    rule_parity_help: "Til bilen, der kører forskelligt hver anden uge, fx ved delt forældremyndighed eller skiftende vagter. Insight lærer hjemme-timer, afgange og kørsel for hver ugedag i lige og ulige uger for sig. Indtil en ugedag er set 3 gange i den slags uge, bruges ugedagen som før. Ugenummeret er ISO-ugen.",
     rule_late_hint: "Når bilen ikke nåede målet til klar-tiden, lader den videre til målet, så længe den sidder i. Slået fra venter den på næste plan.",
     rule_keep_on_hint: "Efter planen, så bilen kan forvarme fra nettet. Kun når bilen selv stopper ved målet: målet er 100 %, eller bilens egen grænse er målet. Ellers pauses den.",
     rule_earliest: "Tidligste start",
@@ -1929,6 +1932,9 @@ const TEXT = {
     rule_join_continuous: "The plan type is One period, so the car charges in one go already.",
     rule_keep_on: "Keep the charger on",
     rule_late: "Charge on after the ready-by time",
+    rule_parity: "Different even and odd weeks",
+    rule_parity_hint: "Insight learns even and odd weeks apart.",
+    rule_parity_help: "For a car that drives differently every other week, such as with shared custody or rotating shifts. Insight learns the hours at home, the departures and the driving for each weekday of the even and the odd weeks apart. Until a weekday has been seen 3 times in that kind of week, the weekday counts as before. The week number is the ISO week.",
     rule_late_hint: "When the car did not reach the target by the ready-by time, it charges on to the target while plugged in. Off, it waits for the next plan.",
     rule_keep_on_hint: "After the plan, so the car can precondition from the grid. Only when the car stops at the target by itself: the target is 100 %, or the car's own limit is the target. Otherwise it is paused.",
     rule_earliest: "Earliest start",
@@ -10870,7 +10876,7 @@ class EvPlannerPanel extends HTMLElement {
       "morning_time", "midday_time", "evening_time", "climate_temperature", "climate_minutes", "climate_auto", "climate_below", "climate_plugged_only",
       "join_period", "join_within", "continuous", "prefer_early", "early_within", "topup", "topup_level",
       "low_price_soc", "low_price_steps", "full_charge", "full_level", "full_days", "charge_amount",
-      "solar", "body", "paint", "spot", "target_step", "climate_entity",
+      "solar", "body", "paint", "spot", "target_step", "climate_entity", "week_parity",
     ].map((key) => s[key]);
   }
 
@@ -11166,6 +11172,19 @@ class EvPlannerPanel extends HTMLElement {
         control: this._switchHtml("charge_on_late", s.charge_on_late !== false, this._t("rule_late")),
       }),
     );
+    // Insight learns the car's even and odd weeks apart (GitHub #48; 2.5.2b4): only with learning on.
+    if (this._state?.settings?.insight) {
+      groups.time.push(
+        this._ruleRow({
+          icon: "history",
+          title: this._t("rule_parity"),
+          hint: this._t("rule_parity_hint"),
+          help: { key: "parity", text: this._t("rule_parity_help") },
+          off: !s.week_parity,
+          control: this._switchHtml("week_parity", Boolean(s.week_parity), this._t("rule_parity")),
+        }),
+      );
+    }
     groups.time.push(
       this._ruleRow({
         icon: "plan",

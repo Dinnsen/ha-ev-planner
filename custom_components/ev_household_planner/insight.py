@@ -61,6 +61,7 @@ from .const import (
     SET_SCHEDULE,
     SET_TARGET_SOC,
     SET_USE_READY_BY,
+    SET_WEEK_PARITY,
     WEEKDAYS,
 )
 from .insight_model import (
@@ -75,6 +76,7 @@ from .insight_model import (
     calibrated,
     choose,
     corrected_price,
+    day_row,
     efficiency,
     fitted_styles,
     forecast_quality,
@@ -816,10 +818,22 @@ class Insight:
             known_need=self._known_need(vehicle, now),
             reserve=style["reserve"],
             rest=style["rest"],
+            parity=self.parity(vehicle.vehicle_id),
         )
 
-    def home_hours(self, vehicle_id: str, now: datetime) -> list[list[float]] | None:
-        """How often the car is home at each hour of each weekday, from its trips; None while too few."""
+    def parity(self, vehicle_id: str) -> bool:
+        """Whether the car's even and odd weeks are learned apart ("Forskellige lige og ulige uger"; GitHub #48)."""
+        vehicle = self.household.vehicles.get(vehicle_id)
+        return bool(vehicle is not None and vehicle.settings.get(SET_WEEK_PARITY))
+
+    def home_hours(self, vehicle_id: str, now: datetime, parity: bool | None = None) -> list[list[float]] | None:
+        """How often the car is home at each hour of each weekday, from its trips; None while too few.
+
+        With the car's even and odd weeks apart (``parity``, the car's setting by default): 14 rows, read with
+        ``day_row``.
+        """
+        if parity is None:
+            parity = self.parity(vehicle_id)
         today = dt_util.as_local(now).date()
         since = today - timedelta(days=HOME_DAYS)
         trips = self._trips_of(vehicle_id, since)
@@ -828,7 +842,7 @@ class Insight:
         first = max(since, trips[0][0].date())
         if (today - first).days < HOME_MIN_DAYS:
             return self._home_hist.get(vehicle_id)
-        return home_share(trips, first, today - timedelta(days=1))
+        return home_share(trips, first, today - timedelta(days=1), parity=parity)
 
     def _trips_of(self, vehicle_id: str, since: date) -> list[tuple[datetime, datetime, str | None, str | None]]:
         """The car's trips since a day, in local time, oldest first."""
@@ -1197,10 +1211,10 @@ class Insight:
             if share is None:
                 hour = moment.hour
                 return start <= hour < end if start < end else hour >= start or hour < end
-            return share[moment.weekday()][moment.hour] >= sure - 1e-9
+            return day_row(share, moment)[moment.hour] >= sure - 1e-9
 
         def away(moment: datetime) -> bool:
-            return share is not None and 1.0 - share[moment.weekday()][moment.hour] >= sure - 1e-9
+            return share is not None and 1.0 - day_row(share, moment)[moment.hour] >= sure - 1e-9
 
         out = [usual(hour.start) for hour in hours]
         left = [away(hour.start) for hour in hours]
@@ -1390,7 +1404,15 @@ class Insight:
         base, slope = efficiency(days)
         history = needs(days, base, slope)
         today = dt_util.as_local(now).date()
-        outlook = CarOutlook(vehicle.vehicle_id, soc / 100 * capacity, capacity, capacity, history, today)
+        outlook = CarOutlook(
+            vehicle.vehicle_id,
+            soc / 100 * capacity,
+            capacity,
+            capacity,
+            history,
+            today,
+            parity=self.parity(vehicle.vehicle_id),
+        )
         ripe = outlook.ripe
         span = max(day_of) + 2 if day_of else 8
         # As careful as chosen, held to what the car's own last days show (2.5.0b93).
@@ -2281,7 +2303,8 @@ class Insight:
             if len(days) < RIPE_DAYS or not vehicle.capacity:
                 return None
             base, slope = efficiency(days)
-            share = self.home_hours(vehicle.vehicle_id, now) or [
+            # The replay reads a weekday's row (weekplan.replay): the weeks together.
+            share = self.home_hours(vehicle.vehicle_id, now, parity=False) or [
                 [1.0 if (start <= h < end if start < end else h >= start or h < end) else 0.0 for h in range(24)]
                 for _ in range(7)
             ]
@@ -2471,7 +2494,15 @@ class Insight:
             days = self.data["days"].get(vehicle.vehicle_id) or {}
             base, slope = efficiency(days)
             history = needs(days, base, slope)
-            car = CarOutlook(vehicle.vehicle_id, 0.0, vehicle.capacity or 1.0, 0.0, history, today)
+            car = CarOutlook(
+                vehicle.vehicle_id,
+                0.0,
+                vehicle.capacity or 1.0,
+                0.0,
+                history,
+                today,
+                parity=self.parity(vehicle.vehicle_id),
+            )
             tested, held = backtest(history, today)
             cars[vehicle.vehicle_id] = {
                 "kwh_km": base,
@@ -2511,7 +2542,7 @@ class Insight:
         # How often each car is home at each hour, the week's days together: Learning's chart of the cars' day. Only
         # here, for the panel: the support file has the summary, without it.
         for vid, car in summary["cars"].items():
-            share = self.home_hours(vid, now)
+            share = self.home_hours(vid, now, parity=False)
             car["home"] = (
                 [round(sum(row[hour] for row in share) / len(share), 2) for hour in range(24)]
                 if share and vid not in hidden

@@ -345,6 +345,15 @@ får den ikke, så uden Insight er planen som før (regel 0).
 - Test: `tests/test_prices.py::test_stromligning_tomorrow_is_a_forecast_while_it_says_so`
 - Test: `tests/test_stromligning.py::test_stromlignings_later_forecast_reaches_only_the_week_plan`
 
+## Regel 20 – Lige og ulige uger
+
+Med "Forskellige lige og ulige uger" slået til for en bil (brugeren 6/12, GitHub #48; 2.5.2b4) lærer Insight bilens
+hjemme-timer, afgange og kørsel for hver ugedag i lige og ulige uger (ISO-ugen) for sig. Indtil en ugedag er set 3 gange
+i den slags uge, gælder ugedagen som før, begge slags uger sammen. Slået fra (standard) er alt som før.
+
+- **Uden Insight** (regel 0) bruges indstillingen ikke.
+- Test: `tests/test_insight_model.py::test_even_and_odd_weeks_are_learned_apart_once_seen`
+
 ## Vagten
 
 Efter hver planlægning ser `guard_plans.PlanGuard` efter, at bilens plan og ugeplanen er enige (regel 1-3). Er de
