@@ -39,18 +39,45 @@ const PANEL_URL = new URL(`./ev-planner-panel.js${VERSION ? `?v=${encodeURICompo
 let EvPlannerPanel, TEXT, STYLE, ICONS, MODES, MODE_ICONS, chargerArt, esc, clamp, isNum, hasSegments, cssId, ClayScene, setZone;
 let panelLoading = null;
 
+/* Where EV Planner serves its files itself: tried when the panel is not beside this file, as when an old copy of the
+   cards is added as a dashboard resource as well and is the one loaded (#50, 2.5.2b16). */
+const FIXED_PANEL_URL = `/ev_household_planner_static/ev-planner-panel.js${VERSION ? `?v=${encodeURIComponent(VERSION)}` : ""}`;
+
+let panelTries = 0;
+
 function loadPanel() {
-  panelLoading ||= import(PANEL_URL).then(
-    (panel) => {
-      ({ EvPlannerPanel, TEXT, STYLE, ICONS, MODES, MODE_ICONS, chargerArt, esc, clamp, isNum, hasSegments, cssId, _ClayScene: ClayScene, setZone } = panel);
-    },
-    (err) => {
+  const take = (panel) => {
+    ({ EvPlannerPanel, TEXT, STYLE, ICONS, MODES, MODE_ICONS, chargerArt, esc, clamp, isNum, hasSegments, cssId, _ClayScene: ClayScene, setZone } = panel);
+  };
+  // A module that failed to load stays failed at its address: a new try asks at a new one.
+  const again = (url) => (panelTries ? `${url}${url.includes("?") ? "&" : "?"}try=${panelTries}` : url);
+  const here = again(PANEL_URL), fixed = again(new URL(FIXED_PANEL_URL, location.href).href);
+  panelLoading ||= import(here)
+    .catch((err) => {
+      if (fixed === here) throw err;
+      console.warn(`EV Planner: the panel was not found at ${PANEL_URL}, trying ${FIXED_PANEL_URL}`, err);
+      return import(fixed);
+    })
+    .then(take, (err) => {
       // Not fetched (offline, or an update on its way): the next card tries again.
       panelLoading = null;
+      panelTries += 1;
+      console.error(`EV Planner: the cards could not load EV Planner's code (${PANEL_URL}). Reload the page; if that does not help, look for an old EV Planner file under Settings → Dashboards → Resources.`, err);
       throw err;
-    },
-  );
+    });
   return panelLoading;
+}
+
+/* A card whose panel code could not be fetched says so, and tries again a little later, instead of standing empty. */
+function loadFor(host, done) {
+  loadPanel().then(done, () => {
+    const card = host.shadowRoot?.querySelector("ha-card");
+    if (card && !card.querySelector(".evc-fail")) {
+      card.innerHTML = `<p class="evc-fail" style="margin:0;padding:16px;font-size:14px;line-height:1.4">${String(text("card_load_failed")).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`)}</p>`;
+    }
+    host._loadTries = (host._loadTries || 0) + 1;
+    if (host._loadTries < 6 && host.isConnected) setTimeout(() => host.isConnected && loadFor(host, done), Math.min(60000, 3000 * 2 ** (host._loadTries - 1)));
+  });
 }
 
 /* The cards' names in the card picker, which asks for them before any card is shown.
@@ -59,6 +86,7 @@ const CARD_TEXT = {
   da: {
     card_household: "EV Planner – husstand",
     card_household_desc: "Alle biler, gæsten og laderne på én linje.",
+    card_load_failed: "EV Planner kunne ikke indlæses. Genindlæs siden.",
     card_car: "EV Planner – bil",
     card_car_desc: "En bil: batteri, mål, start og pris.",
     card_car_large: "EV Planner – bil, stor",
@@ -93,6 +121,7 @@ const CARD_TEXT = {
   en: {
     card_household: "EV Planner – household",
     card_household_desc: "All cars, the guest and the chargers on one line.",
+    card_load_failed: "EV Planner could not be loaded. Reload the page.",
     card_car: "EV Planner – car",
     card_car_desc: "One car: battery, target, start and cost.",
     card_car_large: "EV Planner – car, large",
@@ -350,7 +379,7 @@ class EvPlannerCard extends HTMLElement {
 
   connectedCallback() {
     if (EvPlannerPanel) this._ready();
-    else loadPanel().then(() => this._ready(), () => {});
+    else loadFor(this, () => this._ready());
     this._follow();
     clearInterval(this._tick);
     // The clock's hand, "starts in" and the like move with time.
@@ -1358,8 +1387,9 @@ class AppCard extends HTMLElement {
       </style><ha-card></ha-card>`;
     }
     if (this._panel) return;
-    loadPanel().then(() => {
+    loadFor(this, () => {
       if (this._panel) return;
+      this.shadowRoot.querySelector("ha-card .evc-fail")?.remove();
       const panel = document.createElement("ev-planner-panel");
       panel.setAttribute("card", "");
       panel.setAttribute("app", "");
@@ -1371,7 +1401,7 @@ class AppCard extends HTMLElement {
       this.shadowRoot.querySelector("ha-card").appendChild(panel);
       this._panel = panel;
       if (this._hass) panel.hass = this._hass;
-    }, () => {});
+    });
   }
 
   static getConfigElement() {
@@ -1437,8 +1467,9 @@ class PartCard extends HTMLElement {
       });
     }
     if (this._panel) return;
-    loadPanel().then(() => {
+    loadFor(this, () => {
       if (this._panel) return;
+      this.shadowRoot.querySelector("ha-card .evc-fail")?.remove();
       const panel = document.createElement("ev-planner-panel");
       panel.setAttribute("card", "");
       panel.panel = { config: {} };
@@ -1447,7 +1478,7 @@ class PartCard extends HTMLElement {
       this.shadowRoot.querySelector("ha-card").appendChild(panel);
       this._panel = panel;
       if (this._hass) panel.hass = this._hass;
-    }, () => {});
+    });
   }
 
   static getConfigElement() {

@@ -2,6 +2,15 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
+## [2.5.2b16] - 2026-12-07
+
+### Fixed
+- **Dashboard cards that stood empty (#50):** a card fetches EV Planner's code from beside its own file; when an old copy of the cards was added as a dashboard resource, that copy could be the one loaded, and the code was not beside it, so every card stood empty (a thin line). The cards now also try EV Planner's own address, and a new try asks at a new address (a failed module stays failed at its old one).
+- **A card that cannot load EV Planner's code says so** ("EV Planner kunne ikke indlæses. Genindlæs siden.") and tries again a little later, instead of standing empty. The console says where it looked.
+
+### Added
+- **The settings check finds an old copy of the cards as a dashboard resource** and says where to remove it (Indstillinger → Dashboards → Ressourcer).
+
 ## [2.5.2b15] - 2026-12-07
 
 ### Changed

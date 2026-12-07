@@ -277,6 +277,34 @@ def check_price_today_only(household: Household, now: datetime) -> list[Finding]
     ]
 
 
+# EV Planner loads its cards itself from here; a dashboard resource elsewhere with its cards in it is an old copy (#50).
+OWN_STATIC = "/ev_household_planner_static/"
+CARD_FILES = ("ev-planner-cards", "ev_household_planner", "ev-planner-panel")
+
+
+def old_card_urls(items: Any) -> list[str]:
+    """The dashboard resources that load a copy of EV Planner's cards from anywhere but EV Planner itself."""
+    out = []
+    for item in items or ():
+        url = str((item or {}).get("url") or "") if isinstance(item, dict) else ""
+        path = url.split("?")[0].lower()
+        if any(name in path for name in CARD_FILES) and OWN_STATIC not in path:
+            out.append(url)
+    return out
+
+
+def check_old_cards(household: Household, now: datetime) -> list[Finding]:
+    """An old copy of the cards added as a dashboard resource: it can load first and leave the cards empty (#50)."""
+    try:
+        resources = getattr(household.hass.data.get("lovelace"), "resources", None)
+        if resources is None or getattr(resources, "loaded", True) is False:
+            return []
+        urls = old_card_urls(resources.async_items())
+    except Exception:  # Home Assistant's own dashboards: they never break the checks
+        return []
+    return [finding("old_cards", url, {"url": url}) for url in urls]
+
+
 def _name(household: Household, entity_id: str) -> str:
     state = household.hass.states.get(entity_id)
     entry = er.async_get(household.hass).async_get(entity_id)
@@ -296,6 +324,7 @@ CAR_CHECKS: tuple[Callable[[Household, Vehicle, datetime], list[Finding]], ...] 
 HOUSE_CHECKS: tuple[Callable[[Household, datetime], list[Finding]], ...] = (
     check_prices,
     check_price_today_only,
+    check_old_cards,
     check_fuse,
     check_charger_status,
 )

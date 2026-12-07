@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 
-import { DESKTOP, PHONE, fixture, keepPicture, launch, openPage, serve } from "./lib/setup.mjs";
+import { DESKTOP, FRONTEND, PHONE, fixture, keepPicture, launch, openPage, serve } from "./lib/setup.mjs";
 
 const DOMAIN = "ev_household_planner";
 const PANEL = "/frontend/ev-planner-panel.js?v=test";
@@ -432,5 +432,36 @@ test("the cards in the newer design: each a part of the panel's pages, drawn by 
     assert.match(week.text, /Renault Zoe/);
     assert.equal(seen.popup, "car/renault_zoe");
     assert.equal(seen.still, true);
+  });
+});
+
+test("a card whose panel code cannot be fetched says so and tries again; from EV Planner's own address when not beside it (#50)", async () => {
+  await withPage({ size: PHONE }, async ({ page, state, errors }) => {
+    const { readFile } = await import("node:fs/promises");
+    const { join } = await import("node:path");
+    const body = await readFile(join(FRONTEND, "ev-planner-panel.js"));
+    // Nowhere: the card says so instead of standing empty.
+    await page.route("**/ev-planner-panel.js*", (route) => route.abort());
+    const said = await page.evaluate(async (s) => {
+      await window.harness.loadCards();
+      window.harness.makeHass(s);
+      const card = window.harness.mountCard("ev-planner-car-large-card", { vehicle: "tesla_model_y" });
+      for (let i = 0; i < 200 && !card.shadowRoot.querySelector(".evc-fail"); i += 1) await new Promise((resolve) => setTimeout(resolve, 10));
+      return card.shadowRoot.querySelector(".evc-fail")?.textContent;
+    }, state);
+    assert.equal(said, "EV Planner could not be loaded. Reload the page.");
+    // Not beside the cards (an old copy loaded them), but at EV Planner's own address: the card is drawn.
+    await page.unroute("**/ev-planner-panel.js*");
+    await page.route("**/frontend/ev-planner-panel.js*", (route) => route.abort());
+    await page.route("**/ev_household_planner_static/ev-planner-panel.js*", (route) => route.fulfill({ status: 200, contentType: "text/javascript", body }));
+    const drawn = await page.evaluate(async () => {
+      const card = document.querySelector("ev-planner-car-large-card");
+      for (let i = 0; i < 600 && (card.shadowRoot.querySelector(".evc-fail") || !card.shadowRoot.querySelector("ha-card").childElementCount); i += 1) await new Promise((resolve) => setTimeout(resolve, 10));
+      return { fail: Boolean(card.shadowRoot.querySelector(".evc-fail")), children: card.shadowRoot.querySelector("ha-card").childElementCount };
+    });
+    assert.equal(drawn.fail, false);
+    assert.ok(drawn.children > 0);
+    // The failed fetches and EV Planner's own note of them are expected here.
+    errors.splice(0, errors.length, ...errors.filter((line) => !/EV Planner|ev-planner-panel|net::ERR|Failed to fetch|dynamically imported/i.test(line)));
   });
 });

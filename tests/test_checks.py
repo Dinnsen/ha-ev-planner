@@ -330,3 +330,43 @@ async def test_stromlignings_current_price_is_found_and_its_daily_prices_used(
     hass.config_entries.async_update_entry(entry, data={**entry.data, "price_entity": PRICE_ENTITY})
     await hass.async_block_till_done()
     assert not any(item["key"].startswith("price_") for item in entry.runtime_data.checks.shown())
+
+
+def test_an_old_copy_of_the_cards_as_a_dashboard_resource_is_found() -> None:
+    """#50: an old copy of the cards added as a resource can load first and leave them empty (2.5.2b16)."""
+    from custom_components.ev_household_planner.checks import check_old_cards, old_card_urls
+
+    items = [
+        {"id": "1", "type": "module", "url": "/local/ev-planner-cards.js?v=2.4.0"},
+        {"id": "2", "type": "module", "url": "/hacsfiles/ha-ev-planner/ev-planner-cards.js"},
+        {"id": "3", "type": "module", "url": "/ev_household_planner_static/ev-planner-cards.js?v=2.5.2"},
+        {"id": "4", "type": "module", "url": "/hacsfiles/bubble-card/bubble-card.js"},
+    ]
+    assert old_card_urls(items) == [
+        "/local/ev-planner-cards.js?v=2.4.0",
+        "/hacsfiles/ha-ev-planner/ev-planner-cards.js",
+    ]
+
+    def household(data: dict[str, Any]) -> Any:
+        return SimpleNamespace(hass=SimpleNamespace(data=data))
+
+    resources = SimpleNamespace(loaded=True, async_items=lambda: items)
+    found = check_old_cards(household({"lovelace": SimpleNamespace(resources=resources)}), datetime.now())
+    assert [item["id"] for item in found] == [
+        "old_cards:/local/ev-planner-cards.js?v=2.4.0",
+        "old_cards:/hacsfiles/ha-ev-planner/ev-planner-cards.js",
+    ]
+    # Not loaded yet, no dashboards, or something unexpected: nothing found, nothing broken.
+    assert (
+        check_old_cards(
+            household({"lovelace": SimpleNamespace(resources=SimpleNamespace(loaded=False))}), datetime.now()
+        )
+        == []
+    )
+    assert check_old_cards(household({}), datetime.now()) == []
+    assert (
+        check_old_cards(
+            household({"lovelace": SimpleNamespace(resources=SimpleNamespace(async_items=None))}), datetime.now()
+        )
+        == []
+    )
