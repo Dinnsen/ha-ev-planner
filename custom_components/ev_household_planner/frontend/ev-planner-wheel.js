@@ -711,7 +711,7 @@ const TEXT = {
     all_ok: "Alt er klar", missing: "Noget mangler", is_charging: "{car} lader", is_plugged: "{car} er i kablet", none_charging: "Ingen lader",
     tier_lo: "billigt", tier_mid: "normalt", tier_hi: "dyrt", is_tier: "{price} er {tier}",
     st_charging: "lader", st_plugged: "i kablet", st_home: "hjemme", st_out: "ude", st_at: "i {place}", more: "+{n} bil", more_n: "+{n} biler",
-    n_charging: "lader nu → {pct} kl. {t}", n_charges: "lader {span} → {pct}", n_charges_plain: "lader {span}", n_ready: "klar {when} · {pct}", n_ready_plain: "klar {when}", n_enough: "nok til {when} · {pct}", n_enough_plain: "nok til {when}",
+    n_charging: "lader nu → {pct} kl. {t}", tg_charges: "{span} → {pct}", n_charges: "lader {span} → {pct}", n_charges_plain: "lader {span}", n_ready: "klar {when} · {pct}", n_ready_plain: "klar {when}", n_enough: "nok til {when} · {pct}", n_enough_plain: "nok til {when}",
     d_charging: "lader nu", d_plugged: "i kablet, venter på billig strøm", d_home: "hjemme, ikke i kablet", d_out: "ude", d_at: "i {place}",
     ready: "Klar", short: "Mangler", trip_pct: "turen {pct}",
     s_charge: "Lader", s_charge_to: "Lader til {pct}", s_leaves: "Kører", s_with: "med {pct}", s_done: "færdig {t}",
@@ -737,7 +737,7 @@ const TEXT = {
     all_ok: "All ready", missing: "Something is short", is_charging: "{car} charges", is_plugged: "{car} is plugged in", none_charging: "Nothing charges",
     tier_lo: "cheap", tier_mid: "normal", tier_hi: "dear", is_tier: "{price} is {tier}",
     st_charging: "charging", st_plugged: "plugged in", st_home: "home", st_out: "out", st_at: "at {place}", more: "+{n} car", more_n: "+{n} cars",
-    n_charging: "charging → {pct} at {t}", n_charges: "charges {span} → {pct}", n_charges_plain: "charges {span}", n_ready: "ready {when} · {pct}", n_ready_plain: "ready {when}", n_enough: "enough for {when} · {pct}", n_enough_plain: "enough for {when}",
+    n_charging: "charging → {pct} at {t}", tg_charges: "{span} → {pct}", n_charges: "charges {span} → {pct}", n_charges_plain: "charges {span}", n_ready: "ready {when} · {pct}", n_ready_plain: "ready {when}", n_enough: "enough for {when} · {pct}", n_enough_plain: "enough for {when}",
     d_charging: "charging now", d_plugged: "plugged in, waiting for cheap power", d_home: "home, not plugged in", d_out: "out", d_at: "at {place}",
     ready: "Ready", short: "Short", trip_pct: "the trip {pct}",
     s_charge: "Charges", s_charge_to: "Charges to {pct}", s_leaves: "Leaves", s_with: "with {pct}", s_done: "done {t}",
@@ -821,8 +821,24 @@ const WHEEL_CSS = `
   .tag b sup { font-size: 14px; vertical-align: 11px; margin-left: 2px; letter-spacing: 0; }
   /* Two lines when it needs them (2.5.0b79: "charges tomorrow 03–05" was cut to "03–…"). */
   .tag span { font: 600 12px/1.3 var(--x-text, Inter, system-ui, sans-serif); color: rgba(255,255,255,.9); max-width: calc(100% + 16px); padding: 4px 8px; margin: -4px -8px; overflow: hidden; white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
-  .tag .wg-row { display: flex; align-items: center; gap: 9px; margin-top: 3px; }
-  .tag.r .wg-row { flex-direction: row-reverse; }
+  /* A car's words in the sky (2.5.2b15): its battery, the number and the ring, beside its name and its line. One car
+     (its own page): the name and the line to the left, the battery to the right. Two: each stacked on its side. */
+  .tag { column-gap: 12px; }
+  .tag .lvl, .tag .nx { margin: 0; padding: 0; max-width: none; }
+  .tag .lvl { display: flex; align-items: center; gap: 8px; overflow: visible; -webkit-line-clamp: unset; line-clamp: unset; margin-top: 3px; }
+  .tag.r .lvl { flex-direction: row; }
+  .tag.l .lvl { flex-direction: row-reverse; justify-content: flex-end; }
+  .tag .nx { font-size: 12px; max-width: 170px; margin-top: 2px; }
+  .tag .nx .nw { display: inline; white-space: nowrap; padding: 0; margin: 0; overflow: visible; }
+  .tag.solo { left: 16px; right: 16px; max-width: none; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "name lvl" "nx lvl"; align-items: center; text-align: left; justify-items: start; row-gap: 4px; }
+  .tag.solo small { grid-area: name; align-self: end; }
+  .tag.solo .lvl { grid-area: lvl; margin: 0; }
+  .tag.solo .nx { grid-area: nx; align-self: start; max-width: 100%; margin: 0; }
+  .tag .wg { width: 42px; height: 42px; }
+  .tag.solo .wg { width: 46px; height: 46px; }
+  .wg.off .trk { stroke-dasharray: 3 3.5; }
+  .wg.off .now { stroke: color-mix(in srgb, var(--wheel-ink, #fff) 45%, transparent); filter: none; }
+  .wg.off .lq { fill: color-mix(in srgb, var(--wheel-ink, #fff) 22%, transparent); }
   .wg { width: 46px; height: 46px; flex: none; overflow: visible; filter: drop-shadow(0 2px 6px rgba(4,8,23,.6)); }
   .wg .trk { fill: none; stroke: rgba(255,255,255,.16); stroke-width: 4.5; }
   .wg .now { fill: none; stroke: var(--c); stroke-width: 4.5; stroke-linecap: round; filter: drop-shadow(0 0 3px var(--c)); }
@@ -840,7 +856,8 @@ const WHEEL_CSS = `
   .wg .wf { animation: wg-a 6s linear infinite; } .wg .wb { animation: wg-b 9s linear infinite; }
   .wg.live .wf { animation-duration: 3.4s; } .wg.live .wb { animation-duration: 5s; }
   @media (prefers-reduced-motion: reduce) { .wg .wf, .wg .wb { animation: none; } }
-  .tag.out b, .tag.out span { opacity: .62; }
+  .tag.out .lvl b, .tag.out .nx { opacity: .62; }
+  .tag.out .wg { opacity: .8; }
   .tag:focus-visible { outline: 2px solid var(--x-acc, #ffb547); outline-offset: 4px; border-radius: 8px; }
   :host([mode="cars"]) .pills { display: none; }
   /* Husets hjul (2.5.0b64): the house's energy as tags at the disc's foot, over the picture; the cars as on Bilernes hjul. */
@@ -1014,6 +1031,16 @@ class EvPlannerWheel extends HTMLElement {
   /* What a car does next, in a few words: charging now, its next charge, its next departure. */
   /* Out: "ude", or the place it is at, charging there (Sommerhus; 2.5.0b87). */
   _away(c, kind) { return c.place ? this._t(`${kind}_at`, { place: c.place }) : this._t(`${kind}_out`); }
+  /* The line under a car's number on the disc (2.5.2b15): short, and a per cent is never parted from its number. */
+  _tagLine(c, V) {
+    let line = this._next(c, V, true);
+    if (this._home(c, V) && !(c.say && c.charging && Math.abs(V - this.st.T) < .05) && !c.charging) {
+      const next = this._whole(c, c.charges.find((x) => x.b > V && x.a < V + 24));
+      if (next && Number.isFinite(next.level)) line = this._t("tg_charges", { span: this._span(next.a, next.b), pct: this._pct(next.level) });
+    }
+    return line;
+  }
+
   _next(c, V, short = false) {
     if (!this._home(c, V)) return this._away(c, "st");
     // Now, in the panel's own words when it has them: a charge at a low price names the price and the step, as the
@@ -1136,7 +1163,16 @@ class EvPlannerWheel extends HTMLElement {
     // The disc is held to the canvas' width and height, so it stays whole between the words (2.5.0b64: Husets hjul
     // was cut at its sides).
     const s = Math.min(w * (house ? .42 : .43), h * (house ? .44 : .5)) / (1.2247 * RAD) * st.cam.z;
-    const ox = w / 2 - (st.cam.x - st.cam.y) * C30 * s, oy = h * (house ? .56 : .7) - (st.cam.x + st.cam.y) * .5 * s;
+    // The disc in the middle of the room under the cars' words (2.5.2b15): one car's words are a row, two cars' are
+    // taller; the disc is centred between their foot and the card's, never into them and never out at the bottom.
+    let base = h * (house ? .56 : .7);
+    if (!house && Number.isFinite(this._tagLow)) {
+      const s0 = s / st.cam.z, up = (.74 * RAD + .42 + .4) * s0, down = (.74 * RAD + .42 + .25) * s0, low = this._tagLow + 10;
+      const want2 = (low + h) / 2 - (down - up) / 2;
+      base = clamp(Math.max(want2, low + up), h * .45, Math.max(h * .45, h - down));
+    }
+    st.base = st.base == null || reduce ? base : lerp(st.base, base, Math.min(1, dt * 6));
+    const ox = w / 2 - (st.cam.x - st.cam.y) * C30 * s, oy = st.base - (st.cam.x + st.cam.y) * .5 * s;
     const W = World(ctx, ox, oy, s, light), P = W.P;
     const SIDE = .42 * sc, TOP = house ? 0 : .42;
     this._proj = { ox, oy, s, TOP };
@@ -1338,7 +1374,15 @@ class EvPlannerWheel extends HTMLElement {
   }
   /* The car's battery as a small ring by its number (2.5.2b12): filled to the level, the plan's part pale, a mark at
      the target; inside the level as a liquid with a slow wave and a pale layer up to the target. */
-  _gauge(c, V, level) {
+  _gauge(c, V, level, out = false) {
+    // A car that is out (2.5.2b15): what it has, grey and still, the track dashed.
+    if (out) {
+      const R = 20, ring = 2 * Math.PI * R, cr = 15, lvl = 23 + cr - 2 * cr * (level / 100);
+      const oid = `wg-${String(c.id).replace(/[^a-z0-9_-]/gi, "")}-out`;
+      return `<svg class="wg off" viewBox="0 0 46 46" aria-hidden="true"><defs><clipPath id="${oid}"><circle cx="23" cy="23" r="${cr}"/></clipPath></defs>
+      <circle class="trk" cx="23" cy="23" r="${R}"/><circle class="now" cx="23" cy="23" r="${R}" stroke-dasharray="${(ring * level / 100).toFixed(2)} ${ring.toFixed(2)}" transform="rotate(-90 23 23)"/>
+      <circle class="cup" cx="23" cy="23" r="${cr}"/><g clip-path="url(#${oid})"><rect class="lq" x="0" y="${lvl.toFixed(2)}" width="46" height="46"/></g></svg>`;
+    }
     const P = c.pts || [];
     const to = clamp(P.length ? Math.max(level, P[P.length - 1][1]) : level, level, 100);
     const target = Number.isFinite(c.target) ? clamp(c.target, 0, 100) : null;
@@ -1369,12 +1413,15 @@ class EvPlannerWheel extends HTMLElement {
     box.innerHTML = this.m.cars.map((c, k) => {
       const home = this._home(c, V);
       const level = Math.round(clamp(this._level(c, V), 0, 100));
-      return `<button type="button" class="tag ${this._side(k).l ? "l" : "r"}${home ? "" : " out"}" data-id="${escH(c.id)}" style="--c:${c.color}" aria-label="${escH(this._t("a_open"))}: ${escH(c.name)}"><small><i></i><em>${escH(this._short(c))}</em></small><span class="wg-row">${home ? this._gauge(c, V, level) : ""}<b>${level}<sup>%</sup></b></span><span>${escH(this._next(c, V, true))}</span></button>`;
+      return `<button type="button" class="tag ${this._side(k).l ? "l" : "r"}${this.m.cars.length === 1 ? " solo" : ""}${home ? "" : " out"}" data-id="${escH(c.id)}" style="--c:${c.color}" aria-label="${escH(this._t("a_open"))}: ${escH(c.name)}"><small><i></i><em>${escH(this._short(c))}</em></small><span class="lvl"><b>${level}<sup>%</sup></b>${this._gauge(c, V, level, !home)}</span><span class="nx">${escH(this._tagLine(c, V)).replace(/(\d+(?:[.,]\d+)?[ \u00a0]%|(?:kl\.|at) \d{1,2}[.:]\d{2})/g, '<span class="nw">$1</span>')}</span></button>`;
     }).join("");
     requestAnimationFrame(() => {
       if (!this.cv) return;
       const cr = this.cv.getBoundingClientRect();
       this._anch = [...box.querySelectorAll(".tag")].map((el) => { const r = el.getBoundingClientRect(), l = el.classList.contains("l"); return [(l ? r.left + 14 : r.right - 14) - cr.left, r.bottom - cr.top + 4]; });
+      // Where the words end: the disc is centred under them (2.5.2b15).
+      const low = Math.max(0, ...this._anch.map((a) => a[1]));
+      if (this._tagLow !== low) { this._tagLow = low; this._S?.redraw?.(); }
     });
   }
   _drawCars({ ctx, w, t, s, ox, oy, light, V, fade, dimOf, placed, TOP }) {

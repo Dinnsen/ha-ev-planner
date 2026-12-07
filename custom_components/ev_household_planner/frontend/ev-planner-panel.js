@@ -8801,8 +8801,20 @@ class EvPlannerPanel extends HTMLElement {
 
   /* A car's battery as a small ring (2.5.2b12): the ring filled to the battery, the plan's part pale after it, a
      mark at the target, and inside the battery as a liquid with a pale layer up to the target (as in the clock). */
-  _gaugeSvg(v, { size = 58, plan = null, live = false } = {}) {
+  _gaugeSvg(v, { size = 58, plan = null, live = false, out = false } = {}) {
     if (!isNum(v.soc)) return "";
+    // A car that is out (2.5.2b15): what it has, grey and still, with no plan, no target and no wave.
+    if (out) {
+      const soc = clamp(Number(v.soc), 0, 100), R = 25, ring = 2 * Math.PI * R, cr = 19, lvl = 29 + cr - 2 * cr * (soc / 100);
+      const oid = `g-${String(v.id).replace(/[^a-z0-9_-]/gi, "")}-${size}-out`;
+      return `<svg class="tn-gauge off" width="${size}" height="${size}" viewBox="0 0 58 58" aria-hidden="true">
+      <defs><clipPath id="${oid}"><circle cx="29" cy="29" r="${cr}"/></clipPath></defs>
+      <circle class="trk" cx="29" cy="29" r="${R}"/>
+      <circle class="now" cx="29" cy="29" r="${R}" stroke-dasharray="${((ring * soc) / 100).toFixed(2)} ${ring.toFixed(2)}" transform="rotate(-90 29 29)"/>
+      <circle class="cup" cx="29" cy="29" r="${cr}"/>
+      <g clip-path="url(#${oid})"><rect class="wf" x="0" y="${lvl.toFixed(2)}" width="58" height="58"/><line class="ws" x1="0" x2="58" y1="${lvl.toFixed(2)}" y2="${lvl.toFixed(2)}"/></g>
+    </svg>`;
+    }
     const soc = clamp(Number(v.soc), 0, 100);
     const target = clamp(isNum(v.target) ? Number(v.target) : soc, 0, 100);
     const to = clamp(isNum(plan) ? Number(plan) : soc, soc, 100);
@@ -17768,7 +17780,7 @@ Object.assign(EvPlannerPanel.prototype, {
       if (out) {
         return `<button class="x-tn-car out${shown.length > 1 && i % 2 === 1 ? " r" : ""}" data-act="open-car" data-id="${esc(v.id)}" data-f="tn-${esc(v.id)}" style="--car:${this._carColor(ci)}" aria-label="${esc(this._t("tn_open", { car: v.name }))}">
         <span class="x-tn-name"><b>${esc(v.name)}</b>${xi(XD.chev, { w: 16, sw: 2.4 })}</span>
-        <b class="x-num x-disp x-tn-soc">${isNum(v.soc) ? this._pct(v.soc) : "–"}</b>
+        ${isNum(v.soc) ? `<span class="tn-gauge-row">${this._gaugeSvg(v, { out: true })}<b class="x-num x-disp x-tn-soc">${Math.round(Number(v.soc))}<small class="tn-pct">%</small></b></span>` : `<b class="x-num x-disp x-tn-soc">–</b>`}
         <small class="x-num away">${esc(this._carPlace(v) || this._t("x_front_away"))}</small>
         <small class="x-tag">${tagHtml}</small></button>`;
       }
@@ -19955,6 +19967,10 @@ code { font-size: 13px; background: color-mix(in srgb, var(--evp-ink) 6%, transp
 .tn-gauge.live .w-front { animation-duration: 3.6s; }
 .tn-gauge.live .w-back { animation-duration: 5.4s; }
 @media (prefers-reduced-motion: reduce) { .tn-gauge .w-front, .tn-gauge .w-back { animation: none; } }
+.tn-gauge.off .trk { stroke-dasharray: 3 4; }
+.tn-gauge.off .now { stroke: color-mix(in srgb, var(--x-ink, var(--evp-ink)) 42%, transparent); filter: none; }
+.tn-gauge.off .wf { fill: color-mix(in srgb, var(--x-ink, var(--evp-ink)) 22%, transparent); opacity: 1; }
+.tn-gauge.off .ws { stroke: color-mix(in srgb, var(--x-ink, var(--evp-ink)) 45%, transparent); }
 .x-tn-car .x-tn-soc, .tn-car .tn-soc { margin: 0; white-space: nowrap; }
 .tn-soc .tn-pct, .x-tn-soc .tn-pct { font-size: .46em; margin-left: 2px; opacity: .8; }
 .tn-plan-wrap { position: relative; padding-top: 22px; }

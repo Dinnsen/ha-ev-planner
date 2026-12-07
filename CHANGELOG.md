@@ -2,6 +2,15 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
+## [2.5.2b15] - 2026-12-07
+
+### Changed
+- **Tonight, a car that is out has its battery ring too** (Futuristic): grey and still, the track dashed, no plan and no wave, with its number beside it, so the two cars' boxes look alike.
+- **The clock on a car's own page:** the car's name and what it does next to the left, its battery (the number and the ring) to the right. On Forside, with two cars, each keeps its side.
+- **A car that is out has its ring on the clock as well**, grey with the track dashed, instead of only the number.
+- **The disc sits in the middle of the room under the cars' words**, on a car's own page and on Forside, instead of at a fixed height.
+- The line under a car's number on the clock is shorter ("21–02 → 90 %"), and a per cent never parts from its number, nor a time from its "kl.", at a line break.
+
 ## [2.5.2b14] - 2026-12-07
 
 ### Fixed
