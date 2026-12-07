@@ -25,6 +25,7 @@ from custom_components.ev_household_planner.insight_model import (
     forecast_quality,
     fresh_add,
     fresh_level,
+    full_due_ahead,
     home_price,
     home_share,
     needs,
@@ -460,3 +461,18 @@ def test_a_forecasts_tail_of_the_tariffs_alone_is_no_price() -> None:
     # A flat price at or above the mean of the prices known is no spot price of nothing; without them, nothing is cut.
     assert tariff_tail(market + [2.4] * 24, 2.4) == 84
     assert tariff_tail(forecast) == len(forecast)
+
+
+def test_a_full_charge_is_due_from_the_day_before() -> None:
+    """PLANREGLER.md, rule 21 (the owner 7/12, 2.5.2b18): a full charge every 7 days is due from the day before the
+    7th, so 100 % the night before counts and the week plan does not fill to 100 % two nights in a row."""
+    monday = date(2026, 12, 7)
+    # Full on Wednesday 2/12, every 7 days: due on Wednesday 9/12, so from Tuesday 8/12: Monday night counts.
+    assert full_due_ahead("2026-12-02", 7, monday) == 1
+    # Never seen, or not readable: due today.
+    assert full_due_ahead(None, 7, monday) == 0
+    assert full_due_ahead("odd", 7, monday) == 0
+    # Every day: due today again; long overdue: in the past (the plan takes it at once).
+    assert full_due_ahead("2026-12-06", 1, monday) == -1
+    assert full_due_ahead("2026-11-20", 7, monday) < 0
+    assert full_due_ahead("2026-12-06", 14, monday) == 12

@@ -2,6 +2,17 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
+## [2.5.2b18] - 2026-12-07
+
+### Changed
+- **A full charge may be done the day before it is due** (PLANREGLER rule 21): with "full charge every 7 days", a car is to be full at the latest 7 days after it last was, and from the day before. A 100 % planned that night counts, so the week plan no longer fills to 100 % one night (because it is the cheapest) and again the next (for the full charge due the day after). Only with Insight.
+
+### Added
+- **The search answers "why does it charge to 100 % three times"**: the week plan's charges of the car, each with its time, the level it reaches, what it costs and its reason (the power for the next days in the cheapest hours, the set full charge, cheaper than the days after, under the limit for cheap power), and that the levels are Insight's choice.
+
+### Fixed
+- **The search's picture of the prices is a day of hours again:** with prices by the quarter, 24 of them were six hours, so a night's charge was not in it, and "the day's average" and "cheapest within a day" were of six hours. A charge further on than the next day is shown with the hours around it.
+
 ## [2.5.2b17] - 2026-12-07
 
 ### Changed

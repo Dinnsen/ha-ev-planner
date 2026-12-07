@@ -82,6 +82,7 @@ from .insight_model import (
     forecast_quality,
     fresh_add,
     fresh_level,
+    full_due_ahead,
     home_price,
     home_share,
     needs,
@@ -1527,11 +1528,8 @@ class Insight:
                 self.data["done"].setdefault("full", {})[vehicle.vehicle_id] = today.isoformat()
             last = (self.data["done"].get("full") or {}).get(vehicle.vehicle_id)
             every = max(1, int(number(settings.get(SET_FULL_DAYS)) or 7))
-            try:
-                due = date.fromisoformat(last) + timedelta(days=every) if last else today
-            except ValueError:
-                due = today
-            ahead = (due - today).days
+            # From the day before it is due: a full charge that night counts (PLANREGLER.md, rule 21; 2.5.2b18).
+            ahead = full_due_ahead(last, every, today)
             if ahead < len(hours) // 24:
                 full_due = max(0, next((h for h, day in enumerate(day_of) if day >= ahead), len(hours)))
         power = max(0.5, self.household.vehicle_power(vehicle))

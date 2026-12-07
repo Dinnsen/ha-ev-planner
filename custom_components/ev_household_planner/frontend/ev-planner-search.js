@@ -16,10 +16,13 @@ const T = {
     dep_clim: " · klima {temp}°", dep_once: "Kun {day}: klar kl. {time}", dep_week: "Hver {day}: klar kl. {time}", dep_none: "Ingen afgang {day}", dep_sub: "{car}{pct}", set: "Sæt", done_dep: "{car}: klar {day} kl. {time}", done_week: "{car}: hver {day} kl. {time}", done_none: "{car}: ingen afgang {day}", auto: " · Insight sætter målet",
     now: "Lad {car} nu", now_to: "Lad {car} nu til {pct}", smart: "Følg planen for {car}", stop: "Sæt {car} på pause", clim: "Klima i {car}", clim_sub: "Tænd nu", start: "Start", on: "Tænd", did: "{what} – gjort",
     meant: "Mente du: {what}?", open: "Åbn", go: "Gå dertil", read: "Læs", answer: "Svar", why: "Hvorfor", nothing: "Det forstod jeg ikke", nothing_sub: "Prøv et beløb, en afgang, “hvorfor …” eller et ord fra en indstilling",
-    q_split: "Hvorfor er {car}s ladning delt op?", q_now: "Hvorfor lader {car} i det tidsrum?", q_not: "Hvorfor lader {car} ikke nu?", q_target: "Hvorfor {pct} på {car}?", q_ready: "Hvornår er {car} klar?", q_price: "Hvad koster strømmen?", q_spent: "Hvad har kørslen kostet?", q_last: "{car}s sidste ladning", q_range: "Hvor langt kan {car} køre?", q_charger: "Hvem er ved laderen?", q_insight: "Hvad gør Insight?", q_guest: "Gæsten", q_where: "Hvor er {car}?", q_soc: "Hvor meget har {car}?",
+    q_split: "Hvorfor er {car}s ladning delt op?", q_now: "Hvorfor lader {car} i det tidsrum?", q_not: "Hvorfor lader {car} ikke nu?", q_target: "Hvorfor {pct} på {car}?", q_week: "Hvorfor lader {car} så højt i ugen?", q_ready: "Hvornår er {car} klar?", q_price: "Hvad koster strømmen?", q_spent: "Hvad har kørslen kostet?", q_last: "{car}s sidste ladning", q_range: "Hvor langt kan {car} køre?", q_charger: "Hvem er ved laderen?", q_insight: "Hvad gør Insight?", q_guest: "Gæsten", q_where: "Hvor er {car}?", q_soc: "Hvor meget har {car}?",
     where_away: "{car} er ude.", where_at: "{car} er sat i ved {charger}.", where_home: "{car} er hjemme, men ikke sat i.", soc_is: "{car} har {pct} – ca. {kwh}.",
     split_one: "{car} lader i én periode: {when}.", split_many: "{car} lader i {n} perioder: {when}.", split_gap: "Imellem koster strømmen {gap}/kWh, mod {chosen}/kWh i de valgte timer.", split_save: "Pausen sparer ca. {save} mod at lade i ét stræk.", split_rule: "Planen må dele ladningen, fordi Én periode er slået fra.", split_steer: "Insight styrer: ugeplanen lægger timerne efter prisen og bilernes afgange.", split_fix: "Lad i én periode", split_fixed: "{car} lader nu i én periode",
     when_next: "Næste ladning: {when}{cost}.", no_next: "Der er ingen ladning planlagt.", avg: "Gennemsnit {price}/kWh – døgnets gennemsnit er {day}.", target_is: "Målet er {pct}{by}.", by_trip: " (sat for afgangen)", by_auto: " (Insight · Auto)", by_fast: " (fast)", by_user: " (din indstilling)", need_kwh: "Den skal have ca. {kwh} for at nå det.",
+    wk_head: "{car} lader {n} gange i ugeplanen.", wk_head_pct: "{car} lader til {pct} {n} gange i ugeplanen.", wk_line: "{when} → {pct}: {why} ({cost}).",
+    wk_why: { need: "strømmen til de næste dage, købt i de billigste timer", full: "den faste fuldladning", cheap: "billigere end dagene efter", low_price: "under din grænse for billig strøm", fill: "fylder op, mens prisen er lav" },
+    wk_full: "Fuldladningen er sat til hver {days}. dag under bilens regler.", wk_auto: "Procenterne er Insights valg, ikke et mål, du har sat.", wk_none: "{car} har ingen ladninger i ugeplanen.",
     steer_why: { need: "Den skal bruge strømmen før næste afgang.", full: "Den skal være fuld til afgangen.", low_price: "Prisen er under din grænse for at lade billigt.", cheap: "Det er ugens billigste timer.", fill: "Den fylder op, mens den er hjemme og prisen er lav." },
     status_is: "Status: {status}.", ready_at: "{car} skal være klar {when}.", ready_soc: "Den har ca. {pct} til den tid.", no_dep: "{car} har ingen afgang sat.",
     price_now: "Strømmen koster {price}/kWh nu.", price_cheap: "Billigst inden for et døgn: kl. {time}, {price}/kWh.", price_dear: "Dyrest: kl. {time}, {price}/kWh.", price_none: "Der er ingen priser endnu.",
@@ -40,10 +43,13 @@ const T = {
     dep_clim: " · climate {temp}°", dep_once: "Only {day}: ready at {time}", dep_week: "Every {day}: ready at {time}", dep_none: "No departure {day}", dep_sub: "{car}{pct}", set: "Set", done_dep: "{car}: ready {day} at {time}", done_week: "{car}: every {day} at {time}", done_none: "{car}: no departure {day}", auto: " · Insight sets the target",
     now: "Charge {car} now", now_to: "Charge {car} now to {pct}", smart: "Follow the plan for {car}", stop: "Pause {car}", clim: "Climate in {car}", clim_sub: "Turn on now", start: "Start", on: "Turn on", did: "{what} – done",
     meant: "Did you mean: {what}?", open: "Open", go: "Go there", read: "Read", answer: "Answer", why: "Why", nothing: "I did not get that", nothing_sub: "Try an amount, a departure, “why …” or a word from a setting",
-    q_split: "Why is {car}'s charge split up?", q_now: "Why does {car} charge then?", q_not: "Why is {car} not charging now?", q_target: "Why {pct} on {car}?", q_ready: "When is {car} ready?", q_price: "What does power cost?", q_spent: "What did the driving cost?", q_last: "{car}'s last charge", q_range: "How far can {car} go?", q_charger: "Who is at the charger?", q_insight: "What does Insight do?", q_guest: "The guest", q_where: "Where is {car}?", q_soc: "How much does {car} have?",
+    q_split: "Why is {car}'s charge split up?", q_now: "Why does {car} charge then?", q_not: "Why is {car} not charging now?", q_target: "Why {pct} on {car}?", q_week: "Why does {car} charge so high this week?", q_ready: "When is {car} ready?", q_price: "What does power cost?", q_spent: "What did the driving cost?", q_last: "{car}'s last charge", q_range: "How far can {car} go?", q_charger: "Who is at the charger?", q_insight: "What does Insight do?", q_guest: "The guest", q_where: "Where is {car}?", q_soc: "How much does {car} have?",
     where_away: "{car} is away.", where_at: "{car} is plugged in at {charger}.", where_home: "{car} is home, not plugged in.", soc_is: "{car} has {pct} – about {kwh}.",
     split_one: "{car} charges in one period: {when}.", split_many: "{car} charges in {n} periods: {when}.", split_gap: "In between power costs {gap}/kWh, against {chosen}/kWh in the hours chosen.", split_save: "The pause saves about {save} against charging in one go.", split_rule: "The plan may split the charge, as One period is off.", split_steer: "Insight steers: the week plan lays the hours by the price and the cars' departures.", split_fix: "Charge in one period", split_fixed: "{car} now charges in one period",
     when_next: "Next charge: {when}{cost}.", no_next: "No charge is planned.", avg: "Average {price}/kWh – the day's average is {day}.", target_is: "The target is {pct}{by}.", by_trip: " (set for the departure)", by_auto: " (Insight · Auto)", by_fast: " (fixed)", by_user: " (your setting)", need_kwh: "It needs about {kwh} to get there.",
+    wk_head: "{car} charges {n} times in the week plan.", wk_head_pct: "{car} charges to {pct} {n} times in the week plan.", wk_line: "{when} → {pct}: {why} ({cost}).",
+    wk_why: { need: "the power for the next days, bought in the cheapest hours", full: "the set full charge", cheap: "cheaper than the days after", low_price: "under your limit for cheap power", fill: "fills up while the price is low" },
+    wk_full: "The full charge is set to every {days} days in the car's rules.", wk_auto: "The levels are Insight's choice, not a target you set.", wk_none: "{car} has no charges in the week plan.",
     steer_why: { need: "It needs the power before its next departure.", full: "It is to be full for the departure.", low_price: "The price is under your limit for charging cheaply.", cheap: "These are the week's cheapest hours.", fill: "It fills up while home and the price is low." },
     status_is: "Status: {status}.", ready_at: "{car} is to be ready {when}.", ready_soc: "It will have about {pct} by then.", no_dep: "{car} has no departure set.",
     price_now: "Power costs {price}/kWh now.", price_cheap: "Cheapest within a day: at {time}, {price}/kWh.", price_dear: "Dearest: at {time}, {price}/kWh.", price_none: "There are no prices yet.",
@@ -194,8 +200,11 @@ export function search(panel, raw, TEXT) {
   const on = (re) => new RegExp(`(?<![a-zæøå])(?:${re.source})`).test(q);
   const askAll = () => {
     const v = car;
+    // "Hvorfor lader Tesla til 100 % tre gange": the week plan's charges with their reasons (2.5.2b18).
+    const week = v && p._steered?.(v) && (pctM || on(/fuld|full|gange|times|så højt|so high|hver dag|every day|ugen|week/));
+    if (week) answer(fill(t.q_week, { car: short(v) }), () => weekAnswer(p, v, t, pctM ? Number(pctM[1]) : null));
     if (v && on(/delt|del op|opdelt|stykker|perioder|pause|holder|to gange|ledning|split|pieces|gaps|stops/)) answer(fill(t.q_split, { car: short(v) }), () => splitAnswer(p, v, t));
-    if (v && on(/lader|lade\b|charg/) && !on(/ikke|not\b|delt|del op|split/)) answer(fill(t.q_now, { car: short(v) }), () => nowAnswer(p, v, t));
+    if (v && !week && on(/lader|lade\b|charg/) && !on(/ikke|not\b|delt|del op|split/)) answer(fill(t.q_now, { car: short(v) }), () => nowAnswer(p, v, t));
     if (v && on(/ikke|not\b|venter|wait/)) answer(fill(t.q_not, { car: short(v) }), () => notAnswer(p, v, t));
     if (v && (pctM || on(/mål|procent|target|percent/))) answer(fill(t.q_target, { car: short(v), pct: pctM ? `${pctM[1]} %` : pct(v.target) }), () => targetAnswer(p, v, t));
     if (v && on(/klar|afgang|ready|leave|depart/)) answer(fill(t.q_ready, { car: short(v) }), () => readyAnswer(p, v, t));
@@ -372,9 +381,30 @@ function nextLine(p, v, t) {
   return c ? fill(t.when_next, { when: p._whenSpan(c), cost: Number.isFinite(Number(c.cost)) ? ` · ${p._money(c.cost)}` : "" }) : t.no_next;
 }
 
-/* The prices of the next day as bars, the hours charged lit (the answer's picture). */
+/* 24 hours of prices from the hour of ``from`` (now): quarters made hours, so a day is a day (2.5.2b18: 24 quarters
+   were 6 hours, and a night's charge was not in the picture). */
+function hours24(p, from = Date.now()) {
+  const first = new Date(from);
+  first.setMinutes(0, 0, 0);
+  const end = first.getTime() + 24 * 3600e3;
+  const by = new Map();
+  for (const x of p._prices?.() || p._state.prices || []) {
+    const at = new Date(x.start);
+    at.setMinutes(0, 0, 0);
+    const key = at.getTime();
+    if (key < first.getTime() || key >= end || !Number.isFinite(Number(x.price))) continue;
+    if (!by.has(key)) by.set(key, []);
+    by.get(key).push(Number(x.price));
+  }
+  return [...by.keys()].sort((a, b) => a - b).map((key) => ({ start: new Date(key).toISOString(), end: new Date(key + 3600e3).toISOString(), price: by.get(key).reduce((a, x) => a + x, 0) / by.get(key).length }));
+}
+
+/* The prices of the next day as bars, the hours charged lit (the answer's picture): from now, or from a little before a
+   charge further on, so the charge is in it. */
 function bars(p, segments) {
-  const prices = (p._dayPrices?.() || p._state.prices || []).slice(0, 24);
+  const first = (segments || []).map((s) => new Date(s.start).getTime()).sort((a, b) => a - b)[0];
+  const from = first && first > Date.now() + 18 * 3600e3 ? first - 4 * 3600e3 : Date.now();
+  const prices = hours24(p, from);
   if (!prices.length) return null;
   const top = Math.max(...prices.map((x) => Number(x.price) || 0), 0.01);
   const low = Math.min(...prices.map((x) => Number(x.price) || 0));
@@ -427,7 +457,7 @@ function nowAnswer(p, v, t) {
   if (week?.why && t.steer_why[week.why]) lines.push(t.steer_why[week.why]);
   else if (why) lines.push(why);
   const avg = avgPrice(p, segs);
-  const day = (p._state.prices || []).slice(0, 24);
+  const day = hours24(p);
   if (avg !== null && day.length) lines.push(fill(t.avg, { price: p._money(avg), day: p._money(day.reduce((a, x) => a + Number(x.price || 0), 0) / day.length) }));
   if (v.deadline) lines.push(fill(t.ready_at, { car: v.name.split(" ")[0], when: `${p._xDayShort ? p._xDayShort(v.deadline).toLowerCase() : ""} ${p._time(v.deadline)}` }));
   return { head: nextLine(p, v, t), lines, bars: bars(p, segs) };
@@ -438,6 +468,23 @@ function notAnswer(p, v, t) {
   const why = p._whyText?.(v, p._livePlan?.(v) || v.plan);
   if (why) lines.push(why);
   return { head: nextLine(p, v, t), lines, bars: bars(p, chargedSegments(p, v)) };
+}
+
+/* The week plan's charges of a car, each with its level and its reason: why it charges to 100 % three times. */
+function weekAnswer(p, v, t, asked) {
+  const name = v.name.split(" ")[0];
+  const runs = p._weekRuns ? p._weekRuns(v) : [];
+  if (!runs.length) return { head: fill(t.wk_none, { car: name }), lines: [nextLine(p, v, t)] };
+  const day = (iso) => (p._xDayShort ? p._xDayShort(iso).toLowerCase() : "");
+  const lines = runs.slice(0, 6).map((r) => fill(t.wk_line, { when: `${day(r.start)} ${p._time(r.start)}–${p._time(r.end)}`, pct: p._pct(r.level), why: t.wk_why[r.why] || t.wk_why.need, cost: p._money(r.cost) }));
+  if (runs.some((r) => r.why === "full")) lines.push(fill(t.wk_full, { days: Number(p._vs(v).full_days) || 7 }));
+  lines.push(t.wk_auto);
+  const many = asked !== null && asked !== undefined ? runs.filter((r) => Number(r.level) >= asked - 0.5).length : null;
+  return {
+    head: many ? fill(t.wk_head_pct, { car: name, n: many, pct: p._pct(asked) }) : fill(t.wk_head, { car: name, n: runs.length }),
+    lines,
+    bars: bars(p, [{ start: runs[0].start, end: runs[0].end }]),
+  };
 }
 
 function targetAnswer(p, v, t) {
@@ -455,7 +502,7 @@ function readyAnswer(p, v, t) {
 }
 
 function priceAnswer(p, t) {
-  const prices = (p._state.prices || []).filter((x) => new Date(x.end || x.start) > new Date(Date.now())).slice(0, 24);
+  const prices = hours24(p);
   if (!prices.length) return { head: t.price_none, lines: [] };
   const cheap = prices.reduce((a, x) => (Number(x.price) < Number(a.price) ? x : a));
   const dear = prices.reduce((a, x) => (Number(x.price) > Number(a.price) ? x : a));

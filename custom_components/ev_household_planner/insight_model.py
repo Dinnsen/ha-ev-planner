@@ -517,6 +517,24 @@ def corrected_price(price: float, lead: int, hour: int, table: Sequence[Sequence
 
 
 # ----------------------------------------------------------------------
+# The full charge (PLANREGLER.md, rule 21; the owner 7/12, 2.5.2b18)
+
+
+def full_due_ahead(last: str | None, every: int, today: date) -> int:
+    """How many days from today a full charge is due: from the day before ``every`` days have gone since the last.
+
+    A full charge planned in that last day counts, so the week plan does not fill to 100 % one night and again the
+    next (7/12: 100 % Monday night at 1.62 kr., and again Tuesday night at 2.21 kr. for a full charge due Wednesday).
+    0 (today) when none has been seen.
+    """
+    try:
+        due = date.fromisoformat(last) + timedelta(days=max(1, every) - 1) if last else today
+    except ValueError:
+        due = today
+    return (due - today).days
+
+
+# ----------------------------------------------------------------------
 # The newest day the forecast can be checked on (PLANREGLER.md, rule 19 B; the owner 7/12, 2.5.2b17)
 #
 # The correction above learns slowly, on purpose. When the market's level moves, the newest day that has both the

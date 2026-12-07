@@ -187,3 +187,43 @@ test("it need not be written exactly: letters off, other words for the same, the
     assert.match((await hits())[0], /Mente du/);
   });
 });
+
+test("why a car charges to 100 % three times: the week plan's charges, each with its reason, and the bars over the charge (2.5.2b18)", async () => {
+  await withQuick((s) => {
+    s.settings = { ...(s.settings || {}), insight: true, insight_use: true };
+    const tesla = s.vehicles.find((v) => v.id === "tesla_model_y");
+    tesla.settings = { ...(tesla.settings || {}), full_charge: true, full_level: 100, full_days: 7 };
+    const at = (day, h) => `2026-11-${day}T${String(h).padStart(2, "0")}:00:00+01:00`;
+    s.week = {
+      start: at(10, 21),
+      groups: [["tesla_model_y"]],
+      cars: {
+        tesla_model_y: {
+          steer: true, target: 100, deadline: at(11, 7),
+          charges: [
+            { start: at(11, 0), end: at(11, 4), kwh: 37.6, cost: 63.9, price: 1.62, why: "need", level: 100, run: 1 },
+            { start: at(11, 22), end: at(12, 0), kwh: 9.9, cost: 21.9, price: 2.21, why: "full", level: 100, run: 2 },
+            { start: at(14, 3), end: at(14, 5), kwh: 18, cost: 40.2, price: 2.23, why: "cheap", level: 100, run: 3 },
+          ],
+        },
+      },
+    };
+  }, async ({ page, type, hits, tapHit }) => {
+    await type("Hvorfor lader Tesla til 100% tre gange");
+    const found = await hits();
+    assert.match(found[0], /Hvorfor lader Tesla så højt i ugen/);
+    await tapHit(0);
+    await page.waitForFunction(() => window.harness.panel.shadowRoot.querySelector(".x-qans"));
+    const said = await page.evaluate(() => [...window.harness.panel.shadowRoot.querySelectorAll(".x-qans b, .x-qans p")].map((el) => el.textContent.replace(/\s+/g, " ").trim()));
+    assert.match(said[0], /Tesla lader til 100\s%\s3 gange i ugeplanen/);
+    assert.match(said[1], /00[.:]00–04[.:]00 → 100\s%: strømmen til de næste dage, købt i de billigste timer \(63,90/);
+    assert.match(said[2], /22[.:]00–00[.:]00 → 100\s%: den faste fuldladning/);
+    assert.match(said[3], /03[.:]00–05[.:]00 → 100\s%: billigere end dagene efter/);
+    assert.ok(said.includes("Fuldladningen er sat til hver 7. dag under bilens regler."));
+    assert.ok(said.includes("Procenterne er Insights valg, ikke et mål, du har sat."));
+    // The picture is a day of hours with the charge lit in it (not 24 quarters, which were six hours).
+    const lit = await page.evaluate(() => window.harness.panel.shadowRoot.querySelectorAll(".x-qbars i.on").length);
+    const all = await page.evaluate(() => window.harness.panel.shadowRoot.querySelectorAll(".x-qbars i").length);
+    assert.ok(lit >= 3 && all >= 12, `lit ${lit} of ${all}`);
+  });
+});

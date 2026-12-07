@@ -370,6 +370,15 @@ i den slags uge, gælder ugedagen som før, begge slags uger sammen. Slået fra 
 - **Uden Insight** (regel 0) bruges indstillingen ikke.
 - Test: `tests/test_insight_model.py::test_even_and_odd_weeks_are_learned_apart_once_seen`
 
+## Regel 21 – Fuldladningen må ske dagen før
+
+Brugeren 7/12 (2.5.2b18): Er bilen sat til "fuld opladning hver N. dag", skal den være fuld senest N dage efter sidst,
+den var fuld, og det må ske fra døgnet før. Ugeplanen lægger fuldladningen i det billigste ophold blandt afgangene fra
+det døgn, og en planlagt 100 % i det døgn tæller som fuldladningen: ugeplanen fylder ikke til 100 % to nætter i træk.
+Kun med Insight (fuldladningen er ugeplanens).
+
+- Test: `tests/test_insight_model.py::test_a_full_charge_is_due_from_the_day_before`
+
 ## Vagten
 
 Efter hver planlægning ser `guard_plans.PlanGuard` efter, at bilens plan og ugeplanen er enige (regel 1-3). Er de
