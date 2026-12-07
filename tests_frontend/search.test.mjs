@@ -216,7 +216,7 @@ test("why a car charges to 100 % three times: the week plan's charges, each with
     await page.waitForFunction(() => window.harness.panel.shadowRoot.querySelector(".x-qans"));
     const said = await page.evaluate(() => [...window.harness.panel.shadowRoot.querySelectorAll(".x-qans b, .x-qans p")].map((el) => el.textContent.replace(/\s+/g, " ").trim()));
     assert.match(said[0], /Tesla lader til 100\s%\s3 gange i ugeplanen/);
-    assert.match(said[1], /00[.:]00–04[.:]00 → 100\s%: strømmen til de næste dage, købt i de billigste timer \(63,90/);
+    assert.match(said[1], /00[.:]00–04[.:]00 → 100\s%: nok til dagens kørsel og reserven \(63,90/);
     assert.match(said[2], /22[.:]00–00[.:]00 → 100\s%: den faste fuldladning/);
     assert.match(said[3], /03[.:]00–05[.:]00 → 100\s%: billigere end dagene efter/);
     assert.ok(said.includes("Fuldladningen er sat til hver 7. dag under bilens regler."));

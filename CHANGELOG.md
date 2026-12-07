@@ -2,6 +2,11 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
+## [2.5.2b19] - 2026-12-07
+
+### Fixed
+- **The search's reason for a charge for need** said "the power for the next days, bought in the cheapest hours". A charge for need is what a departure must have: the day's driving and Insight's reserve on top; it now says "nok til dagens kørsel og reserven".
+
 ## [2.5.2b18] - 2026-12-07
 
 ### Changed
