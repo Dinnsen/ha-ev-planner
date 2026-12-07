@@ -2,6 +2,15 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
+## [2.5.2b17] - 2026-12-07
+
+### Changed
+- **Insight lifts the forecast at once when the market moves** (PLANREGLER rule 19 B, #47): the newest day that has both the morning's forecast and its published prices (usually tomorrow, from about 13:00) says how far off the corrected forecast is now; that, for night, day and evening, is added to the days after it, 30 % less for each day further on. Before, the correction learned only slowly, so a forecast 1.5-2 kr. too low (as Carnot's was in early December) was planned with nearly as it was. Only with Insight.
+- **A forecast's tail of the tariffs alone is no price** (rule 19c, #47): where Carnot's forecast ends, Energi Data Service fills the rest of the week with the tariffs alone (a spot price of nothing), which looked like the cheapest nights of the week. When the forecast ends with 12 hours or more of the tariffs' few steps, all under the mean of the prices known, Insight goes by the usual price of the weekday and hour there instead, and does not learn from them. Cheap power, which varies and ends, is never taken for it. Only with Insight.
+
+### Added
+- **The log package has Insight's forecast:** the correction, the newest day's miss, where a tail of the tariffs alone begins, and each coming day's forecast, raw and as planned.
+
 ## [2.5.2b16] - 2026-12-07
 
 ### Fixed

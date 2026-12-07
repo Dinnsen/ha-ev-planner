@@ -80,12 +80,15 @@ from .insight_model import (
     efficiency,
     fitted_styles,
     forecast_quality,
+    fresh_add,
+    fresh_level,
     home_price,
     home_share,
     needs,
     night_price,
     quantile,
     score,
+    tariff_tail,
 )
 from .planner import PlanError, PriceSlot
 from .quarters import driven, lay_out, remaining
@@ -319,6 +322,7 @@ class Insight:
         # The week plan, for the screens and the cars' targets; made each hour and when a car comes or goes.
         self.week: dict[str, Any] = {}
         self._rhythm: tuple[date | None, list[list[float | None]]] = (None, [[None] * 24 for _ in range(7)])
+        self._fresh: tuple[Any, tuple[date, tuple[float, float, float]] | None] | None = None
         self._seen: tuple[Any, ...] | None = None
         # Rule 15 (2.5.0b98): the plan the cars charge on while a new one is made, and the cars whose own choice
         # made it (their period under way is kept only when the choice was not about the stay it is for).
@@ -709,7 +713,8 @@ class Insight:
 
     def _prices(self, now: datetime) -> None:
         """Keep the published prices of today and tomorrow, and today's forecast once it reaches past them."""
-        slots = self.household.price_slots(now, week=True)
+        # Without the tail of the tariffs alone (rule 19c): it is no forecast, and would teach the correction wrong.
+        slots = self.market(self.household.price_slots(now, week=True))
         today = dt_util.as_local(now).date()
         tomorrow = today + timedelta(days=1)
         for day in (today, tomorrow):
@@ -791,28 +796,61 @@ class Insight:
         return self._quality[1]
 
     def corrected(self, slots: Iterable[PriceSlot], now: datetime) -> list[PriceSlot]:
-        """The prices with each forecast one corrected by what Insight has learned (PLANREGLER.md, rule 19)."""
+        """The prices with each forecast one corrected by what Insight has learned (PLANREGLER.md, rule 19).
+
+        Rule 19 B (2.5.2b17): plus what the corrected forecast was off on the newest day it can be checked on.
+        """
         slots = list(slots)
         if not self.enabled or not any(slot.forecast for slot in slots):
             return slots
         table = self.forecast_quality(now)["correction"]
+        level = self.fresh(now)
         today = dt_util.as_local(now).date()
         out = []
         for slot in slots:
             if slot.forecast:
                 local = dt_util.as_local(slot.start)
+                price = corrected_price(slot.price, (local.date() - today).days, local.hour, table)
                 slot = PriceSlot(
-                    slot.start,
-                    slot.end,
-                    corrected_price(slot.price, (local.date() - today).days, local.hour, table),
-                    True,
+                    slot.start, slot.end, round(price + fresh_add(level, local.date(), local.hour), 4), True
                 )
             out.append(slot)
         return out
 
+    def fresh(self, now: datetime) -> tuple[date, tuple[float, float, float]] | None:
+        """The newest day with the morning's forecast and its published prices, and its miss (rule 19 B)."""
+        forecasts, prices = self.data["forecasts"], self.data["prices"]
+        key = (len(forecasts), max(forecasts, default=""), len(prices), max(prices, default=""))
+        if self._fresh is None or self._fresh[0] != key:
+            self._fresh = (key, fresh_level(forecasts, prices, self.forecast_quality(now)["correction"]))
+        return self._fresh[1]
+
+    def market(self, slots: Iterable[PriceSlot]) -> list[PriceSlot]:
+        """The prices without a forecast's tail of the tariffs alone (PLANREGLER.md, rule 19c; 2.5.2b17).
+
+        Only with Insight: without it the forecast is Energi Data Service's, as it gives it (rule 0).
+        """
+        slots = list(slots)
+        if not self.enabled:
+            return slots
+        hours: dict[datetime, list[float]] = {}
+        for slot in slots:
+            if slot.forecast:
+                start = dt_util.as_local(slot.start).replace(minute=0, second=0, microsecond=0)
+                hours.setdefault(start, []).append(slot.price)
+        known = [slot.price for slot in slots if not slot.forecast]
+        starts = sorted(hours)
+        tail = tariff_tail(
+            [sum(hours[start]) / len(hours[start]) for start in starts], sum(known) / len(known) if known else None
+        )
+        if tail >= len(starts):
+            return slots
+        cut = starts[tail]
+        return [slot for slot in slots if not (slot.forecast and slot.start >= cut)]
+
     def _all_prices(self, now: datetime) -> dict[str, list[float | None]]:
         """Each day's hourly prices: the published ones, and the forecast (as corrected) for the days after."""
-        slots = self.corrected(self.household.price_slots(now, week=True), now)
+        slots = self.corrected(self.market(self.household.price_slots(now, week=True)), now)
         today = dt_util.as_local(now).date()
         out: dict[str, list[float | None]] = {}
         for ahead in range(LOOKAHEAD_DAYS):
@@ -1177,7 +1215,7 @@ class Insight:
         first = local.replace(minute=0, second=0, microsecond=0)
         known: dict[datetime, list[float]] = {}
         guessed: dict[datetime, list[float]] = {}
-        for slot in self.corrected(self.household.price_slots(now, week=True), now):
+        for slot in self.corrected(self.market(self.household.price_slots(now, week=True)), now):
             start = dt_util.as_local(slot.start).replace(minute=0, second=0, microsecond=0)
             (guessed if slot.forecast else known).setdefault(start, []).append(slot.price)
         errors = self.forecast_quality(now)["errors"] or list(DEFAULT_ERROR)
@@ -2306,6 +2344,35 @@ class Insight:
             "tonight": self.tonight,
             "score": self.scored(),
             "window": list(self.window),
+        }
+
+    def forecast_log(self, now: datetime) -> dict[str, Any] | None:
+        """Insight's forecast for the log package (#47, 2.5.2b17): the correction, the newest day's miss (rule 19 B),
+        where the tail of the tariffs alone begins (rule 19c), and each coming day's forecast, raw and as planned."""
+        if not self.enabled:
+            return None
+        every = self.household.price_slots(now, week=True)
+        kept = self.market(every)
+        cut = next((slot.start for slot in every if slot.forecast and slot not in kept), None)
+        fixed = {(slot.start, slot.end): slot.price for slot in self.corrected(kept, now)}
+        days: dict[str, dict[str, list[float]]] = {}
+        for slot in every:
+            if not slot.forecast:
+                continue
+            day = days.setdefault(dt_util.as_local(slot.start).date().isoformat(), {"raw": [], "planned": []})
+            day["raw"].append(slot.price)
+            if (slot.start, slot.end) in fixed:
+                day["planned"].append(fixed[(slot.start, slot.end)])
+        level = self.fresh(now)
+        return {
+            **self._forecast_summary(),
+            "forecasts": sorted(self.data["forecasts"])[-8:],
+            "fresh": {"day": level[0].isoformat(), "night_day_evening": list(level[1])} if level else None,
+            "tariff_tail_from": cut.isoformat() if cut else None,
+            "coming": {
+                day: {key: round(sum(values) / len(values), 3) if values else None for key, values in rows.items()}
+                for day, rows in days.items()
+            },
         }
 
     def _forecast_summary(self) -> dict[str, Any]:

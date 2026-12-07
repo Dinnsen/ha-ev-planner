@@ -23,12 +23,15 @@ from custom_components.ev_household_planner.insight_model import (
     forecast_errors,
     forecast_pairs,
     forecast_quality,
+    fresh_add,
+    fresh_level,
     home_price,
     home_share,
     needs,
     night_price,
     quantile,
     score,
+    tariff_tail,
     week_parity,
 )
 
@@ -398,3 +401,62 @@ def test_even_and_odd_weeks_are_learned_apart_once_seen() -> None:
     assert split.need(1, 0.9) == 5.0 and split.need(8, 0.9) == 30.0
     assert both.need(1, 0.9) == both.need(8, 0.9) == 30.0
     assert quantile(history[-14:], 0, 0.5, TODAY, parity=1) == quantile(history[-14:], 0, 0.5, TODAY)
+
+
+def test_the_newest_day_lifts_the_forecast_at_once() -> None:
+    """PLANREGLER.md, rule 19 B (the owner 7/12, 2.5.2b17): the newest day with the morning's forecast and its prices
+    says at once how far off the corrected forecast is now; the days after it get it, 30 % less for each day on."""
+    none = ((0.0, 0.0, 0.0),) * 6
+    morning = {
+        "made": "2026-12-06",
+        "start": "2026-12-07T00:00:00+01:00",
+        "prices": [0.9 if hour < 6 or hour >= 21 else 2.2 if hour < 17 else 3.0 for hour in range(24)] + [1.0] * 48,
+    }
+    published = [2.5 if hour < 6 or hour >= 21 else 3.2 if hour < 17 else 4.6 for hour in range(24)]
+    # Not yet published: nothing to go by.
+    assert fresh_level({"2026-12-06e": morning}, {}, none) is None
+    # An evening forecast (no "e") is not the morning's.
+    assert fresh_level({"2026-12-06": morning}, {"2026-12-07": published}, none) is None
+    level = fresh_level({"2026-12-06e": morning}, {"2026-12-07": published}, none)
+    assert level is not None and level[0] == date(2026, 12, 7)
+    assert level[1] == pytest.approx((1.6, 1.0, 1.6))
+    # The learned correction is taken off first: only what is left is added.
+    learned = ((0.5, 0.2, 0.3),) * 6
+    assert fresh_level({"2026-12-06e": morning}, {"2026-12-07": published}, learned)[1] == pytest.approx(
+        (1.1, 0.8, 1.3)
+    )
+    # The days after it: all of it the next day, 30 % less each day after; nothing on the day itself or before.
+    assert fresh_add(level, date(2026, 12, 8), 3) == pytest.approx(1.6)
+    assert fresh_add(level, date(2026, 12, 9), 3) == pytest.approx(1.12)
+    assert fresh_add(level, date(2026, 12, 10), 12) == pytest.approx(0.49)
+    assert fresh_add(level, date(2026, 12, 7), 3) == 0.0
+    assert fresh_add(None, date(2026, 12, 8), 3) == 0.0
+    # A newer day wins over an older one; too few hours known is no day.
+    older = {**morning, "made": "2026-12-05", "start": "2026-12-06T00:00:00+01:00"}
+    both = fresh_level(
+        {"2026-12-05e": older, "2026-12-06e": morning}, {"2026-12-06": published, "2026-12-07": published}, none
+    )
+    assert both is not None and both[0] == date(2026, 12, 7)
+    assert fresh_level({"2026-12-06e": morning}, {"2026-12-07": published[:12]}, none) is None
+
+
+def test_a_forecasts_tail_of_the_tariffs_alone_is_no_price() -> None:
+    """PLANREGLER.md, rule 19c (the owner 7/12, 2.5.2b17): where Carnot's forecast ends, Energi Data Service fills the
+    rest with the tariffs alone. That tail is no price; cheap power, which varies and ends, is never taken for it."""
+    tariffs = [0.251 if hour < 6 or hour >= 21 else 0.68 if 17 <= hour <= 20 else 0.359 for hour in range(24)]
+    market = [1.2 + 0.03 * ((hour * 7) % 11) for hour in range(60)]
+    # Christian's sensor 7/12: a real forecast, then a day and a half of the tariffs' three steps to the end.
+    forecast = market + tariffs[21:] + tariffs + tariffs[:9]
+    assert tariff_tail(forecast, 2.4) == 60
+    # A real forecast to the end: no tail.
+    assert tariff_tail(market, 2.4) == len(market)
+    # Cheap power at night (spot 0 for six hours), then a real price again: not a tail.
+    assert tariff_tail(market + tariffs[:6] + market[:12], 2.4) == 78
+    # Shorter than 12 hours at the end: not taken for it.
+    assert tariff_tail(market + tariffs[:9], 2.4) == 69
+    # A negative or varying price at the end is never cut.
+    assert tariff_tail(market + [-0.05 - 0.01 * hour for hour in range(20)], 2.4) == 80
+    assert tariff_tail([], 2.4) == 0
+    # A flat price at or above the mean of the prices known is no spot price of nothing; without them, nothing is cut.
+    assert tariff_tail(market + [2.4] * 24, 2.4) == 84
+    assert tariff_tail(forecast) == len(forecast)

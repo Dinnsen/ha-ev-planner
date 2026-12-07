@@ -516,6 +516,100 @@ def corrected_price(price: float, lead: int, hour: int, table: Sequence[Sequence
     return round(price + row[day_part(hour)], 4)
 
 
+# ----------------------------------------------------------------------
+# The newest day the forecast can be checked on (PLANREGLER.md, rule 19 B; the owner 7/12, 2.5.2b17)
+#
+# The correction above learns slowly, on purpose. When the market's level moves, the newest day that has both the
+# morning's forecast (made the day before) and its published prices says so at once: what the corrected forecast was
+# off on that day, for night, day and evening, is added to the days after it, 30 % less for each day further on.
+
+FRESH_FADE = 0.7
+FRESH_MIN_HOURS = 20
+
+
+def fresh_level(
+    forecasts: Mapping[str, Mapping[str, Any]],
+    prices: Mapping[str, Sequence[float | None]],
+    table: Sequence[Sequence[float]],
+) -> tuple[date, tuple[float, float, float]] | None:
+    """The newest day with a morning forecast and its published prices, and what the corrected forecast was off there.
+
+    The kr for night, day and evening (published minus corrected forecast); None while no day has both (20 hours).
+    """
+    best: tuple[date, tuple[float, float, float]] | None = None
+    for key, forecast in forecasts.items():
+        if not str(key).endswith("e"):
+            continue
+        try:
+            made = date.fromisoformat(str(forecast.get("made") or key)[:10])
+            start = datetime.fromisoformat(str(forecast.get("start")))
+        except ValueError:
+            continue
+        day = made + timedelta(days=1)
+        actual = prices.get(day.isoformat())
+        if not actual or (best is not None and best[0] >= day):
+            continue
+        sums = [[0.0, 0], [0.0, 0], [0.0, 0]]
+        for index, expected in enumerate(forecast.get("prices") or []):
+            moment = start + timedelta(hours=index)
+            if moment.date() != day or expected is None or moment.hour >= len(actual):
+                continue
+            real = actual[moment.hour]
+            if real is None:
+                continue
+            part = sums[day_part(moment.hour)]
+            part[0] += float(real) - corrected_price(float(expected), 1, moment.hour, table)
+            part[1] += 1
+        if sum(int(count) for _, count in sums) < FRESH_MIN_HOURS:
+            continue
+        night, daytime, evening = (round(total / count, 4) if count else 0.0 for total, count in sums)
+        best = (day, (night, daytime, evening))
+    return best
+
+
+def fresh_add(level: tuple[date, tuple[float, float, float]] | None, day: date, hour: int) -> float:
+    """The kr rule 19 B adds to a forecast hour: the newest day's miss, 30 % less for each day further on."""
+    if level is None or day <= level[0]:
+        return 0.0
+    return round(level[1][day_part(hour)] * FRESH_FADE ** ((day - level[0]).days - 1), 4)
+
+
+# ----------------------------------------------------------------------
+# A forecast's tail of the tariffs alone (PLANREGLER.md, rule 19c; the owner 7/12, 2.5.2b17)
+#
+# Where Carnot's forecast ends, Energi Data Service fills the rest of the week with the tariffs alone (a spot price of
+# nothing): the tariffs' few steps, hour after hour, to the very end. Those hours are no price: Insight goes by the
+# usual price of the weekday and hour there instead. Cheap power is never taken for it: it varies, and it ends.
+
+TARIFF_TAIL_HOURS = 12
+TARIFF_TAIL_LEVELS = 4
+
+
+def tariff_tail(prices: Sequence[float], published: float | None = None) -> int:
+    """Where a forecast's tail of the tariffs alone begins: its length when there is none.
+
+    The tail is the longest run to the forecast's end with no more than the tariffs' few steps in it (4 prices), when it
+    is 12 hours or longer and all of it under ``published``, the mean of the prices known (a spot price of nothing is
+    under every day's mean).
+    """
+    levels: set[float] = set()
+    start = len(prices)
+    for index in range(len(prices) - 1, -1, -1):
+        level = round(float(prices[index]), 3)
+        if level not in levels and len(levels) >= TARIFF_TAIL_LEVELS:
+            break
+        levels.add(level)
+        start = index
+    # A price at its front seen only once is the market's last hour, not a tariff step: it is not the tail.
+    run = [round(float(price), 3) for price in prices[start:]]
+    while start < len(prices) and run.count(run[0]) == 1:
+        start += 1
+        run.pop(0)
+    if len(prices) - start < TARIFF_TAIL_HOURS or published is None or max(run) >= published:
+        return len(prices)
+    return start
+
+
 def forecast_quality(
     forecasts: Mapping[str, Mapping[str, Any]],
     prices: Mapping[str, Sequence[float | None]],

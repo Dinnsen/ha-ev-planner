@@ -256,6 +256,8 @@ async def _async_build(
                 "log": list(LOG_CAPTURE.lines) if full_log else list(LOG_CAPTURE.lines)[-LOG_LINES:],
                 # Ticked "the full log": a week of events too (decisions, commands, the guard, pairing, messages).
                 **({"events": _events(household.events.since(now - FULL_EVENTS))} if full_log else {}),
+                # Insight's forecast (#47, 2.5.2b17): the correction, the newest day's miss and the coming days.
+                **({"forecast": forecast} if (forecast := household.insight.forecast_log(now)) else {}),
                 "full_log": full_log,
             }
         )

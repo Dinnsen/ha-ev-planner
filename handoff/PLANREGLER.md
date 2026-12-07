@@ -338,12 +338,28 @@ efter de kendte priser, som Insight retter den.
 - Test: `tests/test_insight_model.py::test_the_corrected_forecasts_error_counts_its_bias`
 - Test: `tests/test_insight.py::test_without_insight_the_forecast_is_energi_data_services`
 
+**Tillæg B (brugeren 7/12, 2.5.2b17):** Insight retter også efter den nyeste dag, hvor både morgenens prognose og den
+kendte pris er der (typisk morgendagen fra kl. 13). Det, den rettede prognose ramte ved siden af den dag, for nat, dag og
+aften, lægges oven i de følgende dage, aftagende med 30 % pr. dag frem. Kun med Insight.
+
+- Test: `tests/test_insight_model.py::test_the_newest_day_lifts_the_forecast_at_once`
+
 Strømligning (brugeren 6/12, 2.5.2b3): morgendagen er en prognose, så længe Strømligning siger det (`forecast_data`), og
 ikke en kendt pris. Strømlignings egen prognosesensor (dag 3 og frem) læses kun af ugeplanen; bilens egen planlægger
 får den ikke, så uden Insight er planen som før (regel 0).
 
 - Test: `tests/test_prices.py::test_stromligning_tomorrow_is_a_forecast_while_it_says_so`
 - Test: `tests/test_stromligning.py::test_stromlignings_later_forecast_reaches_only_the_week_plan`
+
+## Regel 19c – En prognose, der kun er tariffer
+
+Brugeren 7/12 (2.5.2b17, #47): Hvor Carnots prognose slutter, fylder Energi Data Service resten af ugen ud med tarifferne
+alene (spotpris 0). Ender prognosen med mindst 12 timer i træk, hvor prisen minus timens tarif er den samme (kun
+tariffernes få trin, højst 4 forskellige priser) og alle under gennemsnittet af de kendte priser, bruges de timer ikke som priser: Insight bruger i stedet den sædvanlige
+pris for ugedagen og timen, og de timer gemmes ikke som prognose at lære af. Kun med Insight (regel 0). En negativ eller
+svingende pris bliver aldrig skåret fra, og billig strøm, der slutter igen, er ikke en hale.
+
+- Test: `tests/test_insight_model.py::test_a_forecasts_tail_of_the_tariffs_alone_is_no_price`
 
 ## Regel 20 – Lige og ulige uger
 

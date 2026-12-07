@@ -1440,6 +1440,6 @@ def test_without_insight_the_forecast_is_energi_data_services() -> None:
     ]
     assert Insight.corrected(SimpleNamespace(enabled=False), slots, now) == slots
     table = [[0.5, 0.5, 0.5]] * 6
-    on = SimpleNamespace(enabled=True, forecast_quality=lambda _now: {"correction": table})
+    on = SimpleNamespace(enabled=True, forecast_quality=lambda _now: {"correction": table}, fresh=lambda _now: None)
     fixed = Insight.corrected(on, slots, now)
     assert fixed[0] == slots[0] and fixed[1].price == 1.5 and fixed[1].forecast
