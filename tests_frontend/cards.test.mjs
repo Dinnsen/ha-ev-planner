@@ -121,6 +121,18 @@ test("loading the cards does not fetch the panel; the first card on the page doe
   });
 });
 
+describe("every card draws in each look the household has chosen (#50: the large car card in Classic)", { concurrency: 3 }, () => {
+  for (const look of ["simple", "classic", "futuristic"]) {
+    test(look, async () => {
+      await withPage({ size: PHONE, lang: "en" }, async ({ page, state }) => {
+        state.mode_default = look;
+        const drawn = await page.evaluate(mountAll, [state, CONFIGS, "en"]);
+        assert.ok(drawn.every((count) => count > 0), `every card has content in ${look}: ${drawn.join()}`);
+      });
+    });
+  }
+});
+
 describe("every card draws", { concurrency: 4 }, () => {
   for (const [device, size] of [["phone", PHONE], ["desktop", DESKTOP]]) {
     for (const lang of ["da", "en"]) {

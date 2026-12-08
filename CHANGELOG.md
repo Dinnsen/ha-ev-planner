@@ -2,6 +2,11 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
+## [2.5.2b20] - 2026-12-08
+
+### Fixed
+- **The large car card stood empty in Classic (#50):** the cards draw with the panel's own code, but not as an element; in Classic that code asked the element whether it was a card, and the browser refused ("Illegal invocation"), so the card was never drawn. The card's drawing now answers as a card does. Every card is now tested in each look (Classic, Modern, Futuristic).
+
 ## [2.5.2b19] - 2026-12-07
 
 ### Fixed

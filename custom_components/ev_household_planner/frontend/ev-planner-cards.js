@@ -264,6 +264,14 @@ function makeRenderer() {
     _animatePlan: false,
     _customTime: {},
     _gdraft: {},
+    // Not an element: what the panel's code asks of its element answers as a card would (#50: in Classic, the
+    // element's own hasAttribute on this was "Illegal invocation", and the large car card stood empty).
+    hasAttribute: (name) => name === "card",
+    getAttribute: (name) => (name === "card" ? "" : null),
+    setAttribute: () => {},
+    removeAttribute: () => {},
+    toggleAttribute: () => false,
+    dispatchEvent: () => true,
   });
   return r;
 }
