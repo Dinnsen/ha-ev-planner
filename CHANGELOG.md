@@ -2,6 +2,13 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
+## [2.5.2b21] - 2026-12-11
+
+### Fixed
+- **A charge is saved in the history when the car is unplugged, not first after a reload (#54):** where the car's plug sensor is the charger's own (a Zaptec's mode), the car was read while the charger still said it held a car, so the unplug was never timed, and the charge waited for a restart or reload. It is now saved two minutes after the unplug.
+- **The charge's end time is when it stopped charging (#54),** not when the car was unplugged or the entry was saved.
+- **A charge ends when the charger says the car is out, though the car's own plug sensor does not know (support #8):** a car whose cloud says "unknown" when it is not plugged in kept one charge open from 3 December, adding each night to it (333 kWh in the morning message), and December's history stood empty. A charge left open like that is saved two minutes after the update, as one entry; the nights after it are each their own.
+
 ## [2.5.2b20] - 2026-12-08
 
 ### Fixed

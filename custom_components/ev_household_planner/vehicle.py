@@ -1148,8 +1148,10 @@ class Vehicle:
         if session is None:
             return None
         session.close_period(now)
+        # The charge ended when it stopped charging, not when the car was unplugged or the entry saved (GitHub #54).
+        ended = session.periods[-1].end if session.periods and session.periods[-1].end is not None else now
         if session.elsewhere:
-            return self._end_elsewhere(session, now, place)
+            return self._end_elsewhere(session, now, place, ended)
         if session.energy < min_energy:
             return None
         month = self.months.setdefault(month_key(session.start), {"energy": 0.0, "cost": 0.0, "sessions": 0.0})
@@ -1158,7 +1160,7 @@ class Vehicle:
         entry = {
             "id": uuid4().hex,
             "start": session.start.isoformat(),
-            "end": now.isoformat(),
+            "end": ended.isoformat(),
             "energy": round(session.energy, 2),
             "cost": round(session.cost, 2),
             "mean_cost": round(session.mean_cost, 2),
@@ -1175,7 +1177,9 @@ class Vehicle:
         self.history = [entry, *self.history][:HISTORY_LIMIT]
         return entry
 
-    def _end_elsewhere(self, session: Session, now: datetime, place: str | None = None) -> dict[str, Any] | None:
+    def _end_elsewhere(
+        self, session: Session, now: datetime, place: str | None = None, ended: datetime | None = None
+    ) -> dict[str, Any] | None:
         """A charge away from the household's chargers: in the history as charged elsewhere, with what the
         level rose (and about the energy that is), without a price until the household gives it (kontering,
         2.5.2b8); in the month's figures for away, not the home's."""
@@ -1185,7 +1189,7 @@ class Vehicle:
         entry = {
             "id": uuid4().hex,
             "start": session.start.isoformat(),
-            "end": now.isoformat(),
+            "end": (ended or now).isoformat(),
             "energy": round((end_soc - session.start_soc) / 100 * self.capacity, 2),
             "cost": None,
             "start_soc": session.start_soc,

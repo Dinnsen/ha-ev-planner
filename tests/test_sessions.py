@@ -13,12 +13,14 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from .conftest import (
     CABLE,
+    CHARGER_CAR,
     CHARGE_SWITCH,
     CHARGING,
     SOC,
     TESLA,
     NotifyCalls,
     SwitchCalls,
+    carport_data,
     charger_sub,
     entry_with,
     move,
@@ -348,3 +350,74 @@ async def test_the_panel_sees_the_charge_going_on(
     assert state["session"]["charging"] is True
     assert len(state["session"]["periods"]) == 1
     assert state["resumes"] is None
+
+
+async def _charge_and_stop(hass: HomeAssistant, freezer: FrozenDateTimeFactory, now: datetime) -> datetime:
+    """Charges 50 -> 60 % from 00:05 and stops at 00:40; returns when it stopped."""
+    await move(hass, freezer, _at(now, 0, 5))
+    hass.states.async_set(CHARGING, "on")
+    await settle(hass, freezer)
+    await move(hass, freezer, _at(now, 0, 40))
+    hass.states.async_set(SOC, "60", {"unit_of_measurement": "%"})
+    hass.states.async_set(CHARGING, "off")
+    await settle(hass, freezer)
+    return dt_util.now()
+
+
+async def test_a_charge_is_saved_when_the_charger_shared_with_the_car_says_unplugged(
+    hass: HomeAssistant, now: datetime, freezer: FrozenDateTimeFactory, switches: SwitchCalls
+) -> None:
+    """GitHub #54: the car's plug sensor is the charger's (a Zaptec's mode). Saved two minutes after the
+    unplug, not first after a reload, and it ended when it stopped charging."""
+    set_prices(hass, now, TWO_NIGHTS)
+    set_tesla(hass)
+    hass.states.async_set(CHARGER_CAR, "on")
+    entry = await _setup(
+        hass,
+        freezer,
+        entry_with(
+            charger_sub(carport_data(connected_entity=CHARGER_CAR)),
+            vehicle_sub(TESLA, "Tesla", tesla_data(connected_entity=CHARGER_CAR)),
+        ),
+    )
+    tesla = entry.runtime_data.vehicles[TESLA]
+    stopped = await _charge_and_stop(hass, freezer, now)
+    await move(hass, freezer, _at(now, 1, 30))
+    assert tesla.history == [] and tesla.session is not None
+
+    hass.states.async_set(CHARGER_CAR, "off")
+    await settle(hass, freezer)
+    assert tesla.connected is False and tesla.unplugged_at is not None
+    await move(hass, freezer, _at(now, 1, 34))
+    assert tesla.session is None
+    assert len(tesla.history) == 1
+    ended = dt_util.parse_datetime(tesla.history[0]["end"])
+    assert ended is not None and abs(ended - stopped) <= timedelta(minutes=1)
+
+
+async def test_a_charge_ends_when_the_charger_says_out_and_the_car_does_not_know(
+    hass: HomeAssistant, now: datetime, freezer: FrozenDateTimeFactory, switches: SwitchCalls
+) -> None:
+    """Support #8: the car's own plug sensor says "unknown" when it is not plugged in. Its charger says it is
+    out, so the charge ends, rather than going on for days (one charge of 333 kWh)."""
+    set_prices(hass, now, TWO_NIGHTS)
+    set_tesla(hass)
+    hass.states.async_set(CHARGER_CAR, "on")
+    entry = await _setup(
+        hass,
+        freezer,
+        entry_with(
+            charger_sub(carport_data(connected_entity=CHARGER_CAR)),
+            vehicle_sub(TESLA, "Tesla", tesla_data()),
+        ),
+    )
+    tesla = entry.runtime_data.vehicles[TESLA]
+    await _charge_and_stop(hass, freezer, now)
+
+    hass.states.async_set(CABLE, "unknown")
+    hass.states.async_set(CHARGER_CAR, "off")
+    await settle(hass, freezer)
+    assert tesla.connected is None
+    await move(hass, freezer, _at(now, 0, 50))
+    assert tesla.session is None
+    assert len(tesla.history) == 1 and tesla.history[0]["energy"] > 0.1

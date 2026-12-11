@@ -836,6 +836,10 @@ class Household(DataUpdateCoordinator[None]):
                         hass, entities, partial(self._handle_charger_state, charger.charger_id)
                     )
                 )
+        for vehicle in self.vehicles.values():
+            if vehicle.connected is None and vehicle.unplugged_at is None and self._charger_says_out(vehicle):
+                # The car's plug sensor does not know, its charger says no car is in it: a charge left open ends.
+                vehicle.unplugged_at = start
         self.pairing.restore()
         self._unsub.append(async_track_state_change_event(hass, [self.price_entity], self._handle_price_update))
         self._unsub.append(async_track_time_interval(hass, self._handle_tick, TICK))
@@ -1773,6 +1777,12 @@ class Household(DataUpdateCoordinator[None]):
                     if vehicle.charger_id == charger_id or vehicle.plugged_by_charger:
                         before = vehicle.connected
                         self._read_vehicle(vehicle)
+                        if vehicle.connected is True:
+                            vehicle.unplugged_at = None
+                        elif before is True and vehicle.unplugged_at is None:
+                            # The charger says the car is out: from now. The car's own handler may have run first,
+                            # while the charger still held it, or its plug sensor may not know (GitHub #54, support #8).
+                            vehicle.unplugged_at = now
                         if vehicle.connected is False and before is True and vehicle.finish_measurement(unplugged=True):
                             self.async_save()
                         self._connection_changed(vehicle, before, now)
@@ -3156,8 +3166,25 @@ class Household(DataUpdateCoordinator[None]):
             or (vehicle.home_entity is not None and vehicle.home is None)
         )
 
+    def _charger_says_out(self, vehicle: Vehicle) -> bool:
+        """The car's charger has a plug sensor, and it says no car is plugged in."""
+        charger = self.chargers.get(vehicle.charger_id or "")
+        return charger is not None and charger.connected_entity is not None and charger.connected is False
+
+    def _session_unknown(self, vehicle: Vehicle) -> bool:
+        """Whether too little is known to start or end a charge.
+
+        A car whose plug sensor does not know (a cloud that says "unknown" when the car is not plugged in) is out
+        when its charger says so (Frederik, support #8: one charge from 3/12, 333 kWh, never ended).
+        """
+        if vehicle.connected is None and vehicle.connected_entity is not None and self._charger_says_out(vehicle):
+            return (vehicle.charging_entity is not None and vehicle.charging is None) or (
+                vehicle.home_entity is not None and vehicle.home is None
+            )
+        return self._states_unknown(vehicle)
+
     async def _async_session(self, vehicle: Vehicle, now: datetime) -> None:
-        if self._states_unknown(vehicle):
+        if self._session_unknown(vehicle):
             # Not known whether it charges: a charge going on is neither ended nor reported.
             return
         if vehicle.charging is not None or vehicle.control != CONTROL_NONE:
@@ -3229,8 +3256,9 @@ class Household(DataUpdateCoordinator[None]):
         if vehicle.plug_sessions:
             if vehicle.at_home is False:
                 return True
+            out = vehicle.connected is False or (vehicle.connected is None and self._charger_says_out(vehicle))
             unplugged = vehicle.unplugged_at
-            return vehicle.connected is False and unplugged is not None and elapsed(now, unplugged) >= UNPLUG_CONFIRM
+            return out and unplugged is not None and elapsed(now, unplugged) >= UNPLUG_CONFIRM
         if not vehicle.session_is_blip():
             return True
         last = session.periods[-1].end if session.periods else session.start
