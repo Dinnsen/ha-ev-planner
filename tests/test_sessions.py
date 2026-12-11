@@ -13,8 +13,8 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from .conftest import (
     CABLE,
-    CHARGER_CAR,
     CHARGE_SWITCH,
+    CHARGER_CAR,
     CHARGING,
     SOC,
     TESLA,
