@@ -659,7 +659,9 @@ async def run_supply_night(
                 if not car.known:
                     continue
                 vehicle = household.vehicles[f"car_{car.key}"]
-                if household.insight.steers(vehicle):
+                # (Versions before Insight run these nights too, for the report.)
+                insight = getattr(household, "insight", None)
+                if insight is not None and insight.steers(vehicle):
                     watch["steered"] += 1
                 plan = getattr(vehicle, "plan", None)
                 windows = [(seg["start"], seg["end"]) for seg in (plan.segments if plan is not None else [])]
