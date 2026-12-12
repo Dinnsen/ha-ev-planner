@@ -23,10 +23,12 @@ jobs:
           cache-dependency-path: requirements_test.txt
       - run: pip install -r requirements_test.txt pytest-xdist
       - name: Debug, this branch
+        if: false
         run: |
           SIM_SYSTEM=1 SIM_SYSTEM_ONLY="limit-2car-off-current-split-x1.4-falling" \
             pytest sim/test_system.py -p no:cacheprovider -q -s --tb=short 2>&1 | grep -E "^#####|^    [0-9]|passed|failed" | head -400
       - name: Debug, main
+        if: false
         run: |
           cp -r custom_components "$RUNNER_TEMP/keep_cc"
           git checkout origin/main -- custom_components
@@ -34,12 +36,10 @@ jobs:
             pytest sim/test_system.py -p no:cacheprovider -q -s --tb=short 2>&1 | grep -E "^#####|^    [0-9]|passed|failed" | head -300
           rm -rf custom_components && cp -r "$RUNNER_TEMP/keep_cc" custom_components
       - name: System, this branch
-        if: false
         run: |
           SIM_SYSTEM=1 SIM_SYSTEM_OUT="$RUNNER_TEMP/system-after.jsonl" \
             pytest sim/test_system.py -n 4 -p no:cacheprovider -q --tb=line 2>&1 | tail -8
       - name: System, main
-        if: false
         run: |
           git stash -q 2>/dev/null || true
           cp -r custom_components "$RUNNER_TEMP/branch_cc"
@@ -49,7 +49,6 @@ jobs:
             pytest sim/test_system.py -n 4 -p no:cacheprovider -q --tb=line 2>&1 | tail -8
           rm -rf custom_components && cp -r "$RUNNER_TEMP/branch_cc" custom_components
       - name: System report
-        if: false
         run: python -m sim.system_report "$RUNNER_TEMP/system-before.jsonl" "$RUNNER_TEMP/system-after.jsonl"
       - name: This branch
         if: false

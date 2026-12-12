@@ -917,10 +917,11 @@ class SupplyControl:
         if vehicle.decision.control == CONTROL_CHARGE and vehicle.plan is not None and self.plan is not None:
             until = next((seg["end"] for seg in vehicle.plan.segments if seg["start"] <= now < seg["end"]), None)
             if until is not None:
+                # The slot it charges in now: from there on the joint plan shares as before.
                 running = tuple(
                     (start, end, amps)
                     for start, end, amps in self.plan.amps.get(vehicle.vehicle_id, [])
-                    if end > now and start < until and amps > 0
+                    if start <= now < end and amps > 0
                 )
         return SharedCar(
             vehicle.vehicle_id,
