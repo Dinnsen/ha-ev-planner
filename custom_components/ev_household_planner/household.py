@@ -9,7 +9,7 @@ price rule follows the current price).
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, time, timedelta
 from functools import partial
@@ -72,6 +72,8 @@ from .const import (
     CONF_SUPPLY_SHARE,
     CONF_SUPPLY_WAIT,
     CONF_SWITCH_ENTITY,
+    CONF_SWITCH_OFF,
+    CONF_SWITCH_ON,
     CONF_TARGET_ENTITY,
     CONF_UNPLUGGED_STATES,
     CONTROL_BACKOFF,
@@ -388,6 +390,23 @@ TRIP_LEAVE = re.compile(
     re.IGNORECASE,
 )
 TOGGLE_DOMAINS = ("switch", "input_boolean", "light", "fan")
+# A charger's start and stop as a dropdown (GitHub #51: go-e's "Force state", Neutral/Off/On).
+SELECT_DOMAINS = ("select", "input_select")
+OPTION_OFF = ("off", "1", "dont_charge", "don't_charge", "do_not_charge", "force_off", "stop", "fra", "no_charge")
+OPTION_ON = ("on", "2", "charge", "force_on", "start", "til")
+
+
+def _option_key(option: str) -> str:
+    return option.strip().lower().replace("\u2019", "'").replace(" ", "_").replace("-", "_")
+
+
+def guess_option(options: Sequence[str], names: Sequence[str]) -> str | None:
+    """The dropdown's option that is one of ``names`` (as the charger's integration calls it), or None."""
+    for name in names:
+        for option in options:
+            if _option_key(option) == name:
+                return option
+    return None
 
 
 @dataclass(slots=True)
@@ -915,7 +934,31 @@ class Household(DataUpdateCoordinator[None]):
         if not entity_id:
             return None
         state = self.hass.states.get(entity_id)
-        return state.state if state is not None else None
+        value = state.state if state is not None else None
+        if value is not None and entity_id.split(".", 1)[0] in SELECT_DOMAINS:
+            # A charger's dropdown is on or off as its options say; another option (go-e's Neutral) is neither.
+            options = self.select_options(entity_id)
+            if options is not None:
+                return "on" if value == options[0] else "off" if value == options[1] else value
+        return value
+
+    def select_options(self, entity_id: str) -> tuple[str, str] | None:
+        """A charger started and stopped with a dropdown: the option that charges and the one that does not.
+
+        As set up with the charger, else found among the dropdown's options (GitHub #51). None when it is no
+        charger's, or the two cannot be told.
+        """
+        chargers = getattr(self, "chargers", None) or {}
+        charger = next((c for c in chargers.values() if c.switch_entity == entity_id), None)
+        if charger is None:
+            return None
+        state = self.hass.states.get(entity_id)
+        options = [str(option) for option in (state.attributes.get("options") or [])] if state is not None else []
+        off = charger.config.get(CONF_SWITCH_OFF) or guess_option(options, OPTION_OFF)
+        on = charger.config.get(CONF_SWITCH_ON) or guess_option(
+            [option for option in options if option != off], OPTION_ON
+        )
+        return (str(on), str(off)) if on and off and on != off else None
 
     @callback
     def _check_chargers(self) -> None:
@@ -1498,6 +1541,7 @@ class Household(DataUpdateCoordinator[None]):
         limit = vehicle.target_from_car
         if limit is None:
             return
+        previous = vehicle.limit_seen
         vehicle.limit_seen = limit
         sent = vehicle.limit_sent
         if sent is not None and abs(limit - sent) < 0.5:
@@ -1513,6 +1557,9 @@ class Household(DataUpdateCoordinator[None]):
             return
         if vehicle.paused_by == "car" and vehicle.pause_floor is not None and abs(limit - vehicle.pause_floor) < 0.5:
             return
+        changed = previous is not None and abs(limit - previous) >= 0.5
+        if changed and self._limit_for_departure(vehicle, limit, step, now):
+            return
         if abs(self.car_target_value(vehicle, target) - limit) < 0.5:
             return
         value = float(max(10.0, min(100.0, round(limit / step) * step)))
@@ -1522,6 +1569,64 @@ class Household(DataUpdateCoordinator[None]):
         self.events.add(now, "settings", vehicle=vehicle.name, changes={SET_TARGET_SOC: value}, by="car")
         self.async_save()
         self.schedule_recalculate()
+
+    def _limit_for_departure(self, vehicle: Vehicle, limit: float, step: float, now: datetime) -> bool:
+        """The car's limit changed in its app, and the next departure has a target of its own: that departure's.
+
+        PLANREGLER.md, rule 22 (Frank, support #9; the owner 12/12): the change is that date's target in the week plan
+        (a change for that date only), and once its departure has passed the car's limit is set back to what the plan
+        says then. A departure without a target of its own keeps the car's limit as the target, as before. True when
+        it was taken so.
+        """
+        deadline = vehicle.deadline
+        if deadline is None or vehicle.own_target or vehicle.mode == MODE_CHARGE_NOW:
+            return False
+        if vehicle.day_target is None and vehicle.week_target is None:
+            return False
+        if abs(self.car_target_value(vehicle, vehicle.target) - limit) < 0.5:
+            return True
+        value = float(max(10.0, min(100.0, round(limit / step) * step)))
+        local = dt_util.as_local(deadline)
+        day = local.date().isoformat()
+        once = dict(vehicle.settings.get(SET_DAY_ONCE) or {})
+        entry = once.get(day) if isinstance(once.get(day), Mapping) else {}
+        once[day] = {"time": entry.get("time") or local.strftime("%H:%M"), "target": value}
+        vehicle.settings[SET_DAY_ONCE] = once
+        vehicle.limit_back = {"after": deadline.isoformat(), "value": limit}
+        self.events.add(now, "settings", vehicle=vehicle.name, changes={SET_DAY_ONCE: {day: once[day]}}, by="car")
+        self.async_save()
+        self.config_entry.async_create_task(self.hass, self._async_car_choice(vehicle))
+        return True
+
+    async def _async_car_choice(self, vehicle: Vehicle) -> None:
+        """A choice made in the car: the week plan and the plan again, as for a choice made here."""
+        if self.insight.enabled:
+            await self.insight.async_week(dt_util.now(), vehicle.vehicle_id)
+        await self.async_recalculate(force=True)
+
+    async def _async_limit_back(self, vehicle: Vehicle, now: datetime) -> None:
+        """The departure a limit set in the car was for has passed: the car's limit as the plan says now (rule 22).
+
+        Only while the car still has the limit that was set in it; changed again since, the new one counts.
+        """
+        back = vehicle.limit_back
+        if not back:
+            return
+        after = dt_util.parse_datetime(str(back.get("after") or ""))
+        if after is not None and now < after + timedelta(minutes=1):
+            return
+        vehicle.limit_back = None
+        self.async_save()
+        seen = vehicle.target_from_car
+        value = to_float(back.get("value"))
+        if after is None or seen is None or value is None or abs(seen - value) >= 0.5:
+            return
+        try:
+            await self._async_set_car_target(vehicle, vehicle.target)
+        except HomeAssistantError as err:
+            _LOGGER.warning("Could not set %s's limit back: %s", vehicle.name, err)
+            return
+        self.events.add(now, "command", entity=vehicle.target_entity, name=vehicle.name, limit=vehicle.target_from_car)
 
     def _check_elsewhere(self, vehicle: Vehicle, now: datetime) -> bool:
         """Whether the car is plugged in at a charger EV Planner does not know; True when that changed.
@@ -2195,6 +2300,15 @@ class Household(DataUpdateCoordinator[None]):
         """Guests at the household's chargers: on unless the household turned them off (GitHub #46; 2.5.1b4)."""
         return self.settings.get("guests") is not False
 
+    def _live_here(self, vehicle: Vehicle) -> bool:
+        """The live message, where the car is: away from the household's places only if the Live card allows it.
+
+        The message centre's Live card, "Også når bilen er ude" (on unless turned off; 12/12). The other messages
+        away follow the car's own "Beskeder når bilen er ude".
+        """
+        rule = (self.settings.get("messages") or {}).get("live") or {}
+        return rule.get("away") is not False or self.pairing.vehicle_site(vehicle) is not None
+
     def notify_muted(self, vehicle: Vehicle) -> bool:
         """The car is away from all the household's places, and its messages are turned off for that."""
         return vehicle.settings.get(SET_NOTIFY_AWAY) is False and self.pairing.vehicle_site(vehicle) is None
@@ -2663,6 +2777,8 @@ class Household(DataUpdateCoordinator[None]):
                 # A low-price step over the car's own limit raises the limit while it charges, and puts it back
                 # afterwards, as for a trip (rules 11 and 18; 2.5.0b110).
                 await self._async_trip_limit(vehicle, now)
+                # A limit set in the car for one departure goes back after it (rule 22; 12/12).
+                await self._async_limit_back(vehicle, now)
                 await self._async_apply(vehicle, force=False)
                 if changed:
                     self._watch_verify(vehicle)
@@ -2894,11 +3010,17 @@ class Household(DataUpdateCoordinator[None]):
         """Turn a switch on or off; returns an error text, or None. ``name`` is whose it is, for the timeline."""
         domain = entity_id.split(".", 1)[0]
         service_domain = domain if domain in TOGGLE_DOMAINS else "homeassistant"
+        service, data = "turn_on" if on else "turn_off", {"entity_id": entity_id}
+        if domain in SELECT_DOMAINS:
+            # A charger's dropdown (go-e's "Force state"): the option that charges, or the one that does not.
+            options = self.select_options(entity_id)
+            if options is None:
+                self.events.add(dt_util.now(), "command", entity=entity_id, on=on, name=name, soc=soc, error="options")
+                return "options"
+            service_domain, service, data = domain, "select_option", {**data, "option": options[0 if on else 1]}
         try:
             async with asyncio.timeout(COMMAND_TIMEOUT):
-                await self.hass.services.async_call(
-                    service_domain, "turn_on" if on else "turn_off", {"entity_id": entity_id}, blocking=True
-                )
+                await self.hass.services.async_call(service_domain, service, data, blocking=True)
         except TimeoutError:
             _LOGGER.warning("No answer when turning %s %s", "on" if on else "off", entity_id)
             self.events.add(dt_util.now(), "command", entity=entity_id, on=on, name=name, soc=soc, error="timeout")
@@ -3214,7 +3336,12 @@ class Household(DataUpdateCoordinator[None]):
                 self.async_save()
                 if self.notifier.enabled:
                     await self.notifier.clear(tag_for("done", vehicle.vehicle_id), to=vehicle.notify_to)
-            if vehicle.settings.get(SET_LIVE) and self.notifier.enabled and not self.notify_muted(vehicle):
+            if (
+                vehicle.settings.get(SET_LIVE)
+                and self.notifier.enabled
+                and not self.notify_muted(vehicle)
+                and self._live_here(vehicle)
+            ):
                 await self._async_live(vehicle, now)
             elif vehicle.live_active:
                 # Not updated any more (the car is out, and its messages are off away; or live is turned off): the

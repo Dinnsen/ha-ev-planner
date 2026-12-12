@@ -317,6 +317,26 @@ test("Classic: the pages as in 2.5.0b43, with what EV Planner does now, and back
   });
 });
 
+test("Classic: the week plan opened stays open when the page is drawn again (GitHub #53)", async () => {
+  await withPanel("two-cars", { size: PHONE }, async ({ page, tap, push, state }) => {
+    await page.evaluate(() => window.harness.panel._setLayout("classic"));
+    await tap('header.bar nav.tabs button[data-tab="cars"]');
+    await tap('[data-act="open-car"][data-id="tesla_model_y"]');
+    await page.waitForFunction(() => window.harness.panel.shadowRoot.querySelector("details.week-more"));
+    await tap("details.week-more summary");
+    await page.waitForFunction(() => window.harness.panel.shadowRoot.querySelector("details.week-more")?.open);
+    // A change stored, a new state, and the whole page drawn again: still open.
+    await push({ ...state });
+    await page.evaluate(() => window.harness.panel._render());
+    assert.equal(await page.evaluate(() => window.harness.panel.shadowRoot.querySelector("details.week-more")?.open), true);
+    // Folded up by the person: it stays so.
+    await tap("details.week-more summary");
+    await page.waitForFunction(() => !window.harness.panel.shadowRoot.querySelector("details.week-more")?.open);
+    await page.evaluate(() => window.harness.panel._render());
+    assert.equal(await page.evaluate(() => window.harness.panel.shadowRoot.querySelector("details.week-more")?.open), false);
+  });
+});
+
 test("changing a rule shows the plan it would give, then stores it", async () => {
   await withPanel("two-cars", { size: PHONE }, async ({ page, tap, read, calls, waitForCall, state }) => {
     await tap('.tabs button[data-tab="cars"]');
@@ -760,6 +780,29 @@ test("a car's messages are set in Settings → Messages, and the phones for all 
     await tap('[data-act="phone-toggle"][data-phone="notify.mobile_app_iphone_15"]');
     await waitForCall("settings");
     assert.deepEqual((await calls("settings")).at(-1).settings.phones, ["notify.mobile_app_pixel_9", "notify.mobile_app_iphone_15"]);
+  });
+});
+
+test("a switch in Settings → Messages shows its new state at once, and the sheet follows a new state (12/12)", async () => {
+  await withPanel("two-cars", {}, async ({ page, tap, read, push, waitForCall, state }) => {
+    const car = state.vehicles[0];
+    await tap('.tabs button[data-tab="cars"]');
+    await tap(`[data-act="open-car"][data-id="${car.id}"]`);
+    await tap('[data-act="car-view"][data-view="rules"]');
+    await tap('[data-tile="notifications"][data-act="goto-settings"]');
+    // The message centre's Live card: shown switched at once, before Home Assistant answers.
+    const live = page.locator('ev-planner-panel .msg-centre [data-k="live"][data-toggle="on"]');
+    await live.waitFor({ timeout: 5000 });
+    const was = await live.getAttribute("aria-checked");
+    await live.click();
+    await waitForCall("vehicle_set");
+    assert.notEqual(await live.getAttribute("aria-checked"), was);
+    // A new state from Home Assistant: the sheet over the car's page is drawn again with it.
+    const key = '[data-ncar] [data-act="toggle"][data-key="notify_done"]';
+    const before = await read(key, "aria-checked");
+    assert.ok(before === "true" || before === "false", "the car's own switches are in the sheet");
+    await push({ ...state, vehicles: state.vehicles.map((v) => (v.id === car.id ? { ...v, settings: { ...v.settings, notify_done: before !== "true" } } : v)) });
+    await page.waitForFunction(([s, b]) => window.harness.panel.shadowRoot.querySelector(s)?.getAttribute("aria-checked") !== b, [key, before], { timeout: 5000 });
   });
 });
 

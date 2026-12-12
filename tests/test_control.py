@@ -13,7 +13,7 @@ from homeassistant.util import dt as dt_util
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed
 
-from custom_components.ev_household_planner.household import Household
+from custom_components.ev_household_planner.household import Household, guess_option
 
 from .conftest import (
     CABLE,
@@ -284,6 +284,73 @@ async def test_charger_control_and_errors(
     await move(hass, freezer, _night(now, 2))
     assert switches.calls[-1] == ("turn_on", CHARGER_SWITCH)
 
+
+DROPDOWN = "input_select.goe_force_state"
+FORCE = ["Neutral", "Off", "On"]
+
+
+async def test_a_charger_started_and_stopped_with_a_dropdown(
+    hass: HomeAssistant, now: datetime, freezer: FrozenDateTimeFactory
+) -> None:
+    """GitHub #51: go-e's "Force state" (Neutral/Off/On) is the charger's switch. Off pauses, On charges; Neutral (the
+    charger decides itself) is neither."""
+    chosen: list[str] = []
+
+    async def record(call: ServiceCall) -> None:
+        chosen.append(call.data["option"])
+        hass.states.async_set(call.data["entity_id"], call.data["option"], {"options": FORCE})
+
+    hass.services.async_register("input_select", "select_option", record)
+    set_prices(hass, now, NIGHT)
+    set_tesla(hass)
+    hass.states.async_set(DROPDOWN, "Neutral", {"options": FORCE})
+    entry = entry_with(
+        charger_sub(carport_data(switch_entity=DROPDOWN)),
+        vehicle_sub(TESLA, "Tesla", tesla_data(control="charger", control_entity=None, charger=CARPORT)),
+    )
+    await _setup(hass, freezer, entry)
+    household = entry.runtime_data
+    assert household.select_options(DROPDOWN) == ("On", "Off")
+    # Waiting: Off.
+    assert chosen == ["Off"]
+    assert household._state(DROPDOWN) == "off"
+    await move(hass, freezer, _night(now, 2))
+    assert chosen[-1] == "On"
+    assert household._state(DROPDOWN) == "on"
+    hass.states.async_set(DROPDOWN, "Neutral", {"options": FORCE})
+    assert household._state(DROPDOWN) == "Neutral"
+
+
+async def test_a_dropdowns_options_as_set_up_or_found() -> None:
+    """GitHub #51: the option that charges and the one that does not, as the charger's integration calls them."""
+    assert guess_option(["0", "1", "2"], ("off", "1")) == "1"
+    assert guess_option(["0", "2"], ("on", "2")) == "2"
+    assert guess_option(["Neutral", "Charge", "Don\u2019t charge"], ("off", "don't_charge")) == "Don\u2019t charge"
+    assert guess_option(["Neutral", "Charge", "Don't charge"], ("on", "charge")) == "Charge"
+    assert guess_option(["Auto", "Manual"], ("on", "charge")) is None
+
+
+async def test_a_dropdowns_own_options_as_set_up(
+    hass: HomeAssistant, now: datetime, freezer: FrozenDateTimeFactory
+) -> None:
+    """Options of its own, set up with the charger: those, whatever the dropdown calls the others."""
+    chosen: list[str] = []
+
+    async def record(call: ServiceCall) -> None:
+        chosen.append(call.data["option"])
+        hass.states.async_set(call.data["entity_id"], call.data["option"], {"options": ["Auto", "Lad", "Hold"]})
+
+    hass.services.async_register("input_select", "select_option", record)
+    set_prices(hass, now, NIGHT)
+    set_tesla(hass)
+    hass.states.async_set(DROPDOWN, "Auto", {"options": ["Auto", "Lad", "Hold"]})
+    entry = entry_with(
+        charger_sub(carport_data(switch_entity=DROPDOWN, switch_on_option="Lad", switch_off_option="Hold")),
+        vehicle_sub(TESLA, "Tesla", tesla_data(control="charger", control_entity=None, charger=CARPORT)),
+    )
+    await _setup(hass, freezer, entry)
+    assert entry.runtime_data.select_options(DROPDOWN) == ("Lad", "Hold")
+    assert chosen == ["Hold"]
 
 async def test_switch_errors_are_kept(
     hass: HomeAssistant, switches: SwitchCalls, init_integration: MockConfigEntry, freezer: FrozenDateTimeFactory

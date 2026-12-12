@@ -7459,6 +7459,10 @@ class EvPlannerPanel extends HTMLElement {
   _updateMode() {
     const root = this.shadowRoot;
     if (this._xTiming()) return "skip";
+    const typingNow = root.activeElement?.matches?.("input:not([type=checkbox]):not([type=radio]):not([type=range]), textarea, select");
+    // Settings open over a page (a sheet): drawn again too, so a switch shows what it was set to at once. Before, only
+    // the page under it was, and a switch changed when the sheet was opened again (12/12).
+    if (this._xSetKey && this._xSetEl?.isConnected) return typingNow && this._xSetEl.contains(root.activeElement) ? "skip" : "render";
     if (this._tab === "cars" && this._carId && root.querySelector(`.car-page[data-id="${cssId(this._carId)}"]`)) return "update";
     if (this._tab === "guest" && root.querySelector(".guest-page")) return "update";
     // Settings wait while something is typed or chosen in a field; a switch or a button just tapped is drawn
@@ -7652,6 +7656,7 @@ class EvPlannerPanel extends HTMLElement {
       this._carView = "now";
       this._sheet = null;
       this._openWeek = false;
+      this._openInfo = false;
     }
     this._carId = id;
     if (id) this._chargerId = null;
@@ -8107,6 +8112,13 @@ class EvPlannerPanel extends HTMLElement {
     });
     content.addEventListener("input", (ev) => this._onInput(ev));
     content.addEventListener("keydown", (ev) => this._onKey(ev));
+    // The car's fold-outs stay as they were left when the page is drawn again (GitHub #53: the week plan folded up
+    // after one tap on "+"). "toggle" does not bubble: caught on its way down.
+    content.addEventListener("toggle", (ev) => {
+      const fold = ev.target;
+      if (fold?.classList?.contains("week-more")) this._openWeek = fold.open;
+      else if (fold?.classList?.contains("info-more")) this._openInfo = fold.open;
+    }, true);
     this._wireGestures();
   }
 
@@ -10169,7 +10181,7 @@ class EvPlannerPanel extends HTMLElement {
             <summary>${ICONS.calendar}<span>${this._t("schedule")}</span><small class="week-sum"></small></summary>
             <div class="x-deps-body classic-deps"></div>
           </details>
-          <details class="more info-more">
+          <details class="more info-more"${this._openInfo ? " open" : ""}>
             <summary>${ICONS.info}<span>${this._t("details")}</span></summary>
             <div class="car-info"></div>
           </details>
@@ -14173,8 +14185,18 @@ class EvPlannerPanel extends HTMLElement {
       phones: chosen.map((id) => ({ id, name: names[id] || id.replace(/^notify\.(mobile_app_)?/, "") })),
       log: this._state.messages_log || [],
       suggest: this._state.messages_suggest || [],
-      saveSettings: (changes) => this._saveSettings(changes),
-      saveCar: (id, changes) => this._ws("ev_household_planner/vehicle_set", { vehicle_id: id, settings: changes }).catch((err) => this._showError(err)),
+      // Shown at once, before Home Assistant answers (12/12: a switch changed only when the sheet was opened again).
+      saveSettings: (changes) => {
+        const done = this._saveSettings(changes);
+        this._state = { ...this._state, settings: { ...(this._state.settings || {}), ...changes } };
+        this._messagesMount();
+        return done;
+      },
+      saveCar: (id, changes) => {
+        this._state = { ...this._state, vehicles: this._cars.map((car) => (car.id === id ? { ...car, settings: { ...(car.settings || {}), ...changes } } : car)) };
+        this._messagesMount();
+        return this._ws("ev_household_planner/vehicle_set", { vehicle_id: id, settings: changes }).catch((err) => this._showError(err));
+      },
     };
   }
 

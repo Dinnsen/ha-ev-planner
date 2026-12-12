@@ -483,6 +483,55 @@ async def test_no_messages_about_a_car_that_is_away_when_that_is_turned_off(
     assert [c for c in notify.calls[before:] if c.get("data", {}).get("live_update")] == []
 
 
+async def test_the_live_message_only_at_home_when_the_live_card_says_so(
+    hass: HomeAssistant, now: datetime, freezer: FrozenDateTimeFactory, switches: SwitchCalls
+) -> None:
+    """Christian, 12/12: live while it charges at home, not on the road; the other messages away still come."""
+    notify = NotifyCalls(hass)
+    set_prices(hass, now, NIGHT)
+    set_tesla(hass)
+    hass.states.async_set("binary_sensor.tesla_home", "off")
+    entry = entry_with(
+        vehicle_sub(TESLA, "Tesla", tesla_data(home_entity="binary_sensor.tesla_home", charger=None)),
+        options={"notify_services": ["notify.mobile_app_phone"]},
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    await settle(hass, freezer)
+    household = entry.runtime_data
+    tesla = household.vehicles[TESLA]
+    await household.async_set_vehicle(TESLA, {"live_notification": True, "notify_done": True, "notify_away": True})
+    await household.async_update_settings({"messages": {"live": {"away": False}}})
+    await settle(hass, freezer)
+
+    # Away, charging on the road: no live message; the other messages away are not muted.
+    assert household.notify_muted(tesla) is False
+    before = len(notify.calls)
+    hass.states.async_set(CHARGING, "on")
+    await settle(hass, freezer)
+    assert tesla.live_active is False
+    assert [c for c in notify.calls[before:] if c.get("data", {}).get("live_update")] == []
+    hass.states.async_set(CHARGING, "off")
+    await settle(hass, freezer)
+
+    # At home: the live message as before.
+    hass.states.async_set("binary_sensor.tesla_home", "on")
+    await settle(hass, freezer)
+    hass.states.async_set(CHARGING, "on")
+    await settle(hass, freezer)
+    assert tesla.live_active is True
+
+    # The Live card's "also away" on (as it is unless turned off): away, the live message comes again.
+    hass.states.async_set(CHARGING, "off")
+    await settle(hass, freezer)
+    await household.async_update_settings({"messages": {"live": {"away": True}}})
+    hass.states.async_set("binary_sensor.tesla_home", "off")
+    await settle(hass, freezer)
+    hass.states.async_set(CHARGING, "on")
+    await settle(hass, freezer)
+    assert tesla.live_active is True
+
 async def test_a_message_says_where_the_car_is_plugged_in_and_when_it_charges(
     hass: HomeAssistant, notify: NotifyCalls, household: MockConfigEntry, freezer: FrozenDateTimeFactory
 ) -> None:

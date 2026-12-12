@@ -318,6 +318,7 @@ SETTINGS_SCHEMA = vol.Schema(
                     vol.Optional("icon"): vol.All(cv.string, vol.Length(max=60)),
                     vol.Optional("color"): vol.Match(r"^#[0-9A-Fa-f]{6}$"),
                     vol.Optional("live"): cv.boolean,
+                    vol.Optional("away"): cv.boolean,
                     vol.Optional("at"): _hhmm,
                     vol.Optional("days"): [vol.All(vol.Coerce(int), vol.Range(min=0, max=6))],
                     vol.Optional("plugged"): vol.In(["all", "in", "out"]),

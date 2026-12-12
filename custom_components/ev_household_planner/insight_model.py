@@ -510,6 +510,25 @@ def forecast_correction(pairs: Sequence[ForecastPair], today: date) -> tuple[tup
     return tuple(table)
 
 
+def forecast_made(forecasts: Mapping[str, Mapping[str, Any]], today: date) -> date:
+    """The day the forecast in hand was made: the newest one kept, from yesterday or today (PLANREGLER.md, rule 19).
+
+    The correction is learned by how many days a forecast reaches from the day it was made. After midnight the forecast
+    in hand is yesterday's until the morning's comes: counted from today, every day of it looked a day nearer, and got
+    the smaller correction of a nearer day (12/12: Sunday night 0.37 kr. cheaper at 00.00, and the night's charge
+    moved there). Nothing kept that new: today, as before.
+    """
+    best: date | None = None
+    for key, forecast in forecasts.items():
+        try:
+            made = date.fromisoformat(str(forecast.get("made") or key)[:10])
+        except ValueError:
+            continue
+        if made <= today and (best is None or made > best):
+            best = made
+    return best if best is not None and (today - best).days <= 1 else today
+
+
 def corrected_price(price: float, lead: int, hour: int, table: Sequence[Sequence[float]]) -> float:
     """A forecast price with the correction for its lead and hour."""
     row = table[min(FORECAST_LEADS, max(1, lead)) - 1] if table else (0.0, 0.0, 0.0)

@@ -2,6 +2,20 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
+## [2.5.2b22] - 2026-12-12
+
+### Changed
+- **Insight counts a forecast's days from the day it was made** (PLANREGLER rule 19): the correction is learned by how many days a forecast reaches from the day it was made, but was used counted from today. After midnight the forecast in hand is yesterday's until the morning's comes, so every day of it looked a day nearer and got a smaller correction: on 12 December Sunday night became 0.37 kr. cheaper at 00:00, and the Tesla's night charge (95 %) moved there (67 % that night). Only with Insight.
+- **A limit changed in the car's app is the next departure's target** (PLANREGLER rule 22, support #9): where the next departure has a target of its own (the day's in the week plan, or the week plan's when it steers), a change in the car's app becomes that date's target, as a change for that date only; after the departure, EV Planner sets the car's limit back to what the plan says then. Without a change in the car's app nothing is different.
+
+### Added
+- **Live while charging away can be turned off** (Settings → Messages → Live: "Også når bilen er ude"): live at home only, while the other messages away still come. On unless turned off, as before.
+- **A charger started and stopped with a dropdown (#51):** go-e's "Force state" (Neutral/Off/On) via go-e APIv2 Connect, or any dropdown: the option that charges and the one that pauses are found among its options (On/Off, Charge/Don't charge, 2/1), or set with the charger. Neutral is neither. Chargers with a switch are as before.
+
+### Fixed
+- **A switch in Settings showed its new state only when the sheet was opened again:** settings open over a car's page were not drawn again with a new state, and the message centre waited for Home Assistant. Both show it at once now.
+- **The week plan folded up after one tap (#53):** the car page's "Ugeplan" (and "Info") stay open, as they were left, when the page is drawn again.
+
 ## [2.5.2b21] - 2026-12-11
 
 ### Fixed

@@ -59,7 +59,7 @@ const TEXT = {
     phoneHead: "Alle beskeder, der er slået til", phoneTip: "Ét eksempel på hver besked, der er slået til, i den rækkefølge de kommer. Tryk på en besked for at åbne dens kort.", cardsHead: "Dine beskeder", cardsTip: "Hvert kort er én besked. Slå til og fra, vælg hvornår, hvilke biler og hvilke mobiler. «Går igennem» betyder, at den også kommer i de stille timer.",
     tonight: "I aften", night: "I nat", tomorrow: "I morgen", afterQuiet: "Efter stille timer", slept: "Mens du sov", allOff: "Alle beskeder er slået fra.", noneOn: "Ingen beskeder er slået til.", held: "Holdt tilbage · ",
     newTag: "Ny", important: "Vigtig", liveTag: "Live", open: "Tilpas", close: "Luk", whenL: "Hvornår", days: "Dage", which: "Hvilke biler", allCars: "Alle", inCars: "Dem der sidder i", outCars: "Dem der ikke gør",
-    below: "Under", repeat: "Gentag", no: "Nej", every30: "Hver 30 min", every60: "Hver time", onlyIf: "Kun hvis", nightPrice: "nattens pris er under", liveL: "Live", liveEvening: "Med en bjælke for batteriet", cars: "Biler", to: "Til", allPhones: "Alle mobiler",
+    below: "Under", repeat: "Gentag", no: "Nej", every30: "Hver 30 min", every60: "Hver time", onlyIf: "Kun hvis", nightPrice: "nattens pris er under", liveL: "Live", liveEvening: "Med en bjælke for batteriet", awayL: "Ude", liveAway: "Også når bilen er ude", cars: "Biler", to: "Til", allPhones: "Alle mobiler",
     quietL: "Stille timer", hold: "Holdes tilbage", through: "Går igennem", icon: "Ikon", colour: "Farve", alwaysOn: "Kan ikke slås fra", insightOff: "Slå Læring til for at få den",
     dayNames: ["man", "tir", "ons", "tor", "fre", "lør", "søn"], tonightT: "i aften", plugged: "sidder i", notPlugged: "ikke sat i", shouldPlug: "bør i laderen i aften", charges: "lader", about: "ca.", ready: "klar kl.", enough: "nok til kl.",
     remindT: "Husk at sætte {car} i", remindB: "{car} har {soc} %. Lad nu, eller følg planen.", liveB: "Lader efter planen til {target} %", doneB: "Ladet til {target} %", shortB: "{car} når ikke {target} % kl. {ready}.", receiptB: "Klar kl. {ready}: {target} %",
@@ -79,7 +79,7 @@ const TEXT = {
     phoneHead: "Every message that is on", phoneTip: "One example of each message that is on, in the order they come. Tap a message to open its card.", cardsHead: "Your messages", cardsTip: "Each card is one message. Turn it on and off, choose when, which cars and which phones. «Goes through» means it also comes in the quiet hours.",
     tonight: "Tonight", night: "Overnight", tomorrow: "Tomorrow", afterQuiet: "After the quiet hours", slept: "While you slept", allOff: "All messages are off.", noneOn: "No messages are on.", held: "Held back · ",
     newTag: "New", important: "Important", liveTag: "Live", open: "Adjust", close: "Close", whenL: "When", days: "Days", which: "Which cars", allCars: "All", inCars: "Those plugged in", outCars: "Those that are not",
-    below: "Below", repeat: "Repeat", no: "No", every30: "Every 30 min", every60: "Every hour", onlyIf: "Only if", nightPrice: "the night's price is below", liveL: "Live", liveEvening: "With a bar for the battery", cars: "Cars", to: "To", allPhones: "All phones",
+    below: "Below", repeat: "Repeat", no: "No", every30: "Every 30 min", every60: "Every hour", onlyIf: "Only if", nightPrice: "the night's price is below", liveL: "Live", liveEvening: "With a bar for the battery", awayL: "Away", liveAway: "Also while the car is away", cars: "Cars", to: "To", allPhones: "All phones",
     quietL: "Quiet hours", hold: "Held back", through: "Goes through", icon: "Icon", colour: "Colour", alwaysOn: "Cannot be turned off", insightOff: "Turn Learning on to get it",
     dayNames: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"], tonightT: "tonight", plugged: "plugged in", notPlugged: "not plugged in", shouldPlug: "should be plugged in tonight", charges: "charges", about: "about", ready: "ready at", enough: "enough for",
     remindT: "Plug {car} in", remindB: "{car} is at {soc} %. Charge now, or follow the plan.", liveB: "Charging to {target} % as planned", doneB: "Charged to {target} %", shortB: "{car} will not reach {target} % by {ready}.", receiptB: "Ready at {ready}: {target} %",
@@ -197,6 +197,8 @@ export function mountMessages(el, first) {
       r.on = own.on ?? !k.offByDefault;
       r.cars = own.cars || "all";
     }
+    // Live while the car is away: on unless turned off (12/12); the other messages away follow the cars' own switch.
+    if (kind === "live") r.away = own.away !== false;
     if (kind === "evening") Object.assign(r, { at: String(own.at || "22:00").slice(0, 5), days: Array.isArray(own.days) ? own.days : [0, 1, 2, 3, 4, 5, 6], plugged: own.plugged || "all" });
     if (kind === "reminder") {
       const c = cars.find((x) => x.s?.reminder) || cars[0] || { s: {} }, s = c.s || {};
@@ -322,6 +324,7 @@ export function mountMessages(el, first) {
       opts.push(`<div class="opt"><span>${t.repeat}</span>${chips("reminder", "repeat", [[0, t.no], [30, t.every30], [60, t.every60]], r.repeat)}</div>`);
       opts.push(`<div class="opt"><span>${t.onlyIf}</span><div class="row">${sw(r.price != null, 'data-k="reminder" data-toggle="price"', t.onlyIf)}<span class="hint">${t.nightPrice}</span>${r.price != null ? `<input class="time num" type="number" step="0.1" value="${r.price}" data-k="reminder" data-f="price" aria-label="${t.nightPrice}">` : ""}</div></div>`);
     }
+    if (r.kind === "live") opts.push(`<div class="opt"><span>${t.awayL}</span><div class="row">${sw(r.away, 'data-k="live" data-toggle="away"', t.liveAway)}<span class="hint">${t.liveAway}</span></div></div>`);
     if (k.live) opts.push(`<div class="opt"><span>${t.liveL}</span><div class="row">${sw(r.live, `data-k="${r.kind}" data-toggle="live"`, t.liveL)}<span class="hint">${t.liveEvening}</span></div></div>`);
     if (r.cars !== undefined && cars.length > 1) opts.push(`<div class="opt"><span>${t.cars}</span><div class="row"><button class="chip" data-k="${r.kind}" data-cars="all" aria-pressed="${r.cars === "all"}">${t.allCars}</button>${cars.map((c) => `<button class="chip" data-k="${r.kind}" data-cars="${esc(c.id)}" aria-pressed="${r.cars !== "all" && r.cars.includes(c.id)}">${esc(c.name)}</button>`).join("")}</div></div>`);
     if (phones.length > 1) opts.push(`<div class="opt"><span>${t.to}</span><div class="row"><button class="chip" data-k="${r.kind}" data-to="all" aria-pressed="${r.to === "all"}">${t.allPhones}</button>${phones.map((p) => `<button class="chip" data-k="${r.kind}" data-to="${esc(p.id)}" aria-pressed="${Array.isArray(r.to) && r.to.includes(p.id)}">${esc(p.name)}</button>`).join("")}</div></div>`);
@@ -411,6 +414,7 @@ export function mountMessages(el, first) {
       else if (k.flag) setCars(kind, r.on ? [] : r.cars);
       else saveRule(kind, { on: !r.on });
     } else if (d.toggle === "live") saveRule(kind, { live: !r.live });
+    else if (d.toggle === "away") saveRule(kind, { away: !r.away });
     else if (d.toggle === "price") saveReminder({ reminder_price_enabled: r.price == null, ...(r.price == null ? { reminder_price: 1 } : {}) });
     else if (d.day != null) {
       const i = Number(d.day), days = r.days.includes(i) ? r.days.filter((x) => x !== i) : [...r.days, i].sort();

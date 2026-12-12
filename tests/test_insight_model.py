@@ -22,6 +22,7 @@ from custom_components.ev_household_planner.insight_model import (
     forecast_correction,
     forecast_errors,
     forecast_pairs,
+    forecast_made,
     forecast_quality,
     fresh_add,
     fresh_level,
@@ -440,6 +441,34 @@ def test_the_newest_day_lifts_the_forecast_at_once() -> None:
     assert both is not None and both[0] == date(2026, 12, 7)
     assert fresh_level({"2026-12-06e": morning}, {"2026-12-07": published[:12]}, none) is None
 
+
+def test_a_forecast_is_as_old_after_midnight_as_it_was_before() -> None:
+    """PLANREGLER.md, rule 19 (12/12, 2.5.2b22): the correction goes by how many days a forecast reaches from the day it
+    was made. After midnight the forecast in hand is yesterday's, until the morning's comes: the same hour costs the
+    same at 23.00 as at 02.00 (it moved the Tesla's night charge to Sunday, 0.37 kr. cheaper at 00.00)."""
+    table = (
+        (0.2704, 0.1781, 0.0697),
+        (0.6411, 0.5833, 0.2906),
+        (0.7338, 0.5619, 0.5538),
+        (0.8262, 0.6716, 0.5954),
+        (0.9538, 0.831, 0.8149),
+        (1.0275, 0.9912, 1.0756),
+    )
+    kept = {"2026-12-11": {"made": "2026-12-11"}, "2026-12-11e": {"made": "2026-12-11"}}
+    friday, saturday, sunday = date(2026, 12, 11), date(2026, 12, 12), date(2026, 12, 13)
+    for day in (sunday, date(2026, 12, 15)):
+        evening = corrected_price(1.5, (day - forecast_made(kept, friday)).days, 2, table)
+        night = corrected_price(1.5, (day - forecast_made(kept, saturday)).days, 2, table)
+        assert night == evening
+    assert corrected_price(1.5, (sunday - forecast_made(kept, saturday)).days, 2, table) == pytest.approx(2.1411)
+    # The morning's forecast has come: from today.
+    kept["2026-12-12e"] = {"made": "2026-12-12"}
+    assert forecast_made(kept, saturday) == saturday
+    # None kept from yesterday or today (Insight just turned on): today, as before.
+    assert forecast_made({}, saturday) == saturday
+    assert forecast_made({"2026-12-08": {"made": "2026-12-08"}}, saturday) == saturday
+    # A forecast kept for a day after today (a clock that went back) is not taken.
+    assert forecast_made({"2026-12-13": {"made": "2026-12-13"}}, saturday) == saturday
 
 def test_a_forecasts_tail_of_the_tariffs_alone_is_no_price() -> None:
     """PLANREGLER.md, rule 19c (the owner 7/12, 2.5.2b17): where Carnot's forecast ends, Energi Data Service fills the

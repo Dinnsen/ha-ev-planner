@@ -143,6 +143,10 @@ PAUSES_IN_WINDOW: Final = 3
 # Charger
 CONF_POWER: Final = "power"
 CONF_SWITCH_ENTITY: Final = "switch_entity"
+# A charger started and stopped with a dropdown (go-e's "Force state", GitHub #51): the option that charges and the one
+# that does not. Empty: found among the dropdown's options (On/Off, Charge/Don't charge, 2/1).
+CONF_SWITCH_ON: Final = "switch_on_option"
+CONF_SWITCH_OFF: Final = "switch_off_option"
 # A number entity that sets the charging current (A): on the car (Tesla's charging amps) or the charger.
 CONF_CURRENT_ENTITY: Final = "current_entity"
 # Shared supply (options): the most the house may draw per phase, its phases, the meter and,

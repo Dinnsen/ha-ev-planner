@@ -89,6 +89,8 @@ from .const import (
     CONF_SUPPLY_SHARE,
     CONF_SUPPLY_WAIT,
     CONF_SWITCH_ENTITY,
+    CONF_SWITCH_OFF,
+    CONF_SWITCH_ON,
     CONF_TARGET_ENTITY,
     CONF_UNPLUGGED_STATES,
     CONF_WEATHER_ENTITY,
@@ -186,6 +188,11 @@ HOME_SELECTOR = selector.EntitySelector(
     selector.EntitySelectorConfig(domain=["device_tracker", "person", "binary_sensor"])
 )
 SWITCH_SELECTOR = selector.EntitySelector(selector.EntitySelectorConfig(domain=["switch", "input_boolean"]))
+# The charger's start and stop: a switch, or a dropdown (go-e's "Force state", GitHub #51).
+CHARGE_SWITCH_SELECTOR = selector.EntitySelector(
+    selector.EntitySelectorConfig(domain=["switch", "input_boolean", "select", "input_select"])
+)
+OPTION_SELECTOR = selector.TextSelector()
 # A number, or any entity of an Easee charger: EV Planner then uses Easee's own action for the current.
 CURRENT_SELECTOR = selector.EntitySelector(
     selector.EntitySelectorConfig(
@@ -778,7 +785,9 @@ class ChargerSubentryFlow(ConfigSubentryFlow):
             fields[vol.Required(CONF_SITE, default=chosen if chosen in known else SITE_HOME)] = _site_selector(sites)
         fields.update(
             {
-                opt(CONF_SWITCH_ENTITY): SWITCH_SELECTOR,
+                opt(CONF_SWITCH_ENTITY): CHARGE_SWITCH_SELECTOR,
+                opt(CONF_SWITCH_ON): OPTION_SELECTOR,
+                opt(CONF_SWITCH_OFF): OPTION_SELECTOR,
                 opt(CONF_CURRENT_ENTITY): CURRENT_SELECTOR,
                 opt(CONF_PHASE_ENTITY): SWITCH_SELECTOR,
                 opt(CONF_ENERGY_ENTITY): ENERGY_SELECTOR,

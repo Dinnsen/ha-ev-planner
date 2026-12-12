@@ -79,6 +79,7 @@ from .insight_model import (
     day_row,
     efficiency,
     fitted_styles,
+    forecast_made,
     forecast_quality,
     fresh_add,
     fresh_level,
@@ -807,11 +808,13 @@ class Insight:
         table = self.forecast_quality(now)["correction"]
         level = self.fresh(now)
         today = dt_util.as_local(now).date()
+        # Its lead from the day the forecast in hand was made, as the correction was learned (rule 19; 12/12).
+        made = forecast_made(self.data["forecasts"], today)
         out = []
         for slot in slots:
             if slot.forecast:
                 local = dt_util.as_local(slot.start)
-                price = corrected_price(slot.price, (local.date() - today).days, local.hour, table)
+                price = corrected_price(slot.price, (local.date() - made).days, local.hour, table)
                 slot = PriceSlot(
                     slot.start, slot.end, round(price + fresh_add(level, local.date(), local.hour), 4), True
                 )

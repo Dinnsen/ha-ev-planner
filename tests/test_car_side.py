@@ -134,6 +134,93 @@ async def test_a_car_plugged_in_at_another_charger_is_left_alone(
     assert tesla.elsewhere is False and tesla.plan is not None
 
 
+async def test_a_limit_changed_in_the_car_is_the_next_departures_and_goes_back_after_it(
+    hass: HomeAssistant, now: datetime, freezer: FrozenDateTimeFactory, switches: SwitchCalls
+) -> None:
+    """PLANREGLER.md, rule 22 (Frank, support #9; the owner 12/12): the next departure has a target of its own (80 %),
+    and the car is set to 100 % in its app. That departure's target is 100 % (a change for that date only), and after
+    it the car's limit is set back to what the plan says (80 %)."""
+    sent: list[float] = []
+
+    async def record(call: ServiceCall) -> None:
+        sent.append(call.data["value"])
+        hass.states.async_set(call.data["entity_id"], str(call.data["value"]), {"min": 50, "max": 100, "step": 10})
+
+    hass.services.async_register("input_number", "set_value", record)
+    set_prices(hass, now, NIGHT)
+    set_tesla(hass)
+    hass.states.async_set(LIMIT, "80", {"min": 50, "max": 100, "step": 10})
+    entry = entry_with(charger_sub(), vehicle_sub(TESLA, "Tesla", tesla_data(target_entity=LIMIT)))
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    await settle(hass, freezer)
+    household = entry.runtime_data
+    tesla = household.vehicles[TESLA]
+    days = {day: 80.0 for day in ("mon", "tue", "wed", "thu", "fri", "sat", "sun")}
+    await household.async_set_vehicle(TESLA, {"target_step": "10", "target_soc": 70, "day_targets": days})
+    await settle(hass, freezer)
+    assert tesla.target == 80
+    deadline = tesla.deadline
+    assert deadline is not None
+
+    # Set to 100 % in the car's app: the next departure's target, for that date only; the car's target is kept.
+    hass.states.async_set(LIMIT, "100", {"min": 50, "max": 100, "step": 10})
+    await settle(hass, freezer)
+    day = dt_util.as_local(deadline).date().isoformat()
+    assert tesla.settings["day_once"][day]["target"] == 100
+    assert tesla.target == 100
+    assert tesla.settings["target_soc"] == 70
+    assert tesla.limit_back is not None
+
+    # After that departure: the car's limit is set back to what the plan says now.
+    before = len(sent)
+    await move(hass, freezer, deadline + timedelta(minutes=2))
+    await move(hass, freezer, deadline + timedelta(minutes=3))
+    assert tesla.limit_back is None
+    assert sent[before:] == [80]
+    assert tesla.target == 80
+
+
+async def test_the_newest_limit_changed_in_the_car_counts(
+    hass: HomeAssistant, now: datetime, freezer: FrozenDateTimeFactory, switches: SwitchCalls
+) -> None:
+    """Rule 22: changed in the car again before the departure has passed, the newer one counts; nothing is set back
+    over it."""
+    sent: list[float] = []
+
+    async def record(call: ServiceCall) -> None:
+        sent.append(call.data["value"])
+        hass.states.async_set(call.data["entity_id"], str(call.data["value"]), {"min": 50, "max": 100, "step": 10})
+
+    hass.services.async_register("input_number", "set_value", record)
+    set_prices(hass, now, NIGHT)
+    set_tesla(hass)
+    hass.states.async_set(LIMIT, "80", {"min": 50, "max": 100, "step": 10})
+    entry = entry_with(charger_sub(), vehicle_sub(TESLA, "Tesla", tesla_data(target_entity=LIMIT)))
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    await settle(hass, freezer)
+    household = entry.runtime_data
+    tesla = household.vehicles[TESLA]
+    days = {day: 80.0 for day in ("mon", "tue", "wed", "thu", "fri", "sat", "sun")}
+    await household.async_set_vehicle(TESLA, {"target_step": "10", "target_soc": 70, "day_targets": days})
+    await settle(hass, freezer)
+    deadline = tesla.deadline
+    assert deadline is not None
+    hass.states.async_set(LIMIT, "100", {"min": 50, "max": 100, "step": 10})
+    await settle(hass, freezer)
+    hass.states.async_set(LIMIT, "90", {"min": 50, "max": 100, "step": 10})
+    await settle(hass, freezer)
+    day = dt_util.as_local(deadline).date().isoformat()
+    assert tesla.settings["day_once"][day]["target"] == 90
+    before = len(sent)
+    await move(hass, freezer, deadline + timedelta(minutes=2))
+    await move(hass, freezer, deadline + timedelta(minutes=3))
+    # The 90 % was the last set for that departure: set back to the plan's after it.
+    assert sent[before:] == [80]
+
 async def test_with_own_steps_a_limit_the_car_had_already_is_followed(
     hass: HomeAssistant, now: datetime, freezer: FrozenDateTimeFactory, switches: SwitchCalls
 ) -> None:

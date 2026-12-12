@@ -483,6 +483,8 @@ class Vehicle:
     # How the last morning went (for the panel), and the ready-by time a "cannot make it" warning went for.
     last_receipt: dict[str, Any] | None = None
     warned_for: str | None = None
+    # A limit set in the car's app for one departure, to be set back after it (rule 22): {after, value}.
+    limit_back: dict[str, Any] | None = None
     # How the car has been seen to charge on the place's three phase meters (GitHub #49): {phases, phase, count}.
     phases_seen: dict[str, Any] | None = None
 
@@ -1366,6 +1368,7 @@ class Vehicle:
             "night": self.night,
             "last_receipt": self.last_receipt,
             "warned_for": self.warned_for,
+            "limit_back": self.limit_back,
             "phases_seen": self.phases_seen,
         }
 
@@ -1434,6 +1437,8 @@ class Vehicle:
         self.night = dict(night) if isinstance(night, Mapping) else None
         self.last_receipt = dict(receipt) if isinstance(receipt, Mapping) else None
         self.warned_for = warned if isinstance(warned, str) else None
+        back = data.get("limit_back")
+        self.limit_back = dict(back) if isinstance(back, Mapping) else None
         seen = data.get("phases_seen")
         self.phases_seen = dict(seen) if isinstance(seen, Mapping) else None
         if self.learned.check_basis(self.basis):

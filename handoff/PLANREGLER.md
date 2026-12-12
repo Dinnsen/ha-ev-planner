@@ -344,6 +344,14 @@ aften, lægges oven i de følgende dage, aftagende med 30 % pr. dag frem. Kun me
 
 - Test: `tests/test_insight_model.py::test_the_newest_day_lifts_the_forecast_at_once`
 
+**Prognosens alder (brugeren 12/12, 2.5.2b22):** Rettelsen for "antal dage frem" regnes fra den dag, prognosen i hånden
+blev lavet (den nyeste gemte, fra i går eller i dag), ikke fra i dag. Efter midnat er prognosen gårsdagens, indtil
+morgenens kommer; regnet fra i dag så hver dag en dag nærmere ud og fik en mindre rettelse (12/12 blev natten til søndag
+0,37 kr. billigere kl. 00.00, og nattens ladning flyttede derhen). Er ingen gemt fra i går eller i dag, regnes fra i
+dag som før. Kun med Insight.
+
+- Test: `tests/test_insight_model.py::test_a_forecast_is_as_old_after_midnight_as_it_was_before`
+
 Strømligning (brugeren 6/12, 2.5.2b3): morgendagen er en prognose, så længe Strømligning siger det (`forecast_data`), og
 ikke en kendt pris. Strømlignings egen prognosesensor (dag 3 og frem) læses kun af ugeplanen; bilens egen planlægger
 får den ikke, så uden Insight er planen som før (regel 0).
@@ -378,6 +386,19 @@ det døgn, og en planlagt 100 % i det døgn tæller som fuldladningen: ugeplanen
 Kun med Insight (fuldladningen er ugeplanens).
 
 - Test: `tests/test_insight_model.py::test_a_full_charge_is_due_from_the_day_before`
+
+## Regel 22 – En ændring i bilens app gælder næste afgang
+
+Brugeren 12/12 (2.5.2b22, Frank, support #9): Ændres bilens egen ladegrænse i bilens app (en bil, EV Planner kan sætte
+grænsen på, med EV Planners egne trin), og har næste afgang sit eget mål (dagens mål i ugeplanen, eller ugeplanens, når
+den styrer), bliver ændringen den afgangs mål: en ændring for den dato alene, som ugeplanen viser. Når afgangen er
+passeret, sætter EV Planner bilens grænse tilbage til det, planen siger da. Er grænsen ændret igen i mellemtiden, gælder
+den nyeste. Har næste afgang ikke sit eget mål, bliver bilens grænse målet som før. En tur eller en kalenderaftale med
+eget mål røres ikke. Gælder med og uden Insight (brugerens valg); uden en ændring i bilens app er alt som før (facit
+uændret).
+
+- Test: `tests/test_car_side.py::test_a_limit_changed_in_the_car_is_the_next_departures_and_goes_back_after_it`
+- Test: `tests/test_car_side.py::test_the_newest_limit_changed_in_the_car_counts`
 
 ## Vagten
 
