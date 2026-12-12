@@ -24,13 +24,17 @@ jobs:
       - run: pip install -r requirements_test.txt pytest-xdist
       - name: This branch
         run: |
-          SIM_RUNNING=1 SIM_VERSION=branch SIM_OUT="$RUNNER_TEMP/branch.jsonl" \
-            pytest sim/test_running.py -n 4 -p no:cacheprovider -q --tb=line 2>&1 | tail -5
-      - name: The release 2.5.1, that the reports are from
+          SIM_RUNNING=1 SIM_VERSION=branch SIM_OUT="$RUNNER_TEMP/branch.jsonl" SIM_SUPPLY_OUT="$RUNNER_TEMP/branch-supply.jsonl" \
+            pytest sim/test_running.py sim/test_running_supply.py -n 4 -p no:cacheprovider -q --tb=line 2>&1 | tail -8
+      - name: Main, when the code differs
         run: |
-          git checkout v2.5.1 -- custom_components
-          SIM_RUNNING=1 SIM_VERSION=main SIM_OUT="$RUNNER_TEMP/main.jsonl" \
-            pytest sim/test_running.py -n 4 -p no:cacheprovider -q --tb=line 2>&1 | tail -5
+          if git diff --quiet origin/main -- custom_components; then echo "same code"; exit 0; fi
+          git checkout origin/main -- custom_components
+          SIM_RUNNING=1 SIM_VERSION=main SIM_OUT="$RUNNER_TEMP/main.jsonl" SIM_SUPPLY_OUT="$RUNNER_TEMP/main-supply.jsonl" \
+            pytest sim/test_running.py sim/test_running_supply.py -n 4 -p no:cacheprovider -q --tb=line 2>&1 | tail -8
       - name: Report
         run: |
-          if [ -f "$RUNNER_TEMP/main.jsonl" ]; then python -m sim.running_report "$RUNNER_TEMP/main.jsonl" "$RUNNER_TEMP/branch.jsonl"; else python -m sim.running_report "$RUNNER_TEMP/branch.jsonl"; fi
+          for kind in "" "-supply"; do
+            echo "########## nights$kind"
+            if [ -f "$RUNNER_TEMP/main$kind.jsonl" ]; then python -m sim.running_report "$RUNNER_TEMP/main$kind.jsonl" "$RUNNER_TEMP/branch$kind.jsonl"; else python -m sim.running_report "$RUNNER_TEMP/branch$kind.jsonl"; fi
+          done

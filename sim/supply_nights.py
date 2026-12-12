@@ -59,6 +59,8 @@ class SupplyCar:
     phases: int = 3  # 1: the car charges on one phase (a plug-in hybrid)
     phase: int = 0  # which phase (0-2) when it charges on one
     settings: dict = field(default_factory=dict)  # the car's settings in EV Planner
+    planned_capacity: float | None = None  # the battery EV Planner is told, when the car's is other (#55, #56)
+    soc_every: int = 1  # the car reports its level only every so many minutes
 
     @property
     def entities(self) -> dict[str, str]:
@@ -153,7 +155,7 @@ def _entry(night: SupplyNight) -> MockConfigEntry:
         if not car.known:
             continue
         data: dict[str, Any] = {
-            "battery_capacity": car.capacity,
+            "battery_capacity": car.planned_capacity or car.capacity,
             "charge_power": car.max_amps * kw_per_a(car),
             "soc_entity": e["soc"],
             "target_entity": e["limit"],
@@ -251,6 +253,9 @@ class SupplyResult:
     log: list[str] = field(default_factory=list)  # every current change (and switch), for the report
     left_low: list[str] = field(default_factory=list)  # chargers left under their full current with nothing charging
     late_starts: list[str] = field(default_factory=list)  # expect_start that did not come
+    moved: int = 0  # minutes a plan that was charging stopped covering the car (#55, #56)
+    interruptions: int = 0  # a car stopped before its target and started again before the ready-by time
+    paused_minutes: int = 0
 
 
 def _forecast(night: SupplyNight, moment: datetime) -> list[dict[str, Any]]:
@@ -429,6 +434,7 @@ async def run_supply_night(
             )
     got = {car.key: 0.0 for car in night.cars}
     meter_at: dict[str, datetime | None] = {"at": None}
+    reported: dict[str, float] = {}
 
     def publish(moment: datetime) -> None:
         plugged = night.at(night.day, night.plug_in) <= moment
@@ -438,8 +444,11 @@ async def run_supply_night(
             # The car's cloud says it charges (and what it draws) a while after it has begun.
             told = got[car.key] > 0 and since is not None and (moment - since).total_seconds() >= night.charging_lag
             if car.known:
+                minute = int(moment.timestamp() // 60)
+                if car.soc_every <= 1 or minute % car.soc_every == 0 or car.key not in reported:
+                    reported[car.key] = socs[car.key]
                 hass.states.async_set(
-                    e["soc"], str(int(socs[car.key])), {"unit_of_measurement": "%", "device_class": "battery"}
+                    e["soc"], str(int(reported[car.key])), {"unit_of_measurement": "%", "device_class": "battery"}
                 )
                 hass.states.async_set(e["limit"], str(int(car.target)))
                 hass.states.async_set(e["cable"], "on" if plugged else "off")
@@ -536,6 +545,7 @@ async def run_supply_night(
                 settings["priority"] = car.priority
             await household.async_set_vehicle(f"car_{car.key}", settings)
         moment = start
+        watch: dict[str, Any] = {"windows": {}, "on": {}, "stopped": {}, "moved": 0, "interruptions": 0, "paused": 0}
         runs_over = 0.0  # seconds over the fuse in the stretch now
         modes_set = False
         while moment < end:
@@ -614,6 +624,31 @@ async def run_supply_night(
                 price = next((p for s, p in prices if s <= moment < s + timedelta(hours=1)), 0.0)
                 cost += wall * price
                 energy += wall
+            for car in night.cars:
+                if not car.known:
+                    continue
+                vehicle = household.vehicles[f"car_{car.key}"]
+                plan = getattr(vehicle, "plan", None)
+                windows = [(seg["start"], seg["end"]) for seg in (plan.segments if plan is not None else [])]
+                old = watch["windows"].get(car.key, [])
+                if (
+                    moment < deadline
+                    and socs[car.key] < car.target - 1
+                    and any(a <= moment - step < b for a, b in old)
+                    and any(a <= moment < b for a, b in old)
+                    and not any(a <= moment < b for a, b in windows)
+                ):
+                    watch["moved"] += 1
+                watch["windows"][car.key] = windows
+                on = got[car.key] > 0
+                was = watch["on"].get(car.key, False)
+                if moment < deadline:
+                    if was and not on and socs[car.key] < car.target - 1:
+                        watch["stopped"][car.key] = moment
+                    elif on and not was and (since := watch["stopped"].pop(car.key, None)) is not None:
+                        watch["interruptions"] += 1
+                        watch["paused"] += int((moment - since).total_seconds() // 60)
+                watch["on"][car.key] = on
             moment += step
             if moment == deadline:
                 at_deadline = dict(socs)
@@ -704,6 +739,9 @@ async def run_supply_night(
         log,
         left_low,
         late_starts,
+        moved=watch["moved"],
+        interruptions=watch["interruptions"],
+        paused_minutes=watch["paused"],
     )
 
 
