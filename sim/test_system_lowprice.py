@@ -35,6 +35,8 @@ async def test_lowprice_night(hass: HomeAssistant, freezer: FrozenDateTimeFactor
         "low_wrong": run.low_wrong,
         "low_steered": run.low_steered,
         "low_kwh": run.low_kwh,
+        "targets": run.targets,
+        "at_deadline": {k: round(v, 1) for k, v in run.soc_at_deadline.items()},
     }
     if os.environ.get("SIM_LOWPRICE_ONLY"):
         print(f"\n##### {night.name}: at the ready-by time {run.soc_at_deadline}, ready {run.ready}, {row}")

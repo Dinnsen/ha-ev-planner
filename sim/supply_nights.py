@@ -262,6 +262,7 @@ class SupplyResult:
     low_wrong: int = 0  # ... over every step's level for its charge level (rule 18 in bands)
     low_steered: int = 0  # ... while the week plan steered it (rule 1: the low price is in the week plan only)
     low_kwh: float = 0.0  # kWh charged at a low price
+    targets: dict = field(default_factory=dict)  # each car's target in EV Planner at the ready-by time
 
 
 def _forecast(night: SupplyNight, moment: datetime) -> list[dict[str, Any]]:
@@ -689,6 +690,13 @@ async def run_supply_night(
             moment += step
             if moment == deadline:
                 at_deadline = dict(socs)
+                for c in night.cars:
+                    if c.known:
+                        v = household.vehicles[f"car_{c.key}"]
+                        watch.setdefault("targets", {})[c.key] = (
+                            round(float(v.target), 1),
+                            None if v.week_target is None else round(float(v.week_target), 1),
+                        )
             publish_prices(moment)
             publish(moment)
             await tick(moment)
@@ -784,6 +792,7 @@ async def run_supply_night(
         low_wrong=watch["low_wrong"],
         low_steered=watch["low_steered"],
         low_kwh=round(watch["low_kwh"], 2),
+        targets=watch.get("targets", {}),
     )
 
 

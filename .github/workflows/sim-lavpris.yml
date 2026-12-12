@@ -22,16 +22,28 @@ jobs:
           cache: pip
           cache-dependency-path: requirements_test.txt
       - run: pip install -r requirements_test.txt pytest-xdist
-      - name: Debug
-        if: false
+      - name: Debug, this branch
         run: |
-          SIM_LOWPRICE=1 SIM_LOWPRICE_ONLY="bands-off-1car-41-one-go-tonight" \
-            pytest sim/test_system_lowprice.py -p no:cacheprovider -q -s --tb=short 2>&1 | tail -120
+          SIM_LOWPRICE=1 SIM_LOWPRICE_ONLY="$ONLY" \
+            pytest sim/test_system_lowprice.py -p no:cacheprovider -q -s --tb=short 2>&1 | grep -E "^#####|passed|failed"
+        env:
+          ONLY: bands-steer-1car-70-one-go-tonight,bands-steer-1car-15-one-go-dip,bands-steer-1car-41-one-go-tonight,one-steer-1car-41-one-go-tonight,bands-off-1car-41-one-go-tonight
+      - name: Debug, b23
+        run: |
+          cp -r custom_components "$RUNNER_TEMP/keep_cc"
+          git checkout origin/b23 -- custom_components
+          SIM_LOWPRICE=1 SIM_LOWPRICE_ONLY="$ONLY" \
+            pytest sim/test_system_lowprice.py -p no:cacheprovider -q -s --tb=short 2>&1 | grep -E "^#####|passed|failed"
+          rm -rf custom_components && cp -r "$RUNNER_TEMP/keep_cc" custom_components
+        env:
+          ONLY: bands-steer-1car-70-one-go-tonight,bands-steer-1car-15-one-go-dip,bands-steer-1car-41-one-go-tonight,one-steer-1car-41-one-go-tonight,bands-off-1car-41-one-go-tonight
       - name: Low price, this branch
+        if: false
         run: |
           SIM_LOWPRICE=1 SIM_LOWPRICE_OUT="$RUNNER_TEMP/after.jsonl" \
             pytest sim/test_system_lowprice.py -n 4 -p no:cacheprovider -q --tb=line 2>&1 | tail -8
       - name: Low price, b23
+        if: false
         run: |
           cp -r custom_components "$RUNNER_TEMP/branch_cc"
           git checkout origin/b23 -- custom_components
@@ -39,4 +51,5 @@ jobs:
             pytest sim/test_system_lowprice.py -n 4 -p no:cacheprovider -q --tb=line 2>&1 | tail -8
           rm -rf custom_components && cp -r "$RUNNER_TEMP/branch_cc" custom_components
       - name: Report
+        if: false
         run: python -m sim.lowprice_report "$RUNNER_TEMP/before.jsonl" "$RUNNER_TEMP/after.jsonl"
