@@ -170,10 +170,12 @@ def test_the_low_price_steps_and_their_ceilings() -> None:
     # Auto on that day: only the car's limit.
     vehicle.settings["day_fixed"] = []
     assert vehicle.low_price_step(0.5) == (0.75, 90.0)
-    # While the week plan steers: the low price only to its target, as before (rule 1).
+    # While the week plan steers: the low price is in it and not here (rule 1; 2.5.2b24). Before, the first step's
+    # price charged to the week plan's target on top of it.
     vehicle.week_target = 55.0
-    assert vehicle.rules().low_price_steps == () and vehicle.rules().low_price_soc == 0
-    assert vehicle.low_price_step(0.5) == (2.0, 55.0)
+    assert vehicle.rules().low_price_steps == () and vehicle.rules().low_price_level is None
+    assert vehicle.low_price_step(0.5) is None
+    vehicle.week_target = None
     # Turned off: the steps are kept.
     vehicle.settings["low_price_charging"] = False
     assert vehicle.low_price_step(0.5) is None and vehicle.settings["low_price_steps"] == steps
