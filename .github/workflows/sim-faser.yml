@@ -1,0 +1,37 @@
+name: Sim faser (scratch)
+
+on:
+  push:
+    branches: [sim-faser]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  system:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: requirements_test.txt
+      - run: pip install -r requirements_test.txt pytest-xdist
+      - name: System, this branch
+        run: |
+          SIM_SYSTEM=1 SIM_SYSTEM_OUT="$RUNNER_TEMP/system-after.jsonl" \
+            pytest sim/test_system.py -n 4 -p no:cacheprovider -q --tb=line 2>&1 | tail -8
+      - name: System, b25
+        run: |
+          cp -r custom_components "$RUNNER_TEMP/branch_cc"
+          git checkout origin/b25-stik -- custom_components
+          SIM_SYSTEM=1 SIM_SYSTEM_OUT="$RUNNER_TEMP/system-before.jsonl" \
+            pytest sim/test_system.py -n 4 -p no:cacheprovider -q --tb=line 2>&1 | tail -8
+          rm -rf custom_components && cp -r "$RUNNER_TEMP/branch_cc" custom_components
+      - name: System report
+        run: python -m sim.system_report "$RUNNER_TEMP/system-before.jsonl" "$RUNNER_TEMP/system-after.jsonl"
