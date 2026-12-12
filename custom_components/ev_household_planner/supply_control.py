@@ -923,6 +923,9 @@ class SupplyControl:
                     for start, end, amps in self.plan.amps.get(vehicle.vehicle_id, [])
                     if start <= now < end and amps > 0
                 )
+        # The phases the car charges on, not the place's (2.5.2b26): a plug-in hybrid's 16 A on one phase are a third
+        # of the kWh they are on three, so the joint plan gave it too little time.
+        phases = self.car_phases(vehicle)
         return SharedCar(
             vehicle.vehicle_id,
             must_kwh=must,
@@ -931,10 +934,10 @@ class SupplyControl:
             # may be what the guard turned it down to); one that is only switched takes what it takes.
             max_amps=self.full_amps(vehicle)
             if self.current_entity(vehicle)
-            else min(MAX_AMPS, amps_for(power, self.phases)),
+            else min(MAX_AMPS, amps_for(power, phases)),
             deadline=deadline,
             priority=0 if vehicle.settings.get(SET_PRIORITY) == PRIORITY_FIRST else 1,
-            phases=self.phases,
+            phases=phases,
             adjustable=self.current_entity(vehicle) is not None,
             avoid=avoid,
             never=never,
