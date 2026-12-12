@@ -1589,7 +1589,8 @@ class Household(DataUpdateCoordinator[None]):
         local = dt_util.as_local(deadline)
         day = local.date().isoformat()
         once = dict(vehicle.settings.get(SET_DAY_ONCE) or {})
-        entry = once.get(day) if isinstance(once.get(day), Mapping) else {}
+        found = once.get(day)
+        entry: Mapping[str, Any] = found if isinstance(found, Mapping) else {}
         once[day] = {"time": entry.get("time") or local.strftime("%H:%M"), "target": value}
         vehicle.settings[SET_DAY_ONCE] = once
         vehicle.limit_back = {"after": deadline.isoformat(), "value": limit}
