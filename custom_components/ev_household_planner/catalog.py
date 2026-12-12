@@ -293,7 +293,8 @@ def suggest_entities(
     plugs = [
         (
             e,
-            _score(_words(e), PLUG_GOOD, PLUG_BAD) + (3 if (e.device_class or e.original_device_class) == "plug" else 0),
+            _score(_words(e), PLUG_GOOD, PLUG_BAD)
+            + (3 if (e.device_class or e.original_device_class) == "plug" else 0),
         )
         for e in entries
         if e.domain == "binary_sensor"
