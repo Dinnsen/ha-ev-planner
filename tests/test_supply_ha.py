@@ -835,3 +835,33 @@ async def test_one_period_stays_one_period_on_a_shared_supply(
     await household.async_set_vehicle(TESLA, {"continuous": False})
     await hass.async_block_till_done()
     assert tesla.plan is not None and len(tesla.plan.segments) == 2, tesla.plan.segments
+
+
+async def test_the_joint_plan_counts_a_car_on_the_phases_it_charges_on(
+    hass: HomeAssistant, now: datetime, freezer: FrozenDateTimeFactory, switches: SwitchCalls
+) -> None:
+    """A plug-in hybrid on one phase behind a three-phase supply (2.5.2b26): its amps give a third of the kWh they do
+    on three, so the joint plan gives it three times the time. It was planned on the place's three phases and came up
+    short at its ready-by time."""
+    set_prices(hass, now, NIGHT)
+    set_tesla(hass, soc=20)
+    _skoda(hass, soc=80)
+    entry = _entry()
+    await _setup(hass, freezer, entry)
+    household = entry.runtime_data
+    tesla = household.vehicles[TESLA]
+
+    def amp_hours() -> float:
+        plan = household.supply.plan
+        assert plan is not None
+        return sum(amps * (end - start).total_seconds() / 3600 for start, end, amps in plan.amps[TESLA])
+
+    three = household.supply.shared_car(tesla, dt_util.now())
+    before = amp_hours()
+    await household.async_set_vehicle(TESLA, {"phases": "1"})
+    await settle(hass, freezer)
+    one = household.supply.shared_car(tesla, dt_util.now())
+    assert three is not None and one is not None
+    assert three.phases == 3 and one.phases == 1
+    # The same kWh need far more amp-hours on one phase (three times, as far as the night allows).
+    assert amp_hours() > 1.5 * before
