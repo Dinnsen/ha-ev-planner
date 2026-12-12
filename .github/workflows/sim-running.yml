@@ -11,7 +11,7 @@ permissions:
 jobs:
   running:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@v7
         with:
@@ -22,17 +22,34 @@ jobs:
           cache: pip
           cache-dependency-path: requirements_test.txt
       - run: pip install -r requirements_test.txt pytest-xdist
+      - name: System, this branch
+        run: |
+          SIM_SYSTEM=1 SIM_SYSTEM_OUT="$RUNNER_TEMP/system-after.jsonl" \
+            pytest sim/test_system.py -n 4 -p no:cacheprovider -q --tb=line 2>&1 | tail -8
+      - name: System, main
+        run: |
+          git stash -q 2>/dev/null || true
+          cp -r custom_components "$RUNNER_TEMP/branch_cc"
+          git checkout origin/main -- custom_components
+          SIM_SYSTEM=1 SIM_SYSTEM_OUT="$RUNNER_TEMP/system-before.jsonl" \
+            pytest sim/test_system.py -n 4 -p no:cacheprovider -q --tb=line 2>&1 | tail -8
+          rm -rf custom_components && cp -r "$RUNNER_TEMP/branch_cc" custom_components
+      - name: System report
+        run: python -m sim.system_report "$RUNNER_TEMP/system-before.jsonl" "$RUNNER_TEMP/system-after.jsonl"
       - name: This branch
+        if: false
         run: |
           SIM_RUNNING=1 SIM_VERSION=branch SIM_OUT="$RUNNER_TEMP/branch.jsonl" SIM_SUPPLY_OUT="$RUNNER_TEMP/branch-supply.jsonl" \
             pytest sim/test_running.py sim/test_running_supply.py -n 4 -p no:cacheprovider -q --tb=line 2>&1 | tail -8
       - name: Main, when the code differs
+        if: false
         run: |
           if git diff --quiet origin/main -- custom_components; then echo "same code"; exit 0; fi
           git checkout origin/main -- custom_components
           SIM_RUNNING=1 SIM_VERSION=main SIM_OUT="$RUNNER_TEMP/main.jsonl" SIM_SUPPLY_OUT="$RUNNER_TEMP/main-supply.jsonl" \
             pytest sim/test_running.py sim/test_running_supply.py -n 4 -p no:cacheprovider -q --tb=line 2>&1 | tail -8
       - name: Report
+        if: false
         run: |
           for kind in "" "-supply"; do
             echo "########## nights$kind"

@@ -119,6 +119,7 @@ class SupplyNight:
     expect_start: list[tuple[str, str, str, float]] = field(default_factory=list)
     house3: Callable[[datetime], tuple[float, float, float]] | None = None  # the house on each phase
     weekplan: bool = False
+    insight: str = "off"  # "on": Insight learns and shows; "steer": its week plan steers the cars
 
     def meter_lost(self, local: datetime) -> bool:
         now = local.strftime("%H:%M")
@@ -256,6 +257,7 @@ class SupplyResult:
     moved: int = 0  # minutes a plan that was charging stopped covering the car (#55, #56)
     interruptions: int = 0  # a car stopped before its target and started again before the ready-by time
     paused_minutes: int = 0
+    steered: int = 0  # minutes a car was steered by Insight's week plan
 
 
 def _forecast(night: SupplyNight, moment: datetime) -> list[dict[str, Any]]:
@@ -544,8 +546,27 @@ async def run_supply_night(
             if car.priority != "normal":
                 settings["priority"] = car.priority
             await household.async_set_vehicle(f"car_{car.key}", settings)
+        if night.insight != "off":
+            # Insight on, with forty days of driving learned (as tests/test_insight.py seeds it).
+            from custom_components.ev_household_planner.insight_model import STYLES
+
+            await household.async_update_settings({"insight": True, "insight_use": night.insight == "steer"})
+            insight = household.insight
+            today = start.astimezone(ZONE).date()
+            for car in night.cars:
+                insight.data["days"][f"car_{car.key}"] = {
+                    (today - timedelta(days=ago)).isoformat(): {
+                        "km": None, "used": 6.0, "charged": 8.0, "temp": None, "out": None
+                    }
+                    for ago in range(1, 41)
+                }
+            insight._styles = (today, list(STYLES))
+            await insight._async_hold(start)
+            await household.async_recalculate(force=True)
         moment = start
-        watch: dict[str, Any] = {"windows": {}, "on": {}, "stopped": {}, "moved": 0, "interruptions": 0, "paused": 0}
+        watch: dict[str, Any] = {
+            "windows": {}, "on": {}, "stopped": {}, "moved": 0, "interruptions": 0, "paused": 0, "steered": 0
+        }
         runs_over = 0.0  # seconds over the fuse in the stretch now
         modes_set = False
         while moment < end:
@@ -628,6 +649,8 @@ async def run_supply_night(
                 if not car.known:
                     continue
                 vehicle = household.vehicles[f"car_{car.key}"]
+                if household.insight.steers(vehicle):
+                    watch["steered"] += 1
                 plan = getattr(vehicle, "plan", None)
                 windows = [(seg["start"], seg["end"]) for seg in (plan.segments if plan is not None else [])]
                 old = watch["windows"].get(car.key, [])
@@ -742,6 +765,7 @@ async def run_supply_night(
         moved=watch["moved"],
         interruptions=watch["interruptions"],
         paused_minutes=watch["paused"],
+        steered=watch["steered"],
     )
 
 
