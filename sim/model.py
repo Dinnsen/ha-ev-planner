@@ -39,6 +39,7 @@ class CarSpec:
     cloud_down: list[tuple[datetime, datetime]] = field(default_factory=list)  # commands to the car fail
     command_delay: int = 0  # minutes before a command reaches the car (a car asleep, a slow cloud)
     soc_every: int = 1  # the car reports its charge level only every so many minutes
+    planned_power: float | None = None  # the power EV Planner is told (the charger's), when the car really draws other
 
     def __post_init__(self) -> None:
         # Everything in UTC: a minute added to a local time is a wall-clock minute in Python,
@@ -256,6 +257,8 @@ class Result:
     violations: list[str] = field(default_factory=list)
     moved: list[datetime] = field(default_factory=list)  # minutes a charging plan stopped covering
     cheapest_slot_minutes: int = 0  # minutes charged in the night's cheapest slot
+    interruptions: int = 0  # a charge stopped before the goal and started again before the ready-by time
+    paused_minutes: int = 0  # minutes those stops lasted
 
     @property
     def over(self) -> float | None:
@@ -295,6 +298,8 @@ class Result:
             "changes_log": self.changes_log,
             "history_log": self.history_log,
             "violations": self.violations,
+            "interruptions": self.interruptions,
+            "paused_minutes": self.paused_minutes,
         }
 
 
