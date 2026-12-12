@@ -2,6 +2,11 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
+## [2.5.2b26] - 2026-12-12
+
+### Fixed
+- **The joint plan behind a supply limit counts each car on the phases it charges on** (PLANREGLER rule 24): a plug-in hybrid charging 16 A on one phase was planned as if on the place's three, so it was given a third of the time it needed and came up short at its ready-by time. In a system test of 810 nights (with and without a supply limit and the guard, one or two cars, Insight off, on and steering, switched or current-set chargers, faster and slower cars, three kinds of plan and three nights of prices): without Insight steering, nights not ready by the ready-by time went from 26 to 6 and stops from 154 to 143, for 0.2 % more in price; nothing went over the limit. Without a supply limit, and with one car on the place's phases, nothing changed.
+
 ## [2.5.2b25] - 2026-12-12
 
 ### Added

@@ -420,6 +420,16 @@ slået til uden at styre, er intet ændret; facit er uændret.
 - Test: `tests/test_supply.py::test_a_car_charging_now_gets_no_more_than_the_limit_leaves`
 - Test: `tests/test_supply.py::test_a_car_charging_now_keeps_no_more_than_it_had_and_shares_the_rest`
 
+## Regel 24 – Den fælles plan regner hver bil på de faser, den lader på
+
+Brugeren 12/12 (2.5.2b26): Bag en grænse på forsyningen regner den fælles plan hver bil på de faser, den lader på
+(bilens indstilling, ellers som målerne har set det, ellers stedets), ikke stedets. En plugin-hybrid, der lader 16 A
+på én fase, får en tredjedel af de kWh, den ville på tre, og får derfor tre gange tiden. Før blev den regnet på stedets
+tre faser og nåede for lidt (i systemtesten 12/12: 26 nætter ikke klar mod 6 bagefter, intet over grænsen). Uden en
+grænse på forsyningen, og for en bil på stedets faser, er intet ændret; facit er uændret.
+
+- Test: `tests/test_supply_ha.py::test_the_joint_plan_counts_a_car_on_the_phases_it_charges_on`
+
 ## Vagten
 
 Efter hver planlægning ser `guard_plans.PlanGuard` efter, at bilens plan og ugeplanen er enige (regel 1-3). Er de
