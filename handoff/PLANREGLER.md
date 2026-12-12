@@ -403,16 +403,16 @@ uændret).
 ## Regel 23 – En ladning i gang stoppes ikke af den fælles plan
 
 Brugeren 12/12 (2.5.2b23, GitHub #55, #56): Bag en grænse på forsyningen laves den fælles plan for bilerne om ved hver
-ny måling. Lader en bil lige nu i en af sine planlagte perioder, får den først tiden fra nu til periodens slutning, så
-vidt den stadig har brug for det, og grænsen giver plads; det, der mangler derefter, lægges i de billigste timer som
-før. Lader bilen hurtigere end planlagt, slutter perioden bare tidligere. Grænsen og vagten går altid forud. Før blev
-restbehovet lagt i en lidt billigere time senere, og bilen blev stoppet nu og startet igen lidt efter (i en simulering
-af 120 nætter med grænse: 104 stop før målet blev til 21, for 1 % mere i pris). Uden en grænse på forsyningen er intet
-ændret; facit er uændret.
+ny måling. Lader en bil lige nu i sin plan, beholder den det, den havde i det tidsrum, den lader i nu (en time eller et
+kvarter), så vidt den stadig har brug for det, og grænsen giver plads; de andre bilers del af det tidsrum er som før.
+Fra næste tidsrum deler den fælles plan som før. Grænsen og vagten går altid forud. Før kunne restbehovet lægges i en
+lidt billigere time senere, så bilen blev stoppet nu og startet igen lidt efter. (Holdt fast til periodens slutning
+kunne en bil, planen regnede forkert på, nå for lidt; systemtesten 12/12.) Uden en grænse på forsyningen, og med Insight
+slået til uden at styre, er intet ændret; facit er uændret.
 
-- Test: `tests/test_supply.py::test_a_car_charging_now_goes_on_before_the_cheapest_slots`
+- Test: `tests/test_supply.py::test_a_car_charging_now_goes_on_in_the_slot_it_charges_in`
 - Test: `tests/test_supply.py::test_a_car_charging_now_gets_no_more_than_the_limit_leaves`
-- Test: `tests/test_supply.py::test_a_car_charging_now_ends_where_its_period_did`
+- Test: `tests/test_supply.py::test_a_car_charging_now_keeps_no_more_than_it_had_and_shares_the_rest`
 
 ## Vagten
 

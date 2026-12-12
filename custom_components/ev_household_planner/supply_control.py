@@ -911,12 +911,18 @@ class SupplyControl:
             def never(slot: PriceSlot) -> bool:
                 return slot.price > top + 1e-9
 
-        # Charging now in its plan: it is not stopped to move what is left to a later slot (GitHub #55, #56).
-        running_until = None
-        if vehicle.decision.control == CONTROL_CHARGE and vehicle.plan is not None:
-            running_until = next(
-                (seg["end"] for seg in vehicle.plan.segments if seg["start"] <= now < seg["end"]), None
-            )
+        # Charging now in its plan: it keeps what the last joint plan gave it of this period, and is not stopped to
+        # move what is left to a later slot (GitHub #55, #56).
+        running: tuple[tuple[datetime, datetime, float], ...] = ()
+        if vehicle.decision.control == CONTROL_CHARGE and vehicle.plan is not None and self.plan is not None:
+            until = next((seg["end"] for seg in vehicle.plan.segments if seg["start"] <= now < seg["end"]), None)
+            if until is not None:
+                # The slot it charges in now: from there on the joint plan shares as before.
+                running = tuple(
+                    (start, end, amps)
+                    for start, end, amps in self.plan.amps.get(vehicle.vehicle_id, [])
+                    if start <= now < end and amps > 0
+                )
         return SharedCar(
             vehicle.vehicle_id,
             must_kwh=must,
@@ -932,7 +938,7 @@ class SupplyControl:
             adjustable=self.current_entity(vehicle) is not None,
             avoid=avoid,
             never=never,
-            running_until=running_until,
+            running=running,
         )
 
     def replan(self, now: datetime) -> None:
