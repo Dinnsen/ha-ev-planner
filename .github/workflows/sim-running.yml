@@ -31,6 +31,7 @@ jobs:
           git stash -q 2>/dev/null || true
           cp -r custom_components "$RUNNER_TEMP/branch_cc"
           git checkout origin/main -- custom_components
+          if [ -f "$RUNNER_TEMP/../system-before.jsonl" ]; then :; fi
           SIM_SYSTEM=1 SIM_SYSTEM_OUT="$RUNNER_TEMP/system-before.jsonl" \
             pytest sim/test_system.py -n 4 -p no:cacheprovider -q --tb=line 2>&1 | tail -8
           rm -rf custom_components && cp -r "$RUNNER_TEMP/branch_cc" custom_components
