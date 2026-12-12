@@ -66,7 +66,11 @@ def _entry(night: Night) -> MockConfigEntry:
         options={"currency": "DKK", "notify_services": []},
         subentries_data=[
             ConfigSubentryDataWithId(
-                data={"power": car.power}, subentry_id=CHARGER, subentry_type="charger", title="Charger", unique_id=None
+                data={"power": car.planned_power or car.power},
+                subentry_id=CHARGER,
+                subentry_type="charger",
+                title="Charger",
+                unique_id=None,
             ),
             ConfigSubentryDataWithId(
                 data=vehicle, subentry_id=VEHICLE, subentry_type="vehicle", title="Car", unique_id=None
@@ -283,9 +287,19 @@ async def _run_one(
     )
     result.cheapest_slot_minutes = 0
     moment = night.start
+    was_on, stopped_at = False, None
     while moment < night.end:
         run.now = moment
         run.arrive(moment)
+        on = run.charging(moment)
+        if moment < window_end:
+            if was_on and not on and run.plugged(moment) and run.soc < night.goal() - 1:
+                stopped_at = moment
+            elif on and not was_on and stopped_at is not None:
+                result.interruptions += 1
+                result.paused_minutes += int((moment - stopped_at).total_seconds() // 60)
+                stopped_at = None
+        was_on = on
         wall = run.advance(moment)
         if wall > 0 and cheapest_slot is not None and cheapest_slot[0] <= moment < cheapest_slot[0] + night.step:
             result.cheapest_slot_minutes += 1
