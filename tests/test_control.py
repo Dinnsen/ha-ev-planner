@@ -352,6 +352,7 @@ async def test_a_dropdowns_own_options_as_set_up(
     assert entry.runtime_data.select_options(DROPDOWN) == ("Lad", "Hold")
     assert chosen == ["Hold"]
 
+
 async def test_switch_errors_are_kept(
     hass: HomeAssistant, switches: SwitchCalls, init_integration: MockConfigEntry, freezer: FrozenDateTimeFactory
 ) -> None:

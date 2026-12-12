@@ -470,6 +470,7 @@ def test_a_forecast_is_as_old_after_midnight_as_it_was_before() -> None:
     # A forecast kept for a day after today (a clock that went back) is not taken.
     assert forecast_made({"2026-12-13": {"made": "2026-12-13"}}, saturday) == saturday
 
+
 def test_a_forecasts_tail_of_the_tariffs_alone_is_no_price() -> None:
     """PLANREGLER.md, rule 19c (the owner 7/12, 2.5.2b17): where Carnot's forecast ends, Energi Data Service fills the
     rest with the tariffs alone. That tail is no price; cheap power, which varies and ends, is never taken for it."""

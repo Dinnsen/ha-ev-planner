@@ -532,6 +532,7 @@ async def test_the_live_message_only_at_home_when_the_live_card_says_so(
     await settle(hass, freezer)
     assert tesla.live_active is True
 
+
 async def test_a_message_says_where_the_car_is_plugged_in_and_when_it_charges(
     hass: HomeAssistant, notify: NotifyCalls, household: MockConfigEntry, freezer: FrozenDateTimeFactory
 ) -> None:
