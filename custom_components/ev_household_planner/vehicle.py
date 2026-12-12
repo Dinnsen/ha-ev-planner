@@ -912,7 +912,11 @@ class Vehicle:
             opportunistic=OPPORTUNISTIC_OFF if steered else str(s.get(SET_OPPORTUNISTIC) or OPPORTUNISTIC_OFF),
             opportunistic_level=to_float(s.get(SET_OPPORTUNISTIC_LEVEL)) or 50.0,
             follow_level=to_float(s.get(SET_FOLLOW_LEVEL)) or 90.0,
-            low_price_level=to_float(s.get(SET_LOW_PRICE_LEVEL)) if s.get(SET_LOW_PRICE_ENABLED) else None,
+            # While the week plan steers, the low price is in it and nowhere else (rule 1; 2.5.2b24): laid on top
+            # here, it charged to the week plan's target at the first step's price.
+            low_price_level=to_float(s.get(SET_LOW_PRICE_LEVEL))
+            if s.get(SET_LOW_PRICE_ENABLED) and not steered
+            else None,
             **self._low_price_steps(steered),
             low_soc_level=self._low_soc_level(),
             keep_on=bool(s.get(SET_KEEP_ON)) and self.stops_itself,
@@ -927,7 +931,7 @@ class Vehicle:
         The first step's level and the extra steps, under the ceilings of rule 11: the departure's Fast target, and
         the car's own limit when EV Planner cannot set it (one it can set is raised for the step, as for a trip). While
         the week plan steers, the steps are in it (insight._week_car), not laid on top here (rule 1): the low price
-        only charges to its target, as before.
+        only charges in it (2.5.2b24).
         """
         s = self.settings
         if steered or not s.get(SET_LOW_PRICE_ENABLED):

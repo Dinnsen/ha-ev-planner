@@ -892,9 +892,10 @@ def low_price_steps(value: object) -> tuple[tuple[float, float], ...]:
 def low_price_step(rules: Rules, price: float | None, target: float) -> tuple[float, float] | None:
     """The low-price step the price is at or under, and the level it charges to: (its price, the level).
 
-    PLANREGLER.md, rule 18 (2.5.0b110): the highest level among the steps whose price is at or over ``price``
-    (0 is the target), in any order; the step's own price is the lowest of those with that level. A step never
-    charges over ``low_price_top`` (rule 11), and never to less than the target, as the one step did before.
+    PLANREGLER.md, rule 18 (2.5.0b110; bands in 2.5.2b24): the highest level among the steps whose price is at or
+    over ``price`` (0 is the target), in any order; the step's own price is the lowest of those with that level. A
+    step never charges over ``low_price_top`` (rule 11). It charges only to its own level, also under the target:
+    "2 kr. → 20 %" is "under 20 %, charge at 2 kr. or less"; the plan takes the car on to the target.
     None: no step applies (the rule is off, no price, or the price is over every step).
     """
     if rules.low_price_level is None or price is None:
@@ -906,7 +907,6 @@ def low_price_step(rules: Rules, price: float | None, target: float) -> tuple[fl
         to = level if level > 0 else target
         if rules.low_price_top is not None:
             to = min(to, rules.low_price_top)
-        to = max(to, target)
         if best is None or to > best[1] + EPSILON or (to > best[1] - EPSILON and step_price < best[0]):
             best = (step_price, to)
     return best
@@ -965,7 +965,9 @@ def decide(
         return Decision(CONTROL_CHARGE, "keep_on") if rules.keep_on else Decision(CONTROL_PAUSE, "full")
     if rules.low_soc_level is not None and soc is not None and soc < rules.low_soc_level:
         return Decision(CONTROL_CHARGE, "low_soc")
-    if low is not None:
+    if low is not None and (soc is None or soc + FULL_WITHIN < low[1]):
+        # Under the step's level: charge at the low price, to that level only (rule 18, in bands; 2.5.2b24). Over it,
+        # the car's own plan as without the step.
         return Decision(CONTROL_CHARGE, "low_price")
     if in_segments(segments, now):
         return Decision(CONTROL_CHARGE, "planned")
