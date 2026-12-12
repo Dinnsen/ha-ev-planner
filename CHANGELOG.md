@@ -2,6 +2,12 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
+## [2.5.2b23] - 2026-12-12
+
+### Fixed
+- **A charge under way is no longer stopped by the joint plan behind a supply limit (#55, #56; PLANREGLER rule 23):** the joint plan for the cars behind a supply limit was made again at each new reading, and when the car charged faster than planned (or the prices fell a little through the night), what was left was laid in a later, slightly cheaper slot: the car was stopped now and started again a few minutes later, also with "Én periode" on. A car charging now in its plan now goes on to the end of its period, as far as it needs and the limit allows; the rest is placed as before. The limit and the guard always come first. In a simulation of 120 nights behind a limit, the stops before the target went from 104 to 21 (most of the rest are the plan's own gaps), for 1 % more in price. Without a supply limit nothing is changed.
+- A frontend test for the week plan (#53) waited too little after a tap and failed now and then.
+
 ## [2.5.2b22] - 2026-12-12
 
 ### Changed

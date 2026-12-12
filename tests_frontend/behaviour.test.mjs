@@ -324,14 +324,15 @@ test("Classic: the week plan opened stays open when the page is drawn again (Git
     await tap('[data-act="open-car"][data-id="tesla_model_y"]');
     await page.waitForFunction(() => window.harness.panel.shadowRoot.querySelector("details.week-more"));
     await tap("details.week-more summary");
-    await page.waitForFunction(() => window.harness.panel.shadowRoot.querySelector("details.week-more")?.open);
+    await page.waitForFunction(() => window.harness.panel._openWeek === true);
     // A change stored, a new state, and the whole page drawn again: still open.
     await push({ ...state });
     await page.evaluate(() => window.harness.panel._render());
     assert.equal(await page.evaluate(() => window.harness.panel.shadowRoot.querySelector("details.week-more")?.open), true);
     // Folded up by the person: it stays so.
     await tap("details.week-more summary");
-    await page.waitForFunction(() => !window.harness.panel.shadowRoot.querySelector("details.week-more")?.open);
+    // The fold's "toggle" comes a moment after it shuts: waited for, as a person is slower than that.
+    await page.waitForFunction(() => window.harness.panel._openWeek === false);
     await page.evaluate(() => window.harness.panel._render());
     assert.equal(await page.evaluate(() => window.harness.panel.shadowRoot.querySelector("details.week-more")?.open), false);
   });

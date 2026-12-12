@@ -183,3 +183,37 @@ def test_the_room_is_shared_the_one_kept_longest_first() -> None:
     assert share_room([(6, 8), (16, 16)], 30) == [8.0, 16.0]
     # No room for the one that takes all or nothing: it stops, and the other has what is left.
     assert share_room([(6, 16), (16, 16)], 20) == [16.0, 0.0]
+
+
+def test_a_car_charging_now_goes_on_before_the_cheapest_slots() -> None:
+    """PLANREGLER.md, rule 23 (GitHub #55, #56): a car charging now in its plan is not stopped so that what is left
+    can go in a later, cheaper slot. It goes on to where its period ends, as far as it needs; the rest as before."""
+    running = SharedCar("a", 10, 10, max_amps=16, deadline=DEADLINE, running_until=NOW + timedelta(hours=3))
+    plan = plan_supply(NIGHT, [running], NOW, limit=25, house=lambda slot: 0)
+    assert plan.amps["a"][0][0] == NOW  # on from now (22:00, the dearest hour), not moved to 02:00
+    assert {start.hour for start, _end, _amps in plan.amps["a"]} <= {22, 23}
+    assert 10 <= delivered(plan, "a") <= 10 + kw(MIN_AMPS, 3)
+    # Without it: the cheapest hours, as before.
+    plan = plan_supply(NIGHT, [car("a", 10)], NOW, limit=25, house=lambda slot: 0)
+    assert NOW not in {start for start, _end, _amps in plan.amps["a"]}
+
+
+def test_a_car_charging_now_gets_no_more_than_the_limit_leaves() -> None:
+    """Rule 23: the limit comes first. With no room now the car waits, and what it needs goes in the cheapest slots."""
+    running = SharedCar("a", 10, 10, max_amps=16, deadline=DEADLINE, running_until=NOW + timedelta(hours=1))
+    plan = plan_supply(NIGHT, [running], NOW, limit=25, house=lambda slot: 23 if slot.start == NOW else 0)
+    assert NOW not in {start for start, _end, _amps in plan.amps["a"]}
+    assert 10 <= delivered(plan, "a") <= 10 + kw(MIN_AMPS, 3)
+    for start, _end, _limit, house in plan.capacity:
+        used = sum(amps for s, _e, amps in plan.amps["a"] if s == start)
+        assert used + house <= 25 + 1e-6
+
+
+def test_a_car_charging_now_ends_where_its_period_did() -> None:
+    """Rule 23: slower than planned, it goes on to the end of its period, and what is missing goes in the cheapest
+    slots as before; faster, the period just ends sooner."""
+    running = SharedCar("a", 30, 30, max_amps=16, deadline=DEADLINE, running_until=NOW + timedelta(hours=1))
+    plan = plan_supply(NIGHT, [running], NOW, limit=25, house=lambda slot: 0)
+    hours = sorted(start.hour for start, _end, _amps in plan.amps["a"])
+    assert hours[0] == 22 and 23 not in hours  # the hour it charges in, then the cheapest ones
+    assert 30 <= delivered(plan, "a") <= 30 + kw(MIN_AMPS, 3)
