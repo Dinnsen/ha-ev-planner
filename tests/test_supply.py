@@ -214,6 +214,6 @@ def test_a_car_charging_now_ends_where_its_period_did() -> None:
     slots as before; faster, the period just ends sooner."""
     running = SharedCar("a", 30, 30, max_amps=16, deadline=DEADLINE, running_until=NOW + timedelta(hours=1))
     plan = plan_supply(NIGHT, [running], NOW, limit=25, house=lambda slot: 0)
-    hours = sorted(start.hour for start, _end, _amps in plan.amps["a"])
+    hours = [start.hour for start, _end, _amps in sorted(plan.amps["a"])]
     assert hours[0] == 22 and 23 not in hours  # the hour it charges in, then the cheapest ones
     assert 30 <= delivered(plan, "a") <= 30 + kw(MIN_AMPS, 3)
