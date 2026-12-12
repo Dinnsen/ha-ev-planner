@@ -2,6 +2,13 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
+## [2.5.2b24] - 2026-12-12
+
+### Changed
+- **"Lad ved lav pris" in steps charges each step only to its own level, while the car is under it** (PLANREGLER rule 18, the owner 12/12): steps of 2 kr. → 20 %, 1.2 kr. → 50 % and 0.75 kr. → 100 % mean under 20 % at 2 kr. or less, from 20 to 50 % at 1.2 kr., over 50 % at 0.75 kr.; the plan takes the car the rest of the way to its target. Before, a step always charged at least to the target, so "2 kr. → 20 %" charged to 100 % as soon as the price was under 2 kr. 0 % is still the target, and a step over the target is as before. In a system test of 432 nights (low price off, one step the old way, the owner's steps and steps over the target; Insight off, on and steering; one or two cars; 15, 41 and 70 % at plug-in; split or in one go; three nights of prices, one of them the owner's 12-13 December): nothing changed where it should not; with the owner's steps every car was ready as before, for 24 % less, and no minute was charged outside a step (28,058 before); the night of 12 December from 41 %: 91 kr. → 67 kr. A step that reaches its level stops, and the plan goes on later: one pause more in 40 of 72 such nights.
+- **While the week plan steers, a low price charges only in it** (rule 1): the car's own planner laid the first step's price on top of the week plan and charged to the week plan's target. The week plan has the steps, each to its own level, as before; the car always reaches the week plan's target.
+- The help behind "?" for "Lad ved lav pris" has the example.
+
 ## [2.5.2b23] - 2026-12-12
 
 ### Fixed

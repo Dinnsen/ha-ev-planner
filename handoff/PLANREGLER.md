@@ -297,9 +297,13 @@ mål. Gælder intet trin, planlægger bilen som før. Slås reglen fra, gemmes t
 
 - **Kun kendte priser**: en prognosepris tæller aldrig, hverken med ét trin eller flere (brugeren 28/11), i bilens
   egen planlægger og i ugeplanen.
-- **Uden Insight** (bilens egen planlægger): er prisen nu på eller under et trin, lader bilen til trinnets niveau,
-  også over målet, og aldrig til mindre end målet, som før. Før stoppede målet den (brugerens aftale 28/11, regel 0).
-  Lad nu, Pause, Sluk og "hold laderen tændt" er som før.
+- **Trinene er bånd af bilens niveau** (brugerens aftale 12/12, 2.5.2b24): et trin gælder kun, mens bilen er under
+  trinnets niveau, og lader kun op til det, også under målet. Fx 2 kr. → 20 %, 1,2 kr. → 50 %, 0,75 kr. → 100 %: under
+  20 % lades ved 2 kr. eller mindre, fra 20 til 50 % ved 1,2 kr., over 50 % ved 0,75 kr. Resten op til målet klarer
+  planen. Før lod et trin altid mindst til målet, så "2 kr. → 20 %" ladede til 100 % ved 2 kr.
+- **Uden Insight** (bilens egen planlægger): er prisen nu på eller under et trin, og er bilen under trinnets niveau,
+  lader den til det niveau, også over målet (brugerens aftale 28/11, regel 0). Lad nu, Pause, Sluk og "hold laderen
+  tændt" er som før.
 - **Lofter og bilens grænse** (regel 11): et trin lader aldrig over et Fast-mål ved dets klar-tid. Er trinnets niveau
   over bilens egen ladegrænse, hæver EV Planner grænsen til det, mens trinnet lader, og sætter den tilbage bagefter,
   som til en tur (godkendt af brugeren 28/11). Imens er grænsen før stadig bilens mål. En grænse, EV Planner ikke kan
@@ -307,12 +311,14 @@ mål. Gælder intet trin, planlægger bilen som før. Slås reglen fra, gemmes t
 - **Når Insight styrer**: ugeplanen må i hver time på eller under et trin lade op til det højeste af de trins niveauer,
   i samme rækkefølge som før (regel 4: krav først, så lav pris, så fyld op og billige timer), og over bilens grænse,
   når EV Planner kan hæve den; grænsen hæves til det højeste niveau, opholdets lav-pris-timer når. Trinene ligger i
-  ugeplanen, ikke ovenpå i bilens egen planlægger (regel 1).
+  ugeplanen, ikke ovenpå i bilens egen planlægger (regel 1): bilens egen planlægger lader ikke ved lav pris, mens
+  ugeplanen styrer (2.5.2b24; før ladede det første trins pris til ugeplanens mål ovenpå den).
 - **Samme tekst** (regel 5): en ladning ved lav pris siger prisen og trinnet, fx "Lav pris: 0,72 kr. (grænse
   0,75 kr.). Lader til 100 %" (eksemplets ordlyd fra 2.5.0b113, efter brugerens ønske), på bilens side, på Forside og i live-beskeden. Trinene sættes under bilens Regler i "Lad ved lav pris", kun
   når reglen er slået til; forklaringen står bag "?".
 
 - Test: `tests/test_rules.py::test_low_price_steps_without_insight`
+- Test: `tests/test_rules.py::test_low_price_steps_are_bands_of_the_cars_level`
 - Test: `tests/test_vehicle.py::test_the_low_price_steps_and_their_ceilings`
 - Test: `tests/test_weekplan.py::test_low_prices_in_steps_each_hour_to_its_steps_level`
 - Test: `tests/test_insight.py::test_the_low_price_steps_go_into_the_week_plan`
