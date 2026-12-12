@@ -26,10 +26,9 @@ jobs:
         run: |
           SIM_RUNNING=1 SIM_VERSION=branch SIM_OUT="$RUNNER_TEMP/branch.jsonl" \
             pytest sim/test_running.py -n 4 -p no:cacheprovider -q --tb=line 2>&1 | tail -5
-      - name: Main, when the code differs
+      - name: The release 2.5.1, that the reports are from
         run: |
-          if git diff --quiet origin/main -- custom_components; then echo "same code"; exit 0; fi
-          git checkout origin/main -- custom_components
+          git checkout v2.5.1 -- custom_components
           SIM_RUNNING=1 SIM_VERSION=main SIM_OUT="$RUNNER_TEMP/main.jsonl" \
             pytest sim/test_running.py -n 4 -p no:cacheprovider -q --tb=line 2>&1 | tail -5
       - name: Report
