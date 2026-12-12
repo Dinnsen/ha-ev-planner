@@ -24,14 +24,14 @@ jobs:
       - run: pip install -r requirements_test.txt pytest-xdist
       - name: Debug, this branch
         run: |
-          SIM_SYSTEM=1 SIM_SYSTEM_ONLY="limit-2car-off-current-split-x1.4-falling,limit-2car-off-switch-split-x1.4-falling" \
-            pytest sim/test_system.py -p no:cacheprovider -q -s --tb=short 2>&1 | grep -v asyncio | head -400
+          SIM_SYSTEM=1 SIM_SYSTEM_ONLY="limit-2car-off-current-split-x1.4-falling" \
+            pytest sim/test_system.py -p no:cacheprovider -q -s --tb=short 2>&1 | grep -E "^#####|^    [0-9]|passed|failed" | head -400
       - name: Debug, main
         run: |
           cp -r custom_components "$RUNNER_TEMP/keep_cc"
           git checkout origin/main -- custom_components
           SIM_SYSTEM=1 SIM_SYSTEM_ONLY="limit-2car-off-current-split-x1.4-falling" \
-            pytest sim/test_system.py -p no:cacheprovider -q -s --tb=short 2>&1 | grep -v asyncio | head -300
+            pytest sim/test_system.py -p no:cacheprovider -q -s --tb=short 2>&1 | grep -E "^#####|^    [0-9]|passed|failed" | head -300
           rm -rf custom_components && cp -r "$RUNNER_TEMP/keep_cc" custom_components
       - name: System, this branch
         if: false
