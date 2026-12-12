@@ -380,17 +380,17 @@ def _plan_supply(
     by_start = {slot.start: slot for slot in usable}
     for car in order:
         for start, _end, had in car.running:
-            slot = by_start.get(start)
-            if slot is None or (car.deadline is not None and slot.end > car.deadline + timedelta(seconds=1)):
+            held = by_start.get(start)
+            if held is None or (car.deadline is not None and held.end > car.deadline + timedelta(seconds=1)):
                 continue
-            hours = (slot.end - max(slot.start, now)).total_seconds() / 3600
-            if hours <= EPSILON:
+            span = (held.end - max(held.start, now)).total_seconds() / 3600
+            if span <= EPSILON:
                 continue
-            for left in (left_must, left_want):
-                if left[car.vehicle_id] > EPSILON:
-                    given = amps[car.vehicle_id].get(slot.start, 0.0)
-                    wanted = min(ask(car, slot, left[car.vehicle_id], hours), max(0.0, had - given))
-                    give(car, slot, wanted, left, hours)
+            for part in (left_must, left_want):
+                if part[car.vehicle_id] > EPSILON:
+                    given = amps[car.vehicle_id].get(held.start, 0.0)
+                    keep = min(ask(car, held, part[car.vehicle_id], span), max(0.0, had - given))
+                    give(car, held, keep, part, span)
 
     for left, strict in ((left_must, True), (left_must, False), (left_want, True), (left_want, False)):
         for slot in ranked:

@@ -185,7 +185,6 @@ def test_the_room_is_shared_the_one_kept_longest_first() -> None:
     assert share_room([(6, 16), (16, 16)], 20) == [16.0, 0.0]
 
 
-
 def test_a_car_charging_now_goes_on_in_the_slot_it_charges_in() -> None:
     """PLANREGLER.md, rule 23 (GitHub #55, #56): a car charging now in its plan is not stopped so that what is left
     can go in a later, cheaper slot. It keeps what it had in the slot it charges in; from the next slot on, as before."""
@@ -221,5 +220,4 @@ def test_a_car_charging_now_keeps_no_more_than_it_had_and_shares_the_rest() -> N
     hours = [start.hour for start, _end, _amps in sorted(plan.amps["a"])]
     assert hours[0] == 22 and 23 not in hours  # the hour it charges in, then the cheapest ones
     assert 30 <= delivered(plan, "a") <= 30 + kw(MIN_AMPS, 3)
-    assert delivered(plan, "b") >= 5
-
+    assert delivered(plan, "b") >= 5 - 0.1  # (amps in tenths)
