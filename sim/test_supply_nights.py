@@ -55,6 +55,13 @@ async def test_supply_night(hass: HomeAssistant, freezer: FrozenDateTimeFactory,
         broken.extend(f"undid a change in the app: {item}" for item in run.fought)
         broken.extend(f"left under its full current with nothing charging: {item}" for item in run.left_low)
         broken.extend(f"waited too long to start: {item}" for item in run.late_starts)
+    # GitHub #55, #56 (rule 23): a plan that is charging is not moved by the joint plan, and the car is not stopped
+    # before its target to start again later.
+    if "running" in night.tags:
+        if run.moved:
+            broken.append(f"a charging plan moved for {run.moved} minutes")
+        if run.interruptions:
+            broken.append(f"stopped and started again {run.interruptions} times ({run.paused_minutes} min paused)")
     # GitHub #49: a car on one phase at a charger that can only be switched is not stopped and started over and
     # over: once stopped for the house, it starts again only when there is room for all it draws.
     if "one-phase" in night.tags and run.stops > 2:
