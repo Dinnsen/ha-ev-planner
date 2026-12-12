@@ -2,6 +2,14 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
+## [2.5.2b25] - 2026-12-12
+
+### Added
+- **A charger without a sensor for a car plugged in, whose own device has one, is found** (support #10): Test opsætning says it, and a card on Forside sets it with one tap ("Brug Charger mode"), with its "no car" state, and Fortryd puts it back. Without it EV Planner cannot see the charger stand empty, so a car charging at home at a charger EV Planner does not have (a Clever box) was taken to be at this one, and paused and started by its plan.
+
+### Fixed
+- The setup's guess of a charger's "car plugged in" sensor never takes a cable lock, the charger being online or a card asked for (a Zaptec's "Permanent cable lock" could be taken).
+
 ## [2.5.2b24] - 2026-12-12
 
 ### Changed
