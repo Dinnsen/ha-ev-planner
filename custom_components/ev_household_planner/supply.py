@@ -233,6 +233,10 @@ class SharedCar:
     # True for a slot the car never charges in beyond what it must have (a departure that charges at
     # the cheapest prices only).
     never: Callable[[PriceSlot], bool] | None = None
+    # Charging now in its plan (GitHub #55, #56): it goes on from now to this, as far as it needs and the limit
+    # allows, before the cheapest slots are shared. Before, a new joint plan could lay what was left in a later,
+    # slightly cheaper slot, and the car was stopped now and started again a little later.
+    running_until: datetime | None = None
 
 
 @dataclass(slots=True)
@@ -369,6 +373,23 @@ def _plan_supply(
         amps[vid][slot.start] = amps[vid].get(slot.start, 0.0) + wanted
         capacity[slot.start] -= wanted
         left[vid] = max(0.0, left[vid] - kw(wanted, car.phases) * hours)
+
+    # A car charging now in its plan keeps on charging: its slots from now to where its period ends, first.
+    for car in order:
+        if car.running_until is None:
+            continue
+        for slot in sorted(usable, key=lambda slot: slot.start):
+            if slot.start >= car.running_until or (
+                car.deadline is not None and slot.end > car.deadline + timedelta(seconds=1)
+            ):
+                break
+            start = max(slot.start, now)
+            hours = (min(slot.end, car.running_until) - start).total_seconds() / 3600
+            if hours <= EPSILON:
+                continue
+            for left in (left_must, left_want):
+                if left[car.vehicle_id] > EPSILON:
+                    give(car, slot, ask(car, slot, left[car.vehicle_id], hours), left, hours)
 
     for left, strict in ((left_must, True), (left_must, False), (left_want, True), (left_want, False)):
         for slot in ranked:
