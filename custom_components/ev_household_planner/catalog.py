@@ -208,6 +208,8 @@ SWITCH_BAD = ("lock", "led", "light", "phase", "smart", "schedul", "eco", "boost
 METER_GOOD = ("total", "lifetime", "meter", "import", "register", "life")
 METER_BAD = ("session", "added", "today", "day", "week", "month", "year", "last")
 PLUG_GOOD = ("plug", "connected", "cable", "vehicle", "car")
+# A cable lock, the charger online, or a card asked for: not a car in the cable (2.5.2b25).
+PLUG_BAD = ("lock", "permanent", "online", "authori")
 STATUS_GOOD = ("status", "state", "operation", "mode", "cp")
 CURRENT_GOOD = ("limit", "current", "amp", "charge_limit", "max_current")
 CURRENT_BAD = ("solar", "threshold", "target", "grid", "installation", "available", "phase", "switch", "min")
@@ -289,7 +291,10 @@ def suggest_entities(
         suggested["power_entity"] = min(powers, key=lambda e: len(e.entity_id)).entity_id
 
     plugs = [
-        (e, _score(_words(e), PLUG_GOOD) + (3 if (e.device_class or e.original_device_class) == "plug" else 0))
+        (
+            e,
+            _score(_words(e), PLUG_GOOD, PLUG_BAD) + (3 if (e.device_class or e.original_device_class) == "plug" else 0),
+        )
         for e in entries
         if e.domain == "binary_sensor"
     ]

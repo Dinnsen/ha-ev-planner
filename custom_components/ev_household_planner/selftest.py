@@ -25,7 +25,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.loader import async_get_integration
 from homeassistant.util import dt as dt_util
 
-from .checks import check_charger_status
+from .checks import check_charger_plug, check_charger_status
 from .const import (
     CONF_CONNECTED_ENTITY,
     CONF_CURRENT_ENTITY,
@@ -209,6 +209,11 @@ def check_chargers(household: Household, now: datetime) -> list[Check]:
                 entity=item["fix"]["changes"][CONF_CONNECTED_ENTITY],
             )
         )
+    # A charger with no sensor for a car in the cable, while its device has one (2.5.2b25, support #10): EV Planner
+    # cannot see it stand empty. The card on Forside sets it with one tap.
+    for item in check_charger_plug(household, now):
+        values = item["vars"]
+        out.append(check("charger_plug", WARN, values.get("charger"), better=values.get("better")))
     # A meter that stood still while a car charged (2.5.1b7, support #7): the charge was counted by the power.
     for charger in household.chargers.values():
         still = charger.meter_still_at

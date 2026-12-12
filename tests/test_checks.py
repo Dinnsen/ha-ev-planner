@@ -263,6 +263,74 @@ async def test_an_ocpp_charger_read_by_the_charge_points_status_is_found_set_and
     assert not any(item["key"] == "charger_status" for item in entry.runtime_data.checks.shown())
 
 
+async def test_a_charger_without_a_plug_sensor_whose_device_has_one_is_found_set_and_undone(
+    hass: HomeAssistant, init_integration: MockConfigEntry
+) -> None:
+    """Support #10: a Zaptec set up without its "Charger mode", so EV Planner could not see it stand empty and steered
+    a car charging at a Clever box at home. The check finds the device's sensor (as the setup would), one tap sets it
+    with its "no car" state, and Fortryd puts it back (2.5.2b25). A cable lock is never taken for it."""
+    zaptec = MockConfigEntry(domain="zaptec")
+    zaptec.add_to_hass(hass)
+    device = dr.async_get(hass).async_get_or_create(
+        config_entry_id=zaptec.entry_id, identifiers={("zaptec", "go")}, manufacturer="Zaptec", model="Go"
+    )
+    registry = er.async_get(hass)
+    switch = registry.async_get_or_create(
+        "switch", "zaptec", "go_charging", config_entry=zaptec, device_id=device.id, original_name="Charging"
+    ).entity_id
+    registry.async_get_or_create(
+        "binary_sensor",
+        "zaptec",
+        "go_cable_lock",
+        config_entry=zaptec,
+        device_id=device.id,
+        original_name="Permanent cable lock",
+    )
+    mode = registry.async_get_or_create(
+        "sensor",
+        "zaptec",
+        "go_charger_mode",
+        config_entry=zaptec,
+        device_id=device.id,
+        original_name="Charger mode",
+        capabilities={"options": ["unknown", "disconnected", "connected_requesting", "connected_charging"]},
+    ).entity_id
+    hass.states.async_set(switch, "off")
+    hass.states.async_set(mode, "disconnected")
+    entry = init_integration
+    subentry = entry.subentries[CARPORT]
+    data = {key: value for key, value in subentry.data.items() if key != "connected_entity"}
+    hass.config_entries.async_update_subentry(entry, subentry, data={**data, "switch_entity": switch})
+    await hass.async_block_till_done()
+
+    finding_id = f"charger_plug:{CARPORT}"
+    found = [item for item in entry.runtime_data.checks.shown() if item["id"] == finding_id]
+    assert found and found[0]["fix"] == {
+        "kind": "charger",
+        "changes": {"connected_entity": mode, "unplugged_states": ["disconnected"]},
+    }
+    assert found[0]["vars"] == {"charger": "Carport", "better": "Charger mode"}
+    rows = check_chargers(entry.runtime_data, dt_util.now())
+    row = next(row for row in rows if row["key"] == "charger_plug")
+    assert row["state"] == "warn" and row["vars"]["better"] == "Charger mode"
+
+    assert await entry.runtime_data.checks.async_fix(finding_id) is True
+    await hass.async_block_till_done()
+    assert entry.subentries[CARPORT].data["connected_entity"] == mode
+    assert entry.subentries[CARPORT].data["unplugged_states"] == ["disconnected"]
+    assert entry.runtime_data.chargers[CARPORT].connected is False
+    assert not any(item["id"] == finding_id for item in entry.runtime_data.checks.shown())
+
+    await entry.runtime_data.checks.async_undo(finding_id)
+    await hass.async_block_till_done()
+    assert entry.subentries[CARPORT].data.get("connected_entity") is None
+
+    # A charger whose device has no such sensor: nothing to say.
+    registry.async_remove(mode)
+    await hass.async_block_till_done()
+    assert not any(item["key"] == "charger_plug" for item in entry.runtime_data.checks.shown())
+
+
 async def test_stromlignings_current_price_is_found_and_its_daily_prices_used(
     hass: HomeAssistant, init_integration: MockConfigEntry
 ) -> None:

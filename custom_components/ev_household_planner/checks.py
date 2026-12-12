@@ -25,8 +25,15 @@ from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
+from .catalog import MODELS_BY_KEY, device_brand, suggest_entities
 from .const import (
     CONF_CONNECTED_ENTITY,
+    CONF_CURRENT_ENTITY,
+    CONF_ENERGY_ENTITY,
+    CONF_MODEL,
+    CONF_POWER_ENTITY,
+    CONF_SWITCH_ENTITY,
+    CONF_UNPLUGGED_STATES,
     CONF_PRICE_ENTITY,
     CONF_SUPPLY_GUARD,
     DOMAIN,
@@ -254,6 +261,48 @@ def check_charger_status(household: Household, now: datetime) -> list[Finding]:
     return out
 
 
+def check_charger_plug(household: Household, now: datetime) -> list[Finding]:
+    """A charger with no sensor for a car in the cable, while its own device in Home Assistant has one (2.5.2b25).
+
+    Without it EV Planner cannot see the charger stand empty, so a car charging at home at a charger EV Planner does
+    not have (a Clever box) was taken to be at this one, and paused and started by its plan (support #10). One tap
+    sets the sensor, as the setup would have: the same guess as the setup's (``suggest_entities``).
+    """
+    registry = er.async_get(household.hass)
+    out = []
+    for charger_id, charger in household.chargers.items():
+        if charger.connected_entity:
+            continue
+        devices = {
+            entry.device_id
+            for key in (CONF_SWITCH_ENTITY, CONF_POWER_ENTITY, CONF_ENERGY_ENTITY, CONF_CURRENT_ENTITY)
+            if (entity_id := charger.config.get(key))
+            and (entry := registry.async_get(entity_id)) is not None
+            and entry.device_id is not None
+        }
+        if len(devices) != 1:
+            continue
+        device_id = next(iter(devices))
+        model = MODELS_BY_KEY.get(str(charger.config.get(CONF_MODEL) or ""))
+        guess = suggest_entities(household.hass, device_id, model, device_brand(household.hass, device_id))
+        plug = guess.get(CONF_CONNECTED_ENTITY)
+        if not plug:
+            continue
+        changes: dict[str, Any] = {CONF_CONNECTED_ENTITY: plug}
+        if guess.get(CONF_UNPLUGGED_STATES):
+            changes[CONF_UNPLUGGED_STATES] = list(guess[CONF_UNPLUGGED_STATES])
+        entry = registry.async_get(plug)
+        out.append(
+            finding(
+                "charger_plug",
+                charger_id,
+                {"charger": charger.name, "better": (entry.name or entry.original_name or plug) if entry else plug},
+                {"kind": "charger", "changes": changes},
+            )
+        )
+    return out
+
+
 def check_price_today_only(household: Household, now: datetime) -> list[Finding]:
     """Strømligning's "current price" has today only, so no night to plan in (2.5.2b3).
 
@@ -327,6 +376,7 @@ HOUSE_CHECKS: tuple[Callable[[Household, datetime], list[Finding]], ...] = (
     check_old_cards,
     check_fuse,
     check_charger_status,
+    check_charger_plug,
 )
 
 

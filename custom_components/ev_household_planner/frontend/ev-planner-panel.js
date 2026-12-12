@@ -1059,6 +1059,7 @@ const TEXT = {
     hm_yes: "Ja",
     hm_no: "Nej",
     ck_charger_status: "{charger}: kablet læses fra laderens status, ikke stikkets",
+    ck_charger_plug: "{charger} kan se, om en bil er sat i: {better}",
     ck_price_today_only: "Prissensoren har kun dagens priser",
     ck_price_today_only_fix: "Brug {better}",
     ck_h_price_today_only: "Strømlignings \"{now}\" har kun dagens priser, så EV Planner kan ikke se natten. \"{better}\" har både i dag og i morgen.",
@@ -1067,7 +1068,9 @@ const TEXT = {
     ck_h_old_cards: "Ressourcen \"{url}\" indlæser en gammel kopi af kortene, og så kan de stå tomme. EV Planner indlæser selv sine kort: fjern ressourcen under Indstillinger → Dashboards → ⋮ → Ressourcer.",
     ck_h_price_daily_off: "Strømlignings \"{now}\" har kun dagens priser, så EV Planner kan ikke se natten. Slå \"Daglige priser i Nord Pool-format\" til i Strømlignings indstillinger. Så foreslår EV Planner den sensor her.",
     ck_charger_status_fix: "Brug {better}",
+    ck_charger_plug_fix: "Brug {better}",
     ck_h_charger_status: "Laderens \"{now}\" viser hele laderen og står på \"Available\", også med en bil i kablet. Så tror EV Planner, at bilen sidder i en anden lader. \"{better}\" viser selve stikket.",
+    ck_h_charger_plug: "Uden en sensor for bil sat i kan EV Planner ikke se, at laderen står tom. Lader bilen hjemme ved en anden lader (fx en Clever-boks), tror EV Planner, at den sidder i denne, og pauser og starter den. Laderen har sensoren: \"{better}\".",
     ck_capacity: "{car} ser ud til at have {kwh} kWh, ikke {have} kWh",
     ck_capacity_fix: "Brug {kwh} kWh",
     ck_h_capacity: "Lært af de sidste {n} ladninger: energien ind i batteriet delt med hvor meget batteriniveauet steg. EV Planner retter det aldrig selv.",
@@ -1108,7 +1111,9 @@ const TEXT = {
     st_meter_still_warn: "{name}: energimåleren følger ikke med ladningen",
     st_h_meter_still: "Måleren stod stille, mens bilen ladede. EV Planner talte så ladningen på laderens effekt og lagde resten til, da måleren nåede op. Har laderen en anden energisensor, der opdaterer oftere, så vælg den.",
     st_charger_status_warn: "{name}: kablet læses fra laderens \"{now}\", ikke stikkets \"{better}\"",
+    st_charger_plug_warn: "{name} mangler sensoren for bil sat i. Laderen har en: {better}",
     st_h_charger_status: "Laderens status står på \"Available\", også med en bil i kablet. Så tror EV Planner, at bilen sidder i en anden lader. Stikkets status viser kablet.",
+    st_h_charger_plug: "Uden den kan EV Planner ikke se, at laderen står tom. Lader bilen hjemme ved en anden lader (fx en Clever-boks), tror EV Planner, at den sidder i denne og styrer den. Kortet på Forside sætter sensoren med ét tryk.",
     st_h_other_charger: "Bilen har ladet derhjemme, mens dens lader sagde, at der ikke var en bil i: den lader også et andet sted, fx på en Clever-lader. Der starter og stopper EV Planner via bilen selv.",
     st_soc_ok: "{name}: SoC {soc} %",
     st_soc_manual: "{name}: ingen SoC-sensor (manuel)",
@@ -2215,6 +2220,7 @@ const TEXT = {
     hm_yes: "Yes",
     hm_no: "No",
     ck_charger_status: "{charger}: the cable is read from the charger's status, not the connector's",
+    ck_charger_plug: "{charger} can see whether a car is plugged in: {better}",
     ck_price_today_only: "The price sensor has today's prices only",
     ck_price_today_only_fix: "Use {better}",
     ck_h_price_today_only: "Strømligning's \"{now}\" has today's prices only, so EV Planner cannot see the night. \"{better}\" has both today and tomorrow.",
@@ -2223,7 +2229,9 @@ const TEXT = {
     ck_h_old_cards: "The resource \"{url}\" loads an old copy of the cards, and then they can stand empty. EV Planner loads its cards itself: remove the resource under Settings → Dashboards → ⋮ → Resources.",
     ck_h_price_daily_off: "Strømligning's \"{now}\" has today's prices only, so EV Planner cannot see the night. Turn on \"Daily prices in Nord Pool format\" in Strømligning's options. EV Planner then suggests that sensor here.",
     ck_charger_status_fix: "Use {better}",
+    ck_charger_plug_fix: "Use {better}",
     ck_h_charger_status: "The charger's \"{now}\" is the whole charge point and says \"Available\" with a car in the cable too. EV Planner then takes the car to be at another charger. \"{better}\" is the connector itself.",
+    ck_h_charger_plug: "Without a sensor for a car plugged in, EV Planner cannot see the charger stand empty. A car charging at home at another charger (a Clever box, say) is taken to be at this one and paused and started. The charger has the sensor: \"{better}\".",
     ck_capacity: "{car} looks to have {kwh} kWh, not {have} kWh",
     ck_capacity_fix: "Use {kwh} kWh",
     ck_h_capacity: "Learned from the last {n} charges: the energy into the battery over how much the battery level rose. EV Planner never changes it by itself.",
@@ -2264,7 +2272,9 @@ const TEXT = {
     st_meter_still_warn: "{name}: the energy meter does not keep up with the charge",
     st_h_meter_still: "The meter stood still while the car charged. EV Planner then counted the charge by the charger's power and added the rest when the meter caught up. If the charger has another energy sensor that updates more often, choose that.",
     st_charger_status_warn: "{name}: the cable is read from the charger's \"{now}\", not the connector's \"{better}\"",
+    st_charger_plug_warn: "{name} has no sensor for a car plugged in. The charger has one: {better}",
     st_h_charger_status: "The charger's status says \"Available\" with a car in the cable too. EV Planner then takes the car to be at another charger. The connector's status is the cable's.",
+    st_h_charger_plug: "Without it EV Planner cannot see the charger stand empty. A car charging at home at another charger (a Clever box, say) is taken to be at this one and steered. The card on Home sets the sensor with one tap.",
     st_h_other_charger: "The car has charged at home while its charger said no car was in: it also charges somewhere else, a Clever box for one. There EV Planner starts and stops it through the car itself.",
     st_soc_ok: "{name}: SoC {soc} %",
     st_soc_manual: "{name}: no SoC sensor (manual)",
@@ -14385,6 +14395,8 @@ class EvPlannerPanel extends HTMLElement {
         return t("st_other_charger_ok");
       case "charger_status":
         return t("st_charger_status_warn");
+      case "charger_plug":
+        return t("st_charger_plug_warn");
       case "meter_still":
         return t("st_meter_still_warn");
       case "soc":
