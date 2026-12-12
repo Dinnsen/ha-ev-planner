@@ -157,7 +157,7 @@ async def test_a_limit_changed_in_the_car_is_the_next_departures_and_goes_back_a
     await settle(hass, freezer)
     household = entry.runtime_data
     tesla = household.vehicles[TESLA]
-    days = {day: 80.0 for day in ("mon", "tue", "wed", "thu", "fri", "sat", "sun")}
+    days = dict.fromkeys(("mon", "tue", "wed", "thu", "fri", "sat", "sun"), 80.0)
     await household.async_set_vehicle(TESLA, {"target_step": "10", "target_soc": 70, "day_targets": days})
     await settle(hass, freezer)
     assert tesla.target == 80
@@ -204,7 +204,7 @@ async def test_the_newest_limit_changed_in_the_car_counts(
     await settle(hass, freezer)
     household = entry.runtime_data
     tesla = household.vehicles[TESLA]
-    days = {day: 80.0 for day in ("mon", "tue", "wed", "thu", "fri", "sat", "sun")}
+    days = dict.fromkeys(("mon", "tue", "wed", "thu", "fri", "sat", "sun"), 80.0)
     await household.async_set_vehicle(TESLA, {"target_step": "10", "target_soc": 70, "day_targets": days})
     await settle(hass, freezer)
     deadline = tesla.deadline
