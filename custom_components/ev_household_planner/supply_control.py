@@ -48,6 +48,7 @@ from .const import (
     PRIORITY_FIRST,
     REASON_NO_ROOM,
     REASON_SOLAR,
+    SET_JOIN_ENABLED,
     SET_KNOWN_PRICES,
     SET_MUST_SOC,
     SET_PHASES,
@@ -883,7 +884,12 @@ class SupplyControl:
         # One period (GitHub #33; 2.5.1b2): the car's own period is its hours in the joint plan, as far as the limit
         # allows. The joint plan took the cheapest quarters before the ready-by time and cut the car's one period in
         # two (Anders, 30/11: 02.45-03.00 and 03.15-05.00 with "Én periode" on).
-        own = vehicle.plan.segments[0] if vehicle.plan_continuous and len(vehicle.plan.segments) == 1 else None
+        # "Lad færdig i ét stræk" that made the car's own plan one period is one period here too, laid in one stretch
+        # (rule 25, 2.5.2b27).
+        one_go = len(vehicle.plan.segments) == 1 and (
+            vehicle.plan_continuous or bool(vehicle.settings.get(SET_JOIN_ENABLED))
+        )
+        own = vehicle.plan.segments[0] if one_go else None
         if own is not None and deadline is not None and own["end"] > deadline:
             deadline = own["end"]
         # The car's own rules, for the joint plan: its price ceiling (as its own plan worked it out),
@@ -942,6 +948,7 @@ class SupplyControl:
             avoid=avoid,
             never=never,
             running=running,
+            one_go=one_go,
         )
 
     def replan(self, now: datetime) -> None:

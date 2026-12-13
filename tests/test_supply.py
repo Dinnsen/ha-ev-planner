@@ -221,3 +221,39 @@ def test_a_car_charging_now_keeps_no_more_than_it_had_and_shares_the_rest() -> N
     assert hours[0] == 22 and 23 not in hours  # the hour it charges in, then the cheapest ones
     assert 30 <= delivered(plan, "a") <= 30 + kw(MIN_AMPS, 3)
     assert delivered(plan, "b") >= 5 - 0.1  # (amps in tenths)
+
+
+def test_a_car_in_one_go_charges_in_one_stretch_from_its_first_slot() -> None:
+    """PLANREGLER.md, rule 25 (GitHub #55, #56): a car with "Én periode" (or "Lad færdig i ét stræk" that made its plan
+    one period) that needs fewer slots than its period has gets them in one stretch from the first slot it gets, not
+    the cheapest of them with gaps between. Charging now and ahead of its plan, it goes on to the end."""
+    falling = slots([2.6, 2.5, 2.3, 2.45, 2.2, 2.35, 2.1, 2.0])
+
+    def hours(plan: SupplyPlan, vid: str) -> list[int]:
+        return [start.hour for start, _end, amps in sorted(plan.amps[vid]) if amps > 0]
+
+    running = ((NOW, NOW + timedelta(hours=1), 16.0),)
+    gaps = SharedCar("a", 30, 30, max_amps=16, deadline=DEADLINE, running=running)
+    one_go = SharedCar("a", 30, 30, max_amps=16, deadline=DEADLINE, running=running, one_go=True)
+    before = plan_supply(falling, [gaps], NOW + timedelta(minutes=20), limit=25, house=lambda slot: 0)
+    after = plan_supply(falling, [one_go], NOW + timedelta(minutes=20), limit=25, house=lambda slot: 0)
+    assert hours(before, "a") != list(range(22, 22 + len(hours(before, "a"))))  # cheapest-first left a gap
+    got = hours(after, "a")
+    assert got[0] == 22 and [h % 24 for h in range(22, 22 + len(got))] == got  # one stretch from now
+    assert delivered(after, "a") >= delivered(before, "a") - 0.1
+    assert after.short_kwh["a"] <= before.short_kwh["a"] + 0.1
+    # Not charging yet: one stretch from the first slot the cheapest-first plan gave it, ending no later.
+    late = plan_supply(falling, [car("a", 20)], NOW, limit=25, house=lambda slot: 0)
+    late_one_go = plan_supply(
+        falling, [SharedCar("a", 20, 20, max_amps=16, deadline=DEADLINE, one_go=True)], NOW, limit=25, house=lambda s: 0
+    )
+    got = hours(late_one_go, "a")
+    assert got[0] == hours(late, "a")[0] and got[-1] <= hours(late, "a")[-1] + 24 * (got[-1] < got[0])
+    assert [h % 24 for h in range(got[0], got[0] + len(got))] == got
+    # The limit first: another car's share is as it was, and no slot goes over.
+    other = car("b", 10)
+    shared = plan_supply(falling, [one_go, other], NOW + timedelta(minutes=20), limit=25, house=lambda slot: 0)
+    for start, _end, _limit, house in shared.capacity:
+        used = sum(amps for vid in ("a", "b") for s, _e, amps in shared.amps[vid] if s == start)
+        assert used + house <= 25 + 1e-6
+    assert delivered(shared, "b") >= 10 - 0.1
