@@ -239,6 +239,11 @@ class SharedCar:
     # could lay what was left in a later, slightly cheaper slot, and the car was stopped now and started again a
     # little later. (Kept to the end of its period, a car the plan misjudged could end short; 12/12, a system test.)
     running: tuple[tuple[datetime, datetime, float], ...] = ()
+    # "Én periode", or "Lad færdig i ét stræk" that made the car's own plan one period (PLANREGLER.md, rule 25): what
+    # the joint plan gives it is laid in one stretch from the first slot it gets, as far as the limit allows, not in the
+    # cheapest slots of its period with gaps between. Before, a car ahead of its plan needed fewer slots than its
+    # period had, got the cheapest of them, and was stopped and started again at an hour's end (GitHub #55, #56).
+    one_go: bool = False
 
 
 @dataclass(slots=True)
@@ -428,6 +433,48 @@ def _plan_supply(
                     shares = _by_need(wanted, {vid: left[vid] for vid in wanted}, floor, capacity[slot.start])
                 for car in flexible:
                     give(car, slot, shares.get(car.vehicle_id, 0.0), left, hours)
+
+    # In one go: the same kWh, from the first slot the car got, slot after slot (rule 25). Its own slots are among
+    # them, so it gets at least what it had, and ends no later.
+    for car in order:
+        mine = amps[car.vehicle_id]
+        if not car.one_go or len(mine) < 2:
+            continue
+        given = {start: value for start, value in mine.items() if value > EPSILON}
+        if not given:
+            continue
+        first = min(given)
+
+        def span(slot: PriceSlot) -> float:
+            return (slot.end - max(slot.start, now)).total_seconds() / 3600
+
+        total = sum(kw(value, car.phases) * span(by_start[start]) for start, value in given.items())
+        for start, value in given.items():
+            capacity[start] += value
+        mine.clear()
+        left = {car.vehicle_id: total}
+        for slot in usable:
+            if left[car.vehicle_id] <= EPSILON:
+                break
+            hours = span(slot)
+            if slot.start < first or hours <= EPSILON:
+                continue
+            if slot.start not in given and (
+                (car.deadline is not None and slot.end > car.deadline + timedelta(seconds=1))
+                or (car.never is not None and car.never(slot))
+            ):
+                continue
+            room = capacity[slot.start]
+            if car.adjustable:
+                wanted = min(car.max_amps, room, amps_for(left[car.vehicle_id] / hours, car.phases))
+                if wanted < car.min_amps:
+                    wanted = car.min_amps if room >= car.min_amps else 0.0
+            else:
+                wanted = car.max_amps if room >= car.max_amps - EPSILON else 0.0
+            give(car, slot, wanted, left, hours)
+        short = left_must[car.vehicle_id] + left_want[car.vehicle_id] + left[car.vehicle_id]
+        left_must[car.vehicle_id] = 0.0
+        left_want[car.vehicle_id] = short
 
     ends = {slot.start: slot.end for slot in usable}
     return SupplyPlan(
