@@ -12,6 +12,8 @@ and can drop out for a while.
 
 from __future__ import annotations
 
+import os
+
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
@@ -692,6 +694,21 @@ async def run_supply_night(
             await tick(moment)
             await tick(moment + timedelta(seconds=min(3, night.step // 2)))
             plan = getattr(getattr(household, "supply", None), "plan", None)
+            if os.environ.get("SIM_DEBUG_PLAN") and plan is not None:
+                shown = {
+                    vid: [(f"{s.astimezone(ZONE):%H:%M}", a) for s, _e, a in per] for vid, per in sorted(plan.amps.items())
+                }
+                own = {
+                    vid: [
+                        f"{seg['start'].astimezone(ZONE):%H:%M}-{seg['end'].astimezone(ZONE):%H:%M}"
+                        for seg in (v.plan.segments if v.plan else [])
+                    ]
+                    for vid, v in household.vehicles.items()
+                }
+                key = repr((shown, own))
+                if key != watch.get("debug"):
+                    watch["debug"] = key
+                    log.append(f"{moment.astimezone(ZONE):%H:%M} PLAN {shown} SEGS {own} SOC {dict(socs)}")
             if plan is not None:
                 for s, _e, limit, expected in plan.capacity:
                     used = sum(a for per in plan.amps.values() for st, _en, a in per if st == s)
