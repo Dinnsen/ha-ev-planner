@@ -2,6 +2,14 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
+## [2.5.2b27] - 2026-12-13
+
+### Fixed
+- **Insight learns the forecast's correction only from the price sensor's own forecast** (PLANREGLER rule 19 D): each kept forecast says which price sensor it came from, and only the household's sensor now counts. A household that went from Energi Data Service to Strømligning had Energi Data Service's correction (about +1 kr. at night, where its forecast is far too low) laid on Strømligning's forecast, which is near the price: for 14/12 Strømligning said 2.46 kr. on average, Insight 3.34 kr., and the price was 2.22 kr. The coming days looked too dear, so charging moved to the known prices more than needed. After a change of sensor the correction starts afresh; the other sensor's forecasts are kept and count again if the household goes back. Forecasts kept before this version count as the sensor's now, except with Strømligning's sensor (it may have come after another): those are kept, not used. Only with Insight (rule 0).
+
+### Added
+- **Strømligning is recommended in Denmark**: compared with the published prices for a week (8-14/12, 44 forecasts), Strømligning's forecast was off by 0.31 kr. an hour on average and near the price at night; Energi Data Service's by 0.87 kr., and 1.16 kr. too low at night. The setup suggests Strømligning's "Daily prices" when it is there, and a card on Forside recommends it: with one tap when Strømligning is set up (Fortryd puts the old sensor back), else with a word on setting it up. The card can be hidden, and nothing changes by itself.
+
 ## [2.5.2b26] - 2026-12-12
 
 ### Fixed

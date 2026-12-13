@@ -329,7 +329,8 @@ mål. Gælder intet trin, planlægger bilen som før. Slås reglen fra, gemmes t
 
 ## Regel 19 – Insight retter prognosen
 
-Prognosen fra Energi Data Service (Carnot) er udgangspunktet (brugeren 4/12, 2.5.2b1). Insight gemmer den hver dag
+Prognosen fra husstandens prissensor er udgangspunktet: Energi Data Service (Carnot) eller Strømligning (brugeren 4/12,
+2.5.2b1; Strømligning 13/12, 2.5.2b27, tillæg D). Insight gemmer den hver dag
 (om morgenen, før morgendagens priser kommer, og igen når de er kommet) og sammenligner hver time med den kendte pris,
 når den bliver kendt. Det, prognosen ramte ved siden af, i kr., læres for hvert antal dage frem (1-6) og hver del af
 døgnet (nat 21-06, dag 06-17, aften 17-21); de nyeste dage vægter mest (halveres hver 7. dag), og med få dage rettes kun
@@ -357,6 +358,21 @@ morgenens kommer; regnet fra i dag så hver dag en dag nærmere ud og fik en min
 dag som før. Kun med Insight.
 
 - Test: `tests/test_insight_model.py::test_a_forecast_is_as_old_after_midnight_as_it_was_before`
+
+**Tillæg D – Kun prissensorens egen prognose (brugeren 13/12, 2.5.2b27):** Hver gemt prognose har den prissensor, den
+kom fra, og Insight lærer kun af prognoser fra husstandens prissensor nu. Skifter husstanden sensor, starter rettelsen
+forfra; de andres prognoser gemmes, men bruges ikke (de tæller igen, hvis man skifter tilbage). En prognose gemt før
+2.5.2b27 regnes som fra sensoren nu, undtagen med Strømlignings sensor, der kan være kommet efter en anden: de bruges
+ikke. (13/12: Energi Data Service' rettelse, ca. +1 kr. om natten, blev lagt oven i Strømlignings prognose, som ramte
+tæt på; for 14/12 sagde Strømligning 2,46 kr. i snit, Insight 3,34 kr., og prisen blev 2,22 kr.) Kun med Insight.
+
+- Test: `tests/test_insight.py::test_the_forecast_is_learned_from_the_price_sensor_it_came_from`
+
+I Danmark anbefales Strømlignings "Daglige priser" (brugeren 13/12, 2.5.2b27): opsætningen foreslår den, når den
+findes, og et kort på Forside anbefaler den, med ét tryk når Strømligning er sat op. Intet skiftes af sig selv (regel 0).
+
+- Test: `tests/test_checks.py::test_stromligning_is_recommended_in_denmark`
+- Test: `tests/test_config_flow.py::test_the_price_sensor_that_is_here_is_suggested_whatever_it_is_called`
 
 Strømligning (brugeren 6/12, 2.5.2b3): morgendagen er en prognose, så længe Strømligning siger det (`forecast_data`), og
 ikke en kendt pris. Strømlignings egen prognosesensor (dag 3 og frem) læses kun af ugeplanen; bilens egen planlægger

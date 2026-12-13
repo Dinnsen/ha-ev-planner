@@ -400,6 +400,55 @@ async def test_stromlignings_current_price_is_found_and_its_daily_prices_used(
     assert not any(item["key"].startswith("price_") for item in entry.runtime_data.checks.shown())
 
 
+async def test_stromligning_is_recommended_in_denmark(hass: HomeAssistant, init_integration: MockConfigEntry) -> None:
+    """The owner 13/12 (2.5.2b27): in Denmark Strømligning is recommended. Not set up: a card says so, with no button.
+    Set up: one tap uses its daily prices, and Fortryd puts the old sensor back. On it, or in another country: no
+    card. Nothing is changed by itself (rule 0)."""
+    entry = init_integration
+    found = {item["id"]: item for item in entry.runtime_data.checks.shown()}
+    assert "use_stromligning_get:" in found and found["use_stromligning_get:"]["fix"] is None
+    assert entry.data["price_entity"] == PRICE_ENTITY
+
+    strom = MockConfigEntry(domain="stromligning")
+    strom.add_to_hass(hass)
+    daily = (
+        er.async_get(hass)
+        .async_get_or_create(
+            "sensor", "stromligning", "home_daily_prices", config_entry=strom, translation_key="daily_prices"
+        )
+        .entity_id
+    )
+    start = dt_util.start_of_local_day()
+    rows = [
+        {
+            "value": 1.5,
+            "start": (start + timedelta(hours=h)).isoformat(),
+            "end": (start + timedelta(hours=h + 1)).isoformat(),
+        }
+        for h in range(48)
+    ]
+    hass.states.async_set(daily, "2.0", {"raw_today": rows[:24], "raw_tomorrow": rows[24:]})
+    await hass.async_block_till_done()
+    found = {item["id"]: item for item in entry.runtime_data.checks.shown()}
+    assert found["use_stromligning:"]["fix"] == {"kind": "price", "changes": {"price_entity": daily}}
+    assert "use_stromligning_get:" not in found
+    assert entry.data["price_entity"] == PRICE_ENTITY
+
+    assert await entry.runtime_data.checks.async_fix("use_stromligning:") is True
+    await hass.async_block_till_done()
+    assert entry.data["price_entity"] == daily
+    assert not any(item["key"].startswith("use_stromligning") for item in entry.runtime_data.checks.shown())
+
+    await entry.runtime_data.checks.async_undo("use_stromligning:")
+    await hass.async_block_till_done()
+    assert entry.data["price_entity"] == PRICE_ENTITY
+
+    # Another country: no card.
+    hass.config_entries.async_update_entry(entry, data={**entry.data, "country": "other"})
+    await hass.async_block_till_done()
+    assert not any(item["key"].startswith("use_stromligning") for item in entry.runtime_data.checks.shown())
+
+
 def test_an_old_copy_of_the_cards_as_a_dashboard_resource_is_found() -> None:
     """#50: an old copy of the cards added as a resource can load first and leave them empty (2.5.2b16)."""
     from custom_components.ev_household_planner.checks import check_old_cards, old_card_urls

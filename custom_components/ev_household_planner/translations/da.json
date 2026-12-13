@@ -13,7 +13,7 @@
         },
         "data_description": {
           "name": "Vises som integrationens navn.",
-          "price_entity": "En sensor med priser for i dag og i morgen (timer eller kvarterer) fra den elpris-integration, I bruger: Nord Pool, Energi Data Service, Strømligning, ENTSO-e, Tibber og andre. Er der ingen at vælge, så sæt en elpris-integration op først.",
+          "price_entity": "En sensor med priser for i dag og i morgen (timer eller kvarterer) fra den elpris-integration, I bruger: Nord Pool, Energi Data Service, Strømligning, ENTSO-e, Tibber og andre. I Danmark anbefales Strømlignings “Daglige priser”: hele prisen som på regningen og den mest præcise prognose for de kommende dage. Er der ingen at vælge, så sæt en elpris-integration op først.",
           "country": "Kun til at slå gæstebiler op på nummerpladen, som virker i Danmark. Andre steder: vælg Andet land – alt andet virker ens.",
           "motorapi_api_key": "Valgfri, til at slå gæstebiler op på nummerpladen. Få en gratis nøgle på motorapi.dk.",
           "currency": "Elprisernes valuta."
@@ -28,7 +28,7 @@
           "motorapi_api_key": "MotorAPI-nøgle"
         },
         "data_description": {
-          "price_entity": "En sensor med priser for i dag og i morgen (timer eller kvarterer) fra den elpris-integration, I bruger: Nord Pool, Energi Data Service, Strømligning, ENTSO-e, Tibber og andre. Er der ingen at vælge, så sæt en elpris-integration op først.",
+          "price_entity": "En sensor med priser for i dag og i morgen (timer eller kvarterer) fra den elpris-integration, I bruger: Nord Pool, Energi Data Service, Strømligning, ENTSO-e, Tibber og andre. I Danmark anbefales Strømlignings “Daglige priser”: hele prisen som på regningen og den mest præcise prognose for de kommende dage. Er der ingen at vælge, så sæt en elpris-integration op først.",
           "country": "Kun til at slå gæstebiler op på nummerpladen, som virker i Danmark. Andre steder: vælg Andet land – alt andet virker ens.",
           "motorapi_api_key": "Valgfri, til at slå gæstebiler op på nummerpladen. Få en gratis nøgle på motorapi.dk."
         }

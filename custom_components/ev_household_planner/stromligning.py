@@ -40,6 +40,23 @@ def _sibling(hass: HomeAssistant, entry: er.RegistryEntry, key: str) -> str | No
     return None
 
 
+def is_stromligning(hass: HomeAssistant, entity_id: str | None) -> bool:
+    """Whether this sensor is one of Strømligning's."""
+    return _entry(hass, entity_id) is not None
+
+
+def daily_sensor(hass: HomeAssistant) -> str | None:
+    """Strømligning's daily prices with VAT (the whole price, as on the bill), when it is set up and turned on."""
+    registry = er.async_get(hass)
+    for entry in hass.config_entries.async_entries(PLATFORM):
+        if entry.disabled_by:
+            continue
+        for other in er.async_entries_for_config_entry(registry, entry.entry_id):
+            if other.domain == "sensor" and other.translation_key == "daily_prices" and not other.disabled_by:
+                return other.entity_id
+    return None
+
+
 def forecast_sibling(hass: HomeAssistant, entity_id: str | None) -> str | None:
     """Strømligning's forecasts sensor beside this price sensor: with VAT or without, spot or the whole price."""
     entry = _entry(hass, entity_id)

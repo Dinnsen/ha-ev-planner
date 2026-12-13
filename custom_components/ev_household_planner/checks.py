@@ -28,6 +28,7 @@ from homeassistant.util import dt as dt_util
 from .catalog import MODELS_BY_KEY, device_brand, suggest_entities
 from .const import (
     CONF_CONNECTED_ENTITY,
+    CONF_COUNTRY,
     CONF_CURRENT_ENTITY,
     CONF_ENERGY_ENTITY,
     CONF_MODEL,
@@ -36,12 +37,13 @@ from .const import (
     CONF_SUPPLY_GUARD,
     CONF_SWITCH_ENTITY,
     CONF_UNPLUGGED_STATES,
+    COUNTRY_DENMARK,
     DOMAIN,
     MODE_OFF,
     SET_CAPACITY,
     SET_USE_EARLIEST_START,
 )
-from .stromligning import current_only
+from .stromligning import current_only, daily_sensor, is_stromligning
 
 if TYPE_CHECKING:
     from .household import Household
@@ -326,6 +328,33 @@ def check_price_today_only(household: Household, now: datetime) -> list[Finding]
     ]
 
 
+def check_use_stromligning(household: Household, now: datetime) -> list[Finding]:
+    """In Denmark, Strømligning is recommended (the owner 13/12, 2.5.2b27).
+
+    It gives the whole price as on the bill, and its forecast for the coming days came near the price (8-14/12: off
+    by 0.3 kr. an hour on average, against Energi Data Service's 0.9 kr. and 1.2 kr. too low at night). Set up: one tap
+    uses its daily prices, and Fortryd puts the old sensor back. Not set up: the card says so, with no button. Both
+    can be hidden. Nothing is changed by itself (rule 0).
+    """
+    entity = household.price_entity
+    country = str(household.config.get(CONF_COUNTRY) or COUNTRY_DENMARK)
+    if country.lower() != COUNTRY_DENMARK.lower() or is_stromligning(household.hass, entity):
+        return []
+    # Strømligning's current price (today only) has a card of its own (check_price_today_only).
+    now_name = _name(household, entity)
+    daily = daily_sensor(household.hass)
+    if daily is None or not household.hass.states.get(daily):
+        return [finding("use_stromligning_get", None, {"now": now_name})]
+    return [
+        finding(
+            "use_stromligning",
+            None,
+            {"now": now_name, "better": _name(household, daily)},
+            {"kind": "price", "changes": {CONF_PRICE_ENTITY: daily}},
+        )
+    ]
+
+
 # EV Planner loads its cards itself from here; a dashboard resource elsewhere with its cards in it is an old copy (#50).
 OWN_STATIC = "/ev_household_planner_static/"
 CARD_FILES = ("ev-planner-cards", "ev_household_planner", "ev-planner-panel")
@@ -373,6 +402,7 @@ CAR_CHECKS: tuple[Callable[[Household, Vehicle, datetime], list[Finding]], ...] 
 HOUSE_CHECKS: tuple[Callable[[Household, datetime], list[Finding]], ...] = (
     check_prices,
     check_price_today_only,
+    check_use_stromligning,
     check_old_cards,
     check_fuse,
     check_charger_status,

@@ -99,6 +99,12 @@ This file is for the next Claude session. Reply to the user in Danish. Do not sp
 - **Next:** nothing pending. (artifact idea 3), when the user says go. – see the plan in the chat of 24/11 (in NEXT.md).
   The car page on its own clock (idea 3 in Forside's style in
   the artifact "Bilen på sit ur" (the user chose 3), waiting for go-ahead to build).
+- **2.5.2b27:** prognosens kilde (PLANREGLER regel 19 D): hver gemt prognose har `source` (= `household.price_entity`),
+  `Insight.kept_forecasts()` giver kun den nuværende sensors (brugt i `forecast_quality`, `corrected`, `fresh`);
+  `_tag_forecasts()` ved load giver gamle uden kilde sensoren nu, men `""` med Strømlignings sensor. Strømligning
+  anbefales i Danmark: `stromligning.daily_sensor()`, foreslået først i opsætningen, kortet `use_stromligning`
+  (ét tryk, fix kind `price`) / `use_stromligning_get` (uden knap). Grundlag: sammenligningen 8.-14/12 i HA's
+  `www/evp-prognoser/` (Strømligning 0,31 kr./t i snit, EDS 0,87 og 1,16 kr. for lav om natten).
 - **2.5.2b2:** `Insight._periods.share`: dele af én ladning, der ligger mere end `CHARGE_GAP` (3 t) fra hinanden, får
   hver sit `run`, så skærmene ikke fortæller "07–04.30" (regel 5).
 - **2.5.2b1:** Insight retter prisprognosen (PLANREGLER.md regel 19): `insight_model.forecast_pairs/forecast_correction/

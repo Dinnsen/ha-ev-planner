@@ -66,6 +66,21 @@ async def test_the_price_sensor_that_is_here_is_suggested_whatever_it_is_called(
     hass.states.async_remove(PRICE_ENTITY)
     result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
     assert suggested(result) == "sensor.nordpool_kwh_dk1"
+    hass.config_entries.flow.async_abort(result["flow_id"])
+
+    # Strømligning's daily prices first, when they are here (the owner 13/12, 2.5.2b27).
+    strom = MockConfigEntry(domain="stromligning")
+    strom.add_to_hass(hass)
+    daily = (
+        er.async_get(hass)
+        .async_get_or_create(
+            "sensor", "stromligning", "zz_daily_prices", config_entry=strom, translation_key="daily_prices"
+        )
+        .entity_id
+    )
+    hass.states.async_set(daily, state.state, dict(state.attributes))
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
+    assert suggested(result) == daily
 
 
 async def test_user_flow_checks_the_motorapi_key(hass: HomeAssistant, now: datetime) -> None:

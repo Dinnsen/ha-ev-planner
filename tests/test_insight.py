@@ -1443,8 +1443,82 @@ def test_without_insight_the_forecast_is_energi_data_services() -> None:
     on = SimpleNamespace(
         enabled=True,
         data={"forecasts": {}},
+        kept_forecasts=dict,
         forecast_quality=lambda _now: {"correction": table},
         fresh=lambda _now: None,
     )
     fixed = Insight.corrected(on, slots, now)
     assert fixed[0] == slots[0] and fixed[1].price == 1.5 and fixed[1].forecast
+
+
+async def test_the_forecast_is_learned_from_the_price_sensor_it_came_from(
+    hass: HomeAssistant, init_integration: MockConfigEntry, now: datetime
+) -> None:
+    """PLANREGLER.md, rule 19 D (the owner 13/12, 2.5.2b27): each kept forecast says which price sensor it came from,
+    and Insight learns only from the household's sensor now. Another's are kept, not learned from. One kept before
+    says none: the sensor's now, but not with Strømligning's (it may have come after another; 13/12 Energi Data
+    Service's +1 kr. at night was laid on Strømligning's forecast)."""
+    planner = init_integration.runtime_data
+    insight = insight_of(init_integration)
+    await planner.async_update_settings({"insight": True, "insight_use": True})
+    today = dt_util.as_local(now).date()
+
+    # Only the sensor's own.
+    fake = SimpleNamespace(
+        forecast_source="sensor.b",
+        data={"forecasts": {"1": {"source": "sensor.a"}, "2": {"source": "sensor.b"}, "3": {}}},
+    )
+    assert Insight.kept_forecasts(fake) == {"2": {"source": "sensor.b"}}
+
+    # Kept before, without a source.
+    fake = SimpleNamespace(hass=hass, forecast_source=PRICE_ENTITY, data={"forecasts": {"1": {}, "2": {"source": "x"}}})
+    Insight._tag_forecasts(fake)
+    assert fake.data["forecasts"] == {"1": {"source": PRICE_ENTITY}, "2": {"source": "x"}}
+    strom = MockConfigEntry(domain="stromligning")
+    strom.add_to_hass(hass)
+    daily = (
+        er.async_get(hass)
+        .async_get_or_create(
+            "sensor", "stromligning", "home_daily_prices", config_entry=strom, translation_key="daily_prices"
+        )
+        .entity_id
+    )
+    fake = SimpleNamespace(hass=hass, forecast_source=daily, data={"forecasts": {"1": {}}})
+    Insight._tag_forecasts(fake)
+    assert fake.data["forecasts"] == {"1": {"source": ""}}
+
+    # Another sensor's forecast missed by 1 kr. for five days: no correction. The sensor's own: a correction.
+    insight.data["forecasts"], insight.data["prices"] = {}, {}
+    for back in range(1, 6):
+        day = today - timedelta(days=back)
+        start = dt_util.start_of_local_day(datetime.combine(day, time(), tzinfo=dt_util.DEFAULT_TIME_ZONE))
+        made = (day - timedelta(days=2)).isoformat()
+        insight.data["forecasts"][made] = {
+            "made": made,
+            "source": "sensor.other",
+            "start": start.isoformat(),
+            "prices": [1.0] * 24,
+        }
+        insight.data["prices"][day.isoformat()] = [2.0] * 24
+    assert all(value == 0.0 for row in insight.forecast_quality(now)["correction"] for value in row)
+    for forecast in insight.data["forecasts"].values():
+        forecast["source"] = PRICE_ENTITY
+    assert all(value > 0.5 for row in insight.forecast_quality(now)["correction"] for value in row)
+
+    # Today's forecast from another sensor is made again with the sensor's own.
+    midnight = dt_util.start_of_local_day(now)
+    insight.data["forecasts"][today.isoformat()] = {"made": today.isoformat(), "source": "sensor.other", "prices": []}
+    hass.states.async_set(
+        PRICE_ENTITY,
+        "1",
+        {
+            "raw_today": rows(midnight, 24, 1.0),
+            "raw_tomorrow": rows(midnight + timedelta(days=1), 24, 2.0),
+            "forecast": rows(midnight + timedelta(days=2), 30, 3.0),
+        },
+    )
+    await hass.async_block_till_done()
+    with patch.object(insight, "_wants_backfill", return_value=False):
+        await insight.async_tick(now)
+    forecast = insight.data["forecasts"][today.isoformat()]
+    assert forecast["source"] == PRICE_ENTITY and forecast["prices"] == [3.0] * 30
