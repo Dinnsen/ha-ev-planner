@@ -711,7 +711,19 @@ async def run_supply_night(
                 key = repr((shown, own))
                 if key != watch.get("debug"):
                     watch["debug"] = key
-                    log.append(f"{moment.astimezone(ZONE):%H:%M} PLAN {shown} SEGS {own} SOC {dict(socs)}")
+                    sup = getattr(household, "supply", None)
+                    flags = {}
+                    if sup is not None:
+                        for vid, v in household.vehicles.items():
+                            try:
+                                sc = sup.shared_car(v, moment)
+                            except Exception as err:  # noqa: BLE001
+                                flags[vid] = repr(err)
+                                continue
+                            flags[vid] = None if sc is None else (sc.one_go, sc.adjustable, sc.phases, sc.max_amps,
+                                round(sc.want_kwh, 1), f"{sc.deadline.astimezone(ZONE):%H:%M}" if sc.deadline else None,
+                                [f"{x['start'].astimezone(ZONE):%H:%M}-{x['end'].astimezone(ZONE):%H:%M}" for x in sup._own_segments.get(vid, [])])
+                    log.append(f"{moment.astimezone(ZONE):%H:%M} PLAN {shown} SEGS {own} SOC {dict(socs)} CARS {flags}")
             if plan is not None:
                 for s, _e, limit, expected in plan.capacity:
                     used = sum(a for per in plan.amps.values() for st, _en, a in per if st == s)

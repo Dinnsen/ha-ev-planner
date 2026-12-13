@@ -24,6 +24,6 @@ jobs:
       - run: pip install -r requirements_test.txt pytest-xdist
       - name: Logs
         run: |
-          SIM_DEBUG_PLAN=1 SIM_SYSTEM=1 SIM_SYSTEM_ONLY="$ONLY" pytest sim/test_system.py -p no:cacheprovider -p no:logging -q -s --tb=short 2>&1 | grep -E "#####|^    |passed|failed" | cut -c1-700 | head -600
+          SIM_DEBUG_PLAN=1 SIM_SYSTEM=1 SIM_SYSTEM_ONLY="$ONLY" pytest sim/test_system.py -p no:cacheprovider -p no:logging -q -s --tb=short 2>&1 | grep -E "#####|^    |passed|failed" | cut -c1-900 | head -60
         env:
-          ONLY: none-1car-off-switch-one-go-x0.8-random,limit-2car-off-switch-one-period-x1.0-random,limit-2car-off-current-one-period-x1.0-valley,guard-2car-off-switch-one-period-x1.4-falling
+          ONLY: limit-2car-off-current-one-period-x1.0-valley
