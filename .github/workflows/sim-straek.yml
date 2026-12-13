@@ -22,8 +22,27 @@ jobs:
           cache: pip
           cache-dependency-path: requirements_test.txt
       - run: pip install -r requirements_test.txt pytest-xdist
-      - name: Logs
+      - name: System, this branch
         run: |
-          SIM_DEBUG_PLAN=1 SIM_SYSTEM=1 SIM_SYSTEM_ONLY="$ONLY" pytest sim/test_system.py -p no:cacheprovider -p no:logging -q -s --tb=short 2>&1 | grep -E "#####|^    |passed|failed" | cut -c1-900 | head -60
-        env:
-          ONLY: limit-2car-off-current-one-period-x1.0-valley
+          SIM_SYSTEM=1 SIM_SYSTEM_OUT="$RUNNER_TEMP/system-after.jsonl" \
+            pytest sim/test_system.py -n 4 -p no:cacheprovider -q --tb=line 2>&1 | tail -3
+      - name: System, main
+        run: |
+          cp -r custom_components "$RUNNER_TEMP/branch_cc"
+          git checkout origin/main -- custom_components
+          SIM_SYSTEM=1 SIM_SYSTEM_OUT="$RUNNER_TEMP/system-before.jsonl" \
+            pytest sim/test_system.py -n 4 -p no:cacheprovider -q --tb=line 2>&1 | tail -3
+          rm -rf custom_components && cp -r "$RUNNER_TEMP/branch_cc" custom_components
+      - name: System report
+        run: python -m sim.system_report "$RUNNER_TEMP/system-before.jsonl" "$RUNNER_TEMP/system-after.jsonl"
+      - name: Every night with a stop, before and after
+        run: |
+          python - "$RUNNER_TEMP/system-before.jsonl" "$RUNNER_TEMP/system-after.jsonl" <<'PY'
+          import json, sys
+          before = {r["name"]: r for r in map(json.loads, open(sys.argv[1])) }
+          after = {r["name"]: r for r in map(json.loads, open(sys.argv[2])) }
+          for name in sorted(after):
+              a, b = before.get(name, {}), after[name]
+              if a.get("interruptions") or b["interruptions"]:
+                  print(f'STOPS {name:>52} {a.get("interruptions")}->{b["interruptions"]} paused {a.get("paused")}->{b["paused"]} ready {a.get("ready")}->{b["ready"]}')
+          PY
