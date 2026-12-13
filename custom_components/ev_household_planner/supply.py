@@ -436,43 +436,40 @@ def _plan_supply(
 
     # In one go: the same kWh, from the first slot the car got, slot after slot (rule 25). Its own slots are among
     # them, so it gets at least what it had, and ends no later.
+    def slot_hours(slot: PriceSlot) -> float:
+        return (slot.end - max(slot.start, now)).total_seconds() / 3600
+
     for car in order:
         mine = amps[car.vehicle_id]
-        if not car.one_go or len(mine) < 2:
+        had_amps = {start: value for start, value in mine.items() if value > EPSILON}
+        if not car.one_go or len(had_amps) < 2:
             continue
-        given = {start: value for start, value in mine.items() if value > EPSILON}
-        if not given:
-            continue
-        first = min(given)
-
-        def span(slot: PriceSlot) -> float:
-            return (slot.end - max(slot.start, now)).total_seconds() / 3600
-
-        total = sum(kw(value, car.phases) * span(by_start[start]) for start, value in given.items())
-        for start, value in given.items():
+        first = min(had_amps)
+        total = sum(kw(value, car.phases) * slot_hours(by_start[start]) for start, value in had_amps.items())
+        for start, value in had_amps.items():
             capacity[start] += value
         mine.clear()
-        left = {car.vehicle_id: total}
+        rest = {car.vehicle_id: total}
         for slot in usable:
-            if left[car.vehicle_id] <= EPSILON:
+            if rest[car.vehicle_id] <= EPSILON:
                 break
-            hours = span(slot)
+            hours = slot_hours(slot)
             if slot.start < first or hours <= EPSILON:
                 continue
-            if slot.start not in given and (
+            if slot.start not in had_amps and (
                 (car.deadline is not None and slot.end > car.deadline + timedelta(seconds=1))
                 or (car.never is not None and car.never(slot))
             ):
                 continue
             room = capacity[slot.start]
             if car.adjustable:
-                wanted = min(car.max_amps, room, amps_for(left[car.vehicle_id] / hours, car.phases))
-                if wanted < car.min_amps:
-                    wanted = car.min_amps if room >= car.min_amps else 0.0
+                take = min(car.max_amps, room, amps_for(rest[car.vehicle_id] / hours, car.phases))
+                if take < car.min_amps:
+                    take = car.min_amps if room >= car.min_amps else 0.0
             else:
-                wanted = car.max_amps if room >= car.max_amps - EPSILON else 0.0
-            give(car, slot, wanted, left, hours)
-        short = left_must[car.vehicle_id] + left_want[car.vehicle_id] + left[car.vehicle_id]
+                take = car.max_amps if room >= car.max_amps - EPSILON else 0.0
+            give(car, slot, take, rest, hours)
+        short = left_must[car.vehicle_id] + left_want[car.vehicle_id] + rest[car.vehicle_id]
         left_must[car.vehicle_id] = 0.0
         left_want[car.vehicle_id] = short
 
