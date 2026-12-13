@@ -22,16 +22,20 @@ jobs:
           cache: pip
           cache-dependency-path: requirements_test.txt
       - run: pip install -r requirements_test.txt pytest-xdist
-      - name: System, this branch
+      - name: Stops, this branch
         run: |
-          SIM_SYSTEM=1 SIM_SYSTEM_OUT="$RUNNER_TEMP/system-after.jsonl" \
-            pytest sim/test_system.py -n 4 -p no:cacheprovider -q --tb=line 2>&1 | tail -8
-      - name: System, main
-        run: |
-          cp -r custom_components "$RUNNER_TEMP/branch_cc"
-          git checkout origin/main -- custom_components
-          SIM_SYSTEM=1 SIM_SYSTEM_OUT="$RUNNER_TEMP/system-before.jsonl" \
-            pytest sim/test_system.py -n 4 -p no:cacheprovider -q --tb=line 2>&1 | tail -8
-          rm -rf custom_components && cp -r "$RUNNER_TEMP/branch_cc" custom_components
-      - name: System report
-        run: python -m sim.system_report "$RUNNER_TEMP/system-before.jsonl" "$RUNNER_TEMP/system-after.jsonl"
+          SIM_SYSTEM=1 SIM_SYSTEM_MATCH="$MATCH" SIM_SYSTEM_OUT="$RUNNER_TEMP/after.jsonl" \
+            pytest sim/test_system.py -n 4 -p no:cacheprovider -q --tb=line 2>&1 | tail -3
+          python - "$RUNNER_TEMP/after.jsonl" <<'PY'
+          import json, sys, collections
+          rows = [json.loads(l) for l in open(sys.argv[1]) if l.strip()]
+          print("nights", len(rows), "with stops", sum(1 for r in rows if r["interruptions"]))
+          by = collections.Counter()
+          for r in rows:
+              supply, cars, insight, current, mode, speed, prices = r["name"].split("-", 6) if r["name"].count("-") == 6 else (r["name"].split("-")[:4] + ["-".join(r["name"].split("-")[4:6])] + r["name"].split("-")[6:])
+          for r in sorted(rows, key=lambda r: r["name"]):
+              if r["interruptions"]:
+                  print(f'{r["name"]:>50} stops {r["interruptions"]} paused {r["paused"]} min moved {r["moved"]} ready {r["ready"]}')
+          PY
+        env:
+          MATCH: "^(limit|none|guard)-(1|2)car-off-.*-(one-period|one-go)-"

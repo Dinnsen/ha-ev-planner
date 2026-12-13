@@ -14,6 +14,10 @@ from .supply_nights import run_supply_night
 from .system import system_nights
 
 NIGHTS = system_nights() if os.environ.get("SIM_SYSTEM") else []
+if match := os.environ.get("SIM_SYSTEM_MATCH"):
+    import re
+
+    NIGHTS = [night for night in NIGHTS if re.search(match, night.name)]
 if only := os.environ.get("SIM_SYSTEM_ONLY"):
     NIGHTS = [night for night in NIGHTS if night.name in only.split(",")]
 
@@ -39,6 +43,7 @@ async def test_system_night(hass: HomeAssistant, freezer: FrozenDateTimeFactory,
         print(f"\n##### {night.name}: at the ready-by time {run.soc_at_deadline}, ready {run.ready}")
         for line in run.log:
             print("   ", line)
+        print("   ROW", json.dumps(row))
     out = os.environ.get("SIM_SYSTEM_OUT")
     if out:
         with Path(out).open("a", encoding="utf-8") as file:
