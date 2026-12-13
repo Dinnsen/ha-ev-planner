@@ -865,3 +865,29 @@ async def test_the_joint_plan_counts_a_car_on_the_phases_it_charges_on(
     assert three.phases == 3 and one.phases == 1
     # The same kWh need far more amp-hours on one phase (three times, as far as the night allows).
     assert amp_hours() > 1.5 * before
+
+
+async def test_a_car_in_one_period_keeps_its_own_period_when_the_joint_plan_cut_it(
+    hass: HomeAssistant, now: datetime, freezer: FrozenDateTimeFactory, switches: SwitchCalls
+) -> None:
+    """Rule 25 (2.5.2b27): the joint plan lays its share over the car's own plan. With two cars that cannot charge at
+    once, a car's share could come in two parts; at the next reading the car's period was taken from those two parts,
+    the car was taken to be split, and its share went to the cheapest slots with a gap (the system test, 13/12: on, off
+    for three hours, on). The car's own period is kept, and its share is laid in one stretch."""
+    set_prices(hass, now, [1.8, 1.5, 1.2, 0.5, 1.4, 0.4, 1.3, 0.45, 1.6, 1.7, 1.8])
+    set_tesla(hass, soc=60)
+    _skoda(hass, soc=20)
+    entry = _entry()
+    await _setup(hass, freezer, entry)
+    household = entry.runtime_data
+    await household.async_set_vehicle(TESLA, {"continuous": True})
+    await hass.async_block_till_done()
+    tesla = household.vehicles[TESLA]
+    first = household.supply.shared_car(tesla, dt_util.now())
+    assert first is not None and first.one_go
+    for minutes in (5, 10, 15):
+        hass.states.async_set("sensor.tesla_battery", str(60 + minutes / 10), {"unit_of_measurement": "%"})
+        await move(hass, freezer, now + timedelta(minutes=minutes))
+        car = household.supply.shared_car(tesla, dt_util.now())
+        assert car is not None and car.one_go
+        assert tesla.plan is not None and len(tesla.plan.segments) == 1, tesla.plan.segments
