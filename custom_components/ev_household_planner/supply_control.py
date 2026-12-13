@@ -181,6 +181,10 @@ class SupplyControl:
         self.site = site
         self.forecast = HouseForecast()
         self.plan: SupplyPlan | None = None
+        # Each car's own plan's periods, before the joint plan laid its share over them (rule 25): the joint plan's
+        # periods are not the car's, and a car in one period whose share had a gap was taken to be split ever after.
+        self._own_segments: dict[str, list[dict[str, datetime]]] = {}
+        self._laid: dict[str, Any] = {}
         self._hour: datetime | None = None
         self._readings: list[float] = []
         # What EV Planner set each charger's current to, and when (by what turns it: a number, or an
@@ -885,16 +889,18 @@ class SupplyControl:
         # allows. The joint plan took the cheapest quarters before the ready-by time and cut the car's one period in
         # two (Anders, 30/11: 02.45-03.00 and 03.15-05.00 with "Én periode" on).
         # "Lad færdig i ét stræk" that made the car's own plan one period is one period here too, laid in one stretch
-        # (rule 25, 2.5.2b27).
-        one_go = len(vehicle.plan.segments) == 1 and (
-            vehicle.plan_continuous or bool(vehicle.settings.get(SET_JOIN_ENABLED))
-        )
-        own = vehicle.plan.segments[0] if one_go else None
+        # (rule 25, 2.5.2b27). The car's own periods, not the joint plan's share laid over them.
+        laid_over = vehicle.plan
+        if laid_over is not self._laid.get(vehicle.vehicle_id):
+            self._own_segments[vehicle.vehicle_id] = list(laid_over.segments)
+        own_segments = self._own_segments.get(vehicle.vehicle_id, laid_over.segments)
+        one_go = len(own_segments) == 1 and (vehicle.plan_continuous or bool(vehicle.settings.get(SET_JOIN_ENABLED)))
+        own = own_segments[0] if one_go else None
         if own is not None and deadline is not None and own["end"] > deadline:
             deadline = own["end"]
         # The car's own rules, for the joint plan: its price ceiling (as its own plan worked it out),
         # its earliest start and published prices only. They hold as far as the target allows.
-        ceiling = vehicle.plan.ceiling
+        ceiling = laid_over.ceiling
         begin = window_start(now, vehicle.earliest_start, vehicle.deadline)
         known_only = bool(vehicle.settings.get(SET_KNOWN_PRICES))
         # When Insight's week plan steers: its hours for the car, as far as the limit allows (2.5.0b92). Without it
@@ -1016,6 +1022,7 @@ class SupplyControl:
                 limited=False,
                 min_only=False,
             )
+            self._laid[car.vehicle_id] = vehicle.plan
 
     # ------------------------------------------------------------------
     # The current
