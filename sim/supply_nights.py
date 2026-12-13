@@ -693,10 +693,14 @@ async def run_supply_night(
             await tick(moment)
             await tick(moment + timedelta(seconds=min(3, night.step // 2)))
             plan = getattr(getattr(household, "supply", None), "plan", None)
-            if os.environ.get("SIM_DEBUG_PLAN") and plan is not None:
+            if os.environ.get("SIM_DEBUG_PLAN"):
                 shown = {
-                    vid: [(f"{s.astimezone(ZONE):%H:%M}", a) for s, _e, a in per] for vid, per in sorted(plan.amps.items())
+                    vid: [(f"{s.astimezone(ZONE):%H:%M}", a) for s, _e, a in per]
+                    for vid, per in sorted((plan.amps if plan is not None else {}).items())
                 }
+                if "prices" not in watch:
+                    watch["prices"] = 1
+                    log.append("PRICES " + " ".join(f"{s.astimezone(ZONE):%H}:{p:.2f}" for s, p in prices))
                 own = {
                     vid: [
                         f"{seg['start'].astimezone(ZONE):%H:%M}-{seg['end'].astimezone(ZONE):%H:%M}"

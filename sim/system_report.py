@@ -18,7 +18,9 @@ def parts(name: str) -> dict[str, str]:
 
 
 def load(path: str) -> dict[str, dict]:
-    return {row["name"]: row for line in Path(path).read_text().splitlines() if line.strip() and (row := json.loads(line))}
+    return {
+        row["name"]: row for line in Path(path).read_text().splitlines() if line.strip() and (row := json.loads(line))
+    }
 
 
 def figures(rows: list[dict]) -> str:
