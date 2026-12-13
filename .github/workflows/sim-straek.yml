@@ -26,4 +26,4 @@ jobs:
         run: |
           SIM_DEBUG_PLAN=1 SIM_SYSTEM=1 SIM_SYSTEM_ONLY="$ONLY" pytest sim/test_system.py -p no:cacheprovider -p no:logging -q -s --tb=short 2>&1 | grep -E "#####|^    |passed|failed" | cut -c1-700 | head -600
         env:
-          ONLY: none-1car-off-switch-one-go-x0.8-random,limit-2car-off-switch-one-period-x1.0-random
+          ONLY: none-1car-off-switch-one-go-x0.8-random,limit-2car-off-switch-one-period-x1.0-random,limit-2car-off-current-one-period-x1.0-valley,guard-2car-off-switch-one-period-x1.4-falling
