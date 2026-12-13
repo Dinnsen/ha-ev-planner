@@ -12,11 +12,10 @@ and can drop out for a while.
 
 from __future__ import annotations
 
-import os
-
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
+import os
 from typing import Any
 from unittest.mock import patch
 
