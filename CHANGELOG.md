@@ -2,6 +2,11 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
+## [2.5.2b32] - 2026-12-14
+
+### Fixed
+- **A plugged-in car that says "away" for a moment stays at home** (PLANREGLER rule 28): a Tesla's "located at home" fell off for about 7 seconds 5-7 times a day, and each time its charge was let go of and taken again. A plugged-in car is away after its place has said so for two minutes; the cable out counts at once, and a car out of the plug is away at once, as before. The timeline says when it waits.
+
 ## [2.5.2b31] - 2026-12-14
 
 ### Added

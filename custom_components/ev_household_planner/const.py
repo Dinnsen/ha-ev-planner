@@ -652,6 +652,10 @@ VERIFY_UNKNOWN_TRIES: Final = 5
 COMMAND_REPEAT: Final = timedelta(seconds=60)
 # A car with a plug sensor must stay unplugged this long before its charge goes to the history.
 UNPLUG_CONFIRM: Final = timedelta(minutes=2)
+# A plugged-in car whose place says "away" is away after this long (2.5.2b32): a Tesla's "located at home" falls off
+# for a few seconds several times a day, and its charge was let go of and taken again each time. The cable going out
+# counts at once, as before.
+AWAY_CONFIRM: Final = timedelta(minutes=2)
 # Charging that stops and starts again within this time is one period (a charging sensor that flickers).
 PERIOD_JOIN: Final = timedelta(minutes=2)
 # Without a plug sensor, a charge smaller than this without a rise in the charge level is a blip: it

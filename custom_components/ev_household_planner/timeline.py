@@ -41,6 +41,7 @@ TEXTS: dict[str, dict[str, str]] = {
     "da": {
         "plugged_in": "{car} sat i",
         "unplugged": "{car} taget ud",
+        "away_wait": "{car} siger ude, men er sat i: venter 2 min",
         "plan": "{car} plan: {windows} → {target}",
         "plan_none": "{car} plan: intet at lade",
         "plan_error": "{car} plan: ingen ({error})",
@@ -112,6 +113,7 @@ TEXTS: dict[str, dict[str, str]] = {
     "en": {
         "plugged_in": "{car} plugged in",
         "unplugged": "{car} unplugged",
+        "away_wait": "{car} says away, but is plugged in: waiting 2 min",
         "plan": "{car} plan: {windows} → {target}",
         "plan_none": "{car} plan: nothing to charge",
         "plan_error": "{car} plan: none ({error})",
@@ -352,6 +354,8 @@ def line(
             ctx.plugged[vid] = at
         text = t["plugged_in"].format(car=car)
         return f"{text} · SoC {_pct(item['soc'])}" if _num(item.get("soc")) is not None else text
+    if kind == "away_wait":
+        return t["away_wait"].format(car=car)
     if kind == "unplugged":
         text = t["unplugged"].format(car=car)
         return f"{text} · {_pct(item['soc'])}" if _num(item.get("soc")) is not None else text

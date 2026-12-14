@@ -40,6 +40,7 @@ from .const import (
     ACTION_OUTSIDE_FREE,
     ACTION_REPLY,
     ACTION_SWAP_NIGHT,
+    AWAY_CONFIRM,
     BLIP_HOLD,
     BLIP_KWH,
     CALENDAR_LOOKAHEAD,
@@ -725,6 +726,7 @@ class Household(DataUpdateCoordinator[None]):
         self._verify_unknown: dict[str, int] = {}
         self._verify_timers: dict[str, CALLBACK_TYPE] = {}
         self._unplug_timers: dict[str, CALLBACK_TYPE] = {}
+        self._away_timers: dict[str, CALLBACK_TYPE] = {}
         self._ask_timers: dict[str, list[CALLBACK_TYPE]] = {}
         # A supply for each place; ``supply`` is the home's.
         self.supplies: dict[str, SupplyControl] = {
@@ -927,6 +929,9 @@ class Household(DataUpdateCoordinator[None]):
             self._widgets_timer = None
         for supply in self.supplies.values():
             supply.async_stop()
+        for cancel in self._away_timers.values():
+            cancel()
+        self._away_timers.clear()
         for cancel in self._unplug_timers.values():
             cancel()
         self._unplug_timers.clear()
@@ -1533,8 +1538,13 @@ class Household(DataUpdateCoordinator[None]):
         vehicle.connected_car = vehicle.connected
         if vehicle.home_entity:
             # At home, or at another of the household's places (a summer house with a charger).
-            vehicle.place = self._state(vehicle.home_entity)
-            vehicle.home = self.pairing.at_a_site(vehicle.place)
+            place = self._state(vehicle.home_entity)
+            home = self.pairing.at_a_site(place)
+            if self._away_held(vehicle, home):
+                # Plugged in at home, and "away" for a moment only: still at home (2.5.2b32).
+                pass
+            else:
+                vehicle.place, vehicle.home = place, home
         # Many cars report late (the car's cloud asks the car every few minutes): when its charger
         # says a car is plugged in, and it can only be this one, the car is plugged in, and there.
         vehicle.plugged_by_charger = vehicle.connected is not True and self._charger_holds(vehicle)
@@ -1543,6 +1553,35 @@ class Household(DataUpdateCoordinator[None]):
             vehicle.home = True
         self._read_charging(vehicle)
         self._check_elsewhere(vehicle, dt_util.now())
+
+    def _away_held(self, vehicle: Vehicle, home: bool | None) -> bool:
+        """A plugged-in car at one of the household's places, whose place says "away" (or nothing): held at home
+        for ``AWAY_CONFIRM`` (2.5.2b32). A Tesla's "located at home" fell off for 7 seconds 5-7 times a day; the
+        charge was let go of and taken again each time. The cable going out counts at once."""
+        now = dt_util.now()
+        hold = vehicle.home is True and home is not True and vehicle.connected is True
+        if not hold:
+            vehicle.away_since = None
+            if (cancel := self._away_timers.pop(vehicle.vehicle_id, None)) is not None:
+                cancel()
+            return False
+        if vehicle.away_since is None:
+            vehicle.away_since = now
+            self.events.add(now, "away_wait", vehicle=vehicle.name, place=self._state(vehicle.home_entity or ""))
+            self._away_timers[vehicle.vehicle_id] = async_call_later(
+                self.hass, AWAY_CONFIRM + timedelta(seconds=1), partial(self._away_check, vehicle.vehicle_id)
+            )
+        return elapsed(now, vehicle.away_since) < AWAY_CONFIRM
+
+    @callback
+    def _away_check(self, vehicle_id: str, _now: datetime) -> None:
+        """Still "away" after ``AWAY_CONFIRM``: away now."""
+        self._away_timers.pop(vehicle_id, None)
+        vehicle = self.vehicles.get(vehicle_id)
+        if vehicle is None:
+            return
+        self._read_vehicle(vehicle)
+        self.schedule_recalculate()
 
     def _read_charging(self, vehicle: Vehicle) -> None:
         if not vehicle.charging_entity:

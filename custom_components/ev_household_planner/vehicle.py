@@ -462,6 +462,8 @@ class Vehicle:
 
     # When the plug sensor last said "unplugged" (None while plugged in or unknown).
     unplugged_at: datetime | None = None
+    # Since when its place has said "away" while it is plugged in at home (2.5.2b32), and where it was before.
+    away_since: datetime | None = None
     # When the charging sensor last changed, and up to when energy was counted by time.
     charging_changed_at: datetime | None = None
     counted_at: datetime | None = None

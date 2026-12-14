@@ -491,6 +491,16 @@ huskes over en genstart. Slået fra er intet ændret; facit er uændret.
 - Test: `tests/test_pairing.py::test_a_car_of_the_household_at_a_held_charger_follows_its_plan`
 - Test: `tests/test_pairing.py::test_a_charger_held_for_a_car_nobody_knows_stays_held_over_a_restart`
 
+## Regel 28 – "Ude" et øjeblik, mens bilen er sat i, er ikke ude
+
+Brugeren 14/12 (2.5.2b32): En bil, der er sat i ved et af husstandens steder, og hvis sted siger "ude" (eller intet),
+regnes først for ude efter to minutter. Teslaens "located at home" faldt af i ca. 7 sekunder 5-7 gange om dagen, og
+hver gang blev ladningen sluppet og taget igen. Kablet ud tæller med det samme, og en bil, der ikke er sat i, er ude
+med det samme, som før. En bil, der lader ude (fx i sommerhuset), er uændret.
+
+- Test: `tests/test_away.py::test_away_for_a_few_seconds_while_plugged_in_is_not_away`
+- Test: `tests/test_away.py::test_the_cable_out_is_unplugged_at_once_and_a_car_away_unplugged_is_away_at_once`
+
 ## Vagten
 
 Efter hver planlægning ser `guard_plans.PlanGuard` efter, at bilens plan og ugeplanen er enige (regel 1-3). Er de
