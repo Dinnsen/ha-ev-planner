@@ -60,6 +60,7 @@ from .planner import PlanError, PriceSlot, charge_need, price_at
 from .rules import window_start
 from .supply import (
     BUFFER,
+    FINISH_WITHIN,
     MIN_AMPS,
     HouseForecast,
     SharedCar,
@@ -938,15 +939,21 @@ class SupplyControl:
         # The phases the car charges on, not the place's (2.5.2b26): a plug-in hybrid's 16 A on one phase are a third
         # of the kWh they are on three, so the joint plan gave it too little time.
         phases = self.car_phases(vehicle)
+        max_amps = self.full_amps(vehicle) if self.current_entity(vehicle) else min(MAX_AMPS, amps_for(power, phases))
+        # Charging now, with no more left than a short while at its current: it finishes before the other car takes
+        # the room (rule 29; 2.5.2b33), as far as no car ends shorter for it.
+        finishing = (
+            (vehicle.decision.control == CONTROL_CHARGE or vehicle.charging is True)
+            and max_amps > 0
+            and want <= kw(max_amps, phases) * FINISH_WITHIN.total_seconds() / 3600
+        )
         return SharedCar(
             vehicle.vehicle_id,
             must_kwh=must,
             want_kwh=max(must, want),
             # A car whose current is set gets its full current (not what it was last measured at, which
             # may be what the guard turned it down to); one that is only switched takes what it takes.
-            max_amps=self.full_amps(vehicle)
-            if self.current_entity(vehicle)
-            else min(MAX_AMPS, amps_for(power, phases)),
+            max_amps=max_amps,
             deadline=deadline,
             priority=0 if vehicle.settings.get(SET_PRIORITY) == PRIORITY_FIRST else 1,
             phases=phases,
@@ -955,6 +962,7 @@ class SupplyControl:
             never=never,
             running=running,
             one_go=one_go,
+            finishing=finishing,
         )
 
     def replan(self, now: datetime) -> None:

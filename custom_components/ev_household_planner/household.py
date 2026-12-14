@@ -1555,11 +1555,16 @@ class Household(DataUpdateCoordinator[None]):
         self._check_elsewhere(vehicle, dt_util.now())
 
     def _away_held(self, vehicle: Vehicle, home: bool | None) -> bool:
-        """A plugged-in car at one of the household's places, whose place says "away" (or nothing): held at home
-        for ``AWAY_CONFIRM`` (2.5.2b32). A Tesla's "located at home" fell off for 7 seconds 5-7 times a day; the
+        """A car plugged in at its charger at one of the household's places, whose place says "away" (or nothing):
+        held at home for ``AWAY_CONFIRM`` (2.5.2b32). A Tesla's "located at home" fell off for 7 seconds 5-7 times a day; the
         charge was let go of and taken again each time. The cable going out counts at once."""
         now = dt_util.now()
-        hold = vehicle.home is True and home is not True and vehicle.connected is True
+        hold = (
+            vehicle.home is True
+            and home is not True
+            and vehicle.connected is True
+            and vehicle.charger_id in self.chargers
+        )
         if not hold:
             vehicle.away_since = None
             if (cancel := self._away_timers.pop(vehicle.vehicle_id, None)) is not None:
@@ -4425,6 +4430,7 @@ class Household(DataUpdateCoordinator[None]):
         battery warms it, as before. ``vehicle.preheat_limit`` is the level to set the limit to, or None.
         """
         vehicle.preheat_limit = None
+        vehicle.preheat_climate = False
         settings = vehicle.settings
         if not settings.get(SET_PREHEAT_GRID) or vehicle.mode in (MODE_OFF, MODE_PAUSE):
             return False
@@ -4437,6 +4443,7 @@ class Household(DataUpdateCoordinator[None]):
             running = elapsed(now, vehicle.climate_on_at) <= timedelta(minutes=minutes + PREHEAT_AFTER_MINUTES)
         if not running:
             return False
+        vehicle.preheat_climate = True
         soc = vehicle.current_soc
         limit = vehicle.target_from_car
         held = settings.get(SET_PREHEAT_LIMIT_FROM)
@@ -4478,7 +4485,7 @@ class Household(DataUpdateCoordinator[None]):
                     await self._async_set_car_target(vehicle, wanted)
                     self.events.add(now, "car_limit", vehicle=vehicle.name, limit=wanted, before=limit, by="preheat")
                 return
-            if held is None or vehicle.preheating:
+            if held is None or vehicle.preheating or vehicle.preheat_climate:
                 return  # nothing set, or changed in the car while it still preconditions: kept until it is over
             settings[SET_PREHEAT_LIMIT_FROM] = None
             self.async_save()

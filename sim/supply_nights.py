@@ -62,6 +62,12 @@ class SupplyCar:
     settings: dict = field(default_factory=dict)  # the car's settings in EV Planner
     planned_capacity: float | None = None  # the battery EV Planner is told, when the car's is other (#55, #56)
     soc_every: int = 1  # the car reports its level only every so many minutes
+    # Scenarios (2.5.2b29-b32): local times its "at home" falls off for 7 seconds while plugged in; its climate from
+    # and to (local), what the climate draws (kW), and a trip's target below its own limit (``target``).
+    home_flicker: list[str] = field(default_factory=list)
+    climate: tuple[str, str] | None = None
+    heat_kw: float = 2.5
+    trip_target: float | None = None
 
     @property
     def entities(self) -> dict[str, str]:
@@ -76,6 +82,8 @@ class SupplyCar:
             "amps": f"input_number.car_{k}_amps",
             "easee": f"sensor.easee_{k}_dynamic_charger_limit",
             "meter": f"sensor.charger_{k}_power",
+            "home": f"binary_sensor.car_{k}_home",
+            "climate": f"input_boolean.car_{k}_climate",
         }
 
 
@@ -170,6 +178,10 @@ def _entry(night: SupplyNight) -> MockConfigEntry:
         }
         if car.adjustable:
             data["current_entity"] = e["easee"] if car.easee else e["amps"]
+        if car.home_flicker:
+            data["home_entity"] = e["home"]
+        if car.climate:
+            data["climate_entity"] = e["climate"]
         subentries.append(
             ConfigSubentryDataWithId(
                 data=data, subentry_id=f"car_{car.key}", subentry_type="vehicle", title=f"Car {car.key}", unique_id=None
@@ -259,6 +271,10 @@ class SupplyResult:
     interruptions: int = 0  # a car stopped before its target and started again before the ready-by time
     paused_minutes: int = 0
     steered: int = 0  # minutes a car was steered by Insight's week plan
+    battery_heat: float = 0.0  # kWh the climate took from the battery
+    grid_heat: float = 0.0  # kWh the climate took from the wall
+    limits_sent: int = 0  # the car's own limit set by EV Planner
+    final_soc: dict[str, float] = field(default_factory=dict)
 
 
 def _forecast(night: SupplyNight, moment: datetime) -> list[dict[str, Any]]:
@@ -316,6 +332,8 @@ async def run_supply_night(
     start_amps: dict[str, list[tuple[datetime, float]]] = {car.key: [] for car in night.cars}
     over_seconds = longest_seconds = 0
     log: list[str] = []
+    limits = {car.key: car.target for car in night.cars}
+    heat = {"battery": 0.0, "grid": 0.0, "limits": 0}
     user_at: dict[str, datetime] = {}
     fought: list[str] = []
 
@@ -406,6 +424,17 @@ async def run_supply_night(
         new_current(car, float(call.data["current"]), car.entities["easee"], {"unit_of_measurement": "A"})
 
     hass.services.async_register("input_number", "set_value", set_amps)
+
+    async def set_limit(call: ServiceCall) -> None:
+        for car in night.cars:
+            if call.data["entity_id"] == car.entities["limit"]:
+                limits[car.key] = float(call.data["value"])
+                heat["limits"] += 1
+                log.append(f"{clock['now'].astimezone(ZONE):%H:%M:%S} car {car.key}: limit {call.data['value']} %")
+                hass.states.async_set(car.entities["limit"], str(int(limits[car.key])), {"min": 50, "max": 100, "step": 1})
+
+    if any(car.climate for car in night.cars):
+        hass.services.async_register("number", "set_value", set_limit)
     hass.services.async_register("easee", "set_charger_dynamic_limit", set_easee)
     if any(car.easee for car in night.cars):
         easee_entry = MockConfigEntry(domain="easee")
@@ -453,7 +482,13 @@ async def run_supply_night(
                 hass.states.async_set(
                     e["soc"], str(int(reported[car.key])), {"unit_of_measurement": "%", "device_class": "battery"}
                 )
-                hass.states.async_set(e["limit"], str(int(car.target)))
+                hass.states.async_set(e["limit"], str(int(limits[car.key])), {"min": 50, "max": 100, "step": 1})
+                if car.home_flicker and hass.states.get(e["home"]) is None:
+                    hass.states.async_set(e["home"], "on")
+                if car.climate:
+                    local = moment.astimezone(ZONE).strftime("%H:%M")
+                    on = car.climate[0] <= local < car.climate[1]
+                    hass.states.async_set(e["climate"], "on" if on else "off")
                 hass.states.async_set(e["cable"], "on" if plugged else "off")
                 hass.states.async_set(e["charging"], "on" if told else "off")
                 hass.states.async_set(
@@ -547,6 +582,8 @@ async def run_supply_night(
             if car.priority != "normal":
                 settings["priority"] = car.priority
             await household.async_set_vehicle(f"car_{car.key}", settings)
+            if car.trip_target is not None:
+                await household.async_set_trip(f"car_{car.key}", "morning", target=car.trip_target)
         if night.insight != "off":
             # Insight on, with forty days of driving learned (as tests/test_insight.py seeds it).
             from custom_components.ev_household_planner.insight_model import STYLES
@@ -612,7 +649,9 @@ async def run_supply_night(
                     misses.append(house - expected)
             requests = [
                 (amps_set[c.key] if c.adjustable else c.max_amps)
-                if switch_on[c.key] and moment >= night.at(night.day, night.plug_in) and socs[c.key] < c.target
+                if switch_on[c.key]
+                and moment >= night.at(night.day, night.plug_in)
+                and socs[c.key] < min(c.target, limits[c.key])
                 else 0.0
                 for c in night.cars
             ]
@@ -653,6 +692,17 @@ async def run_supply_night(
                 got[car.key] = amps
                 wall = amps * kw_per_a(car) / 60 * share_of_minute
                 socs[car.key] = min(car.target, socs[car.key] + wall * car.efficiency / car.capacity * 100)
+                if car.climate:
+                    local = moment.astimezone(ZONE).strftime("%H:%M")
+                    if car.climate[0] <= local < car.climate[1]:
+                        warmth = car.heat_kw / 60 * share_of_minute
+                        if switch_on[car.key]:
+                            heat["grid"] += warmth
+                            price = next((p for s, p in prices if s <= moment < s + timedelta(hours=1)), 0.0)
+                            cost += warmth * price
+                        else:
+                            heat["battery"] += warmth
+                            socs[car.key] = max(0.0, socs[car.key] - warmth / car.capacity * 100)
                 price = next((p for s, p in prices if s <= moment < s + timedelta(hours=1)), 0.0)
                 cost += wall * price
                 energy += wall
@@ -692,6 +742,20 @@ async def run_supply_night(
             publish(moment)
             await tick(moment)
             await tick(moment + timedelta(seconds=min(3, night.step // 2)))
+            flicker = [
+                car
+                for car in night.cars
+                if car.home_flicker and moment.astimezone(ZONE).strftime("%H:%M") in car.home_flicker
+            ]
+            if flicker and night.step >= 15:
+                # "At home" falls off for 7 seconds (the owner's Tesla, 5-7 times a day).
+                for car in flicker:
+                    hass.states.async_set(car.entities["home"], "off")
+                    log.append(f"{moment.astimezone(ZONE):%H:%M:%S} car {car.key}: away for 7 s")
+                await tick(moment + timedelta(seconds=5))
+                for car in flicker:
+                    hass.states.async_set(car.entities["home"], "on")
+                await tick(moment + timedelta(seconds=12))
             plan = getattr(getattr(household, "supply", None), "plan", None)
             if os.environ.get("SIM_DEBUG_PLAN"):
                 shown = {
@@ -810,6 +874,10 @@ async def run_supply_night(
         interruptions=watch["interruptions"],
         paused_minutes=watch["paused"],
         steered=watch["steered"],
+        battery_heat=round(heat["battery"], 2),
+        grid_heat=round(heat["grid"], 2),
+        limits_sent=heat["limits"],
+        final_soc={key: round(value, 1) for key, value in socs.items()},
     )
 
 

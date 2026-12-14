@@ -244,6 +244,14 @@ class SharedCar:
     # cheapest slots of its period with gaps between. Before, a car ahead of its plan needed fewer slots than its
     # period had, got the cheapest of them, and was stopped and started again at an hour's end (GitHub #55, #56).
     one_go: bool = False
+    # Charging now with no more left than ``FINISH_WITHIN`` at its current (PLANREGLER.md, rule 29; 2.5.2b33): it
+    # finishes now, before another car takes the room, when no car ends shorter for it. Two cars taking turns behind
+    # a limit: the one charging was stopped at the hour's end with a few minutes left, and started again hours later.
+    finishing: bool = False
+
+
+# A car charging now with this little left finishes before another car takes its turn (rule 29).
+FINISH_WITHIN = timedelta(minutes=30)
 
 
 @dataclass(slots=True)
@@ -331,12 +339,34 @@ def plan_supply(
     first taking its fill. That plan is used only when it leaves no car
     further from what it must have than taking turns does.
     """
-    queue = _plan_supply(slots, cars, now, limit=limit, house=house, by_need=False)
+    queue = _best(slots, cars, now, limit=limit, house=house, by_need=False)
     if share != "need" or len(cars) < 2:
         return queue
-    need = _plan_supply(slots, cars, now, limit=limit, house=house, by_need=True)
+    need = _best(slots, cars, now, limit=limit, house=house, by_need=True)
     worse = any(need.short_kwh.get(vid, 0.0) > queue.short_kwh.get(vid, 0.0) + 0.1 for vid in need.short_kwh)
     return queue if worse else need
+
+
+def _worse(plan: SupplyPlan, than: SupplyPlan) -> bool:
+    return any(plan.short_kwh.get(vid, 0.0) > than.short_kwh.get(vid, 0.0) + 0.1 for vid in plan.short_kwh)
+
+
+def _best(
+    slots: Sequence[PriceSlot],
+    cars: Sequence[SharedCar],
+    now: datetime,
+    *,
+    limit: float,
+    house: Callable[[PriceSlot], float],
+    by_need: bool,
+) -> SupplyPlan:
+    """The joint plan, where a car charging now with a little left finishes first (rule 29), when no car ends
+    shorter for it; else as before."""
+    plain = _plan_supply(slots, cars, now, limit=limit, house=house, by_need=by_need, finish=False)
+    if len(cars) < 2 or not any(car.finishing for car in cars):
+        return plain
+    finish = _plan_supply(slots, cars, now, limit=limit, house=house, by_need=by_need, finish=True)
+    return plain if _worse(finish, plain) else finish
 
 
 def _plan_supply(
@@ -347,6 +377,7 @@ def _plan_supply(
     limit: float,
     house: Callable[[PriceSlot], float],
     by_need: bool,
+    finish: bool = False,
 ) -> SupplyPlan:
     usable = [slot for slot in slots if slot.end > now]
     capacity: dict[datetime, float] = {}
@@ -396,6 +427,19 @@ def _plan_supply(
                     given = amps[car.vehicle_id].get(held.start, 0.0)
                     keep = min(ask(car, held, part[car.vehicle_id], span), max(0.0, had - given))
                     give(car, held, keep, part, span)
+
+    if finish:
+        # A car charging now with a little left finishes now, before the other cars take the slot (rule 29).
+        current = next((slot for slot in usable if slot.start <= now < slot.end), None)
+        for car in order:
+            if not car.finishing or current is None:
+                continue
+            if car.deadline is not None and current.end > car.deadline + timedelta(seconds=1):
+                continue
+            span = (current.end - now).total_seconds() / 3600
+            for part in (left_must, left_want):
+                if part[car.vehicle_id] > EPSILON and span > EPSILON:
+                    give(car, current, ask(car, current, part[car.vehicle_id], span), part, span)
 
     for left, strict in ((left_must, True), (left_must, False), (left_want, True), (left_want, False)):
         for slot in ranked:

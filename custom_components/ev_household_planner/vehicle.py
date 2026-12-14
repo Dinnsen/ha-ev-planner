@@ -412,6 +412,8 @@ class Vehicle:
     climate_on_at: datetime | None = None
     # Preconditioning now with warmth from the grid (rule 26): the level the car's own limit is set to for it, or None.
     preheating: bool = False
+    # Its climate runs where it may have warmth from the grid (rule 26), whether or not it may have it now.
+    preheat_climate: bool = False
     preheat_limit: float | None = None
     planned_at: datetime | None = None
     decision: Decision = field(default_factory=lambda: Decision(CONTROL_RELEASED, "off"))
