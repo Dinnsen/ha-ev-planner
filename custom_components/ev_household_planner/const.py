@@ -465,7 +465,8 @@ DEFAULT_VEHICLE_SETTINGS: Final[dict[str, object]] = {
     SET_DAY_OFF: [],
     SET_NOW_TARGET: None,
     SET_TRIP_LIMIT_FROM: None,
-    SET_PREHEAT_GRID: False,
+    # On (the owner, 14/12): the warmth from the grid wherever it can be had; off, the battery warms the car.
+    SET_PREHEAT_GRID: True,
     SET_PREHEAT_CHARGE: False,
     SET_PREHEAT_LIMIT_FROM: None,
     SET_LOW_PRICE_SOC: 0.0,

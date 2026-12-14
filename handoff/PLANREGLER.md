@@ -460,14 +460,16 @@ komme en pause. Uden en grænse på forsyningen, og for en delt plan, er intet �
 
 ## Regel 26 – Varme fra laderen, mens bilen forvarmer
 
-Brugeren 13/12 (2.5.2b29, GitHub #57): Med "Varme fra laderen" slået til er laderen tændt, mens bilens klima kører,
-og den er sat i derhjemme, så varmen kommer fra nettet og ikke fra batteriet. Før blev laderen slukket ved målet, når
-bilens egen grænse var over målet (Tesla 12/12: mål 67 %, grænse 100 %, forvarmning kl. 07.45 på batteriet). Bilen
-lader ikke for det: står den ved sin egen grænse, tager den kun varmen; ellers sættes grænsen ned til dens niveau,
-når EV Planner kan sætte den, og tilbage bagefter, men kun hvis den stadig er det, EV Planner satte (ændret i bilen
-imens, bliver brugerens). Kan grænsen ikke sættes så lavt, lader bilen kun imens med "Må lade imens". Ellers varmer
-batteriet som før. Grænsen før gemmes, så den sættes tilbage efter en genstart. Ikke ved Fra, Pause, en optaget lader
-eller ude. Slået fra (standard) er intet ændret; facit er uændret.
+Brugeren 13/12 og 14/12 (2.5.2b29, GitHub #57): Med "Varme fra laderen" (slået til som standard) er laderen tændt,
+mens bilens klima kører, og den er sat i derhjemme, så varmen kommer fra nettet og ikke fra batteriet. Før blev
+laderen slukket ved målet, når bilens egen grænse var over målet (Tesla 12/12: mål 67 %, grænse 100 %, forvarmning
+kl. 07.45 på batteriet). Bilen lader ikke for det: står den ved sin egen grænse, tager den kun varmen; ellers sættes
+grænsen ned til dens niveau, når EV Planner kan sætte den, og tilbage bagefter, men kun hvis den stadig er det, EV
+Planner satte (ændret i bilen imens, bliver brugerens). Kan grænsen ikke sættes så lavt, lader bilen kun imens med
+"Må lade imens". Ellers, og slået fra, varmer batteriet, og de få procent (højst 3) varmen tager under målet,
+starter ikke bilen, mens den varmer (før: start og stop hvert 5. minut); resten lades bagefter. Grænsen før gemmes,
+så den sættes tilbage efter en genstart. Ikke ved Fra, Pause, en optaget lader eller ude. Uden klima kørende er
+intet ændret; facit er uændret.
 
 - Test: `tests/test_rules.py::test_preconditioning_turns_the_charger_on_where_it_would_pause`
 - Test: `tests/test_preheat.py::test_preconditioning_at_the_target_under_the_cars_limit_sets_it_down_and_back`

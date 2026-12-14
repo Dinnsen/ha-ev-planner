@@ -97,11 +97,14 @@ async def test_preconditioning_at_the_target_under_the_cars_limit_sets_it_down_a
     await settle(hass, freezer)
     assert tesla.decision.reason == "full" and _on(switches) is False
     assert sent == [70, 100] and tesla.settings.get("preheat_limit_from") is None
-    # Off (the default): as before, the battery warms it.
+    # Off: the battery warms it, and the percent it takes does not start the car while it does.
     await household.async_set_vehicle(TESLA, {"preheat_grid": False})
     hass.states.async_set(CLIMATE, "on")
     await settle(hass, freezer)
     assert tesla.decision.reason == "full" and sent == [70, 100]
+    hass.states.async_set("sensor.tesla_battery", "69", {"unit_of_measurement": "%"})
+    await settle(hass, freezer)
+    assert tesla.decision.control == "pause"
 
 
 async def test_a_limit_changed_in_the_car_while_it_preconditions_stays(

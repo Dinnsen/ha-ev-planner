@@ -1833,7 +1833,7 @@ class Household(DataUpdateCoordinator[None]):
         """The climate went on or off: with warmth from the grid, decided now (rule 26). Not for a temperature."""
         vehicle = self.vehicles.get(vehicle_id)
         old, new = event.data.get("old_state"), event.data.get("new_state")
-        if vehicle is None or not vehicle.settings.get(SET_PREHEAT_GRID):
+        if vehicle is None:
             return
         if old is not None and new is not None and old.state == new.state:
             return
@@ -2783,6 +2783,7 @@ class Household(DataUpdateCoordinator[None]):
                 charger_free=not self.guest_holds(vehicle.charger_id, now),
                 late=self._late(vehicle),
                 preheat=self._preheat(vehicle, now),
+                warming=vehicle.preheat_climate,
             )
             # Warmth from the grid, also while the supply holds it off a moment: the limit stays set (rule 26).
             vehicle.preheating = decision.reason == REASON_PREHEAT
@@ -4275,7 +4276,7 @@ class Household(DataUpdateCoordinator[None]):
         vehicle.preheat_limit = None
         vehicle.preheat_climate = False
         settings = vehicle.settings
-        if not settings.get(SET_PREHEAT_GRID) or vehicle.mode in (MODE_OFF, MODE_PAUSE):
+        if vehicle.mode in (MODE_OFF, MODE_PAUSE):
             return False
         if vehicle.connected is not True or vehicle.at_home is False or vehicle.charger_id not in self.chargers:
             return False
@@ -4287,6 +4288,8 @@ class Household(DataUpdateCoordinator[None]):
         if not running:
             return False
         vehicle.preheat_climate = True
+        if not settings.get(SET_PREHEAT_GRID):
+            return False  # warmed on the battery, as chosen
         soc = vehicle.current_soc
         limit = vehicle.target_from_car
         held = settings.get(SET_PREHEAT_LIMIT_FROM)

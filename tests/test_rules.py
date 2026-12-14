@@ -807,3 +807,9 @@ def test_preconditioning_turns_the_charger_on_where_it_would_pause() -> None:
     # Without it, as before.
     assert _decide(soc=80.0).reason == "full"
     assert _decide().reason == "waiting"
+    # Warmed on its battery: the few percent under the target do not start it while it does; more, as before.
+    assert (_decide(soc=78.0, warming=True).control, _decide(soc=78.0, warming=True).reason) == ("pause", "full")
+    assert _decide(soc=78.0, warming=True, segments=SEGMENT).reason == "full"
+    assert _decide(soc=70.0, warming=True, segments=SEGMENT).reason == "planned"
+    assert _decide(soc=78.0, warming=True, mode="charge_now").reason == "charge_now"
+    assert _decide(soc=78.0, warming=True, preheat=True).reason == "preheat"
