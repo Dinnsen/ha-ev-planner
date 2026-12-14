@@ -2,6 +2,11 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
+## [2.5.2b34] - 2026-12-14
+
+### Added
+- **Told when something else switches the charger on again after EV Planner paused it** (GitHub #57): an automation that keeps a charger on, or the charger's own app, and EV Planner's pause take turns with the charger (on and off, with a "Pause ved" message each time). Each time is in the timeline; the second time within an hour, the household is told once a day for that switch. A switch EV Planner turned on itself, or one it does not hold off, is not counted.
+
 ## [2.5.2b33] - 2026-12-14
 
 ### Fixed

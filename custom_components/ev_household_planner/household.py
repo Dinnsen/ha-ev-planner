@@ -111,6 +111,10 @@ from .const import (
     MOVED_KEYS,
     NO_CHARGER,
     OCCUPANT_GUEST,
+    OUTSIDE_ON_OWN,
+    OUTSIDE_ON_TIMES,
+    OUTSIDE_ON_TOLD,
+    OUTSIDE_ON_WITHIN,
     PAIR_ASK_AFTER,
     PAIR_ASK_CAR_AT,
     PANEL_MODE_DEFAULTS,
@@ -727,6 +731,11 @@ class Household(DataUpdateCoordinator[None]):
         self._verify_timers: dict[str, CALLBACK_TYPE] = {}
         self._unplug_timers: dict[str, CALLBACK_TYPE] = {}
         self._away_timers: dict[str, CALLBACK_TYPE] = {}
+        # A switch something else turns on again after EV Planner turned it off (2.5.2b34): when EV Planner last
+        # turned each on, when something else did, and when the household was last told.
+        self._sent_on: dict[str, datetime] = {}
+        self._outside_on: dict[str, list[datetime]] = {}
+        self._outside_told: dict[str, datetime] = {}
         self._ask_timers: dict[str, list[CALLBACK_TYPE]] = {}
         # A supply for each place; ``supply`` is the home's.
         self.supplies: dict[str, SupplyControl] = {
@@ -888,6 +897,9 @@ class Household(DataUpdateCoordinator[None]):
                 # The car's plug sensor does not know, its charger says no car is in it: a charge left open ends.
                 vehicle.unplugged_at = start
         self.pairing.restore()
+        if switches := self._control_switches():
+            # Something else turning a switch on again that EV Planner turned off (2.5.2b34).
+            self._unsub.append(async_track_state_change_event(hass, switches, self._handle_switch_on))
         self._unsub.append(async_track_state_change_event(hass, [self.price_entity], self._handle_price_update))
         self._unsub.append(async_track_time_interval(hass, self._handle_tick, TICK))
         self._unsub.append(async_track_time_interval(hass, self._handle_calendar_tick, CALENDAR_REFRESH))
@@ -1899,6 +1911,69 @@ class Household(DataUpdateCoordinator[None]):
         if old is not None and new is not None and old.state == new.state:
             return
         self.schedule_recalculate()
+
+    def _control_switches(self) -> list[str]:
+        """Every switch EV Planner starts and pauses a car with: the chargers' and the cars' own."""
+        found = {charger.switch_entity for charger in self.chargers.values() if charger.switch_entity}
+        found |= {vehicle.car_control_entity for vehicle in self.vehicles.values() if vehicle.car_control_entity}
+        return sorted(entity for entity in found if entity.split(".", 1)[0] in TOGGLE_DOMAINS)
+
+    def _held_off_by(self, entity_id: str) -> str | None:
+        """Who EV Planner holds a switch off for now: a car it has paused by it, or a charger held for a car nobody
+        knows (2.5.2b31). None: nobody, and the switch may be on."""
+        for vehicle in self.vehicles.values():
+            if vehicle.decision.control != CONTROL_PAUSE or vehicle.connected is False:
+                continue
+            sources = self.control_sources(vehicle)
+            if any(entity == entity_id and kind == vehicle.paused_by for kind, entity in sources):
+                return vehicle.name
+        for charger in self.chargers.values():
+            if charger.switch_entity == entity_id and charger.hold_sent:
+                return charger.name
+        return None
+
+    @callback
+    def _handle_switch_on(self, event: Event[EventStateChangedData]) -> None:
+        """A switch EV Planner holds off went on, and EV Planner did not do it (2.5.2b34, GitHub #57).
+
+        An automation that keeps a charger on ("Hold lader tændt") and EV Planner's pause fight: the charger goes on
+        and off. Each time goes in the timeline; the second within an hour, the household is told once a day.
+        """
+        old, new = event.data.get("old_state"), event.data.get("new_state")
+        if old is None or new is None or old.state != STATE_OFF or new.state != "on":
+            return
+        entity_id = event.data["entity_id"]
+        now = dt_util.now()
+        sent = self._sent_on.get(entity_id)
+        if sent is not None and elapsed(now, sent) <= OUTSIDE_ON_OWN:
+            return
+        who = self._held_off_by(entity_id)
+        if who is None:
+            return
+        times = [at for at in self._outside_on.get(entity_id, []) if elapsed(now, at) <= OUTSIDE_ON_WITHIN]
+        times.append(now)
+        self._outside_on[entity_id] = times
+        self.events.add(now, "outside_on", entity=entity_id, name=who)
+        told = self._outside_told.get(entity_id)
+        if len(times) < OUTSIDE_ON_TIMES or (told is not None and elapsed(now, told) < OUTSIDE_ON_TOLD):
+            return
+        self._outside_told[entity_id] = now
+        name = self._entity_name(entity_id)
+        self.config_entry.async_create_task(
+            self.hass,
+            self.notifier.send(
+                title=who,
+                message=self._text("outside_on", name=name),
+                tag=tag_for("outside_on", entity_id),
+                icon="mdi:ev-plug-type2",
+                color=COLOR_WARN,
+            ),
+            f"{DOMAIN} outside on",
+        )
+
+    def _entity_name(self, entity_id: str) -> str:
+        state = self.hass.states.get(entity_id)
+        return str(state.attributes.get("friendly_name") or entity_id) if state is not None else entity_id
 
     @staticmethod
     def _unplug_confirmed(vehicle: Vehicle, now: datetime) -> bool:
@@ -3147,6 +3222,8 @@ class Household(DataUpdateCoordinator[None]):
             )
             return str(err) or type(err).__name__
         self.events.add(dt_util.now(), "command", entity=entity_id, on=on, name=name, soc=soc)
+        if on:
+            self._sent_on[entity_id] = dt_util.now()
         return None
 
     async def _async_apply(self, vehicle: Vehicle, *, force: bool, urgent: bool = False) -> bool:
@@ -4937,6 +5014,7 @@ TEXT_EN: dict[str, str] = {
     "hold_ask": "A car EV Planner does not know is at {charger}. It does not charge until you allow it.",
     "problem": "{name} should be charging, but it is not. Check the car and the charger.",
     "problem_pause": "{name} should be paused, but it is still charging. Check the car and the charger.",
+    "outside_on": "Something else switches {name} on again after EV Planner paused it (twice in the last hour). An automation or the charger's own app? They take turns with the charger; turn the other one off.",
     "problem_resume": "{name} did not charge again after the pause. Some cars must be plugged in again.",
     "problem_resume_learned": "{name} did not charge again after the pause. Some cars must be plugged in again. "
     "From now on it charges in one go.",
@@ -5014,6 +5092,7 @@ TEXT_DA: dict[str, str] = {
     "hold_ask": "En bil, EV Planner ikke kender, er sat i {charger}. Den lader ikke, før du tillader det.",
     "problem": "{name} skulle lade, men gør det ikke. Tjek bilen og laderen.",
     "problem_pause": "{name} skulle holde pause, men lader stadig. Tjek bilen og laderen.",
+    "outside_on": "Noget andet tænder {name} igen, efter EV Planner har sat den på pause (to gange den sidste time). En automation eller laderens egen app? De skiftes til at styre laderen; slå den anden fra.",
     "problem_resume": "{name} startede ikke igen efter pausen. Nogle biler skal have stikket sat i igen.",
     "problem_resume_learned": "{name} startede ikke igen efter pausen. Nogle biler skal have stikket sat i igen. "
     "Fremover lader den i ét stræk.",
