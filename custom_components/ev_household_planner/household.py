@@ -851,6 +851,11 @@ class Household(DataUpdateCoordinator[None]):
                         hass, entities, partial(self._handle_vehicle_state, vehicle.vehicle_id)
                     )
                 )
+            if climate := self._climate_entities(vehicle):
+                # Warmth from the grid (rule 26): the charger on as the climate starts, not at the next minute.
+                self._unsub.append(
+                    async_track_state_change_event(hass, climate, partial(self._handle_climate, vehicle.vehicle_id))
+                )
         for charger in self.chargers.values():
             if charger.connected_entity:
                 charger.connected = charger.read_connected(self._state(charger.connected_entity))
@@ -1809,6 +1814,29 @@ class Household(DataUpdateCoordinator[None]):
         if vehicle.connected is False and was_connected is True and vehicle.finish_measurement(unplugged=True):
             self.async_save()
         self._connection_changed(vehicle, was_connected, now)
+        self.schedule_recalculate()
+
+    def _climate_entities(self, vehicle: Vehicle) -> list[str]:
+        """The car's climate, and the status beside a start button (Mercedes), when there is one."""
+        entity = vehicle.climate_entity
+        if not entity:
+            return []
+        status = (
+            climate_sibling(self.hass, entity, "status", domain="binary_sensor")
+            if entity.split(".", 1)[0] in ("button", "input_button")
+            else None
+        )
+        return [entity, status] if status else [entity]
+
+    @callback
+    def _handle_climate(self, vehicle_id: str, event: Event[EventStateChangedData]) -> None:
+        """The climate went on or off: with warmth from the grid, decided now (rule 26). Not for a temperature."""
+        vehicle = self.vehicles.get(vehicle_id)
+        old, new = event.data.get("old_state"), event.data.get("new_state")
+        if vehicle is None or not vehicle.settings.get(SET_PREHEAT_GRID):
+            return
+        if old is not None and new is not None and old.state == new.state:
+            return
         self.schedule_recalculate()
 
     @staticmethod

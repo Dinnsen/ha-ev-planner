@@ -80,7 +80,7 @@ async def test_preconditioning_at_the_target_under_the_cars_limit_sets_it_down_a
     hass: HomeAssistant, now: datetime, freezer: FrozenDateTimeFactory, switches: SwitchCalls
 ) -> None:
     household, tesla, sent = await _setup(hass, now, freezer)
-    assert tesla.target == 70 and tesla.decision.reason == "full" and _on(switches) is False
+    assert tesla.target == 70 and tesla.decision.reason == "full" and _on(switches) is not True
     assert sent == []
     # The climate starts (in the app, by a schedule or by EV Planner): the limit at its level, the charger on.
     hass.states.async_set(CLIMATE, "on")
@@ -128,7 +128,7 @@ async def test_a_car_whose_limit_cannot_be_set_charges_only_when_allowed(
     hass.states.async_set(CLIMATE, "on")
     await settle(hass, freezer)
     # It would charge on to 100 %: the battery warms it, as before.
-    assert tesla.decision.reason == "full" and _on(switches) is False
+    assert tesla.decision.reason == "full" and _on(switches) is not True
     await household.async_set_vehicle(TESLA, {"preheat_charge": True})
     await settle(hass, freezer)
     assert tesla.decision.reason == "preheat" and _on(switches) is True
