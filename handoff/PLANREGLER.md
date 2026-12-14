@@ -446,6 +446,18 @@ grænse på forsyningen, og for en bil på stedets faser, er intet ændret; faci
 
 - Test: `tests/test_supply_ha.py::test_the_joint_plan_counts_a_car_on_the_phases_it_charges_on`
 
+## Regel 25 – En bil i ét stræk lades i ét stræk i den fælles plan
+
+Brugeren 13/12 (2.5.2b28, GitHub #55, #56): Bag en grænse på forsyningen lægger den fælles plan en bil med "Én
+periode", eller med "Lad færdig i ét stræk", der har gjort bilens egen plan til én periode, i ét stræk: de samme kWh
+fra den første tid, bilen får, tid efter tid, så vidt grænsen tillader, ikke i de billigste tider i perioden med huller
+imellem. Den fælles plan bruger bilens egen periode, ikke sin egen del lagt ovenpå (før blev den taget for bilens, og
+bilen regnet for delt ved næste måling). Grænsen og vagten går først; må en anden bil have pladsen, kan der stadig
+komme en pause. Uden en grænse på forsyningen, og for en delt plan, er intet ændret; facit er uændret.
+
+- Test: `tests/test_supply.py::test_a_car_in_one_go_charges_in_one_stretch_from_its_first_slot`
+- Test: `tests/test_supply_ha.py::test_a_car_in_one_period_keeps_its_own_period_when_the_joint_plan_cut_it`
+
 ## Vagten
 
 Efter hver planlægning ser `guard_plans.PlanGuard` efter, at bilens plan og ugeplanen er enige (regel 1-3). Er de

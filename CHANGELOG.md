@@ -2,6 +2,11 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
+## [2.5.2b28] - 2026-12-14
+
+### Fixed
+- **Behind a supply limit, a car with "Én periode", or with "Lad færdig i ét stræk" that made its plan one period, charges in one stretch** (PLANREGLER rule 25, GitHub #55, #56): the joint plan gave a car ahead of its plan the cheapest slots of its period, with gaps between, so it was stopped and started again at an hour's end. It now lays the same kWh slot after slot from the first slot the car gets, as far as the limit allows. And it keeps the car's own period: it took its own share, laid over the car's plan, for the car's period, and the car was taken to be split at the next reading. In a system test of 810 nights (with and without a supply limit and the guard, one or two cars, Insight off, on and steering, switched or current-set chargers, cars faster and slower than planned, three kinds of plan and three nights of prices), without Insight steering: stops 252 → 182, nights with a stop 143 → 98, one car in one period 22 → 0, not ready by the ready-by time 6 → 6, nothing over the limit, 0.6 % more in price. Without a supply limit, and for a split plan, nothing changed.
+
 ## [2.5.2b27] - 2026-12-13
 
 ### Fixed
