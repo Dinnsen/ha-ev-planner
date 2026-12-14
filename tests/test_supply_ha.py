@@ -891,3 +891,31 @@ async def test_a_car_in_one_period_keeps_its_own_period_when_the_joint_plan_cut_
         car = household.supply.shared_car(tesla, dt_util.now())
         assert car is not None and car.one_go
         assert tesla.plan is not None and len(tesla.plan.segments) == 1, tesla.plan.segments
+
+
+async def test_a_switched_car_does_not_start_into_the_peak_the_guard_stopped_another_car_for(
+    hass: HomeAssistant, now: datetime, freezer: FrozenDateTimeFactory, switches: SwitchCalls
+) -> None:
+    """2.5.2b28 (a system test): with the guard and a house that draws in bursts, the guard stopped one car for a
+    peak, and a car that is only switched on started a minute later at all it draws: the fuse was over until the
+    guard stopped it too. It waits now, as the stopped car does, and starts when the meter shows room for all of it."""
+    set_prices(hass, now, NIGHT)
+    set_tesla(hass, soc=20)
+    _skoda(hass, soc=20)
+    hass.states.async_set(METER, "2", {"unit_of_measurement": "A"})
+    entry = _entry(supply_meter=[METER], supply_guard=True)
+    await _setup(hass, freezer, entry)
+    household = entry.runtime_data
+    supply = household.supply
+    skoda = household.vehicles[SKODA]
+    assert skoda.decision.control == "pause"
+    moment = dt_util.now()
+    # Room for all it draws (23 - 2 - 2 = 19 A of 16): it may start.
+    assert not supply.no_room_to_start(skoda, moment)
+    # The guard has just stopped the Tesla for the house: it waits too.
+    supply._paused[TESLA] = moment + GUARD_PAUSE
+    assert supply.no_room_to_start(skoda, moment)
+    del supply._paused[TESLA]
+    # The house at 8 A leaves 13 A, not the 16 it draws: it waits.
+    hass.states.async_set(METER, "8", {"unit_of_measurement": "A"})
+    assert supply.no_room_to_start(skoda, moment)
