@@ -655,6 +655,13 @@ UNPLUG_CONFIRM: Final = timedelta(minutes=2)
 # for a few seconds several times a day, and its charge was let go of and taken again each time. The cable going out
 # counts at once, as before.
 AWAY_CONFIRM: Final = timedelta(minutes=2)
+# Something else turns a switch on again that EV Planner turned off (2.5.2b34, GitHub #57): this many times within
+# ``OUTSIDE_ON_WITHIN`` and the household is told, at most once a day for each switch. A switch EV Planner itself
+# turned on this little while ago is its own.
+OUTSIDE_ON_TIMES: Final = 2
+OUTSIDE_ON_WITHIN: Final = timedelta(hours=1)
+OUTSIDE_ON_TOLD: Final = timedelta(hours=24)
+OUTSIDE_ON_OWN: Final = timedelta(seconds=90)
 # Charging that stops and starts again within this time is one period (a charging sensor that flickers).
 PERIOD_JOIN: Final = timedelta(minutes=2)
 # Without a plug sensor, a charge smaller than this without a rise in the charge level is a blip: it

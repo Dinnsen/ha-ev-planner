@@ -66,6 +66,7 @@ TEXTS: dict[str, dict[str, str]] = {
         "guard": "vagt: {reading} A, grænse {limit} A",
         "guard_blind": "vagt: ingen måling",
         "guard_pause": "{car} sat på pause af vagten",
+        "outside_on": "{entity} tændt af noget andet end EV Planner ({name} holdt pause)",
         "guard_pause_why": "{car} sat på pause af vagten: {where} {reading} A over {limit} A (hus {house} A + bil {amps} A)",
         "guard_phase": "fase L{phase}",
         "guard_supply": "forsyningen",
@@ -138,6 +139,7 @@ TEXTS: dict[str, dict[str, str]] = {
         "guard": "guard: {reading} A, limit {limit} A",
         "guard_blind": "guard: no reading",
         "guard_pause": "{car} paused by the guard",
+        "outside_on": "{entity} switched on by something else than EV Planner ({name} was paused)",
         "guard_pause_why": "{car} paused by the guard: {where} {reading} A over {limit} A (house {house} A + car {amps} A)",
         "guard_phase": "phase L{phase}",
         "guard_supply": "the supply",
@@ -354,6 +356,8 @@ def line(
             ctx.plugged[vid] = at
         text = t["plugged_in"].format(car=car)
         return f"{text} · SoC {_pct(item['soc'])}" if _num(item.get("soc")) is not None else text
+    if kind == "outside_on":
+        return t["outside_on"].format(entity=clean(item.get("entity") or "?"), name=clean(item.get("name") or "?"))
     if kind == "away_wait":
         return t["away_wait"].format(car=car)
     if kind == "unplugged":
