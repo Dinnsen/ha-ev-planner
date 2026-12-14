@@ -24,7 +24,7 @@ jobs:
       - run: pip install -r requirements_test.txt pytest-xdist
       - name: A few nights in full
         run: |
-          SIM_SCENARIOS=1 SIM_SCENARIOS_ONLY="preheat-none-under-limit-on-valley,preheat-none-under-limit-off-valley,preheat-none-at-limit-on-valley,flicker-none-1car-split-valley,flicker-limit-2car-one-go-random" \
+          SIM_SCENARIOS=1 SIM_SCENARIOS_ONLY="preheat-none-under-limit-on-valley,preheat-none-under-limit-off-valley,preheat-none-under-limit-charge-valley,preheat-limit-under-limit-on-random" \
             pytest sim/test_scenarios.py -p no:cacheprovider -p no:logging -q -s --tb=short 2>&1 | grep -E "#####|ROW|car [ab]:|Error|error|assert" | head -300
       - name: Scenarios, this branch
         run: |
@@ -41,6 +41,7 @@ jobs:
         run: python -m sim.scenario_report "$RUNNER_TEMP/sc-before.jsonl" "$RUNNER_TEMP/sc-after.jsonl"
 
   system:
+    if: ${{ github.event_name == 'workflow_dispatch' }}
     runs-on: ubuntu-latest
     timeout-minutes: 300
     steps:

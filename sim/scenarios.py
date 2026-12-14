@@ -13,6 +13,7 @@ from .running_supply import MODES, _prices
 from .supply_nights import SupplyCar, SupplyNight
 
 PRICES = ("falling", "valley", "random")
+WEEK = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 FLICKER = ["22:05", "23:10", "00:15", "01:20", "02:25", "03:30", "04:35"]
 
 
@@ -30,9 +31,9 @@ def scenario_nights() -> list[SupplyNight]:
                         100 if kind == "under-limit" else 67,
                         capacity=60,
                         max_amps=16,
-                        settings=dict(extra),
+                        # The week plan's 67 % under the car's own 100 % (the owner, 12/12).
+                        settings={**extra, **({"day_targets": dict.fromkeys(WEEK, 67)} if kind == "under-limit" else {})},
                         climate=("06:50", "07:20"),
-                        trip_target=67 if kind == "under-limit" else None,
                     )
                     nights.append(
                         SupplyNight(

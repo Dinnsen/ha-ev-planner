@@ -74,7 +74,9 @@ class SupplyCar:
         k = self.key
         return {
             "soc": f"sensor.car_{k}_battery",
-            "limit": f"number.car_{k}_limit",
+            # A car whose climate the night runs has a limit EV Planner sets (an input_number: the number domain's
+            # own set_value belongs to EV Planner's number entities).
+            "limit": f"input_number.car_{k}_limit" if self.climate else f"number.car_{k}_limit",
             "cable": f"binary_sensor.car_{k}_cable",
             "charging": f"binary_sensor.car_{k}_charging",
             "power": f"sensor.car_{k}_power",
@@ -413,6 +415,10 @@ async def run_supply_night(
 
     async def set_amps(call: ServiceCall) -> None:
         for car in night.cars:
+            if call.data["entity_id"] == car.entities["limit"]:
+                await set_limit(call)
+                return
+        for car in night.cars:
             if call.data["entity_id"] == car.entities["amps"]:
                 new_current(car, float(call.data["value"]), car.entities["amps"], {"min": 6, "max": car.max_amps})
 
@@ -433,8 +439,7 @@ async def run_supply_night(
                 log.append(f"{clock['now'].astimezone(ZONE):%H:%M:%S} car {car.key}: limit {call.data['value']} %")
                 hass.states.async_set(car.entities["limit"], str(int(limits[car.key])), {"min": 50, "max": 100, "step": 1})
 
-    if any(car.climate for car in night.cars):
-        hass.services.async_register("number", "set_value", set_limit)
+
     hass.services.async_register("easee", "set_charger_dynamic_limit", set_easee)
     if any(car.easee for car in night.cars):
         easee_entry = MockConfigEntry(domain="easee")
