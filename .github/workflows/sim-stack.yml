@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   night:
-    if: ${{ github.event_name == 'workflow_dispatch' }}
+    if: ${{ false }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -32,6 +32,29 @@ jobs:
           git checkout origin/main -- custom_components
           SIM_SYSTEM=1 SIM_SYSTEM_ONLY="guard-2car-off-switch-one-go-x1.4-random" \
             pytest sim/test_system.py -p no:cacheprovider -p no:logging -q -s --tb=short 2>&1 | grep -E "#####|ROW|car [ab]:| house [0-9]" | grep -v INFO | cut -c1-300 | head -100
+
+  late:
+    if: ${{ github.event_name == 'workflow_dispatch' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: requirements_test.txt
+      - run: pip install -r requirements_test.txt pytest-xdist
+      - name: Guard nights without Insight, the ones not ready
+        run: |
+          SIM_SYSTEM=1 SIM_SYSTEM_MATCH="^guard-.*-off-" SIM_SYSTEM_OUT="$RUNNER_TEMP/g.jsonl" \
+            pytest sim/test_system.py -n 4 -p no:cacheprovider -q --tb=line 2>&1 | tail -2
+          python - "$RUNNER_TEMP/g.jsonl" <<'PY'
+          import json, sys
+          for r in map(json.loads, open(sys.argv[1])):
+              if not r["ready"]:
+                  print("LATE", r)
+          PY
 
   scenarios:
     if: ${{ github.event_name == 'push' }}
