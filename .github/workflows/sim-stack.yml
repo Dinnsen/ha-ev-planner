@@ -9,7 +9,32 @@ permissions:
   contents: read
 
 jobs:
+  night:
+    if: ${{ github.event_name == 'workflow_dispatch' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: requirements_test.txt
+      - run: pip install -r requirements_test.txt
+      - name: Nights in full, this branch
+        run: |
+          SIM_SYSTEM=1 SIM_DEBUG_PLAN=1 SIM_SYSTEM_ONLY="guard-2car-off-switch-one-go-x1.4-random,limit-2car-off-switch-one-period-x1.0-random,limit-2car-off-current-one-period-x0.8-valley" \
+            pytest sim/test_system.py -p no:cacheprovider -p no:logging -q -s --tb=short 2>&1 | grep -E "#####|PLAN|ROW|car [ab]:|house" | cut -c1-400 | head -300
+      - name: Nights in full, main
+        run: |
+          git checkout origin/main -- custom_components
+          SIM_SYSTEM=1 SIM_SYSTEM_ONLY="guard-2car-off-switch-one-go-x1.4-random" \
+            pytest sim/test_system.py -p no:cacheprovider -p no:logging -q -s --tb=short 2>&1 | grep -E "#####|ROW|car [ab]:|house" | cut -c1-300 | head -100
+
   scenarios:
+    if: ${{ github.event_name == 'push' }}
     runs-on: ubuntu-latest
     timeout-minutes: 200
     steps:
@@ -41,6 +66,7 @@ jobs:
         run: python -m sim.scenario_report "$RUNNER_TEMP/sc-before.jsonl" "$RUNNER_TEMP/sc-after.jsonl"
 
   system:
+    if: ${{ github.event_name == 'push' }}
     runs-on: ubuntu-latest
     timeout-minutes: 300
     steps:
