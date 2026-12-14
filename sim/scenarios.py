@@ -23,7 +23,7 @@ def scenario_nights() -> list[SupplyNight]:
     nights: list[SupplyNight] = []
     for supply in ("none", "limit"):
         for shape in PRICES:
-            for preheat, extra in (("off", {}), ("on", {"preheat_grid": True}), ("charge", {"preheat_grid": True, "preheat_charge": True})):
+            for preheat, extra in (("off", {"preheat_grid": False}), ("on", {"preheat_grid": True}), ("charge", {"preheat_grid": True, "preheat_charge": True})):
                 for kind in ("under-limit", "at-limit"):
                     car = SupplyCar(
                         "a",

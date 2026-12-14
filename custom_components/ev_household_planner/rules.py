@@ -916,6 +916,10 @@ def in_segments(segments: Iterable[Segment], now: datetime) -> bool:
     return any(seg["start"] <= now < seg["end"] for seg in segments)
 
 
+# A car warmed on its battery this far under its target is not started for it while the warmth runs (rule 26).
+WARM_DROP = 3.0
+
+
 def decide(
     now: datetime,
     *,
@@ -931,6 +935,7 @@ def decide(
     charger_free: bool = True,
     late: bool = False,
     preheat: bool = False,
+    warming: bool = False,
 ) -> Decision:
     """What the charger should do for this car right now.
 
@@ -940,7 +945,9 @@ def decide(
     ``charger_free`` is False when a guest or another car has the charger
     now. ``late`` is True when the ready-by time came before the target.
     ``preheat`` is True when the car preconditions now and may have warmth from
-    the grid (rule 26): the charger is on where it would be paused.
+    the grid (rule 26): the charger is on where it would be paused. ``warming``
+    is True when it preconditions on its battery instead: the few percent the
+    warmth takes under the target do not start it while it does (rule 26).
     """
     if mode == MODE_OFF:
         return Decision(CONTROL_RELEASED, "off")
@@ -971,6 +978,10 @@ def decide(
             return Decision(CONTROL_CHARGE, "keep_on")
         # Preconditioning at the target: warmth from the grid, not from the battery (rule 26; 2.5.2b29).
         return Decision(CONTROL_CHARGE, "preheat") if preheat else Decision(CONTROL_PAUSE, "full")
+    if warming and not preheat and soc is not None and soc + WARM_DROP >= target:
+        # Warmed on its battery a little under the target: not started and stopped again every few minutes for the
+        # percent the warmth takes; what is left is charged after it (rule 26; 2.5.2b29).
+        return Decision(CONTROL_PAUSE, "full")
     if rules.low_soc_level is not None and soc is not None and soc < rules.low_soc_level:
         return Decision(CONTROL_CHARGE, "low_soc")
     if low is not None and (soc is None or soc + FULL_WITHIN < low[1]):

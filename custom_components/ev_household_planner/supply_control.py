@@ -1195,12 +1195,21 @@ class SupplyControl:
         return self.limit - loads[phase] - held - self.margin - drawn[phase]
 
     def no_room_to_start(self, vehicle: Vehicle, now: datetime) -> bool:
-        """A car whose current is set, about to start, for which the meter does not show the least a charger
-        gives (6 A) free now, with the others at their share: it is not started yet."""
+        """A car about to start for which the meter does not show room: the least a charger gives (6 A) for a car
+        whose current is set, with the others at their share; all it draws for one that is only switched (and not
+        while the guard has just stopped another car). It is not started yet."""
         if not self.guard or self._charges(vehicle) or self._started(vehicle):
             return False
         if self._fading_now(self.channels(now), now):
             return True  # a charger has just gone down and the meter does not show it yet: its next reading does
+        if self.current_entity(vehicle) is None:
+            # A car that is only switched on starts at all it draws (2.5.2b28): not while the guard has just stopped
+            # another car for the house, and only when the meters show room for all of it. Before, it could start
+            # into the peak the other car was stopped for, and the fuse was over until the guard stopped it too.
+            if any(vid != vehicle.vehicle_id and now < until for vid, until in self._paused.items()):
+                return True
+            free = self.free_for(vehicle, now)
+            return free is not None and free < self.start_need(vehicle)
         found = self._start_shares(vehicle, now)
         return found is not None and found[1][-1] <= 0
 
