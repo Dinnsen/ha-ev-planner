@@ -41,6 +41,9 @@ class Brand:
     domains: tuple[str, ...] = ()
     unplugged: tuple[str, ...] = ()
     aliases: tuple[str, ...] = ()
+    # The entity for a role by its own key, where the names alone cannot tell (Zigbee2MQTT gives every entity the
+    # device's name): (role, key), the key as it ends the unique id ("<ieee>_<key>_zigbee2mqtt") or the entity id.
+    keys: tuple[tuple[str, str], ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -90,6 +93,18 @@ BRANDS: dict[str, Brand] = {
     "nrgkick": Brand("NRGkick", ("nrgkick",)),
     "autel": Brand("Autel", ("ocpp",), ("available",)),
     "ocpp": Brand("OCPP", ("ocpp",), ("available",)),
+    # Amina S on Zigbee2MQTT (GitHub #57): the device's name is in every entity, so the roles go by their keys. Not
+    # by the integration (MQTT has every kind of device); by the manufacturer, "Amina Distribution AS".
+    "amina": Brand(
+        "Amina",
+        keys=(
+            ("switch_entity", "switch"),
+            ("current_entity", "charge_limit"),
+            ("connected_entity", "ev_connected"),
+            ("energy_entity", "total_active_energy"),
+            ("power_entity", "total_active_power"),
+        ),
+    ),
     "generic": Brand(""),
 }
 
@@ -131,6 +146,7 @@ MODELS: tuple[ChargerModel, ...] = (
     ChargerModel("nrgkick_gen2", "nrgkick", "Gen2", 22.0, STYLE_PORTABLE, ("nrgkick",)),
     ChargerModel("autel_maxicharger", "autel", "MaxiCharger AC", 22.0, STYLE_BOX, ("maxicharger",)),
     ChargerModel("ocpp_charger", "ocpp", "charger (OCPP)", 22.0, STYLE_BOX),
+    ChargerModel("amina_s", "amina", "S", 22.0, STYLE_BOX, ("amina s",)),
     ChargerModel("generic_box", "generic", "Wall charger", 11.0, STYLE_BOX),
     ChargerModel("generic_post", "generic", "Charging post", 22.0, STYLE_POST),
     ChargerModel("generic_portable", "generic", "Portable charger", 11.0, STYLE_PORTABLE),
@@ -204,7 +220,21 @@ def match_model(manufacturer: str | None, model: str | None, domains: Iterable[s
 # Entities of a charger device
 
 SWITCH_GOOD = ("charg", "enable", "start", "resume", "charge_control", "pause")
-SWITCH_BAD = ("lock", "led", "light", "phase", "smart", "schedul", "eco", "boost", "cable", "update", "auto", "solar")
+SWITCH_BAD = (
+    "lock",
+    "led",
+    "light",
+    "phase",
+    "smart",
+    "schedul",
+    "eco",
+    "boost",
+    "cable",
+    "update",
+    "auto",
+    "solar",
+    "offline",
+)
 METER_GOOD = ("total", "lifetime", "meter", "import", "register", "life")
 METER_BAD = ("session", "added", "today", "day", "week", "month", "year", "last")
 PLUG_GOOD = ("plug", "connected", "cable", "vehicle", "car")
@@ -212,7 +242,19 @@ PLUG_GOOD = ("plug", "connected", "cable", "vehicle", "car")
 PLUG_BAD = ("lock", "permanent", "online", "authori")
 STATUS_GOOD = ("status", "state", "operation", "mode", "cp")
 CURRENT_GOOD = ("limit", "current", "amp", "charge_limit", "max_current")
-CURRENT_BAD = ("solar", "threshold", "target", "grid", "installation", "available", "phase", "switch", "min")
+CURRENT_BAD = (
+    "solar",
+    "threshold",
+    "target",
+    "grid",
+    "installation",
+    "available",
+    "phase",
+    "switch",
+    "min",
+    "offline",
+    "hardware",
+)
 POWER_BAD = ("phase", "l1", "l2", "l3", "solar", "grid", "threshold", "target")
 NO_CAR_WORDS = ("disconnect", "unplug", "no_ev", "not_connected", "no car", "no_car", "ev disconnected")
 
@@ -290,6 +332,12 @@ def suggest_entities(
     if powers:
         suggested["power_entity"] = min(powers, key=lambda e: len(e.entity_id)).entity_id
 
+    brand = BRANDS.get(model.brand) if model else BRANDS.get(brand_key or "")
+    if brand is not None and brand.keys:
+        suggested.update(_by_keys(entries, brand.keys))
+        if "connected_entity" in suggested:
+            return suggested
+
     plugs = [
         (
             e,
@@ -304,7 +352,6 @@ def suggest_entities(
         suggested["connected_entity"] = max(plugs, key=lambda item: item[1])[0].entity_id
         return suggested
 
-    brand = BRANDS.get(model.brand) if model else BRANDS.get(brand_key or "")
     # An OCPP charger has the charge point's "Status" and the cable's "Status Connector": the charge point's stays
     # "Available" with a car in the cable (an ABB Terra AC), so the connector's is the one (2.5.0b114).
     statuses = [
@@ -329,6 +376,30 @@ def suggest_entities(
             suggested["unplugged_states"] = unplugged
             break
     return suggested
+
+
+ROLE_DOMAINS = {
+    "switch_entity": ("switch",),
+    "current_entity": ("number",),
+    "connected_entity": ("binary_sensor",),
+    "energy_entity": ("sensor",),
+    "power_entity": ("sensor",),
+}
+
+
+def _by_keys(entries: Iterable[er.RegistryEntry], keys: Iterable[tuple[str, str]]) -> dict[str, str]:
+    """A brand's entities by their own keys: the unique id's or the entity id's ending (``Brand.keys``)."""
+    entries = list(entries)
+    found: dict[str, str] = {}
+    for role, key in keys:
+        for entry in entries:
+            if entry.domain not in ROLE_DOMAINS.get(role, ()):
+                continue
+            unique = str(entry.unique_id or "").casefold()
+            if unique.endswith((f"_{key}_zigbee2mqtt", f"_{key}")) or entry.entity_id.endswith(f"_{key}"):
+                found[role] = entry.entity_id
+                break
+    return found
 
 
 SOC_GOOD = ("battery", "level", "soc", "state_of_charge", "charge")

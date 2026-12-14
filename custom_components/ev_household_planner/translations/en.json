@@ -13,7 +13,7 @@
         },
         "data_description": {
           "name": "Shown as the name of the integration.",
-          "price_entity": "A sensor with prices for today and tomorrow (hourly or 15-minute) from the price integration you use: Nord Pool, Energi Data Service, Stromligning, ENTSO-e, Tibber and others. If there is none to choose, set up a price integration first.",
+          "price_entity": "A sensor with prices for today and tomorrow (hourly or 15-minute) from the price integration you use: Nord Pool, Energi Data Service, Stromligning, ENTSO-e, Tibber and others. In Denmark, Stromligning's “Daily prices” is recommended: the whole price as on the bill, and the most accurate forecast for the coming days. If there is none to choose, set up a price integration first.",
           "country": "Only for looking up guest cars by license plate, which works in Denmark. Anywhere else, choose Other country: everything else works the same.",
           "motorapi_api_key": "Optional, for looking up guest cars by license plate. Get a free key at motorapi.dk.",
           "currency": "Currency of the electricity prices."
@@ -28,7 +28,7 @@
           "motorapi_api_key": "MotorAPI API key"
         },
         "data_description": {
-          "price_entity": "A sensor with prices for today and tomorrow (hourly or 15-minute) from the price integration you use: Nord Pool, Energi Data Service, Stromligning, ENTSO-e, Tibber and others. If there is none to choose, set up a price integration first.",
+          "price_entity": "A sensor with prices for today and tomorrow (hourly or 15-minute) from the price integration you use: Nord Pool, Energi Data Service, Stromligning, ENTSO-e, Tibber and others. In Denmark, Stromligning's “Daily prices” is recommended: the whole price as on the bill, and the most accurate forecast for the coming days. If there is none to choose, set up a price integration first.",
           "country": "Only for looking up guest cars by license plate, which works in Denmark. Anywhere else, choose Other country: everything else works the same.",
           "motorapi_api_key": "Optional, for looking up guest cars by license plate. Get a free key at motorapi.dk."
         }
@@ -743,6 +743,7 @@
           "charging_low_soc": "Low battery: charging",
           "charging_low_price": "Cheap power: charging",
           "keeping_on": "Keeping the charger on",
+          "preheating": "Preconditioning on the grid",
           "completed": "Charged",
           "no_plan": "No plan",
           "charger_busy": "Charger in use",
@@ -889,6 +890,9 @@
       },
       "keep_charger_on": {
         "name": "Keep charger on"
+      },
+      "preheat_grid": {
+        "name": "Warmth from the charger"
       },
       "reminder": {
         "name": "Plug-in reminder"

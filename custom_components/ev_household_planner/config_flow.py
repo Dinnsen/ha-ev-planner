@@ -150,6 +150,7 @@ from .const import (
 )
 from .prices import extract_price_slots
 from .schema import vol
+from .stromligning import daily_sensor
 
 CONF_IMPORTED_SETTINGS = "imported_settings"
 SECTION_SENSORS = "sensors"
@@ -272,7 +273,9 @@ def _price_sensors(hass: HomeAssistant) -> list[str]:
 def _connection_schema(hass: HomeAssistant, defaults: Mapping[str, Any]) -> dict[vol.Marker, Any]:
     # The price sensor the household has, not one integration's name: only one that is here is filled in.
     found = _price_sensors(hass)
-    price = defaults.get(CONF_PRICE_ENTITY) or (found[0] if found else None)
+    # Strømligning's daily prices first, when they are here: recommended (the owner 13/12, 2.5.2b27).
+    strom = daily_sensor(hass)
+    price = defaults.get(CONF_PRICE_ENTITY) or (strom if strom in found else found[0] if found else None)
     return {
         vol.Required(CONF_PRICE_ENTITY, description={"suggested_value": price}): PRICE_ENTITY_SELECTOR,
         vol.Required(CONF_COUNTRY, default=_country_option(defaults.get(CONF_COUNTRY))): COUNTRY_SELECTOR,

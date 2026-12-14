@@ -578,6 +578,7 @@ const TEXT = {
     why_topup: "Venter med de sidste {from}–{to} til lige før afgang, så bilen ikke står fuld hele natten.",
     why_fallback: "Venter på priser. Kommer de ikke, lader den {window}, så bilen er klar.",
     why_keep_on: "Holder laderen tændt, så bilen kan forvarme fra nettet.",
+    why_preheat: "Bilen forvarmer: laderen er tændt, så varmen kommer fra nettet og ikke fra batteriet.",
     why_late: "Klar-tiden er gået, og bilen er ikke nået til {target}. Den lader videre, til den er der.",
     why_full: "Bilen har nået sit mål på {target}.",
     why_paused: "Sat på pause af dig.",
@@ -664,6 +665,9 @@ const TEXT = {
     who_chosen: "{who}. Det har I selv valgt.",
     who_other: "Er det en anden?",
     who_pick_guest: "En gæst",
+    who_allow: "Tillad denne gang",
+    held_title: "Holdt: ukendt bil",
+    held_text: "Laderen er slukket, til bilen er kendt. Vælg bilen, eller tillad den denne gang.",
     finding_charger: "Finder laderen, bilen holder ved. Opladningen styres, når den er fundet.",
 
     // Charger page, pop-ups and dashboard cards
@@ -710,6 +714,7 @@ const TEXT = {
     vstatus_charging_low_soc: "Lavt batteri: lader",
     vstatus_charging_low_price: "Billig strøm: lader",
     vstatus_keeping_on: "Holder laderen tændt",
+    vstatus_preheating: "Forvarmer fra nettet",
     vstatus_completed: "Ladet",
     vstatus_no_plan: "Ingen plan",
     vstatus_charger_busy: "Laderen er optaget",
@@ -1066,6 +1071,11 @@ const TEXT = {
     ck_price_daily_off: "Prissensoren har kun dagens priser",
     ck_old_cards: "En gammel kopi af EV Planners kort er en dashboard-ressource",
     ck_h_old_cards: "Ressourcen \"{url}\" indlæser en gammel kopi af kortene, og så kan de stå tomme. EV Planner indlæser selv sine kort: fjern ressourcen under Indstillinger → Dashboards → ⋮ → Ressourcer.",
+    ck_use_stromligning: "Strømligning giver en mere præcis pris",
+    ck_use_stromligning_fix: "Brug {better}",
+    ck_h_use_stromligning: "Strømlignings prognose for de kommende dage rammer tættere på den rigtige pris end \"{now}\", også om natten, hvor bilen lader. Og prisen er hele prisen som på regningen. Insight lærer forfra med den nye sensor.",
+    ck_use_stromligning_get: "Strømligning giver en mere præcis pris",
+    ck_h_use_stromligning_get: "Strømlignings prognose for de kommende dage rammer tættere på den rigtige pris end \"{now}\", også om natten, hvor bilen lader. Sæt Strømligning op fra HACS, så foreslår EV Planner dens \"Daglige priser\" her.",
     ck_h_price_daily_off: "Strømlignings \"{now}\" har kun dagens priser, så EV Planner kan ikke se natten. Slå \"Daglige priser i Nord Pool-format\" til i Strømlignings indstillinger. Så foreslår EV Planner den sensor her.",
     ck_charger_status_fix: "Brug {better}",
     ck_charger_plug_fix: "Brug {better}",
@@ -1744,6 +1754,7 @@ const TEXT = {
     why_topup: "Saving the last {from}–{to} for just before departure, so the car does not stand full all night.",
     why_fallback: "Waiting for prices. If they do not come, it charges {window} so the car is ready.",
     why_keep_on: "Keeping the charger on, so the car can precondition from the grid.",
+    why_preheat: "The car preconditions: the charger is on, so the warmth comes from the grid and not from the battery.",
     why_late: "The ready-by time has passed and the car has not reached {target}. It charges on until it has.",
     why_full: "The car has reached its target of {target}.",
     why_paused: "Paused by you.",
@@ -1830,6 +1841,9 @@ const TEXT = {
     who_chosen: "{who}. You chose it yourselves.",
     who_other: "Is it another one?",
     who_pick_guest: "A guest",
+    who_allow: "Allow this time",
+    held_title: "Held: unknown car",
+    held_text: "The charger is off until the car is known. Pick the car, or allow it this time.",
     finding_charger: "Finding the charger the car is at. Charging is controlled once it is found.",
 
     // Charger page, pop-ups and dashboard cards
@@ -1875,6 +1889,7 @@ const TEXT = {
     vstatus_charging_low_soc: "Low battery: charging",
     vstatus_charging_low_price: "Cheap power: charging",
     vstatus_keeping_on: "Keeping the charger on",
+    vstatus_preheating: "Preconditioning on the grid",
     vstatus_completed: "Charged",
     vstatus_no_plan: "No plan",
     vstatus_charger_busy: "Charger in use",
@@ -2227,6 +2242,11 @@ const TEXT = {
     ck_price_daily_off: "The price sensor has today's prices only",
     ck_old_cards: "An old copy of EV Planner's cards is a dashboard resource",
     ck_h_old_cards: "The resource \"{url}\" loads an old copy of the cards, and then they can stand empty. EV Planner loads its cards itself: remove the resource under Settings → Dashboards → ⋮ → Resources.",
+    ck_use_stromligning: "Strømligning gives a more accurate price",
+    ck_use_stromligning_fix: "Use {better}",
+    ck_h_use_stromligning: "Strømligning's forecast for the coming days comes nearer the real price than \"{now}\", at night too, when the car charges. And its price is the whole price, as on the bill. Insight learns afresh with the new sensor.",
+    ck_use_stromligning_get: "Strømligning gives a more accurate price",
+    ck_h_use_stromligning_get: "Strømligning's forecast for the coming days comes nearer the real price than \"{now}\", at night too, when the car charges. Set up Strømligning from HACS, and EV Planner suggests its \"Daily prices\" here.",
     ck_h_price_daily_off: "Strømligning's \"{now}\" has today's prices only, so EV Planner cannot see the night. Turn on \"Daily prices in Nord Pool format\" in Strømligning's options. EV Planner then suggests that sensor here.",
     ck_charger_status_fix: "Use {better}",
     ck_charger_plug_fix: "Use {better}",
@@ -2939,6 +2959,10 @@ Object.assign(TEXT.da, {
   rule_climate_auto_hint: "Før en tur fra kalenderen eller et forvalg, når det er koldere end grænsen (fra vejret ved stedet). En kalenderbegivenhed med ordet klima starter det altid.",
   rule_climate_below: "Når det er koldere end",
   rule_climate_plugged: "Kun når bilen er sat i",
+  rule_preheat: "Varme fra laderen",
+  rule_preheat_hint: "Laderen tændes, mens bilen forvarmer derhjemme, så varmen kommer fra nettet.",
+  rule_preheat_help: "Når bilens klima kører, og den er sat i derhjemme, tændes laderen. Står bilen ved sin egen ladegrænse, tager den kun varmen. Ellers sætter EV Planner bilens grænse ned til dens niveau, mens den forvarmer, og tilbage bagefter; har du ændret grænsen i bilen imens, bliver din. Kan grænsen ikke sættes så lavt (eller slet ikke), må bilen kun lade imens, hvis du slår det til nedenfor; typisk et par procent. Ellers varmer batteriet som før.",
+  rule_preheat_charge: "Må lade imens",
 });
 Object.assign(TEXT.en, {
   notify_all: "Notifications",
@@ -3040,6 +3064,10 @@ Object.assign(TEXT.en, {
   rule_climate_auto_hint: "Before a calendar trip or a preset, when it is colder than the limit (from the weather at the place). A calendar event with the word climate always starts it.",
   rule_climate_below: "When it is colder than",
   rule_climate_plugged: "Only while plugged in",
+  rule_preheat: "Warmth from the charger",
+  rule_preheat_hint: "The charger is on while the car preconditions at home, so the warmth comes from the grid.",
+  rule_preheat_help: "While the car's climate runs and it is plugged in at home, the charger is on. A car at its own charge limit takes only the warmth. Otherwise EV Planner sets the car's limit to its level while it preconditions, and back afterwards; a limit you change in the car meanwhile stays. When the limit cannot be set that low (or at all), the car may charge meanwhile only if you turn that on below; a few percent, typically. Otherwise the battery warms it, as before.",
+  rule_preheat_charge: "May charge meanwhile",
 });
 
 /* The climate dial: an arc of 270° from the bottom left round to the bottom right, in a 240×220 box. */
@@ -3208,6 +3236,8 @@ Object.assign(TEXT.da, {
   place_no_supply_help: "Ingen fælles forsyning er sat op for stedet. Den sættes op under integrationen → stedet → Forsyning (sikring, faser og måler). Så kan vagten og deling mellem bilerne slås til her.",
   place_open: "Åben lader",
   pause_current: "Pause med strømgrænse",
+  hold_unknown: "Hold laderen, til bilen er kendt",
+  hold_unknown_hint: "Laderen slukkes, når bilen tages ud, og en bil, EV Planner ikke kender, lader ikke, før den er fundet, er en gæst, eller du tillader den denne gang (fra beskeden eller laderens side). En bil fra husstanden følger sin plan som før. Kræver en kontakt og en føler for, om en bil er sat i.",
   pause_current_hint: "En pause i planen sætter laderens strøm til 0 A i stedet for at slukke den, og en start giver strømmen tilbage. Til biler, der ikke starter igen efter en pause med kontakten (fx Škoda på Easee).",
   place_open_short: "åben for lejere",
   place_open_hint: "Biler, der ikke er jeres, lader straks og uden spørgsmål. Til et sommerhus, I lejer ud. Kræver en kontakt på laderen.",
@@ -3361,6 +3391,8 @@ Object.assign(TEXT.en, {
   place_no_supply_help: "No shared supply is set up for the place. It is set up under the integration → the place → Supply (fuse, phases and meter). Then the guard and how the cars share it can be turned on here.",
   place_open: "Open charger",
   pause_current: "Pause by current limit",
+  hold_unknown: "Hold the charger until the car is known",
+  hold_unknown_hint: "The charger is switched off when the car is unplugged, and a car EV Planner does not know does not charge until it is found, is a guest, or you allow it this time (from the message or the charger's page). A car of the household follows its plan as before. Needs a switch and a sensor for a car plugged in.",
   pause_current_hint: "A pause in the plan sets the charger's current to 0 A instead of switching it off, and a start gives the current back. For cars that do not start again after a pause by the switch (a Škoda on Easee, say).",
   place_open_short: "open to renters",
   place_open_hint: "Cars that are not yours charge right away, with no questions asked. For a summer house you let out. Needs a switch on the charger.",
@@ -3372,6 +3404,7 @@ const STATUS_TONE = {
   charging_low_soc: "teal",
   charging_low_price: "teal",
   keeping_on: "teal",
+  preheating: "teal",
   completed: "teal",
   unplugged: "sand",
   no_plan: "sand",
@@ -9285,6 +9318,7 @@ class EvPlannerPanel extends HTMLElement {
 
   /* Who is at a charger: the car's name, the guest, an unknown car, or just whether a car is plugged in. */
   _chargerWho(c) {
+    if (c.held_unknown) return this._t("held_title");
     if (c.unknown) return this._t("car_unknown");
     if (c.occupant === "guest") return this._t("who_guest");
     const car = c.occupant ? this._cars.find((v) => v.id === c.occupant) : null;
@@ -9300,12 +9334,20 @@ class EvPlannerPanel extends HTMLElement {
   /* On a charger's page: who is at it, and the cars it can be when EV Planner got it wrong or cannot tell. */
   _chargerWhoHtml(c) {
     const floating = this._cars.filter((v) => v.finds_charger);
+    const chip = (who, name) =>
+      `<button data-act="occupant" data-id="${esc(c.id)}" data-who="${esc(who)}" data-f="who-${esc(c.id)}-${esc(who)}">${esc(name)}</button>`;
+    const allow = c.held_unknown ? chip("allowed", this._t("who_allow")) : "";
+    if (c.held_unknown && !c.unknown) {
+      return `<section class="panel who ask">
+        <h2>${ICONS.car}<span>${esc(this._t("held_title"))}</span></h2>
+        <p>${esc(this._t("held_text"))}</p>
+        <div class="chips">${allow}${this._guestsOn() ? chip("guest", this._t("who_pick_guest")) : ""}</div>
+      </section>`;
+    }
     if (!c.unknown && !(c.occupant && c.found_by)) return "";
     const ids = c.unknown ? c.choices || [] : floating.filter((v) => v.id !== c.occupant && !v.charger).map((v) => v.id);
     const cars = ids.map((id) => this._cars.find((v) => v.id === id)).filter(Boolean);
-    const chip = (who, name) =>
-      `<button data-act="occupant" data-id="${esc(c.id)}" data-who="${esc(who)}" data-f="who-${esc(c.id)}-${esc(who)}">${esc(name)}</button>`;
-    const chips = [...cars.map((v) => chip(v.id, v.name)), c.occupant === "guest" || !this._guestsOn() ? "" : chip("guest", this._t("who_pick_guest"))].join("");
+    const chips = [...cars.map((v) => chip(v.id, v.name)), c.occupant === "guest" || !this._guestsOn() ? "" : chip("guest", this._t("who_pick_guest")), allow].join("");
     const text = c.unknown ? this._t("who_ask") : this._t(`who_${c.found_by === "chosen" ? "chosen" : "found"}`, { who: this._chargerWho(c) });
     return `<section class="panel who ${c.unknown ? "ask" : ""}">
       <h2>${ICONS.car}<span>${esc(c.unknown ? this._t("car_unknown") : this._t("who_title"))}</span></h2>
@@ -11077,6 +11119,7 @@ class EvPlannerPanel extends HTMLElement {
     else if (reason === "low_soc") text = this._t("why_low_soc", { level: this._pct(s.low_soc_level) });
     else if (reason === "low_price") text = this._lowPriceText(v) || this._t("vstatus_charging_low_price");
     else if (reason === "keep_on") text = this._t("why_keep_on");
+    else if (reason === "preheat") text = this._t("why_preheat");
     else if (reason === "late") text = this._t("why_late", { target: this._pct(v.target) });
     else if (reason === "full") text = this._t("why_full", { target: this._pct(v.target) });
     else if (reason === "paused") text = this._t("why_paused");
@@ -11247,7 +11290,7 @@ class EvPlannerPanel extends HTMLElement {
       "morning_time", "midday_time", "evening_time", "climate_temperature", "climate_minutes", "climate_auto", "climate_below", "climate_plugged_only",
       "join_period", "join_within", "continuous", "phases", "prefer_early", "early_within", "topup", "topup_level",
       "low_price_soc", "low_price_steps", "full_charge", "full_level", "full_days", "charge_amount",
-      "solar", "body", "paint", "spot", "target_step", "climate_entity", "week_parity",
+      "solar", "body", "paint", "spot", "target_step", "climate_entity", "week_parity", "preheat_grid", "preheat_charge",
     ].map((key) => s[key]);
   }
 
@@ -11619,6 +11662,17 @@ class EvPlannerPanel extends HTMLElement {
           extra: s.climate_auto
             ? `<div class="rule-under"><div class="inline-values"><span>${this._t("rule_climate_below")}</span>${this._valueHtml("climate_below", s.climate_below ?? 5, { unit: "°", step: 1, min: -30, max: 40, label: this._t("rule_climate_below") })}</div>
                <div class="inline-values"><span>${this._t("rule_climate_plugged")}</span>${this._switchHtml("climate_plugged_only", s.climate_plugged_only !== false, this._t("rule_climate_plugged"))}</div></div>`
+            : "",
+        }),
+        this._ruleRow({
+          icon: "charger",
+          title: this._t("rule_preheat"),
+          hint: this._t("rule_preheat_hint"),
+          help: { key: "preheat", text: this._t("rule_preheat_help") },
+          off: !s.preheat_grid,
+          control: this._switchHtml("preheat_grid", Boolean(s.preheat_grid), this._t("rule_preheat")),
+          extra: s.preheat_grid
+            ? `<div class="rule-under"><div class="inline-values"><span>${this._t("rule_preheat_charge")}</span>${this._switchHtml("preheat_charge", Boolean(s.preheat_charge), this._t("rule_preheat_charge"))}</div></div>`
             : "",
         }),
       );
@@ -14917,6 +14971,7 @@ class EvPlannerPanel extends HTMLElement {
           })}
           ${supplyRows}
           ${this._pauseCurrentRows(site, settings)}
+          ${this._holdRows(site, settings)}
           ${site.id === "home" ? this._houseMeterRow(settings) : ""}
         </div>`;
       })
@@ -14947,6 +15002,25 @@ class EvPlannerPanel extends HTMLElement {
           help: { key: `pause-current-${c.id}`, text: this._t("pause_current_hint") },
           off: !set,
           control: `<button class="switch" role="switch" data-act="pause-current" data-id="${esc(c.id)}" data-f="pc-${esc(c.id)}" aria-checked="${set}" aria-label="${esc(title)}"><i></i></button>`,
+        });
+      })
+      .join("");
+  }
+
+  /* "Hold laderen, til bilen er kendt" for each charger that can (a switch and a plug sensor; 2.5.2b31, #45, #57). */
+  _holdRows(site, settings) {
+    const on = new Set(settings.hold_unknown || []);
+    const chargers = this._chargers.filter((c) => c.can_hold && (c.site ?? "home") === site.id && !site.open);
+    return chargers
+      .map((c) => {
+        const set = on.has(c.id);
+        const title = this._chargers.length > 1 ? `${this._t("hold_unknown")} · ${c.name}` : this._t("hold_unknown");
+        return this._ruleRow({
+          icon: "charger",
+          title,
+          help: { key: `hold-${c.id}`, text: this._t("hold_unknown_hint") },
+          off: !set,
+          control: `<button class="switch" role="switch" data-act="hold-unknown" data-id="${esc(c.id)}" data-f="hu-${esc(c.id)}" aria-checked="${set}" aria-label="${esc(title)}"><i></i></button>`,
         });
       })
       .join("");
@@ -15397,6 +15471,13 @@ class EvPlannerPanel extends HTMLElement {
         else phones.add(button.dataset.phone);
         this._state = { ...this._state, config: { ...(this._state.config || {}), notify: [...phones] } };
         this._setHousehold({ phones: [...phones] });
+        break;
+      }
+      case "hold-unknown": {
+        const now = new Set(this._state.settings?.hold_unknown || []);
+        if (now.has(id)) now.delete(id);
+        else now.add(id);
+        this._setHousehold({ hold_unknown: [...now].sort() });
         break;
       }
       case "pause-current": {

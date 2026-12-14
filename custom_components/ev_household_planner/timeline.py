@@ -41,6 +41,7 @@ TEXTS: dict[str, dict[str, str]] = {
     "da": {
         "plugged_in": "{car} sat i",
         "unplugged": "{car} taget ud",
+        "away_wait": "{car} siger ude, men er sat i: venter 2 min",
         "plan": "{car} plan: {windows} → {target}",
         "plan_none": "{car} plan: intet at lade",
         "plan_error": "{car} plan: ingen ({error})",
@@ -92,6 +93,9 @@ TEXTS: dict[str, dict[str, str]] = {
         "heat_pump_held": "varmepumpen holdt tilbage",
         "heat_pump_released": "varmepumpen frigivet",
         "open_charger": "{charger} åbnet",
+        "hold_unknown": "{charger} slukket: ingen kendt bil",
+        "hold_over": "{charger} tændt igen",
+        "hold_allowed": "{charger}: bilen tilladt denne gang",
         "guest_released": "gæsten frigivet",
         "guest_cleared": "gæsten ryddet",
         "selftest": "opsætningstest: {result}",
@@ -109,6 +113,7 @@ TEXTS: dict[str, dict[str, str]] = {
     "en": {
         "plugged_in": "{car} plugged in",
         "unplugged": "{car} unplugged",
+        "away_wait": "{car} says away, but is plugged in: waiting 2 min",
         "plan": "{car} plan: {windows} → {target}",
         "plan_none": "{car} plan: nothing to charge",
         "plan_error": "{car} plan: none ({error})",
@@ -160,6 +165,9 @@ TEXTS: dict[str, dict[str, str]] = {
         "heat_pump_held": "heat pump held back",
         "heat_pump_released": "heat pump released",
         "open_charger": "{charger} opened",
+        "hold_unknown": "{charger} off: no car it knows",
+        "hold_over": "{charger} on again",
+        "hold_allowed": "{charger}: the car allowed this time",
         "guest_released": "guest released",
         "guest_cleared": "guest cleared",
         "selftest": "setup test: {result}",
@@ -205,6 +213,7 @@ REASONS: dict[str, dict[str, str]] = {
         "low_soc": "lav SoC",
         "low_price": "lav pris",
         "keep_on": "holdes i gang",
+        "preheat": "forvarmer fra nettet",
         "no_room": "vagten",
         "charger_busy": "laderen optaget",
         "solar": "sol",
@@ -222,6 +231,7 @@ REASONS: dict[str, dict[str, str]] = {
         "low_soc": "low SoC",
         "low_price": "low price",
         "keep_on": "kept on",
+        "preheat": "preconditioning on the grid",
         "no_room": "the guard",
         "charger_busy": "charger busy",
         "solar": "solar",
@@ -344,6 +354,8 @@ def line(
             ctx.plugged[vid] = at
         text = t["plugged_in"].format(car=car)
         return f"{text} · SoC {_pct(item['soc'])}" if _num(item.get("soc")) is not None else text
+    if kind == "away_wait":
+        return t["away_wait"].format(car=car)
     if kind == "unplugged":
         text = t["unplugged"].format(car=car)
         return f"{text} · {_pct(item['soc'])}" if _num(item.get("soc")) is not None else text
@@ -496,6 +508,8 @@ def line(
         return t["calendar"].format(car=car, when=_day_hm(item.get("departure"), tz), target=_pct(item.get("target")))
     if kind == "open_charger":
         return t["open_charger"].format(charger=clean(item.get("charger") or "?"))
+    if kind in ("hold_unknown", "hold_over", "hold_allowed"):
+        return t[kind].format(charger=clean(item.get("charger") or "?"))
     if kind in ("heat_pump_held", "heat_pump_released", "guest_released", "guest_cleared"):
         return t[kind]
     if kind == "selftest":

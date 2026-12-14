@@ -95,6 +95,7 @@ from .insight_model import (
 from .planner import PlanError, PriceSlot
 from .quarters import driven, lay_out, remaining
 from .rules import VehiclePlan, low_price_steps, parse_hhmm
+from .stromligning import is_stromligning
 from .support import async_history
 from .weekplan import (
     HOURS,
@@ -151,6 +152,8 @@ PRICE_DAYS_SHOWN = 365
 PRICE_HOURS_SHOWN = 24
 DAYS_KEEP = 730
 FORECASTS_KEEP = 180
+# A forecast kept before 2.5.2b27 whose price sensor is not known (rule 19 D): kept, but learned from no more.
+SOURCE_UNKNOWN = ""
 SAVE_DELAY = 300.0
 # A trip shorter than this, in a car with an odometer, is the position wandering, not a trip.
 TRIP_MIN_KM = 0.5
@@ -369,6 +372,38 @@ class Insight:
                 value = stored.get(key)
                 self.data[key] = value if isinstance(value, type(empty)) else empty
             self.data["done"].setdefault("cars", {})
+        self._tag_forecasts()
+
+    def _tag_forecasts(self) -> None:
+        """A forecast kept before 2.5.2b27 says no source: the price sensor's now, as it was made by that one.
+
+        Not with Strømligning's sensor (rule 19 D): its forecast came in 2.5.2b3 (6/12), so a household on it may have
+        had another sensor before (7/12: Energi Data Service's correction of +1 kr. at night was laid on Strømligning's
+        forecast, which was near the price). Its own forecasts are a week old at most: kept, but learned from no more.
+        """
+        source = SOURCE_UNKNOWN if is_stromligning(self.hass, self.forecast_source) else self.forecast_source
+        for forecast in self.data["forecasts"].values():
+            if isinstance(forecast, dict) and "source" not in forecast:
+                forecast["source"] = source
+
+    @property
+    def forecast_source(self) -> str:
+        """The price sensor the forecast comes from: the household's (rule 19 D; 2.5.2b27)."""
+        return self.household.price_entity
+
+    def kept_forecasts(self) -> dict[str, Any]:
+        """The kept forecasts of the price sensor the household has now (rule 19 D; 2.5.2b27).
+
+        Another sensor's forecast missed by other amounts (Energi Data Service's 1 kr. too low at night, Strømligning's
+        near the price): learned together, the correction fits neither. They are kept, and count again if the household
+        goes back to that sensor.
+        """
+        source = self.forecast_source
+        return {
+            key: forecast
+            for key, forecast in self.data["forecasts"].items()
+            if isinstance(forecast, Mapping) and forecast.get("source") == source
+        }
 
     async def async_save(self) -> None:
         if self._task is not None:
@@ -731,7 +766,10 @@ class Insight:
         early = 9 <= dt_util.as_local(now).hour < 12 and tomorrow.isoformat() not in self.data["prices"]
         if early:
             key = f"{key}e"
-        if not ahead or key in self.data["forecasts"] or not (ready or early):
+        source = self.forecast_source
+        # Each with the price sensor it came from (rule 19 D); one from another sensor the same day is made again.
+        kept = self.data["forecasts"].get(key)
+        if not ahead or (isinstance(kept, Mapping) and kept.get("source") == source) or not (ready or early):
             return
         first = dt_util.as_local(ahead[0].start).replace(minute=0, second=0, microsecond=0)
         hours: dict[int, list[float]] = {}
@@ -739,6 +777,7 @@ class Insight:
             hours.setdefault(int((dt_util.as_local(slot.start) - first).total_seconds() // 3600), []).append(slot.price)
         self.data["forecasts"][key] = {
             "made": today.isoformat(),
+            "source": source,
             "at": now.isoformat(),
             "start": first.isoformat(),
             "prices": [
@@ -791,8 +830,16 @@ class Insight:
     def forecast_quality(self, now: datetime) -> dict[str, Any]:
         """How far the forecast has been off, before and after Insight's correction, and the correction now."""
         today = dt_util.as_local(now).date()
-        forecasts, prices = self.data["forecasts"], self.data["prices"]
-        key = (today, len(forecasts), max(forecasts, default=""), len(prices), max(prices, default=""))
+        # Only the price sensor's own forecasts (rule 19 D).
+        forecasts, prices = self.kept_forecasts(), self.data["prices"]
+        key = (
+            today,
+            self.forecast_source,
+            len(forecasts),
+            max(forecasts, default=""),
+            len(prices),
+            max(prices, default=""),
+        )
         if self._quality is None or self._quality[0] != key:
             self._quality = (key, forecast_quality(forecasts, prices, today))
         return self._quality[1]
@@ -809,7 +856,7 @@ class Insight:
         level = self.fresh(now)
         today = dt_util.as_local(now).date()
         # Its lead from the day the forecast in hand was made, as the correction was learned (rule 19; 12/12).
-        made = forecast_made(self.data["forecasts"], today)
+        made = forecast_made(self.kept_forecasts(), today)
         out = []
         for slot in slots:
             if slot.forecast:
@@ -823,8 +870,8 @@ class Insight:
 
     def fresh(self, now: datetime) -> tuple[date, tuple[float, float, float]] | None:
         """The newest day with the morning's forecast and its published prices, and its miss (rule 19 B)."""
-        forecasts, prices = self.data["forecasts"], self.data["prices"]
-        key = (len(forecasts), max(forecasts, default=""), len(prices), max(prices, default=""))
+        forecasts, prices = self.kept_forecasts(), self.data["prices"]
+        key = (self.forecast_source, len(forecasts), max(forecasts, default=""), len(prices), max(prices, default=""))
         if self._fresh is None or self._fresh[0] != key:
             self._fresh = (key, fresh_level(forecasts, prices, self.forecast_quality(now)["correction"]))
         return self._fresh[1]

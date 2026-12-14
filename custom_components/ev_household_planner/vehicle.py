@@ -90,6 +90,7 @@ from .const import (
     SET_NOW_TARGET,
     SET_OPPORTUNISTIC,
     SET_OPPORTUNISTIC_LEVEL,
+    SET_PREHEAT_LIMIT_FROM,
     SET_READY_BY,
     SET_SCHEDULE,
     SET_TARGET_SOC,
@@ -112,6 +113,7 @@ from .const import (
     STATUS_OFF,
     STATUS_PAUSED,
     STATUS_PLANNED,
+    STATUS_PREHEATING,
     STATUS_SOLAR,
     STATUS_UNPLUGGED,
     STATUS_WAITING_ROOM,
@@ -155,6 +157,7 @@ REASON_STATUS = {
     "low_price": STATUS_LOW_PRICE,
     "planned": STATUS_CHARGING,
     "keep_on": STATUS_KEEPING_ON,
+    "preheat": STATUS_PREHEATING,
     "charger_busy": STATUS_CHARGER_BUSY,
     "solar": STATUS_SOLAR,
     "late": STATUS_CHARGING,
@@ -407,6 +410,9 @@ class Vehicle:
     # The departure the climate was last started for, so it is started once.
     climate_started_for: datetime | None = None
     climate_on_at: datetime | None = None
+    # Preconditioning now with warmth from the grid (rule 26): the level the car's own limit is set to for it, or None.
+    preheating: bool = False
+    preheat_limit: float | None = None
     planned_at: datetime | None = None
     decision: Decision = field(default_factory=lambda: Decision(CONTROL_RELEASED, "off"))
     # Charging at a low price: the step (its price, the level it charges to) and the price it was decided at, so
@@ -454,6 +460,8 @@ class Vehicle:
 
     # When the plug sensor last said "unplugged" (None while plugged in or unknown).
     unplugged_at: datetime | None = None
+    # Since when its place has said "away" while it is plugged in at home (2.5.2b32), and where it was before.
+    away_since: datetime | None = None
     # When the charging sensor last changed, and up to when energy was counted by time.
     charging_changed_at: datetime | None = None
     counted_at: datetime | None = None
@@ -860,6 +868,12 @@ class Vehicle:
         """
         if self.step_raised and (before := to_float(self.settings.get(SET_TRIP_LIMIT_FROM))) is not None:
             return before
+        held = self.settings.get(SET_PREHEAT_LIMIT_FROM)
+        if isinstance(held, Mapping) and self.target_from_car is not None:
+            # Set to the car's level for the warmth from the grid (rule 26): the limit before is the car's own.
+            to, before = to_float(held.get("to")), to_float(held.get("from"))
+            if to is not None and before is not None and abs(self.target_from_car - to) < 0.5:
+                return before
         return self.target_from_car
 
     @property

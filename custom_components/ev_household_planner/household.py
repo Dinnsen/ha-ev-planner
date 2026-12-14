@@ -40,6 +40,7 @@ from .const import (
     ACTION_OUTSIDE_FREE,
     ACTION_REPLY,
     ACTION_SWAP_NIGHT,
+    AWAY_CONFIRM,
     BLIP_HOLD,
     BLIP_KWH,
     CALENDAR_LOOKAHEAD,
@@ -95,6 +96,7 @@ from .const import (
     EVENT_NOTIFICATION_ACTION,
     EVENT_NOTIFICATION_CLEARED,
     FORGET_RESUME,
+    HOLD_UNKNOWN_AFTER,
     ISSUE_CHARGER_MISSING,
     ISSUE_CONTROL_FAILED,
     ISSUE_PRICE_ENTITY_MISSING,
@@ -109,6 +111,7 @@ from .const import (
     MOVED_KEYS,
     NO_CHARGER,
     OCCUPANT_GUEST,
+    PAIR_ASK_AFTER,
     PAIR_ASK_CAR_AT,
     PANEL_MODE_DEFAULTS,
     PANEL_MODE_FUTURISTIC,
@@ -120,6 +123,7 @@ from .const import (
     PROBLEM_RECHECK,
     REASON_LOW_PRICE,
     REASON_NO_ROOM,
+    REASON_PREHEAT,
     REASON_SOLAR,
     REASON_WAITING,
     RECALCULATE_DELAY,
@@ -140,6 +144,7 @@ from .const import (
     SET_DAY_ONCE,
     SET_DAY_TARGETS,
     SET_EVENING,
+    SET_HOLD_UNKNOWN,
     SET_KNOWN_PRICES,
     SET_LIVE,
     SET_MANUAL_SOC,
@@ -152,6 +157,9 @@ from .const import (
     SET_NOTIFY_RECEIPT,
     SET_NOW_TARGET,
     SET_PAUSE_BY_CURRENT,
+    SET_PREHEAT_CHARGE,
+    SET_PREHEAT_GRID,
+    SET_PREHEAT_LIMIT_FROM,
     SET_REMINDER,
     SET_REMINDER_DAYS,
     SET_REMINDER_HORIZON,
@@ -234,6 +242,10 @@ _LOGGER = logging.getLogger(__name__)
 type EVPlannerConfigEntry = ConfigEntry[Household]
 
 TICK = timedelta(minutes=1)
+# Warmth from the grid (rule 26): a car within this of its own limit takes only the warmth, and a climate that cannot
+# be read counts as running this long after its own start time.
+PREHEAT_AT_LIMIT = 1.0
+PREHEAT_AFTER_MINUTES = 10
 # A car held at 0 A that draws at least this (kW) by its charger's or its own reading charges after all.
 DRAWS_KW = 0.5
 # A charger's meter that has not moved for this long while the car charges is not waited for (2.5.1b7).
@@ -309,6 +321,8 @@ SETTINGS_DEFAULTS: dict[str, Any] = {
     "places": {},
     # The chargers that pause a car by their current instead of their switch (an Easee charger's option, 2.5.0b109).
     SET_PAUSE_BY_CURRENT: [],
+    # The chargers that hold a car EV Planner does not know (2.5.2b31).
+    SET_HOLD_UNKNOWN: [],
     # Insight: the log, the evening's message, the window the cars are not moved in, and the plan following it.
     **INSIGHT_SETTINGS,
 }
@@ -432,6 +446,14 @@ class Charger:
     # Held at 0 A to pause a car (2.5.0b109), and the current it had before (None: not known).
     held: bool = False
     held_before: float | None = None
+    # "Hold laderen, til bilen er kendt" (2.5.2b31): switched off for a car nobody knows (or for no car), the car
+    # allowed this time (until it is unplugged), since when a car nobody knows has been at it, when the switch was
+    # last turned off for it, and whether the household was told this plug-in.
+    hold_sent: bool = False
+    allowed: bool = False
+    unknown_since: datetime | None = None
+    hold_tried_at: datetime | None = None
+    hold_told: bool = False
     # When its energy meter last stood still while a car charged (2.5.1b7): the setup test says so for a while.
     meter_still_at: datetime | None = None
     # When its energy meter last went up: it draws, whatever its power says (2.5.1b7).
@@ -704,6 +726,7 @@ class Household(DataUpdateCoordinator[None]):
         self._verify_unknown: dict[str, int] = {}
         self._verify_timers: dict[str, CALLBACK_TYPE] = {}
         self._unplug_timers: dict[str, CALLBACK_TYPE] = {}
+        self._away_timers: dict[str, CALLBACK_TYPE] = {}
         self._ask_timers: dict[str, list[CALLBACK_TYPE]] = {}
         # A supply for each place; ``supply`` is the home's.
         self.supplies: dict[str, SupplyControl] = {
@@ -843,6 +866,11 @@ class Household(DataUpdateCoordinator[None]):
                         hass, entities, partial(self._handle_vehicle_state, vehicle.vehicle_id)
                     )
                 )
+            if climate := self._climate_entities(vehicle):
+                # Warmth from the grid (rule 26): the charger on as the climate starts, not at the next minute.
+                self._unsub.append(
+                    async_track_state_change_event(hass, climate, partial(self._handle_climate, vehicle.vehicle_id))
+                )
         for charger in self.chargers.values():
             if charger.connected_entity:
                 charger.connected = charger.read_connected(self._state(charger.connected_entity))
@@ -901,6 +929,9 @@ class Household(DataUpdateCoordinator[None]):
             self._widgets_timer = None
         for supply in self.supplies.values():
             supply.async_stop()
+        for cancel in self._away_timers.values():
+            cancel()
+        self._away_timers.clear()
         for cancel in self._unplug_timers.values():
             cancel()
         self._unplug_timers.clear()
@@ -1052,6 +1083,8 @@ class Household(DataUpdateCoordinator[None]):
             charger.found_by = data.get("found_by") if isinstance(data.get("found_by"), str) else None
             charger.held = data.get("held") is True
             charger.held_before = to_float(data.get("held_before"))
+            charger.hold_sent = data.get("hold_sent") is True
+            charger.allowed = data.get("allowed") is True
         self.guest.load(stored.get("guest"))
         self.supply.load(stored.get("supply_forecast"))
         self.supply.load_actuators(stored.get("actuators"))
@@ -1222,6 +1255,8 @@ class Household(DataUpdateCoordinator[None]):
                     "found_by": charger.found_by,
                     "held": charger.held,
                     "held_before": charger.held_before,
+                    "hold_sent": charger.hold_sent,
+                    "allowed": charger.allowed,
                 }
                 for cid, charger in self.chargers.items()
             },
@@ -1503,8 +1538,13 @@ class Household(DataUpdateCoordinator[None]):
         vehicle.connected_car = vehicle.connected
         if vehicle.home_entity:
             # At home, or at another of the household's places (a summer house with a charger).
-            vehicle.place = self._state(vehicle.home_entity)
-            vehicle.home = self.pairing.at_a_site(vehicle.place)
+            place = self._state(vehicle.home_entity)
+            home = self.pairing.at_a_site(place)
+            if self._away_held(vehicle, home):
+                # Plugged in at home, and "away" for a moment only: still at home (2.5.2b32).
+                pass
+            else:
+                vehicle.place, vehicle.home = place, home
         # Many cars report late (the car's cloud asks the car every few minutes): when its charger
         # says a car is plugged in, and it can only be this one, the car is plugged in, and there.
         vehicle.plugged_by_charger = vehicle.connected is not True and self._charger_holds(vehicle)
@@ -1513,6 +1553,35 @@ class Household(DataUpdateCoordinator[None]):
             vehicle.home = True
         self._read_charging(vehicle)
         self._check_elsewhere(vehicle, dt_util.now())
+
+    def _away_held(self, vehicle: Vehicle, home: bool | None) -> bool:
+        """A plugged-in car at one of the household's places, whose place says "away" (or nothing): held at home
+        for ``AWAY_CONFIRM`` (2.5.2b32). A Tesla's "located at home" fell off for 7 seconds 5-7 times a day; the
+        charge was let go of and taken again each time. The cable going out counts at once."""
+        now = dt_util.now()
+        hold = vehicle.home is True and home is not True and vehicle.connected is True
+        if not hold:
+            vehicle.away_since = None
+            if (cancel := self._away_timers.pop(vehicle.vehicle_id, None)) is not None:
+                cancel()
+            return False
+        if vehicle.away_since is None:
+            vehicle.away_since = now
+            self.events.add(now, "away_wait", vehicle=vehicle.name, place=self._state(vehicle.home_entity or ""))
+            self._away_timers[vehicle.vehicle_id] = async_call_later(
+                self.hass, AWAY_CONFIRM + timedelta(seconds=1), partial(self._away_check, vehicle.vehicle_id)
+            )
+        return elapsed(now, vehicle.away_since) < AWAY_CONFIRM
+
+    @callback
+    def _away_check(self, vehicle_id: str, _now: datetime) -> None:
+        """Still "away" after ``AWAY_CONFIRM``: away now."""
+        self._away_timers.pop(vehicle_id, None)
+        vehicle = self.vehicles.get(vehicle_id)
+        if vehicle is None:
+            return
+        self._read_vehicle(vehicle)
+        self.schedule_recalculate()
 
     def _read_charging(self, vehicle: Vehicle) -> None:
         if not vehicle.charging_entity:
@@ -1543,6 +1612,10 @@ class Household(DataUpdateCoordinator[None]):
             return
         previous = vehicle.limit_seen
         vehicle.limit_seen = limit
+        held = vehicle.settings.get(SET_PREHEAT_LIMIT_FROM)
+        if isinstance(held, Mapping) and (to := to_float(held.get("to"))) is not None and abs(limit - to) < 0.5:
+            # EV Planner set it to the car's level for the warmth (rule 26), also across a restart: not a new target.
+            return
         sent = vehicle.limit_sent
         if sent is not None and abs(limit - sent) < 0.5:
             # The car has what EV Planner set.
@@ -1797,6 +1870,29 @@ class Household(DataUpdateCoordinator[None]):
         if vehicle.connected is False and was_connected is True and vehicle.finish_measurement(unplugged=True):
             self.async_save()
         self._connection_changed(vehicle, was_connected, now)
+        self.schedule_recalculate()
+
+    def _climate_entities(self, vehicle: Vehicle) -> list[str]:
+        """The car's climate, and the status beside a start button (Mercedes), when there is one."""
+        entity = vehicle.climate_entity
+        if not entity:
+            return []
+        status = (
+            climate_sibling(self.hass, entity, "status", domain="binary_sensor")
+            if entity.split(".", 1)[0] in ("button", "input_button")
+            else None
+        )
+        return [entity, status] if status else [entity]
+
+    @callback
+    def _handle_climate(self, vehicle_id: str, event: Event[EventStateChangedData]) -> None:
+        """The climate went on or off: with warmth from the grid, decided now (rule 26). Not for a temperature."""
+        vehicle = self.vehicles.get(vehicle_id)
+        old, new = event.data.get("old_state"), event.data.get("new_state")
+        if vehicle is None or not vehicle.settings.get(SET_PREHEAT_GRID):
+            return
+        if old is not None and new is not None and old.state == new.state:
+            return
         self.schedule_recalculate()
 
     @staticmethod
@@ -2742,7 +2838,10 @@ class Household(DataUpdateCoordinator[None]):
                 plan_done=vehicle.plan_done,
                 charger_free=not self.guest_holds(vehicle.charger_id, now),
                 late=self._late(vehicle),
+                preheat=self._preheat(vehicle, now),
             )
+            # Warmth from the grid, also while the supply holds it off a moment: the limit stays set (rule 26).
+            vehicle.preheating = decision.reason == REASON_PREHEAT
             if (
                 self.solar_of(vehicle).wants(vehicle)
                 and decision.control == CONTROL_PAUSE
@@ -2780,6 +2879,8 @@ class Household(DataUpdateCoordinator[None]):
                 await self._async_trip_limit(vehicle, now)
                 # A limit set in the car for one departure goes back after it (rule 22; 12/12).
                 await self._async_limit_back(vehicle, now)
+                # The car's own limit at its level while it preconditions on the grid, and back after (rule 26).
+                await self._async_preheat_limit(vehicle, now)
                 await self._async_apply(vehicle, force=False)
                 if changed:
                     self._watch_verify(vehicle)
@@ -2797,6 +2898,7 @@ class Household(DataUpdateCoordinator[None]):
                 await solar.async_apply(now)
             await self._async_apply_guest(now)
             await self._async_apply_open(now)
+            await self._async_apply_hold(now)
             self._maybe_refresh_widgets(now)
         self.async_update_listeners()
 
@@ -3138,6 +3240,11 @@ class Household(DataUpdateCoordinator[None]):
         if desired == CONTROL_RELEASED:
             if charger.guest_last_sent is None:
                 return
+            if self.holds_unknown(charger, now):
+                # Held for the next car nobody knows (2.5.2b31): not handed back on, only let go of.
+                charger.guest_last_sent = None
+                self.async_save()
+                return
             # Hand the charger back: let it charge again, as before the guest.
             if await self._async_switch(charger.switch_entity, True, name=charger.name) is None:
                 charger.guest_last_sent = None
@@ -3174,6 +3281,96 @@ class Household(DataUpdateCoordinator[None]):
             charger.opened_at = now
             self.events.add(now, "open_charger", charger=charger.name, connected=charger.connected)
             await self._async_switch(entity, True)
+
+    def hold_on(self, charger: Charger) -> bool:
+        """The charger holds a car EV Planner does not know: the option is on, and it can (a switch, a plug sensor)."""
+        return (
+            charger.charger_id in (self.settings.get(SET_HOLD_UNKNOWN) or [])
+            and charger.switch_entity is not None
+            and charger.connected_entity is not None
+        )
+
+    def holds_unknown(self, charger: Charger, now: datetime) -> bool:
+        """Whether the charger is to be off now for a car nobody knows, or for no car (2.5.2b31, GitHub #45, #57).
+
+        With the option on, a charger nobody holds is switched off: when the car is unplugged (no automation is
+        needed to switch it off), and when a car EV Planner cannot tell is plugged in, after ``HOLD_UNKNOWN_AFTER``.
+        Never at an open place, for a car of the household (also one EV Planner lets go of, set to Fra), the guest,
+        or a car allowed this time. While the charger's plug sensor cannot be read, it stays as it is.
+        """
+        if not self.hold_on(charger) or self.charger_open(charger) or charger.allowed:
+            return False
+        if self.charger_control(charger.charger_id)[0] != CONTROL_RELEASED:
+            return False
+        if self.pairing.occupant(charger) is not None:
+            return False
+        if charger.connected is None:
+            return charger.hold_sent
+        if charger.connected is False:
+            return True
+        return charger.hold_sent or (
+            charger.unknown_since is not None and elapsed(now, charger.unknown_since) >= HOLD_UNKNOWN_AFTER
+        )
+
+    async def _async_apply_hold(self, now: datetime) -> None:
+        """Switch a charger off for a car nobody knows, and back for the car that is found or allowed (2.5.2b31)."""
+        for charger in self.chargers.values():
+            if charger.connected is False and (charger.allowed or charger.hold_told):
+                # Unplugged: the next car is asked about again, and is not allowed until it is.
+                charger.allowed = charger.hold_told = False
+                self.async_save()
+            unknown = (
+                self.hold_on(charger)
+                and charger.connected is True
+                and not charger.allowed
+                and self.pairing.occupant(charger) is None
+                and self.charger_control(charger.charger_id)[0] == CONTROL_RELEASED
+            )
+            if not unknown:
+                charger.unknown_since = None
+            elif charger.unknown_since is None:
+                charger.unknown_since = now
+            entity = charger.switch_entity
+            if entity is None:
+                continue
+            if self.holds_unknown(charger, now):
+                off = self._state(entity) == STATE_OFF and charger.hold_sent
+                if not off and (charger.hold_tried_at is None or elapsed(now, charger.hold_tried_at) >= OPEN_RETRY):
+                    charger.hold_tried_at = now
+                    if await self._async_switch(entity, False, name=charger.name) is None and not charger.hold_sent:
+                        charger.hold_sent = True
+                        self.events.add(now, "hold_unknown", charger=charger.name, connected=charger.connected)
+                        self.async_save()
+                if (
+                    charger.connected is True
+                    and not charger.hold_told
+                    and charger.unknown_since is not None
+                    and elapsed(now, charger.unknown_since) >= PAIR_ASK_AFTER
+                ):
+                    # As long as the question "which car?" waits: a car that reports slowly is not asked about.
+                    charger.hold_told = True
+                    await self.pairing.async_ask_held(charger, now)
+                continue
+            if not charger.hold_sent:
+                continue
+            # Let go of: a car of the household found (its own start switches it on where it controls by it),
+            # the guest, a car allowed, or the option off.
+            charger.hold_sent = False
+            charger.hold_tried_at = None
+            self.async_save()
+            self.events.add(now, "hold_over", charger=charger.name, allowed=charger.allowed)
+            if charger.hold_told and not charger.asked:
+                await self.notifier.clear(tag_for("pair", charger.charger_id))
+            owner = self.vehicles.get(str(self.pairing.occupant(charger) or ""))
+            if owner is not None and any(source == entity for _kind, source in self.control_sources(owner)):
+                owner.last_sent = None
+                await self._async_apply(owner, force=False)
+                continue
+            if self.guest.charger_id == charger.charger_id and self.guest_holds(charger.charger_id, now):
+                charger.guest_last_sent = None
+                await self._async_apply_guest(now)
+                continue
+            await self._async_switch(entity, True, name=charger.name)
 
     # ------------------------------------------------------------------
     # Checking that charging started
@@ -3221,7 +3418,9 @@ class Household(DataUpdateCoordinator[None]):
         self._verify_unknown.pop(vehicle_id, None)
         want = desired == CONTROL_CHARGE
         soc = vehicle.current_soc
-        if want and (vehicle.decision.reason == "keep_on" or (soc is not None and soc >= vehicle.target - 1)):
+        if want and (
+            vehicle.decision.reason in ("keep_on", REASON_PREHEAT) or (soc is not None and soc >= vehicle.target - 1)
+        ):
             # A full car does not draw power, and that is fine.
             want = charging
         if charging == want:
@@ -4216,6 +4415,81 @@ class Household(DataUpdateCoordinator[None]):
             return shown.state == "on" if shown.state in ("on", "off") else None
         return None
 
+    def _preheat(self, vehicle: Vehicle, now: datetime) -> bool:
+        """Whether the car may have warmth from the grid now: it preconditions, at home, at its charger (rule 26).
+
+        PLANREGLER.md, rule 26 (the owner and GitHub #57, 13/12; 2.5.2b29): with "Varme fra laderen" on, the charger
+        is on while the car's climate runs, so the warmth comes from the grid and not from the battery. A car under
+        its own limit would charge too: its limit is set to its level for it when EV Planner can set it (and back
+        after, ``_async_preheat_limit``), or it may charge when that is allowed ("Må lade imens"). Otherwise the
+        battery warms it, as before. ``vehicle.preheat_limit`` is the level to set the limit to, or None.
+        """
+        vehicle.preheat_limit = None
+        settings = vehicle.settings
+        if not settings.get(SET_PREHEAT_GRID) or vehicle.mode in (MODE_OFF, MODE_PAUSE):
+            return False
+        if vehicle.connected is not True or vehicle.at_home is False or vehicle.charger_id not in self.chargers:
+            return False
+        running = self.climate_running(vehicle)
+        if running is None and vehicle.climate_on_at is not None:
+            # A climate that cannot be read (a start button): as long as EV Planner's own start lasts.
+            minutes = to_float(settings.get(SET_CLIMATE_MINUTES)) or 15.0
+            running = elapsed(now, vehicle.climate_on_at) <= timedelta(minutes=minutes + PREHEAT_AFTER_MINUTES)
+        if not running:
+            return False
+        soc = vehicle.current_soc
+        limit = vehicle.target_from_car
+        held = settings.get(SET_PREHEAT_LIMIT_FROM)
+        held = held if isinstance(held, Mapping) else None
+        if held is not None and limit is not None:
+            if abs(limit - (to_float(held.get("to")) or -1)) < 0.5:
+                vehicle.preheat_limit = limit  # set for it already
+                return True
+            # Changed in the car or its app meanwhile: that limit stays, and is not set down again in this warmth.
+            return (soc is not None and soc + PREHEAT_AT_LIMIT >= limit) or bool(settings.get(SET_PREHEAT_CHARGE))
+        if soc is not None and limit is not None and soc + PREHEAT_AT_LIMIT >= limit:
+            return True  # the car stops at its own limit: it takes only the warmth
+        if soc is not None and self.car_target_steps(vehicle) and not settings.get(SET_TRIP_LIMIT_FROM):
+            lowered = self.car_target_value(vehicle, soc)
+            if lowered <= soc + PREHEAT_AT_LIMIT:
+                vehicle.preheat_limit = lowered
+                return True
+        return bool(settings.get(SET_PREHEAT_CHARGE))
+
+    async def _async_preheat_limit(self, vehicle: Vehicle, now: datetime) -> None:
+        """The car's own limit at its level while it preconditions on the grid, and back after it (rule 26).
+
+        Set back only while the car still has what EV Planner set; changed in the car or its app meanwhile, the new
+        limit stays. The limit before is kept in the settings, so it is set back after a restart too.
+        """
+        settings = vehicle.settings
+        held = settings.get(SET_PREHEAT_LIMIT_FROM)
+        held = held if isinstance(held, Mapping) else None
+        limit = vehicle.target_from_car
+        wanted = vehicle.preheat_limit if vehicle.preheating else None
+        try:
+            if wanted is not None:
+                if limit is None:
+                    return
+                if held is None:
+                    settings[SET_PREHEAT_LIMIT_FROM] = {"from": limit, "to": wanted}
+                    self.async_save()
+                if abs(limit - wanted) >= 0.5:
+                    await self._async_set_car_target(vehicle, wanted)
+                    self.events.add(now, "car_limit", vehicle=vehicle.name, limit=wanted, before=limit, by="preheat")
+                return
+            if held is None or vehicle.preheating:
+                return  # nothing set, or changed in the car while it still preconditions: kept until it is over
+            settings[SET_PREHEAT_LIMIT_FROM] = None
+            self.async_save()
+            before, to = to_float(held.get("from")), to_float(held.get("to"))
+            if before is None or to is None or limit is None or abs(limit - to) >= 0.5:
+                return  # changed in the car meanwhile: that limit stays
+            await self._async_set_car_target(vehicle, before)
+            self.events.add(now, "car_limit", vehicle=vehicle.name, limit=before, before=limit, by="preheat_over")
+        except HomeAssistantError as err:
+            self.events.add(now, "car_limit", vehicle=vehicle.name, error=str(err))
+
     def _climate_wanted(self, vehicle: Vehicle, departure: datetime) -> tuple[bool, float | None]:
         """Whether the climate starts before this departure, and at what temperature.
 
@@ -4389,6 +4663,8 @@ class Household(DataUpdateCoordinator[None]):
         if not self.car_target_steps(vehicle):
             vehicle.step_raised = False
             return
+        if vehicle.settings.get(SET_PREHEAT_LIMIT_FROM):
+            return  # set to the car's level for the warmth (rule 26): back first, then the trip's or the step's
         step = self._step_limit(vehicle)
         trip = vehicle.trip
         wanted = to_float(trip.get("target")) if trip is not None else None
@@ -4502,11 +4778,14 @@ class Household(DataUpdateCoordinator[None]):
         self.settings.update({key: value for key, value in changes.items() if key in SETTINGS_DEFAULTS})
         if "departures" in changes:
             self.settings["departures"] = household_departures(changes["departures"])
-        if SET_PAUSE_BY_CURRENT in changes:
-            raw = changes.get(SET_PAUSE_BY_CURRENT)
-            self.settings[SET_PAUSE_BY_CURRENT] = sorted(
-                {str(item) for item in raw if str(item) in self.chargers} if isinstance(raw, list | tuple) else set()
-            )
+        for key in (SET_PAUSE_BY_CURRENT, SET_HOLD_UNKNOWN):
+            if key in changes:
+                raw = changes.get(key)
+                self.settings[key] = sorted(
+                    {str(item) for item in raw if str(item) in self.chargers}
+                    if isinstance(raw, list | tuple)
+                    else set()
+                )
         if "places" in changes:
             self.settings["places"] = {
                 str(site): {key: value for key, value in own.items() if key in PLACE_SETTINGS}
@@ -4516,7 +4795,7 @@ class Household(DataUpdateCoordinator[None]):
         self.notifier.set_services(self.notify_services)
         if "price_add" in changes:
             self._slots_cache.clear()
-        if changes.keys() & {"places", "price_add", SET_PAUSE_BY_CURRENT}:
+        if changes.keys() & {"places", "price_add", SET_PAUSE_BY_CURRENT, SET_HOLD_UNKNOWN}:
             self.schedule_recalculate(force=True)
         await self.insight.async_settings_changed(changes, dt_util.now())
         self.async_save()
@@ -4644,6 +4923,8 @@ TEXT_EN: dict[str, str] = {
     "insight_ripe": "Insight has been right {rate} % of {days} days. Waiting for cheaper times could have saved about {saved} {currency}. You can let the plan follow it in the settings.",
     "pair_ask": "A car was plugged in to {charger}. Which one is it?",
     "pair_guest": "A guest",
+    "pair_allow": "Allow this time",
+    "hold_ask": "A car EV Planner does not know is at {charger}. It does not charge until you allow it.",
     "problem": "{name} should be charging, but it is not. Check the car and the charger.",
     "problem_pause": "{name} should be paused, but it is still charging. Check the car and the charger.",
     "problem_resume": "{name} did not charge again after the pause. Some cars must be plugged in again.",
@@ -4719,6 +5000,8 @@ TEXT_DA: dict[str, str] = {
     "insight_ripe": "Indsigt har ramt rigtigt {rate} % af {days} dage. At vente på billigere tidspunkter kunne have sparet ca. {saved} {currency}. Du kan lade planen følge den under indstillinger.",
     "pair_ask": "Der er sat en bil til {charger}. Hvilken er det?",
     "pair_guest": "En gæst",
+    "pair_allow": "Tillad denne gang",
+    "hold_ask": "En bil, EV Planner ikke kender, er sat i {charger}. Den lader ikke, før du tillader det.",
     "problem": "{name} skulle lade, men gør det ikke. Tjek bilen og laderen.",
     "problem_pause": "{name} skulle holde pause, men lader stadig. Tjek bilen og laderen.",
     "problem_resume": "{name} startede ikke igen efter pausen. Nogle biler skal have stikket sat i igen.",

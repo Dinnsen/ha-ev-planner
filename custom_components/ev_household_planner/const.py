@@ -107,6 +107,12 @@ CONTROL_SOURCES: Final = [CONTROL_CAR, CONTROL_CHARGER, CONTROL_NONE]
 # option, off by default (2.5.0b109, GitHub #43). A car paused so is ``paused_by`` this.
 SET_PAUSE_BY_CURRENT: Final = "pause_by_current"
 PAUSED_BY_CURRENT: Final = "current"
+# The chargers (their ids) that hold a car EV Planner does not know: switched off until the car is found, a guest, or
+# allowed this time (2.5.2b31, GitHub #45 and #57). Off by default; only a charger with a switch and a plug sensor.
+SET_HOLD_UNKNOWN: Final = "hold_unknown"
+# A car at a held charger that EV Planner does not know is held after this long: a car of the household that is
+# found a moment later (or that said "away" for a few seconds) is not stopped for it.
+HOLD_UNKNOWN_AFTER: Final = timedelta(minutes=2)
 
 DEFAULT_BATTERY_CAPACITY: Final = 75.0
 DEFAULT_CHARGE_POWER: Final = 11.0
@@ -116,6 +122,8 @@ NO_CHARGER: Final = "none"
 CHARGER_AUTO: Final = "auto"
 # Who is at a charger, besides a car's id.
 OCCUPANT_GUEST: Final = "guest"
+# An answer to "which car?" that is no car: let this one charge, until it is unplugged (2.5.2b31).
+OCCUPANT_ALLOWED: Final = "allowed"
 
 # Finding the car at a charger.
 # A car that said "plugged in" this long before the charger got its car was not the one.
@@ -350,6 +358,12 @@ SET_DAY_OFF: Final = "day_off"
 SET_NOW_TARGET: Final = "now_target"
 # The car's own limit before a trip's higher target raised it (2.5.0b65): put back when the trip is over.
 SET_TRIP_LIMIT_FROM: Final = "trip_limit_from"
+# Warmth from the grid while the car preconditions at home (PLANREGLER.md, rule 26; 2.5.2b29): the charger is on while
+# the climate runs; a car that would charge has its own limit set to its level for it (and back after), or may charge
+# a little when its limit cannot be set and that is allowed. The limit it had is kept until it is set back.
+SET_PREHEAT_GRID: Final = "preheat_grid"
+SET_PREHEAT_CHARGE: Final = "preheat_charge"
+SET_PREHEAT_LIMIT_FROM: Final = "preheat_limit_from"
 # The week plan (2.5.0b35): the level the low-price hours charge to (0: the target), a full charge every so
 # many days (Tesla asks for 100 % once a week), and how much a charge takes: "cheapest" (what is needed, and
 # more in the week's cheapest hours) or "fill" (every stay to the target).
@@ -459,6 +473,9 @@ DEFAULT_VEHICLE_SETTINGS: Final[dict[str, object]] = {
     SET_DAY_OFF: [],
     SET_NOW_TARGET: None,
     SET_TRIP_LIMIT_FROM: None,
+    SET_PREHEAT_GRID: False,
+    SET_PREHEAT_CHARGE: False,
+    SET_PREHEAT_LIMIT_FROM: None,
     SET_LOW_PRICE_SOC: 0.0,
     SET_LOW_PRICE_STEPS: [],
     SET_FULL_ENABLED: False,
@@ -491,6 +508,7 @@ REASON_WAITING: Final = "waiting"
 REASON_NO_ROOM: Final = "no_room"
 REASON_CHARGER_BUSY: Final = "charger_busy"
 REASON_SOLAR: Final = "solar"
+REASON_PREHEAT: Final = "preheat"
 REASON_LATE: Final = "late"
 
 STATUS_OFF: Final = "off"
@@ -509,6 +527,7 @@ STATUS_NO_SOC: Final = "no_soc"
 STATUS_SOLAR: Final = "charging_solar"
 STATUS_WAITING_SUN: Final = "waiting_for_sun"
 STATUS_WAITING_ROOM: Final = "waiting_for_room"
+STATUS_PREHEATING: Final = "preheating"
 ERROR_INVALID_INPUT: Final = "invalid_input"
 ERROR_LIMIT_NOT_ABOVE_SOC: Final = "limit_not_above_soc"
 ERROR_NO_PRICE_DATA: Final = "no_price_data"
@@ -536,6 +555,7 @@ VEHICLE_STATUS_OPTIONS: Final = [
     ERROR_NOT_ENOUGH_PRICES,
     ERROR_NO_WINDOW,
     ERROR_CEILING_TOO_LOW,
+    STATUS_PREHEATING,
 ]
 
 # Guest (EV Guest's statuses)
@@ -631,6 +651,10 @@ VERIFY_UNKNOWN_TRIES: Final = 5
 COMMAND_REPEAT: Final = timedelta(seconds=60)
 # A car with a plug sensor must stay unplugged this long before its charge goes to the history.
 UNPLUG_CONFIRM: Final = timedelta(minutes=2)
+# A plugged-in car whose place says "away" is away after this long (2.5.2b32): a Tesla's "located at home" falls off
+# for a few seconds several times a day, and its charge was let go of and taken again each time. The cable going out
+# counts at once, as before.
+AWAY_CONFIRM: Final = timedelta(minutes=2)
 # Charging that stops and starts again within this time is one period (a charging sensor that flickers).
 PERIOD_JOIN: Final = timedelta(minutes=2)
 # Without a plug sensor, a charge smaller than this without a rise in the charge level is a blip: it
