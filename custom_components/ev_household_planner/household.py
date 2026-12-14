@@ -458,6 +458,9 @@ class Charger:
     unknown_since: datetime | None = None
     hold_tried_at: datetime | None = None
     hold_told: bool = False
+    # Its switch was off for a car that has let go of it (unplugged, or set to Fra): switched on again once nothing
+    # holds it off (2.5.2b35). A car controlled by its own switch at the same charger could not charge after it.
+    hand_back: bool = False
     # When its energy meter last stood still while a car charged (2.5.1b7): the setup test says so for a while.
     meter_still_at: datetime | None = None
     # When its energy meter last went up: it draws, whatever its power says (2.5.1b7).
@@ -1097,6 +1100,7 @@ class Household(DataUpdateCoordinator[None]):
             charger.held_before = to_float(data.get("held_before"))
             charger.hold_sent = data.get("hold_sent") is True
             charger.allowed = data.get("allowed") is True
+            charger.hand_back = data.get("hand_back") is True
         self.guest.load(stored.get("guest"))
         self.supply.load(stored.get("supply_forecast"))
         self.supply.load_actuators(stored.get("actuators"))
@@ -1269,6 +1273,7 @@ class Household(DataUpdateCoordinator[None]):
                     "held_before": charger.held_before,
                     "hold_sent": charger.hold_sent,
                     "allowed": charger.allowed,
+                    "hand_back": charger.hand_back,
                 }
                 for cid, charger in self.chargers.items()
             },
@@ -1845,7 +1850,8 @@ class Household(DataUpdateCoordinator[None]):
             )
         elif vehicle.connected is False:
             vehicle.connected_since = None
-            # Unplugged: whatever paused it has let go of it.
+            # Unplugged: whatever paused it has let go of it, and a charger switched off for it is handed back.
+            self._let_go(vehicle)
             vehicle.paused_by = None
             if was is True:
                 self.events.add(now, "unplugged", vehicle=vehicle.name, soc=vehicle.current_soc)
@@ -3235,6 +3241,8 @@ class Household(DataUpdateCoordinator[None]):
         if vehicle.control == CONTROL_NONE or desired == CONTROL_RELEASED:
             # Let go of: a command that failed before is no longer anything to report.
             self._control_worked(vehicle)
+            if desired == CONTROL_RELEASED:
+                self._let_go(vehicle)
             return False
         if vehicle.control == CONTROL_CHARGER and self.guest_holds(vehicle.charger_id, dt_util.now()):
             self._control_worked(vehicle)
@@ -3364,6 +3372,51 @@ class Household(DataUpdateCoordinator[None]):
             self.events.add(now, "open_charger", charger=charger.name, connected=charger.connected)
             await self._async_switch(entity, True)
 
+    def _let_go(self, vehicle: Vehicle) -> None:
+        """A car EV Planner paused by its charger's switch is let go of: the charger is handed back (2.5.2b35)."""
+        if vehicle.paused_by != CONTROL_CHARGER:
+            return
+        charger = self.chargers.get(vehicle.charger_id or "")
+        if charger is None or not charger.switch_entity or charger.hand_back:
+            return
+        # Only where another car of the household charges at it and is not started by that switch (by its own, or
+        # not at all): with none, the charger stays as it was, as before.
+        entity = charger.switch_entity
+        others = [
+            other
+            for other in self.vehicles.values()
+            if other is not vehicle
+            and (other.fixed_charger == charger.charger_id or self.pairing.floats(other))
+            and not any(source == entity for _kind, source in self.control_sources(other))
+        ]
+        if others:
+            charger.hand_back = True
+            self.async_save()
+
+    async def _async_hand_back(self, charger: Charger, now: datetime) -> None:
+        """Switch a charger on again that was off for a car that has let go of it, once nothing holds it off: a car
+        paused by it, a charger held for a car nobody knows (2.5.2b31), or the guest (2.5.2b35, GitHub #43).
+
+        PalleRaa (14/12): one Easee for a BMW i3s (paused by the charger) and a Tesla (by its own switch). The BMW
+        unplugged left the Easee off, and the Tesla could not charge at it, whatever its plan said.
+        """
+        entity = charger.switch_entity
+        if not charger.hand_back or entity is None:
+            return
+        if (
+            self.holds_unknown(charger, now)
+            or self.guest_holds(charger.charger_id, now)
+            or self._held_off_by(entity) is not None
+        ):
+            charger.hand_back = False
+            self.async_save()
+            return
+        charger.hand_back = False
+        self.async_save()
+        if self._state(entity) == STATE_OFF:
+            self.events.add(now, "hand_back", charger=charger.name)
+            await self._async_switch(entity, True, name=charger.name)
+
     def hold_on(self, charger: Charger) -> bool:
         """The charger holds a car EV Planner does not know: the option is on, and it can (a switch, a plug sensor)."""
         return (
@@ -3397,6 +3450,7 @@ class Household(DataUpdateCoordinator[None]):
     async def _async_apply_hold(self, now: datetime) -> None:
         """Switch a charger off for a car nobody knows, and back for the car that is found or allowed (2.5.2b31)."""
         for charger in self.chargers.values():
+            await self._async_hand_back(charger, now)
             if charger.connected is False and (charger.allowed or charger.hold_told):
                 # Unplugged: the next car is asked about again, and is not allowed until it is.
                 charger.allowed = charger.hold_told = False

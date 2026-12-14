@@ -25,13 +25,13 @@ jobs:
       - run: pip install -r requirements_test.txt
       - name: Nights in full, this branch
         run: |
-          SIM_SYSTEM=1 SIM_DEBUG_PLAN=1 SIM_SYSTEM_ONLY="guard-2car-off-switch-one-go-x1.4-random,limit-2car-off-switch-one-period-x1.0-random,limit-2car-off-current-one-period-x0.8-valley" \
-            pytest sim/test_system.py -p no:cacheprovider -p no:logging -q -s --tb=short 2>&1 | grep -E "#####|PLAN|ROW|car [ab]:|house" | cut -c1-400 | head -300
+          SIM_SYSTEM=1 SIM_DEBUG_PLAN=1 SIM_SYSTEM_ONLY="guard-2car-off-switch-one-go-x1.4-random,limit-2car-off-current-one-period-x0.8-valley" \
+            pytest sim/test_system.py -p no:cacheprovider -p no:logging -q -s --tb=short 2>&1 | grep -E "#####|PLAN|ROW|car [ab]:| house [0-9]" | grep -v INFO | cut -c1-400 | head -300
       - name: Nights in full, main
         run: |
           git checkout origin/main -- custom_components
           SIM_SYSTEM=1 SIM_SYSTEM_ONLY="guard-2car-off-switch-one-go-x1.4-random" \
-            pytest sim/test_system.py -p no:cacheprovider -p no:logging -q -s --tb=short 2>&1 | grep -E "#####|ROW|car [ab]:|house" | cut -c1-300 | head -100
+            pytest sim/test_system.py -p no:cacheprovider -p no:logging -q -s --tb=short 2>&1 | grep -E "#####|ROW|car [ab]:| house [0-9]" | grep -v INFO | cut -c1-300 | head -100
 
   scenarios:
     if: ${{ github.event_name == 'push' }}
