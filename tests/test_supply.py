@@ -288,6 +288,18 @@ def test_a_car_charging_now_with_a_little_left_finishes_before_the_other_takes_i
     kept = plan_supply(night, [tight, phev(True)], midnight, limit=25, house=lambda slot: 0)
     plain = plan_supply(night, [tight, phev(False)], midnight, limit=25, house=lambda slot: 0)
     assert kept.amps == plain.amps
+    # Half an hour before midnight with 2.7 kWh left: the rest of this hour and the next, not 04.00.
+    half = NOW + timedelta(hours=1, minutes=30)
+    phev_now = SharedCar("b", 2.7, 2.7, max_amps=16, deadline=DEADLINE, phases=1, adjustable=False, finishing=True)
+    early = plan_supply(night, [big, phev_now], half, limit=25, house=lambda slot: 0)
+    assert hours(early, "b") == [23, 0] and early.short_kwh == {"a": 0.0, "b": 0.0}
+    # More left than that: as before.
+    much = SharedCar("b", 8.0, 8.0, max_amps=16, deadline=DEADLINE, phases=1, adjustable=False, finishing=True)
+    same = SharedCar("b", 8.0, 8.0, max_amps=16, deadline=DEADLINE, phases=1, adjustable=False)
+    assert (
+        plan_supply(night, [big, much], half, limit=25, house=lambda slot: 0).amps
+        == plan_supply(night, [big, same], half, limit=25, house=lambda slot: 0).amps
+    )
     # A car alone: as before.
     alone = plan_supply(night, [phev(True)], midnight, limit=25, house=lambda slot: 0)
     assert alone.amps == plan_supply(night, [phev(False)], midnight, limit=25, house=lambda slot: 0).amps

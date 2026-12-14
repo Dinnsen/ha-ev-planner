@@ -60,7 +60,6 @@ from .planner import PlanError, PriceSlot, charge_need, price_at
 from .rules import window_start
 from .supply import (
     BUFFER,
-    FINISH_WITHIN,
     MIN_AMPS,
     HouseForecast,
     SharedCar,
@@ -940,13 +939,10 @@ class SupplyControl:
         # of the kWh they are on three, so the joint plan gave it too little time.
         phases = self.car_phases(vehicle)
         max_amps = self.full_amps(vehicle) if self.current_entity(vehicle) else min(MAX_AMPS, amps_for(power, phases))
-        # Charging now, with no more left than a short while at its current: it finishes before the other car takes
-        # the room (rule 29; 2.5.2b33), as far as no car ends shorter for it.
-        finishing = (
-            (vehicle.decision.control == CONTROL_CHARGE or vehicle.charging is True)
-            and max_amps > 0
-            and want <= kw(max_amps, phases) * FINISH_WITHIN.total_seconds() / 3600
-        )
+        # In one stretch and charging now: with a little left it finishes before the other car takes the room (rule
+        # 29; 2.5.2b33), as far as no car ends shorter for it. How little is the joint plan's to say (this slot and a
+        # short while). A split plan stops for a cheaper hour, as chosen.
+        finishing = one_go and (vehicle.decision.control == CONTROL_CHARGE or vehicle.charging is True)
         return SharedCar(
             vehicle.vehicle_id,
             must_kwh=must,

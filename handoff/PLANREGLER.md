@@ -501,13 +501,14 @@ med det samme, som før. En bil, der lader ude (fx i sommerhuset), er uændret.
 - Test: `tests/test_away.py::test_away_for_a_few_seconds_while_plugged_in_is_not_away`
 - Test: `tests/test_away.py::test_the_cable_out_is_unplugged_at_once_and_a_car_away_unplugged_is_away_at_once`
 
-## Regel 29 – En bil, der lader nu, med lidt tilbage, lader færdig først
+## Regel 29 – En bil i ét stræk, der lader nu, med lidt tilbage, lader færdig først
 
 Brugeren 14/12 (2.5.2b33): Bag en grænse på forsyningen, hvor der ikke er plads til to biler på én gang, lader en
-bil, der lader nu, og som højst mangler en halv time ved sin strøm, færdig, før den anden bil tager sin tur, når
-ingen bil ender kortere for det. Før blev den stoppet ved timens slutning med få minutter tilbage og startet igen
-timer senere (systemtest: plug-in-hybriden 22-00, 0,9 kWh tilbage, resten kl. 04). Den anden bil starter, når den
-første er færdig. Uden en grænse, og for én bil, er intet ændret; facit er uændret.
+bil i ét stræk (regel 25), der lader nu, og som højst mangler resten af tiden nu og en halv time ved sin strøm,
+færdig, før den anden bil tager sin tur, når ingen bil ender kortere for det. Før blev den stoppet ved timens
+slutning med få minutter tilbage og startet igen timer senere (systemtest: plug-in-hybriden 22-00, 0,9 kWh tilbage,
+resten kl. 04). Den anden bil starter, når den første er færdig. En delt plan stopper for en billigere time som
+valgt. Uden en grænse, og for én bil, er intet ændret; facit er uændret.
 
 - Test: `tests/test_supply.py::test_a_car_charging_now_with_a_little_left_finishes_before_the_other_takes_its_turn`
 

@@ -244,8 +244,8 @@ class SharedCar:
     # cheapest slots of its period with gaps between. Before, a car ahead of its plan needed fewer slots than its
     # period had, got the cheapest of them, and was stopped and started again at an hour's end (GitHub #55, #56).
     one_go: bool = False
-    # Charging now with no more left than ``FINISH_WITHIN`` at its current (PLANREGLER.md, rule 29; 2.5.2b33): it
-    # finishes now, before another car takes the room, when no car ends shorter for it. Two cars taking turns behind
+    # Charging now (PLANREGLER.md, rule 29; 2.5.2b33): with no more left than the rest of this slot and
+    # ``FINISH_WITHIN`` at its current, it finishes now, before another car takes the room, when no car ends shorter. Two cars taking turns behind
     # a limit: the one charging was stopped at the hour's end with a few minutes left, and started again hours later.
     finishing: bool = False
 
@@ -429,17 +429,23 @@ def _plan_supply(
                     give(car, held, keep, part, span)
 
     if finish:
-        # A car charging now with a little left finishes now, before the other cars take the slot (rule 29).
-        current = next((slot for slot in usable if slot.start <= now < slot.end), None)
+        # A car charging now with a little left finishes now: this slot, and the next for what is left, before the
+        # other cars take them (rule 29).
+        later = sorted((slot for slot in usable if slot.end > now), key=lambda slot: slot.start)
         for car in order:
-            if not car.finishing or current is None:
+            if not car.finishing or not later:
                 continue
-            if car.deadline is not None and current.end > car.deadline + timedelta(seconds=1):
+            span = (later[0].end - max(later[0].start, now)).total_seconds() / 3600
+            cap = kw(car.max_amps, car.phases) * (span + FINISH_WITHIN.total_seconds() / 3600)
+            if left_must[car.vehicle_id] + left_want[car.vehicle_id] > cap + EPSILON:
                 continue
-            span = (current.end - now).total_seconds() / 3600
-            for part in (left_must, left_want):
-                if part[car.vehicle_id] > EPSILON and span > EPSILON:
-                    give(car, current, ask(car, current, part[car.vehicle_id], span), part, span)
+            for slot in later[:2]:
+                if car.deadline is not None and slot.end > car.deadline + timedelta(seconds=1):
+                    break
+                hours = (slot.end - max(slot.start, now)).total_seconds() / 3600
+                for part in (left_must, left_want):
+                    if part[car.vehicle_id] > EPSILON and hours > EPSILON:
+                        give(car, slot, ask(car, slot, part[car.vehicle_id], hours), part, hours)
 
     for left, strict in ((left_must, True), (left_must, False), (left_want, True), (left_want, False)):
         for slot in ranked:
