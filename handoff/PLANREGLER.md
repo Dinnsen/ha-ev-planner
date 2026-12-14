@@ -460,7 +460,7 @@ komme en pause. Uden en grænse på forsyningen, og for en delt plan, er intet �
 
 ## Regel 26 – Varme fra laderen, mens bilen forvarmer
 
-Brugeren 13/12 og 14/12 (2.5.2b29, GitHub #57): Med "Varme fra laderen" (slået til som standard) er laderen tændt,
+Brugeren 13/12 og 14/12 (2.5.2b28, GitHub #57): Med "Varme fra laderen" (slået til som standard) er laderen tændt,
 mens bilens klima kører, og den er sat i derhjemme, så varmen kommer fra nettet og ikke fra batteriet. Før blev
 laderen slukket ved målet, når bilens egen grænse var over målet (Tesla 12/12: mål 67 %, grænse 100 %, forvarmning
 kl. 07.45 på batteriet). Bilen lader ikke for det: står den ved sin egen grænse, tager den kun varmen; ellers sættes
@@ -479,7 +479,7 @@ intet ændret; facit er uændret.
 
 ## Regel 27 – Hold laderen, til bilen er kendt
 
-Brugeren 14/12 (2.5.2b31, GitHub #45, #57): En lader med "Hold laderen, til bilen er kendt" (pr. lader, slået fra som
+Brugeren 14/12 (2.5.2b28, GitHub #45, #57): En lader med "Hold laderen, til bilen er kendt" (pr. lader, slået fra som
 standard; kræver en kontakt og en føler for, om en bil er sat i) slukkes, når ingen holder den: med det samme, når
 bilen tages ud, og for en bil, EV Planner ikke kender, efter to minutter (en bil fra husstanden, der findes lidt
 senere eller siger "ude" et øjeblik, stoppes ikke for det). Den tændes igen, når bilen findes (bilens egen plan
@@ -493,7 +493,7 @@ huskes over en genstart. Slået fra er intet ændret; facit er uændret.
 
 ## Regel 28 – "Ude" et øjeblik, mens bilen er sat i, er ikke ude
 
-Brugeren 14/12 (2.5.2b32): En bil, der er sat i ved et af husstandens steder, og hvis sted siger "ude" (eller intet),
+Brugeren 14/12 (2.5.2b28): En bil, der er sat i ved et af husstandens steder, og hvis sted siger "ude" (eller intet),
 regnes først for ude efter to minutter. Teslaens "located at home" faldt af i ca. 7 sekunder 5-7 gange om dagen, og
 hver gang blev ladningen sluppet og taget igen. Kablet ud tæller med det samme, og en bil, der ikke er sat i, er ude
 med det samme, som før. En bil, der lader ude (fx i sommerhuset), er uændret.
@@ -503,7 +503,7 @@ med det samme, som før. En bil, der lader ude (fx i sommerhuset), er uændret.
 
 ## Regel 29 – En bil i ét stræk, der lader nu, med lidt tilbage, lader færdig først
 
-Brugeren 14/12 (2.5.2b33): Bag en grænse på forsyningen, hvor der ikke er plads til to biler på én gang, lader en
+Brugeren 14/12 (2.5.2b28): Bag en grænse på forsyningen, hvor der ikke er plads til to biler på én gang, lader en
 bil i ét stræk (regel 25), der lader nu, og som højst mangler resten af tiden nu og en halv time ved sin strøm,
 færdig, før den anden bil tager sin tur, når ingen bil ender kortere for det. Før blev den stoppet ved timens
 slutning med få minutter tilbage og startet igen timer senere (systemtest: plug-in-hybriden 22-00, 0,9 kWh tilbage,

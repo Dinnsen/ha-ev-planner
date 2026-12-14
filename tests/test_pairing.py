@@ -865,7 +865,7 @@ async def test_with_guests_off_the_question_has_no_guest(
 
 
 # ----------------------------------------------------------------------
-# Holding the charger until the car is known (PLANREGLER.md, rule 27; 2.5.2b31, GitHub #45 and #57)
+# Holding the charger until the car is known (PLANREGLER.md, rule 27; 2.5.2b28, GitHub #45 and #57)
 
 
 async def test_a_held_charger_is_off_without_a_car_and_holds_a_car_nobody_knows_until_it_is_allowed(

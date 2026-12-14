@@ -479,7 +479,7 @@ class Pairing:
 
     async def async_ask_held(self, charger: Charger, now: datetime) -> None:
         """A car nobody knows is held at the charger, and no question about it is out (no car it can be): say so,
-        with "Tillad denne gang" (2.5.2b31). Once for each plug-in."""
+        with "Tillad denne gang" (2.5.2b28). Once for each plug-in."""
         household = self.household
         if charger.asked or self.unknown(charger) or not household.notifier.enabled:
             return  # the question "which car?" has the answer for it, or will
@@ -599,7 +599,7 @@ class Pairing:
             self._unpair(was)
         charger.occupant = None
         if who == OCCUPANT_ALLOWED:
-            # Let this car charge until it is unplugged (2.5.2b31): no car of the household, and no guest.
+            # Let this car charge until it is unplugged (2.5.2b28): no car of the household, and no guest.
             charger.allowed = True
             household.events.add(household.now(), "hold_allowed", charger=charger.name)
         elif who == OCCUPANT_GUEST:

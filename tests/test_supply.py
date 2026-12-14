@@ -260,7 +260,7 @@ def test_a_car_in_one_go_charges_in_one_stretch_from_its_first_slot() -> None:
 
 
 def test_a_car_charging_now_with_a_little_left_finishes_before_the_other_takes_its_turn() -> None:
-    """PLANREGLER.md, rule 29 (2.5.2b33): two cars behind a limit that is not room for both. The plug-in hybrid
+    """PLANREGLER.md, rule 29 (2.5.2b28): two cars behind a limit that is not room for both. The plug-in hybrid
     (16 A on one phase) charged 22-00 and had 0.9 kWh left at midnight; the joint plan gave 00-04 to the other car
     and the rest to 04.00, so it was stopped with a few minutes left and started again hours later. It now finishes
     first, when no car ends shorter for it."""

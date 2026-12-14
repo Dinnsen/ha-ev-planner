@@ -1,4 +1,4 @@
-"""A plugged-in car whose place says "away" for a moment (PLANREGLER.md, rule 28; 2.5.2b32).
+"""A plugged-in car whose place says "away" for a moment (PLANREGLER.md, rule 28; 2.5.2b28).
 
 The owner's Tesla: "located at home" fell off for about 7 seconds 5-7 times a day, and each time the charge was let
 go of ("away") and taken again.

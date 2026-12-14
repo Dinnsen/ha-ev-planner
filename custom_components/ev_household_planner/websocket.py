@@ -733,7 +733,7 @@ def panel_state(hass: HomeAssistant, household: Household) -> dict[str, Any]:
                 "has_meter": charger.energy_entity is not None,
                 # An Easee charger whose current EV Planner sets: it can pause a car by it (2.5.0b109).
                 "easee_current": household.pause_current_entity(charger) is not None,
-                # "Hold laderen, til bilen er kendt" can be set (2.5.2b31), and it is held now for a car nobody knows.
+                # "Hold laderen, til bilen er kendt" can be set (2.5.2b28), and it is held now for a car nobody knows.
                 "can_hold": charger.switch_entity is not None and charger.connected_entity is not None,
                 "held_unknown": charger.hold_sent and charger.connected is True,
                 "allowed": charger.allowed,

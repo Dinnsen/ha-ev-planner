@@ -976,11 +976,11 @@ def decide(
             return Decision(CONTROL_CHARGE, "low_price")
         if rules.keep_on:
             return Decision(CONTROL_CHARGE, "keep_on")
-        # Preconditioning at the target: warmth from the grid, not from the battery (rule 26; 2.5.2b29).
+        # Preconditioning at the target: warmth from the grid, not from the battery (rule 26; 2.5.2b28).
         return Decision(CONTROL_CHARGE, "preheat") if preheat else Decision(CONTROL_PAUSE, "full")
     if warming and not preheat and soc is not None and soc + WARM_DROP >= target:
         # Warmed on its battery a little under the target: not started and stopped again every few minutes for the
-        # percent the warmth takes; what is left is charged after it (rule 26; 2.5.2b29).
+        # percent the warmth takes; what is left is charged after it (rule 26; 2.5.2b28).
         return Decision(CONTROL_PAUSE, "full")
     if rules.low_soc_level is not None and soc is not None and soc < rules.low_soc_level:
         return Decision(CONTROL_CHARGE, "low_soc")
@@ -997,7 +997,7 @@ def decide(
         return Decision(CONTROL_CHARGE, "keep_on")
     if preheat:
         # Preconditioning while it waits for its plan: the charger on for the warmth, the car's own limit at its level
-        # (or charging allowed) so it does not charge ahead of the plan (rule 26; 2.5.2b29).
+        # (or charging allowed) so it does not charge ahead of the plan (rule 26; 2.5.2b28).
         return Decision(CONTROL_CHARGE, "preheat")
     return Decision(CONTROL_PAUSE, "waiting")
 

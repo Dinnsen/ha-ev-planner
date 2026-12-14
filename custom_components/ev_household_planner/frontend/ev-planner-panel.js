@@ -15007,7 +15007,7 @@ class EvPlannerPanel extends HTMLElement {
       .join("");
   }
 
-  /* "Hold laderen, til bilen er kendt" for each charger that can (a switch and a plug sensor; 2.5.2b31, #45, #57). */
+  /* "Hold laderen, til bilen er kendt" for each charger that can (a switch and a plug sensor; 2.5.2b28, #45, #57). */
   _holdRows(site, settings) {
     const on = new Set(settings.hold_unknown || []);
     const chargers = this._chargers.filter((c) => c.can_hold && (c.site ?? "home") === site.id && !site.open);

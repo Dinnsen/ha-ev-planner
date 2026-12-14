@@ -187,7 +187,7 @@ async def test_guest_commands(
         "places": {},
         # Off: no charger pauses by its current (2.5.0b109).
         "pause_by_current": [],
-        # Off: no charger holds a car it does not know (2.5.2b31).
+        # Off: no charger holds a car it does not know (2.5.2b28).
         "hold_unknown": [],
         "quiet_after": "digest",
         "insight_steps": 11,

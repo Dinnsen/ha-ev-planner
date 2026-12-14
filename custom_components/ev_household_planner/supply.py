@@ -244,7 +244,7 @@ class SharedCar:
     # cheapest slots of its period with gaps between. Before, a car ahead of its plan needed fewer slots than its
     # period had, got the cheapest of them, and was stopped and started again at an hour's end (GitHub #55, #56).
     one_go: bool = False
-    # Charging now (PLANREGLER.md, rule 29; 2.5.2b33): with no more left than the rest of this slot and
+    # Charging now (PLANREGLER.md, rule 29; 2.5.2b28): with no more left than the rest of this slot and
     # ``FINISH_WITHIN`` at its current, it finishes now, before another car takes the room, when no car ends shorter. Two cars taking turns behind
     # a limit: the one charging was stopped at the hour's end with a few minutes left, and started again hours later.
     finishing: bool = False

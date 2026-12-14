@@ -1,4 +1,4 @@
-"""Warmth from the charger while the car preconditions (PLANREGLER.md, rule 26; 2.5.2b29, GitHub #57).
+"""Warmth from the charger while the car preconditions (PLANREGLER.md, rule 26; 2.5.2b28, GitHub #57).
 
 The owner's night 12/12: the week plan's target 67 %, the Tesla's own limit 100 %. At the target the charger was
 switched off (the car would charge on to 100 %), so the preconditioning at 07.45 ran on the battery.

@@ -783,7 +783,7 @@ def test_a_car_a_tenth_from_its_target_is_full() -> None:
 
 
 def test_preconditioning_turns_the_charger_on_where_it_would_pause() -> None:
-    """PLANREGLER.md, rule 26 (2.5.2b29): warmth from the grid where the charger would be paused, nowhere else."""
+    """PLANREGLER.md, rule 26 (2.5.2b28): warmth from the grid where the charger would be paused, nowhere else."""
 
     def at(**kwargs):
         decision = _decide(preheat=True, **kwargs)

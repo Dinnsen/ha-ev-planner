@@ -1,4 +1,4 @@
-"""Something else turns the switch on again after EV Planner paused the car (2.5.2b34, GitHub #57).
+"""Something else turns the switch on again after EV Planner paused the car (2.5.2b28, GitHub #57).
 
 The tester's automation "Hold lader tændt" turned the Amina S on whenever it went off, and EV Planner paused it
 again while it waited for the night's plan: on and off, with a "Pause ved" each time.

@@ -1,4 +1,4 @@
-"""A charger switched off for a car that has gone is handed back to the other car (2.5.2b35, GitHub #43).
+"""A charger switched off for a car that has gone is handed back to the other car (2.5.2b28, GitHub #43).
 
 PalleRaa (14/12): one Easee for a BMW i3s (paused by the charger's switch) and a Tesla (by its own). With the BMW
 unplugged, the Easee stayed off, and the Tesla could not charge at it.

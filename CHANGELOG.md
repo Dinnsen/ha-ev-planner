@@ -2,47 +2,21 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
-## [2.5.2b35] - 2026-12-14
+## [2.5.2b28] - 2026-12-14
 
 ### Fixed
-- **A charger switched off for a car that has gone is switched on again for the other car** (GitHub #43): with one charger for two cars, one paused by the charger's switch (a BMW i3s on an Easee) and one by its own switch or not by EV Planner at all (a Tesla, a plan-only car), the charger stayed off when the first car was unplugged or set to Fra, and the other could not charge at it. It is switched on again once nothing holds it off (a car paused by it, a charger held for a car nobody knows, the guest). A charger only one car uses stays as it was.
-
-## [2.5.2b34] - 2026-12-14
-
-### Added
-- **Told when something else switches the charger on again after EV Planner paused it** (GitHub #57): an automation that keeps a charger on, or the charger's own app, and EV Planner's pause take turns with the charger (on and off, with a "Pause ved" message each time). Each time is in the timeline; the second time within an hour, the household is told once a day for that switch. A switch EV Planner turned on itself, or one it does not hold off, is not counted.
-
-## [2.5.2b33] - 2026-12-14
-
-### Fixed
-- **Behind a supply limit, a car in one stretch charging now with a little left finishes before the other car takes its turn** (PLANREGLER rule 29): where there is not room for two cars at once, a car with "Én periode" or "Lad færdig i ét stræk" with no more left than the rest of this hour and half an hour was stopped at the hour's end and started again hours later (in a system test, the plug-in hybrid charged 22-00 with 0.9 kWh left, and got the rest at 04.00). It now finishes first, when no car ends shorter for it; the other car starts when it is done. A split plan, one car, and no supply limit: nothing changed.
-
-## [2.5.2b32] - 2026-12-14
-
-### Fixed
+- **Behind a supply limit, a car with "Én periode", or with "Lad færdig i ét stræk" that made its plan one period, charges in one stretch** (PLANREGLER rule 25, GitHub #55, #56): the joint plan gave a car ahead of its plan the cheapest slots of its period, with gaps between, so it was stopped and started again at an hour's end. It now lays the same kWh slot after slot from the first slot the car gets, as far as the limit allows. And it keeps the car's own period: it took its own share, laid over the car's plan, for the car's period, and the car was taken to be split at the next reading. In a system test of 810 nights (with and without a supply limit and the guard, one or two cars, Insight off, on and steering, switched or current-set chargers, cars faster and slower than planned, three kinds of plan and three nights of prices), with everything in this version and without Insight steering: stops 252 → 190, nights with a stop 143 → 97, not ready by the ready-by time 6 → 0, nothing over the limit, 1.1 % more in price. Without a supply limit, nothing changed.
+- **With the guard, a car that is only switched on does not start into a peak**: it waits while the guard has just stopped another car for the house, and until the meters show room for all it draws. Before, it could start a minute after the other car was stopped, and the fuse was over until the guard stopped it too. In a system test with a house that draws in bursts and two cars on switched chargers, 12 nights where a car did not get to charge at all are now ready by the ready-by time, and the minutes over the fuse went from 18 to 5.
 - **A plugged-in car that says "away" for a moment stays at home** (PLANREGLER rule 28): a Tesla's "located at home" fell off for about 7 seconds 5-7 times a day, and each time its charge was let go of and taken again. A plugged-in car is away after its place has said so for two minutes; the cable out counts at once, and a car out of the plug is away at once, as before. The timeline says when it waits.
-
-## [2.5.2b31] - 2026-12-14
-
-### Added
-- **"Hold laderen, til bilen er kendt"** for each charger with a switch and a plug sensor (PLANREGLER rule 27, GitHub #45, #57), off by default: the charger is switched off when the car is unplugged, and a car EV Planner does not know does not charge until it is found, is a guest, or is allowed this time ("Tillad denne gang" in the message and on the charger's page, until it is unplugged). A car of the household follows its own plan as before; one that is found a little late, or says "away" for a moment, is not stopped for it (two minutes). Never at an open place. The hold is kept over a restart. Off: nothing changed.
-
-## [2.5.2b30] - 2026-12-14
-
-### Added
-- **Amina S in the list of chargers** (GitHub #57): found by its manufacturer on Zigbee2MQTT, with its charge switch, charge limit (6-32 A), "EV connected", total energy and total power. Zigbee2MQTT gives every entity the device's name, so "Enable offline" and "Charge limit with on/off" looked as good as the right ones; the Amina's are taken by their own keys. With any charger, an "offline" switch or current is never taken for the charge switch or the current.
-
-## [2.5.2b29] - 2026-12-14
+- **Behind a supply limit, a car in one stretch charging now with a little left finishes before the other car takes its turn** (PLANREGLER rule 29): where there is not room for two cars at once, a car with "Én periode" or "Lad færdig i ét stræk" with no more left than the rest of this hour and half an hour was stopped at the hour's end and started again hours later (in a system test, the plug-in hybrid charged 22-00 with 0.9 kWh left, and got the rest at 04.00). It now finishes first, when no car ends shorter for it; the other car starts when it is done. A split plan, one car, and no supply limit: nothing changed.
+- **A charger switched off for a car that has gone is switched on again for the other car** (GitHub #43): with one charger for two cars, one paused by the charger's switch (a BMW i3s on an Easee) and one by its own switch or not by EV Planner at all (a Tesla, a plan-only car), the charger stayed off when the first car was unplugged or set to Fra, and the other could not charge at it. It is switched on again once nothing holds it off (a car paused by it, a charger held for a car nobody knows, the guest). A charger only one car uses stays as it was.
 
 ### Added
 - **"Varme fra laderen": the warmth comes from the grid while the car preconditions at home** (PLANREGLER rule 26, GitHub #57), on by default: the charger is on while the car's climate runs and it is plugged in at home. Before, a car at its target with its own limit above it was paused (it would charge on to the limit), so the preconditioning ran on the battery (Tesla 12/12: target 67 %, limit 100 %, warmed at 07.45 on the battery). It does not charge for it: a car at its own limit takes only the warmth; else EV Planner sets the car's limit to its level while it preconditions and back afterwards (a limit changed in the car meanwhile stays, and it goes back after a restart too). When the limit cannot be set that low, the car charges meanwhile only with "Må lade imens". A start button without a status counts as running for its set minutes and 10 more.
 - **A car warmed on its battery is not started and stopped every few minutes**: with the setting off (or the warmth not to be had), the percent or two the warmth took under the target started the car, it reached the target, stopped, and started again five minutes later. While it warms, up to 3 % under the target does not start it; what is left is charged afterwards. In a test of 72 nights, a warm morning on the battery went from 2-7 stops to 0-2 (the charge after the warmth) and from 15-17 commands to 5-7; with the warmth from the grid (the default) none, and nothing from the battery.
-
-## [2.5.2b28] - 2026-12-14
-
-### Fixed
-- **Behind a supply limit, a car with "Én periode", or with "Lad færdig i ét stræk" that made its plan one period, charges in one stretch** (PLANREGLER rule 25, GitHub #55, #56): the joint plan gave a car ahead of its plan the cheapest slots of its period, with gaps between, so it was stopped and started again at an hour's end. It now lays the same kWh slot after slot from the first slot the car gets, as far as the limit allows. And it keeps the car's own period: it took its own share, laid over the car's plan, for the car's period, and the car was taken to be split at the next reading. In a system test of 810 nights (with and without a supply limit and the guard, one or two cars, Insight off, on and steering, switched or current-set chargers, cars faster and slower than planned, three kinds of plan and three nights of prices), without Insight steering: stops 252 → 182, nights with a stop 143 → 98, one car in one period 22 → 0, not ready by the ready-by time 6 → 6, nothing over the limit, 0.6 % more in price. Without a supply limit, and for a split plan, nothing changed.
-- **With the guard, a car that is only switched on does not start into a peak**: it waits while the guard has just stopped another car for the house, and until the meters show room for all it draws. Before, it could start a minute after the other car was stopped, and the fuse was over until the guard stopped it too. In a system test with a house that draws in bursts and two cars on switched chargers, 12 nights where a car did not get to charge at all are now ready by the ready-by time, and the minutes over the fuse went from 18 to 5.
+- **Amina S in the list of chargers** (GitHub #57): found by its manufacturer on Zigbee2MQTT, with its charge switch, charge limit (6-32 A), "EV connected", total energy and total power. Zigbee2MQTT gives every entity the device's name, so "Enable offline" and "Charge limit with on/off" looked as good as the right ones; the Amina's are taken by their own keys. With any charger, an "offline" switch or current is never taken for the charge switch or the current.
+- **"Hold laderen, til bilen er kendt"** for each charger with a switch and a plug sensor (PLANREGLER rule 27, GitHub #45, #57), off by default: the charger is switched off when the car is unplugged, and a car EV Planner does not know does not charge until it is found, is a guest, or is allowed this time ("Tillad denne gang" in the message and on the charger's page, until it is unplugged). A car of the household follows its own plan as before; one that is found a little late, or says "away" for a moment, is not stopped for it (two minutes). Never at an open place. The hold is kept over a restart. Off: nothing changed.
+- **Told when something else switches the charger on again after EV Planner paused it** (GitHub #57): an automation that keeps a charger on, or the charger's own app, and EV Planner's pause take turns with the charger (on and off, with a "Pause ved" message each time). Each time is in the timeline; the second time within an hour, the household is told once a day for that switch. A switch EV Planner turned on itself, or one it does not hold off, is not counted.
 
 ## [2.5.2b27] - 2026-12-13
 

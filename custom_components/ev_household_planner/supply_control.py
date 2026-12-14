@@ -940,7 +940,7 @@ class SupplyControl:
         phases = self.car_phases(vehicle)
         max_amps = self.full_amps(vehicle) if self.current_entity(vehicle) else min(MAX_AMPS, amps_for(power, phases))
         # In one stretch and charging now: with a little left it finishes before the other car takes the room (rule
-        # 29; 2.5.2b33), as far as no car ends shorter for it. How little is the joint plan's to say (this slot and a
+        # 29; 2.5.2b28), as far as no car ends shorter for it. How little is the joint plan's to say (this slot and a
         # short while). A split plan stops for a cheaper hour, as chosen.
         finishing = one_go and (vehicle.decision.control == CONTROL_CHARGE or vehicle.charging is True)
         return SharedCar(
