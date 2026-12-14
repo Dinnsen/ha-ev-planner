@@ -4273,6 +4273,7 @@ class Household(DataUpdateCoordinator[None]):
         battery warms it, as before. ``vehicle.preheat_limit`` is the level to set the limit to, or None.
         """
         vehicle.preheat_limit = None
+        vehicle.preheat_climate = False
         settings = vehicle.settings
         if not settings.get(SET_PREHEAT_GRID) or vehicle.mode in (MODE_OFF, MODE_PAUSE):
             return False
@@ -4285,6 +4286,7 @@ class Household(DataUpdateCoordinator[None]):
             running = elapsed(now, vehicle.climate_on_at) <= timedelta(minutes=minutes + PREHEAT_AFTER_MINUTES)
         if not running:
             return False
+        vehicle.preheat_climate = True
         soc = vehicle.current_soc
         limit = vehicle.target_from_car
         held = settings.get(SET_PREHEAT_LIMIT_FROM)
@@ -4326,7 +4328,7 @@ class Household(DataUpdateCoordinator[None]):
                     await self._async_set_car_target(vehicle, wanted)
                     self.events.add(now, "car_limit", vehicle=vehicle.name, limit=wanted, before=limit, by="preheat")
                 return
-            if held is None or vehicle.preheating:
+            if held is None or vehicle.preheating or vehicle.preheat_climate:
                 return  # nothing set, or changed in the car while it still preconditions: kept until it is over
             settings[SET_PREHEAT_LIMIT_FROM] = None
             self.async_save()

@@ -133,8 +133,9 @@ async def test_a_car_whose_limit_cannot_be_set_charges_only_when_allowed(
     await settle(hass, freezer)
     assert tesla.decision.reason == "preheat" and _on(switches) is True
     # A car at its own limit takes only the warmth, without the permission.
-    await household.async_set_vehicle(TESLA, {"preheat_charge": False})
     hass.states.async_set("sensor.tesla_limit", "70")
+    await settle(hass, freezer)
+    await household.async_set_vehicle(TESLA, {"preheat_charge": False})
     await settle(hass, freezer)
     assert tesla.decision.reason in ("preheat", "keep_on") and _on(switches) is True
     assert sent == []
