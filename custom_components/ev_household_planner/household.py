@@ -1555,11 +1555,16 @@ class Household(DataUpdateCoordinator[None]):
         self._check_elsewhere(vehicle, dt_util.now())
 
     def _away_held(self, vehicle: Vehicle, home: bool | None) -> bool:
-        """A plugged-in car at one of the household's places, whose place says "away" (or nothing): held at home
-        for ``AWAY_CONFIRM`` (2.5.2b32). A Tesla's "located at home" fell off for 7 seconds 5-7 times a day; the
+        """A car plugged in at its charger at one of the household's places, whose place says "away" (or nothing):
+        held at home for ``AWAY_CONFIRM`` (2.5.2b32). A Tesla's "located at home" fell off for 7 seconds 5-7 times a day; the
         charge was let go of and taken again each time. The cable going out counts at once."""
         now = dt_util.now()
-        hold = vehicle.home is True and home is not True and vehicle.connected is True
+        hold = (
+            vehicle.home is True
+            and home is not True
+            and vehicle.connected is True
+            and vehicle.charger_id in self.chargers
+        )
         if not hold:
             vehicle.away_since = None
             if (cancel := self._away_timers.pop(vehicle.vehicle_id, None)) is not None:
