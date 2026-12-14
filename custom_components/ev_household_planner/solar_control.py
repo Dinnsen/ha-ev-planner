@@ -67,7 +67,7 @@ FORECAST_EVERY = timedelta(minutes=30)
 # Of each forecast hour, this much is taken to go to the house, not the car (kWh).
 HOUSE_PER_HOUR = 0.5
 # Grid charging (a plan, charge now) holds the home battery: it should not empty itself into the car.
-GRID_REASONS = ("planned", "charge_now", "low_price", "low_soc", "keep_on")
+GRID_REASONS = ("planned", "charge_now", "low_price", "low_soc", "keep_on", "preheat")
 CHARGE_EFFICIENCY = 0.9
 
 

@@ -350,6 +350,12 @@ SET_DAY_OFF: Final = "day_off"
 SET_NOW_TARGET: Final = "now_target"
 # The car's own limit before a trip's higher target raised it (2.5.0b65): put back when the trip is over.
 SET_TRIP_LIMIT_FROM: Final = "trip_limit_from"
+# Warmth from the grid while the car preconditions at home (PLANREGLER.md, rule 26; 2.5.2b29): the charger is on while
+# the climate runs; a car that would charge has its own limit set to its level for it (and back after), or may charge
+# a little when its limit cannot be set and that is allowed. The limit it had is kept until it is set back.
+SET_PREHEAT_GRID: Final = "preheat_grid"
+SET_PREHEAT_CHARGE: Final = "preheat_charge"
+SET_PREHEAT_LIMIT_FROM: Final = "preheat_limit_from"
 # The week plan (2.5.0b35): the level the low-price hours charge to (0: the target), a full charge every so
 # many days (Tesla asks for 100 % once a week), and how much a charge takes: "cheapest" (what is needed, and
 # more in the week's cheapest hours) or "fill" (every stay to the target).
@@ -459,6 +465,9 @@ DEFAULT_VEHICLE_SETTINGS: Final[dict[str, object]] = {
     SET_DAY_OFF: [],
     SET_NOW_TARGET: None,
     SET_TRIP_LIMIT_FROM: None,
+    SET_PREHEAT_GRID: False,
+    SET_PREHEAT_CHARGE: False,
+    SET_PREHEAT_LIMIT_FROM: None,
     SET_LOW_PRICE_SOC: 0.0,
     SET_LOW_PRICE_STEPS: [],
     SET_FULL_ENABLED: False,
@@ -491,6 +500,7 @@ REASON_WAITING: Final = "waiting"
 REASON_NO_ROOM: Final = "no_room"
 REASON_CHARGER_BUSY: Final = "charger_busy"
 REASON_SOLAR: Final = "solar"
+REASON_PREHEAT: Final = "preheat"
 REASON_LATE: Final = "late"
 
 STATUS_OFF: Final = "off"
@@ -509,6 +519,7 @@ STATUS_NO_SOC: Final = "no_soc"
 STATUS_SOLAR: Final = "charging_solar"
 STATUS_WAITING_SUN: Final = "waiting_for_sun"
 STATUS_WAITING_ROOM: Final = "waiting_for_room"
+STATUS_PREHEATING: Final = "preheating"
 ERROR_INVALID_INPUT: Final = "invalid_input"
 ERROR_LIMIT_NOT_ABOVE_SOC: Final = "limit_not_above_soc"
 ERROR_NO_PRICE_DATA: Final = "no_price_data"
@@ -536,6 +547,7 @@ VEHICLE_STATUS_OPTIONS: Final = [
     ERROR_NOT_ENOUGH_PRICES,
     ERROR_NO_WINDOW,
     ERROR_CEILING_TOO_LOW,
+    STATUS_PREHEATING,
 ]
 
 # Guest (EV Guest's statuses)

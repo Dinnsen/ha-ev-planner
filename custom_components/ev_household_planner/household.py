@@ -120,6 +120,7 @@ from .const import (
     PROBLEM_RECHECK,
     REASON_LOW_PRICE,
     REASON_NO_ROOM,
+    REASON_PREHEAT,
     REASON_SOLAR,
     REASON_WAITING,
     RECALCULATE_DELAY,
@@ -152,6 +153,9 @@ from .const import (
     SET_NOTIFY_RECEIPT,
     SET_NOW_TARGET,
     SET_PAUSE_BY_CURRENT,
+    SET_PREHEAT_CHARGE,
+    SET_PREHEAT_GRID,
+    SET_PREHEAT_LIMIT_FROM,
     SET_REMINDER,
     SET_REMINDER_DAYS,
     SET_REMINDER_HORIZON,
@@ -234,6 +238,10 @@ _LOGGER = logging.getLogger(__name__)
 type EVPlannerConfigEntry = ConfigEntry[Household]
 
 TICK = timedelta(minutes=1)
+# Warmth from the grid (rule 26): a car within this of its own limit takes only the warmth, and a climate that cannot
+# be read counts as running this long after its own start time.
+PREHEAT_AT_LIMIT = 1.0
+PREHEAT_AFTER_MINUTES = 10
 # A car held at 0 A that draws at least this (kW) by its charger's or its own reading charges after all.
 DRAWS_KW = 0.5
 # A charger's meter that has not moved for this long while the car charges is not waited for (2.5.1b7).
@@ -1543,6 +1551,10 @@ class Household(DataUpdateCoordinator[None]):
             return
         previous = vehicle.limit_seen
         vehicle.limit_seen = limit
+        held = vehicle.settings.get(SET_PREHEAT_LIMIT_FROM)
+        if isinstance(held, Mapping) and (to := to_float(held.get("to"))) is not None and abs(limit - to) < 0.5:
+            # EV Planner set it to the car's level for the warmth (rule 26), also across a restart: not a new target.
+            return
         sent = vehicle.limit_sent
         if sent is not None and abs(limit - sent) < 0.5:
             # The car has what EV Planner set.
@@ -2742,7 +2754,10 @@ class Household(DataUpdateCoordinator[None]):
                 plan_done=vehicle.plan_done,
                 charger_free=not self.guest_holds(vehicle.charger_id, now),
                 late=self._late(vehicle),
+                preheat=self._preheat(vehicle, now),
             )
+            # Warmth from the grid, also while the supply holds it off a moment: the limit stays set (rule 26).
+            vehicle.preheating = decision.reason == REASON_PREHEAT
             if (
                 self.solar_of(vehicle).wants(vehicle)
                 and decision.control == CONTROL_PAUSE
@@ -2780,6 +2795,8 @@ class Household(DataUpdateCoordinator[None]):
                 await self._async_trip_limit(vehicle, now)
                 # A limit set in the car for one departure goes back after it (rule 22; 12/12).
                 await self._async_limit_back(vehicle, now)
+                # The car's own limit at its level while it preconditions on the grid, and back after (rule 26).
+                await self._async_preheat_limit(vehicle, now)
                 await self._async_apply(vehicle, force=False)
                 if changed:
                     self._watch_verify(vehicle)
@@ -3221,7 +3238,9 @@ class Household(DataUpdateCoordinator[None]):
         self._verify_unknown.pop(vehicle_id, None)
         want = desired == CONTROL_CHARGE
         soc = vehicle.current_soc
-        if want and (vehicle.decision.reason == "keep_on" or (soc is not None and soc >= vehicle.target - 1)):
+        if want and (
+            vehicle.decision.reason in ("keep_on", REASON_PREHEAT) or (soc is not None and soc >= vehicle.target - 1)
+        ):
             # A full car does not draw power, and that is fine.
             want = charging
         if charging == want:
@@ -4216,6 +4235,81 @@ class Household(DataUpdateCoordinator[None]):
             return shown.state == "on" if shown.state in ("on", "off") else None
         return None
 
+    def _preheat(self, vehicle: Vehicle, now: datetime) -> bool:
+        """Whether the car may have warmth from the grid now: it preconditions, at home, at its charger (rule 26).
+
+        PLANREGLER.md, rule 26 (the owner and GitHub #57, 13/12; 2.5.2b29): with "Varme fra laderen" on, the charger
+        is on while the car's climate runs, so the warmth comes from the grid and not from the battery. A car under
+        its own limit would charge too: its limit is set to its level for it when EV Planner can set it (and back
+        after, ``_async_preheat_limit``), or it may charge when that is allowed ("Må lade imens"). Otherwise the
+        battery warms it, as before. ``vehicle.preheat_limit`` is the level to set the limit to, or None.
+        """
+        vehicle.preheat_limit = None
+        settings = vehicle.settings
+        if not settings.get(SET_PREHEAT_GRID) or vehicle.mode in (MODE_OFF, MODE_PAUSE):
+            return False
+        if vehicle.connected is not True or vehicle.at_home is False or vehicle.charger_id not in self.chargers:
+            return False
+        running = self.climate_running(vehicle)
+        if running is None and vehicle.climate_on_at is not None:
+            # A climate that cannot be read (a start button): as long as EV Planner's own start lasts.
+            minutes = to_float(settings.get(SET_CLIMATE_MINUTES)) or 15.0
+            running = elapsed(now, vehicle.climate_on_at) <= timedelta(minutes=minutes + PREHEAT_AFTER_MINUTES)
+        if not running:
+            return False
+        soc = vehicle.current_soc
+        limit = vehicle.target_from_car
+        held = settings.get(SET_PREHEAT_LIMIT_FROM)
+        held = held if isinstance(held, Mapping) else None
+        if held is not None and limit is not None:
+            if abs(limit - (to_float(held.get("to")) or -1)) < 0.5:
+                vehicle.preheat_limit = limit  # set for it already
+                return True
+            # Changed in the car or its app meanwhile: that limit stays, and is not set down again in this warmth.
+            return (soc is not None and soc + PREHEAT_AT_LIMIT >= limit) or bool(settings.get(SET_PREHEAT_CHARGE))
+        if soc is not None and limit is not None and soc + PREHEAT_AT_LIMIT >= limit:
+            return True  # the car stops at its own limit: it takes only the warmth
+        if soc is not None and self.car_target_steps(vehicle) and not settings.get(SET_TRIP_LIMIT_FROM):
+            lowered = self.car_target_value(vehicle, soc)
+            if lowered <= soc + PREHEAT_AT_LIMIT:
+                vehicle.preheat_limit = lowered
+                return True
+        return bool(settings.get(SET_PREHEAT_CHARGE))
+
+    async def _async_preheat_limit(self, vehicle: Vehicle, now: datetime) -> None:
+        """The car's own limit at its level while it preconditions on the grid, and back after it (rule 26).
+
+        Set back only while the car still has what EV Planner set; changed in the car or its app meanwhile, the new
+        limit stays. The limit before is kept in the settings, so it is set back after a restart too.
+        """
+        settings = vehicle.settings
+        held = settings.get(SET_PREHEAT_LIMIT_FROM)
+        held = held if isinstance(held, Mapping) else None
+        limit = vehicle.target_from_car
+        wanted = vehicle.preheat_limit if vehicle.preheating else None
+        try:
+            if wanted is not None:
+                if limit is None:
+                    return
+                if held is None:
+                    settings[SET_PREHEAT_LIMIT_FROM] = {"from": limit, "to": wanted}
+                    self.async_save()
+                if abs(limit - wanted) >= 0.5:
+                    await self._async_set_car_target(vehicle, wanted)
+                    self.events.add(now, "car_limit", vehicle=vehicle.name, limit=wanted, before=limit, by="preheat")
+                return
+            if held is None or vehicle.preheating:
+                return  # nothing set, or changed in the car while it still preconditions: kept until it is over
+            settings[SET_PREHEAT_LIMIT_FROM] = None
+            self.async_save()
+            before, to = to_float(held.get("from")), to_float(held.get("to"))
+            if before is None or to is None or limit is None or abs(limit - to) >= 0.5:
+                return  # changed in the car meanwhile: that limit stays
+            await self._async_set_car_target(vehicle, before)
+            self.events.add(now, "car_limit", vehicle=vehicle.name, limit=before, before=limit, by="preheat_over")
+        except HomeAssistantError as err:
+            self.events.add(now, "car_limit", vehicle=vehicle.name, error=str(err))
+
     def _climate_wanted(self, vehicle: Vehicle, departure: datetime) -> tuple[bool, float | None]:
         """Whether the climate starts before this departure, and at what temperature.
 
@@ -4389,6 +4483,8 @@ class Household(DataUpdateCoordinator[None]):
         if not self.car_target_steps(vehicle):
             vehicle.step_raised = False
             return
+        if vehicle.settings.get(SET_PREHEAT_LIMIT_FROM):
+            return  # set to the car's level for the warmth (rule 26): back first, then the trip's or the step's
         step = self._step_limit(vehicle)
         trip = vehicle.trip
         wanted = to_float(trip.get("target")) if trip is not None else None

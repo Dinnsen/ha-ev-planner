@@ -2,6 +2,11 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
+## [2.5.2b29] - 2026-12-14
+
+### Added
+- **"Varme fra laderen": the warmth comes from the grid while the car preconditions at home** (PLANREGLER rule 26, GitHub #57): on, the charger is on while the car's climate runs and it is plugged in at home. Before, a car at its target with its own limit above it was paused (it would charge on to the limit), so the preconditioning ran on the battery (Tesla 12/12: target 67 %, limit 100 %, warmed at 07.45 on the battery). It does not charge for it: a car at its own limit takes only the warmth; else EV Planner sets the car's limit to its level while it preconditions and back afterwards (a limit changed in the car meanwhile stays, and it goes back after a restart too). When the limit cannot be set that low, the car charges meanwhile only with "Må lade imens". A start button without a status counts as running for its set minutes and 10 more. Off by default: nothing changed.
+
 ## [2.5.2b28] - 2026-12-14
 
 ### Fixed

@@ -780,3 +780,30 @@ def test_a_car_a_tenth_from_its_target_is_full() -> None:
 
     assert at(99.9) == "full" and at(100) == "full"
     assert at(99.8) == "late"
+
+
+def test_preconditioning_turns_the_charger_on_where_it_would_pause() -> None:
+    """PLANREGLER.md, rule 26 (2.5.2b29): warmth from the grid where the charger would be paused, nowhere else."""
+
+    def at(**kwargs):
+        decision = _decide(preheat=True, **kwargs)
+        return decision.control, decision.reason
+
+    # At the target, and waiting for the plan: on for the warmth.
+    assert at(soc=80.0) == ("charge", "preheat")
+    assert at() == ("charge", "preheat")
+    assert at(mode="charge_now", soc=80.0) == ("charge", "preheat")
+    # Charging anyway: its own reason.
+    assert at(segments=SEGMENT) == ("charge", "planned")
+    assert at(mode="charge_now") == ("charge", "charge_now")
+    assert at(soc=10.0, rules=Rules(low_soc_level=20)) == ("charge", "low_soc")
+    assert at(soc=85.0, rules=Rules(keep_on=True)) == ("charge", "keep_on")
+    # Never at Off, Pause, out of the plug, away or at a busy charger.
+    assert at(mode="off") == ("released", "off")
+    assert at(mode="pause") == ("pause", "paused")
+    assert at(connected=False) == ("released", "unplugged")
+    assert at(home=False) == ("released", "away")
+    assert at(charger_free=False) == ("pause", "charger_busy")
+    # Without it, as before.
+    assert _decide(soc=80.0).reason == "full"
+    assert _decide().reason == "waiting"

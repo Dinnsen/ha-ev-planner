@@ -930,6 +930,7 @@ def decide(
     plan_done: bool = False,
     charger_free: bool = True,
     late: bool = False,
+    preheat: bool = False,
 ) -> Decision:
     """What the charger should do for this car right now.
 
@@ -938,6 +939,8 @@ def decide(
     last plan has ended with the car plugged in (for keeping the charger on).
     ``charger_free`` is False when a guest or another car has the charger
     now. ``late`` is True when the ready-by time came before the target.
+    ``preheat`` is True when the car preconditions now and may have warmth from
+    the grid (rule 26): the charger is on where it would be paused.
     """
     if mode == MODE_OFF:
         return Decision(CONTROL_RELEASED, "off")
@@ -953,7 +956,9 @@ def decide(
     low = low_price_step(rules, price_now, target)
     if mode == MODE_CHARGE_NOW:
         if full:
-            return Decision(CONTROL_CHARGE, "keep_on") if rules.keep_on else Decision(CONTROL_PAUSE, "full")
+            if rules.keep_on:
+                return Decision(CONTROL_CHARGE, "keep_on")
+            return Decision(CONTROL_CHARGE, "preheat") if preheat else Decision(CONTROL_PAUSE, "full")
         return Decision(CONTROL_CHARGE, "charge_now")
     if not charger_free:
         return Decision(CONTROL_PAUSE, "charger_busy")
@@ -962,7 +967,10 @@ def decide(
             # At the target, but a low-price step goes higher: on to the step's level (rule 18; 2.5.0b110). Before,
             # the target stopped it, and "Til" over the target only worked in Insight's week plan.
             return Decision(CONTROL_CHARGE, "low_price")
-        return Decision(CONTROL_CHARGE, "keep_on") if rules.keep_on else Decision(CONTROL_PAUSE, "full")
+        if rules.keep_on:
+            return Decision(CONTROL_CHARGE, "keep_on")
+        # Preconditioning at the target: warmth from the grid, not from the battery (rule 26; 2.5.2b29).
+        return Decision(CONTROL_CHARGE, "preheat") if preheat else Decision(CONTROL_PAUSE, "full")
     if rules.low_soc_level is not None and soc is not None and soc < rules.low_soc_level:
         return Decision(CONTROL_CHARGE, "low_soc")
     if low is not None and (soc is None or soc + FULL_WITHIN < low[1]):
@@ -976,6 +984,10 @@ def decide(
         return Decision(CONTROL_CHARGE, "late")
     if rules.keep_on and plan_done:
         return Decision(CONTROL_CHARGE, "keep_on")
+    if preheat:
+        # Preconditioning while it waits for its plan: the charger on for the warmth, the car's own limit at its level
+        # (or charging allowed) so it does not charge ahead of the plan (rule 26; 2.5.2b29).
+        return Decision(CONTROL_CHARGE, "preheat")
     return Decision(CONTROL_PAUSE, "waiting")
 
 

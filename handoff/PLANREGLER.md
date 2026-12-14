@@ -458,6 +458,23 @@ komme en pause. Uden en grænse på forsyningen, og for en delt plan, er intet �
 - Test: `tests/test_supply.py::test_a_car_in_one_go_charges_in_one_stretch_from_its_first_slot`
 - Test: `tests/test_supply_ha.py::test_a_car_in_one_period_keeps_its_own_period_when_the_joint_plan_cut_it`
 
+## Regel 26 – Varme fra laderen, mens bilen forvarmer
+
+Brugeren 13/12 (2.5.2b29, GitHub #57): Med "Varme fra laderen" slået til er laderen tændt, mens bilens klima kører,
+og den er sat i derhjemme, så varmen kommer fra nettet og ikke fra batteriet. Før blev laderen slukket ved målet, når
+bilens egen grænse var over målet (Tesla 12/12: mål 67 %, grænse 100 %, forvarmning kl. 07.45 på batteriet). Bilen
+lader ikke for det: står den ved sin egen grænse, tager den kun varmen; ellers sættes grænsen ned til dens niveau,
+når EV Planner kan sætte den, og tilbage bagefter, men kun hvis den stadig er det, EV Planner satte (ændret i bilen
+imens, bliver brugerens). Kan grænsen ikke sættes så lavt, lader bilen kun imens med "Må lade imens". Ellers varmer
+batteriet som før. Grænsen før gemmes, så den sættes tilbage efter en genstart. Ikke ved Fra, Pause, en optaget lader
+eller ude. Slået fra (standard) er intet ændret; facit er uændret.
+
+- Test: `tests/test_rules.py::test_preconditioning_turns_the_charger_on_where_it_would_pause`
+- Test: `tests/test_preheat.py::test_preconditioning_at_the_target_under_the_cars_limit_sets_it_down_and_back`
+- Test: `tests/test_preheat.py::test_a_limit_changed_in_the_car_while_it_preconditions_stays`
+- Test: `tests/test_preheat.py::test_a_car_whose_limit_cannot_be_set_charges_only_when_allowed`
+- Test: `tests/test_preheat.py::test_the_limit_goes_back_when_the_car_is_unplugged_mid_preconditioning`
+
 ## Vagten
 
 Efter hver planlægning ser `guard_plans.PlanGuard` efter, at bilens plan og ugeplanen er enige (regel 1-3). Er de

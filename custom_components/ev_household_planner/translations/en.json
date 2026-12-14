@@ -743,6 +743,7 @@
           "charging_low_soc": "Low battery: charging",
           "charging_low_price": "Cheap power: charging",
           "keeping_on": "Keeping the charger on",
+          "preheating": "Preconditioning on the grid",
           "completed": "Charged",
           "no_plan": "No plan",
           "charger_busy": "Charger in use",
@@ -889,6 +890,9 @@
       },
       "keep_charger_on": {
         "name": "Keep charger on"
+      },
+      "preheat_grid": {
+        "name": "Warmth from the charger"
       },
       "reminder": {
         "name": "Plug-in reminder"

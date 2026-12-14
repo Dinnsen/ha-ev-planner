@@ -578,6 +578,7 @@ const TEXT = {
     why_topup: "Venter med de sidste {from}–{to} til lige før afgang, så bilen ikke står fuld hele natten.",
     why_fallback: "Venter på priser. Kommer de ikke, lader den {window}, så bilen er klar.",
     why_keep_on: "Holder laderen tændt, så bilen kan forvarme fra nettet.",
+    why_preheat: "Bilen forvarmer: laderen er tændt, så varmen kommer fra nettet og ikke fra batteriet.",
     why_late: "Klar-tiden er gået, og bilen er ikke nået til {target}. Den lader videre, til den er der.",
     why_full: "Bilen har nået sit mål på {target}.",
     why_paused: "Sat på pause af dig.",
@@ -710,6 +711,7 @@ const TEXT = {
     vstatus_charging_low_soc: "Lavt batteri: lader",
     vstatus_charging_low_price: "Billig strøm: lader",
     vstatus_keeping_on: "Holder laderen tændt",
+    vstatus_preheating: "Forvarmer fra nettet",
     vstatus_completed: "Ladet",
     vstatus_no_plan: "Ingen plan",
     vstatus_charger_busy: "Laderen er optaget",
@@ -1749,6 +1751,7 @@ const TEXT = {
     why_topup: "Saving the last {from}–{to} for just before departure, so the car does not stand full all night.",
     why_fallback: "Waiting for prices. If they do not come, it charges {window} so the car is ready.",
     why_keep_on: "Keeping the charger on, so the car can precondition from the grid.",
+    why_preheat: "The car preconditions: the charger is on, so the warmth comes from the grid and not from the battery.",
     why_late: "The ready-by time has passed and the car has not reached {target}. It charges on until it has.",
     why_full: "The car has reached its target of {target}.",
     why_paused: "Paused by you.",
@@ -1880,6 +1883,7 @@ const TEXT = {
     vstatus_charging_low_soc: "Low battery: charging",
     vstatus_charging_low_price: "Cheap power: charging",
     vstatus_keeping_on: "Keeping the charger on",
+    vstatus_preheating: "Preconditioning on the grid",
     vstatus_completed: "Charged",
     vstatus_no_plan: "No plan",
     vstatus_charger_busy: "Charger in use",
@@ -2949,6 +2953,10 @@ Object.assign(TEXT.da, {
   rule_climate_auto_hint: "Før en tur fra kalenderen eller et forvalg, når det er koldere end grænsen (fra vejret ved stedet). En kalenderbegivenhed med ordet klima starter det altid.",
   rule_climate_below: "Når det er koldere end",
   rule_climate_plugged: "Kun når bilen er sat i",
+  rule_preheat: "Varme fra laderen",
+  rule_preheat_hint: "Laderen tændes, mens bilen forvarmer derhjemme, så varmen kommer fra nettet.",
+  rule_preheat_help: "Når bilens klima kører, og den er sat i derhjemme, tændes laderen. Står bilen ved sin egen ladegrænse, tager den kun varmen. Ellers sætter EV Planner bilens grænse ned til dens niveau, mens den forvarmer, og tilbage bagefter; har du ændret grænsen i bilen imens, bliver din. Kan grænsen ikke sættes så lavt (eller slet ikke), må bilen kun lade imens, hvis du slår det til nedenfor; typisk et par procent. Ellers varmer batteriet som før.",
+  rule_preheat_charge: "Må lade imens",
 });
 Object.assign(TEXT.en, {
   notify_all: "Notifications",
@@ -3050,6 +3058,10 @@ Object.assign(TEXT.en, {
   rule_climate_auto_hint: "Before a calendar trip or a preset, when it is colder than the limit (from the weather at the place). A calendar event with the word climate always starts it.",
   rule_climate_below: "When it is colder than",
   rule_climate_plugged: "Only while plugged in",
+  rule_preheat: "Warmth from the charger",
+  rule_preheat_hint: "The charger is on while the car preconditions at home, so the warmth comes from the grid.",
+  rule_preheat_help: "While the car's climate runs and it is plugged in at home, the charger is on. A car at its own charge limit takes only the warmth. Otherwise EV Planner sets the car's limit to its level while it preconditions, and back afterwards; a limit you change in the car meanwhile stays. When the limit cannot be set that low (or at all), the car may charge meanwhile only if you turn that on below; a few percent, typically. Otherwise the battery warms it, as before.",
+  rule_preheat_charge: "May charge meanwhile",
 });
 
 /* The climate dial: an arc of 270° from the bottom left round to the bottom right, in a 240×220 box. */
@@ -3382,6 +3394,7 @@ const STATUS_TONE = {
   charging_low_soc: "teal",
   charging_low_price: "teal",
   keeping_on: "teal",
+  preheating: "teal",
   completed: "teal",
   unplugged: "sand",
   no_plan: "sand",
@@ -11087,6 +11100,7 @@ class EvPlannerPanel extends HTMLElement {
     else if (reason === "low_soc") text = this._t("why_low_soc", { level: this._pct(s.low_soc_level) });
     else if (reason === "low_price") text = this._lowPriceText(v) || this._t("vstatus_charging_low_price");
     else if (reason === "keep_on") text = this._t("why_keep_on");
+    else if (reason === "preheat") text = this._t("why_preheat");
     else if (reason === "late") text = this._t("why_late", { target: this._pct(v.target) });
     else if (reason === "full") text = this._t("why_full", { target: this._pct(v.target) });
     else if (reason === "paused") text = this._t("why_paused");
@@ -11257,7 +11271,7 @@ class EvPlannerPanel extends HTMLElement {
       "morning_time", "midday_time", "evening_time", "climate_temperature", "climate_minutes", "climate_auto", "climate_below", "climate_plugged_only",
       "join_period", "join_within", "continuous", "phases", "prefer_early", "early_within", "topup", "topup_level",
       "low_price_soc", "low_price_steps", "full_charge", "full_level", "full_days", "charge_amount",
-      "solar", "body", "paint", "spot", "target_step", "climate_entity", "week_parity",
+      "solar", "body", "paint", "spot", "target_step", "climate_entity", "week_parity", "preheat_grid", "preheat_charge",
     ].map((key) => s[key]);
   }
 
@@ -11629,6 +11643,17 @@ class EvPlannerPanel extends HTMLElement {
           extra: s.climate_auto
             ? `<div class="rule-under"><div class="inline-values"><span>${this._t("rule_climate_below")}</span>${this._valueHtml("climate_below", s.climate_below ?? 5, { unit: "°", step: 1, min: -30, max: 40, label: this._t("rule_climate_below") })}</div>
                <div class="inline-values"><span>${this._t("rule_climate_plugged")}</span>${this._switchHtml("climate_plugged_only", s.climate_plugged_only !== false, this._t("rule_climate_plugged"))}</div></div>`
+            : "",
+        }),
+        this._ruleRow({
+          icon: "charger",
+          title: this._t("rule_preheat"),
+          hint: this._t("rule_preheat_hint"),
+          help: { key: "preheat", text: this._t("rule_preheat_help") },
+          off: !s.preheat_grid,
+          control: this._switchHtml("preheat_grid", Boolean(s.preheat_grid), this._t("rule_preheat")),
+          extra: s.preheat_grid
+            ? `<div class="rule-under"><div class="inline-values"><span>${this._t("rule_preheat_charge")}</span>${this._switchHtml("preheat_charge", Boolean(s.preheat_charge), this._t("rule_preheat_charge"))}</div></div>`
             : "",
         }),
       );
