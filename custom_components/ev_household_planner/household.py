@@ -95,6 +95,7 @@ from .const import (
     EVENT_NOTIFICATION_ACTION,
     EVENT_NOTIFICATION_CLEARED,
     FORGET_RESUME,
+    HOLD_UNKNOWN_AFTER,
     ISSUE_CHARGER_MISSING,
     ISSUE_CONTROL_FAILED,
     ISSUE_PRICE_ENTITY_MISSING,
@@ -109,6 +110,7 @@ from .const import (
     MOVED_KEYS,
     NO_CHARGER,
     OCCUPANT_GUEST,
+    PAIR_ASK_AFTER,
     PAIR_ASK_CAR_AT,
     PANEL_MODE_DEFAULTS,
     PANEL_MODE_FUTURISTIC,
@@ -141,6 +143,7 @@ from .const import (
     SET_DAY_ONCE,
     SET_DAY_TARGETS,
     SET_EVENING,
+    SET_HOLD_UNKNOWN,
     SET_KNOWN_PRICES,
     SET_LIVE,
     SET_MANUAL_SOC,
@@ -317,6 +320,8 @@ SETTINGS_DEFAULTS: dict[str, Any] = {
     "places": {},
     # The chargers that pause a car by their current instead of their switch (an Easee charger's option, 2.5.0b109).
     SET_PAUSE_BY_CURRENT: [],
+    # The chargers that hold a car EV Planner does not know (2.5.2b31).
+    SET_HOLD_UNKNOWN: [],
     # Insight: the log, the evening's message, the window the cars are not moved in, and the plan following it.
     **INSIGHT_SETTINGS,
 }
@@ -440,6 +445,14 @@ class Charger:
     # Held at 0 A to pause a car (2.5.0b109), and the current it had before (None: not known).
     held: bool = False
     held_before: float | None = None
+    # "Hold laderen, til bilen er kendt" (2.5.2b31): switched off for a car nobody knows (or for no car), the car
+    # allowed this time (until it is unplugged), since when a car nobody knows has been at it, when the switch was
+    # last turned off for it, and whether the household was told this plug-in.
+    hold_sent: bool = False
+    allowed: bool = False
+    unknown_since: datetime | None = None
+    hold_tried_at: datetime | None = None
+    hold_told: bool = False
     # When its energy meter last stood still while a car charged (2.5.1b7): the setup test says so for a while.
     meter_still_at: datetime | None = None
     # When its energy meter last went up: it draws, whatever its power says (2.5.1b7).
@@ -1065,6 +1078,8 @@ class Household(DataUpdateCoordinator[None]):
             charger.found_by = data.get("found_by") if isinstance(data.get("found_by"), str) else None
             charger.held = data.get("held") is True
             charger.held_before = to_float(data.get("held_before"))
+            charger.hold_sent = data.get("hold_sent") is True
+            charger.allowed = data.get("allowed") is True
         self.guest.load(stored.get("guest"))
         self.supply.load(stored.get("supply_forecast"))
         self.supply.load_actuators(stored.get("actuators"))
@@ -1235,6 +1250,8 @@ class Household(DataUpdateCoordinator[None]):
                     "found_by": charger.found_by,
                     "held": charger.held,
                     "held_before": charger.held_before,
+                    "hold_sent": charger.hold_sent,
+                    "allowed": charger.allowed,
                 }
                 for cid, charger in self.chargers.items()
             },
@@ -2843,6 +2860,7 @@ class Household(DataUpdateCoordinator[None]):
                 await solar.async_apply(now)
             await self._async_apply_guest(now)
             await self._async_apply_open(now)
+            await self._async_apply_hold(now)
             self._maybe_refresh_widgets(now)
         self.async_update_listeners()
 
@@ -3184,6 +3202,11 @@ class Household(DataUpdateCoordinator[None]):
         if desired == CONTROL_RELEASED:
             if charger.guest_last_sent is None:
                 return
+            if self.holds_unknown(charger, now):
+                # Held for the next car nobody knows (2.5.2b31): not handed back on, only let go of.
+                charger.guest_last_sent = None
+                self.async_save()
+                return
             # Hand the charger back: let it charge again, as before the guest.
             if await self._async_switch(charger.switch_entity, True, name=charger.name) is None:
                 charger.guest_last_sent = None
@@ -3220,6 +3243,96 @@ class Household(DataUpdateCoordinator[None]):
             charger.opened_at = now
             self.events.add(now, "open_charger", charger=charger.name, connected=charger.connected)
             await self._async_switch(entity, True)
+
+    def hold_on(self, charger: Charger) -> bool:
+        """The charger holds a car EV Planner does not know: the option is on, and it can (a switch, a plug sensor)."""
+        return (
+            charger.charger_id in (self.settings.get(SET_HOLD_UNKNOWN) or [])
+            and charger.switch_entity is not None
+            and charger.connected_entity is not None
+        )
+
+    def holds_unknown(self, charger: Charger, now: datetime) -> bool:
+        """Whether the charger is to be off now for a car nobody knows, or for no car (2.5.2b31, GitHub #45, #57).
+
+        With the option on, a charger nobody holds is switched off: when the car is unplugged (no automation is
+        needed to switch it off), and when a car EV Planner cannot tell is plugged in, after ``HOLD_UNKNOWN_AFTER``.
+        Never at an open place, for a car of the household (also one EV Planner lets go of, set to Fra), the guest,
+        or a car allowed this time. While the charger's plug sensor cannot be read, it stays as it is.
+        """
+        if not self.hold_on(charger) or self.charger_open(charger) or charger.allowed:
+            return False
+        if self.charger_control(charger.charger_id)[0] != CONTROL_RELEASED:
+            return False
+        if self.pairing.occupant(charger) is not None:
+            return False
+        if charger.connected is None:
+            return charger.hold_sent
+        if charger.connected is False:
+            return True
+        return charger.hold_sent or (
+            charger.unknown_since is not None and elapsed(now, charger.unknown_since) >= HOLD_UNKNOWN_AFTER
+        )
+
+    async def _async_apply_hold(self, now: datetime) -> None:
+        """Switch a charger off for a car nobody knows, and back for the car that is found or allowed (2.5.2b31)."""
+        for charger in self.chargers.values():
+            if charger.connected is False and (charger.allowed or charger.hold_told):
+                # Unplugged: the next car is asked about again, and is not allowed until it is.
+                charger.allowed = charger.hold_told = False
+                self.async_save()
+            unknown = (
+                self.hold_on(charger)
+                and charger.connected is True
+                and not charger.allowed
+                and self.pairing.occupant(charger) is None
+                and self.charger_control(charger.charger_id)[0] == CONTROL_RELEASED
+            )
+            if not unknown:
+                charger.unknown_since = None
+            elif charger.unknown_since is None:
+                charger.unknown_since = now
+            entity = charger.switch_entity
+            if entity is None:
+                continue
+            if self.holds_unknown(charger, now):
+                off = self._state(entity) == STATE_OFF and charger.hold_sent
+                if not off and (charger.hold_tried_at is None or elapsed(now, charger.hold_tried_at) >= OPEN_RETRY):
+                    charger.hold_tried_at = now
+                    if await self._async_switch(entity, False, name=charger.name) is None and not charger.hold_sent:
+                        charger.hold_sent = True
+                        self.events.add(now, "hold_unknown", charger=charger.name, connected=charger.connected)
+                        self.async_save()
+                if (
+                    charger.connected is True
+                    and not charger.hold_told
+                    and charger.unknown_since is not None
+                    and elapsed(now, charger.unknown_since) >= PAIR_ASK_AFTER
+                ):
+                    # As long as the question "which car?" waits: a car that reports slowly is not asked about.
+                    charger.hold_told = True
+                    await self.pairing.async_ask_held(charger, now)
+                continue
+            if not charger.hold_sent:
+                continue
+            # Let go of: a car of the household found (its own start switches it on where it controls by it),
+            # the guest, a car allowed, or the option off.
+            charger.hold_sent = False
+            charger.hold_tried_at = None
+            self.async_save()
+            self.events.add(now, "hold_over", charger=charger.name, allowed=charger.allowed)
+            if charger.hold_told and not charger.asked:
+                await self.notifier.clear(tag_for("pair", charger.charger_id))
+            owner = self.vehicles.get(str(self.pairing.occupant(charger) or ""))
+            if owner is not None and any(source == entity for _kind, source in self.control_sources(owner)):
+                owner.last_sent = None
+                await self._async_apply(owner, force=False)
+                continue
+            if self.guest.charger_id == charger.charger_id and self.guest_holds(charger.charger_id, now):
+                charger.guest_last_sent = None
+                await self._async_apply_guest(now)
+                continue
+            await self._async_switch(entity, True, name=charger.name)
 
     # ------------------------------------------------------------------
     # Checking that charging started
@@ -4631,11 +4744,14 @@ class Household(DataUpdateCoordinator[None]):
         self.settings.update({key: value for key, value in changes.items() if key in SETTINGS_DEFAULTS})
         if "departures" in changes:
             self.settings["departures"] = household_departures(changes["departures"])
-        if SET_PAUSE_BY_CURRENT in changes:
-            raw = changes.get(SET_PAUSE_BY_CURRENT)
-            self.settings[SET_PAUSE_BY_CURRENT] = sorted(
-                {str(item) for item in raw if str(item) in self.chargers} if isinstance(raw, list | tuple) else set()
-            )
+        for key in (SET_PAUSE_BY_CURRENT, SET_HOLD_UNKNOWN):
+            if key in changes:
+                raw = changes.get(key)
+                self.settings[key] = sorted(
+                    {str(item) for item in raw if str(item) in self.chargers}
+                    if isinstance(raw, list | tuple)
+                    else set()
+                )
         if "places" in changes:
             self.settings["places"] = {
                 str(site): {key: value for key, value in own.items() if key in PLACE_SETTINGS}
@@ -4645,7 +4761,7 @@ class Household(DataUpdateCoordinator[None]):
         self.notifier.set_services(self.notify_services)
         if "price_add" in changes:
             self._slots_cache.clear()
-        if changes.keys() & {"places", "price_add", SET_PAUSE_BY_CURRENT}:
+        if changes.keys() & {"places", "price_add", SET_PAUSE_BY_CURRENT, SET_HOLD_UNKNOWN}:
             self.schedule_recalculate(force=True)
         await self.insight.async_settings_changed(changes, dt_util.now())
         self.async_save()
@@ -4773,6 +4889,8 @@ TEXT_EN: dict[str, str] = {
     "insight_ripe": "Insight has been right {rate} % of {days} days. Waiting for cheaper times could have saved about {saved} {currency}. You can let the plan follow it in the settings.",
     "pair_ask": "A car was plugged in to {charger}. Which one is it?",
     "pair_guest": "A guest",
+    "pair_allow": "Allow this time",
+    "hold_ask": "A car EV Planner does not know is at {charger}. It does not charge until you allow it.",
     "problem": "{name} should be charging, but it is not. Check the car and the charger.",
     "problem_pause": "{name} should be paused, but it is still charging. Check the car and the charger.",
     "problem_resume": "{name} did not charge again after the pause. Some cars must be plugged in again.",
@@ -4848,6 +4966,8 @@ TEXT_DA: dict[str, str] = {
     "insight_ripe": "Indsigt har ramt rigtigt {rate} % af {days} dage. At vente på billigere tidspunkter kunne have sparet ca. {saved} {currency}. Du kan lade planen følge den under indstillinger.",
     "pair_ask": "Der er sat en bil til {charger}. Hvilken er det?",
     "pair_guest": "En gæst",
+    "pair_allow": "Tillad denne gang",
+    "hold_ask": "En bil, EV Planner ikke kender, er sat i {charger}. Den lader ikke, før du tillader det.",
     "problem": "{name} skulle lade, men gør det ikke. Tjek bilen og laderen.",
     "problem_pause": "{name} skulle holde pause, men lader stadig. Tjek bilen og laderen.",
     "problem_resume": "{name} startede ikke igen efter pausen. Nogle biler skal have stikket sat i igen.",

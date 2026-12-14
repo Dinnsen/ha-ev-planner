@@ -32,6 +32,7 @@ from .const import (
     CONF_SITE,
     CONF_ZONE,
     GUEST_CHARGER,
+    OCCUPANT_ALLOWED,
     OCCUPANT_GUEST,
     PAIR_ASK_AFTER,
     PAIR_ASK_AFTER_SLOW,
@@ -463,6 +464,10 @@ class Pairing:
                 actions.append(
                     {"action": f"{ACTION_PAIR}_{cid}_{OCCUPANT_GUEST}", "title": household.text("pair_guest")}
                 )
+            if household.hold_on(charger):
+                actions.append(
+                    {"action": f"{ACTION_PAIR}_{cid}_{OCCUPANT_ALLOWED}", "title": household.text("pair_allow")}
+                )
             await household.notifier.send(
                 title=charger.name,
                 message=household.text("pair_ask", charger=charger.name),
@@ -471,6 +476,25 @@ class Pairing:
                 color=COLOR_WARN,
                 actions=actions,
             )
+
+    async def async_ask_held(self, charger: Charger, now: datetime) -> None:
+        """A car nobody knows is held at the charger, and no question about it is out (no car it can be): say so,
+        with "Tillad denne gang" (2.5.2b31). Once for each plug-in."""
+        household = self.household
+        if charger.asked or self.unknown(charger) or not household.notifier.enabled:
+            return  # the question "which car?" has the answer for it, or will
+        cid = charger.charger_id
+        actions = [{"action": f"{ACTION_PAIR}_{cid}_{OCCUPANT_ALLOWED}", "title": household.text("pair_allow")}]
+        if household.guests_on:
+            actions.append({"action": f"{ACTION_PAIR}_{cid}_{OCCUPANT_GUEST}", "title": household.text("pair_guest")})
+        await household.notifier.send(
+            title=charger.name,
+            message=household.text("hold_ask", charger=charger.name),
+            tag=tag_for("pair", cid),
+            icon="mdi:ev-plug-type2",
+            color=COLOR_WARN,
+            actions=actions,
+        )
 
     async def _async_ask_cars(self, charger: Charger, free: list[Vehicle], now: datetime) -> None:
         """A car is plugged in to the charger, and the car itself has not said so: ask it to report.
@@ -561,7 +585,7 @@ class Pairing:
         for cid in self.household.chargers:
             if rest.startswith(f"{cid}_"):
                 who = rest[len(cid) + 1 :]
-                if who == OCCUPANT_GUEST or who in self.household.vehicles:
+                if who in (OCCUPANT_GUEST, OCCUPANT_ALLOWED) or who in self.household.vehicles:
                     return cid, who
         return None
 
@@ -574,7 +598,11 @@ class Pairing:
         if was is not None and self.floats(was):
             self._unpair(was)
         charger.occupant = None
-        if who == OCCUPANT_GUEST:
+        if who == OCCUPANT_ALLOWED:
+            # Let this car charge until it is unplugged (2.5.2b31): no car of the household, and no guest.
+            charger.allowed = True
+            household.events.add(household.now(), "hold_allowed", charger=charger.name)
+        elif who == OCCUPANT_GUEST:
             charger.occupant = OCCUPANT_GUEST
             charger.found_by = "chosen"
             await household.guest.async_set_input(GUEST_CHARGER, charger_id)

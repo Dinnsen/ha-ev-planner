@@ -862,3 +862,98 @@ async def test_with_guests_off_the_question_has_no_guest(
     assert len(asked) == 1
     actions = [action["action"] for action in asked[0]["data"]["actions"]]
     assert actions and not any(action.endswith("_guest") for action in actions)
+
+
+# ----------------------------------------------------------------------
+# Holding the charger until the car is known (PLANREGLER.md, rule 27; 2.5.2b31, GitHub #45 and #57)
+
+
+async def test_a_held_charger_is_off_without_a_car_and_holds_a_car_nobody_knows_until_it_is_allowed(
+    hass: HomeAssistant,
+    home: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+    notify: NotifyCalls,
+    switches: SwitchCalls,
+    presses: list[str],
+) -> None:
+    household = home.runtime_data
+    garage = household.chargers[GARAGE]
+    await household.async_update_settings({"hold_unknown": [GARAGE, "nope"]})
+    assert household.settings["hold_unknown"] == [GARAGE]
+    await settle(hass, freezer)
+    # No car at it: off at once (no automation needed for it), the carport (option off) as before.
+    assert hass.states.get("switch.garage").state == "off" and garage.hold_sent
+    assert hass.states.get("switch.carport").state == "on"
+    assert "hold_unknown" in [event["kind"] for event in household.events.items]
+    # A car nobody knows is plugged in: it stays off, and the question has "Tillad denne gang".
+    hass.states.async_set("binary_sensor.garage_car", "on")
+    await settle(hass, freezer)
+    for _minute in range(6):
+        await move(hass, freezer, dt_util.now() + timedelta(minutes=1))
+    assert hass.states.get("switch.garage").state == "off"
+    asked = [call for call in notify.calls if "Garage" in str(call.get("title"))]
+    assert len(asked) == 1
+    actions = [action["action"] for action in asked[0]["data"]["actions"]]
+    assert actions[-1] == f"EVP_PAIR_{GARAGE}_allowed"
+    carport = next(c for c in panel_state(hass, household)["chargers"] if c["id"] == GARAGE)
+    assert carport["held_unknown"] is True and carport["can_hold"] is True
+    # Allowed this time: on, until it is unplugged.
+    hass.bus.async_fire("mobile_app_notification_action", {"action": f"EVP_PAIR_{GARAGE}_allowed"})
+    await settle(hass, freezer)
+    assert garage.allowed and not garage.hold_sent
+    assert hass.states.get("switch.garage").state == "on"
+    await move(hass, freezer, dt_util.now() + timedelta(minutes=10))
+    assert hass.states.get("switch.garage").state == "on"
+    hass.states.async_set("binary_sensor.garage_car", "off")
+    await settle(hass, freezer)
+    assert not garage.allowed and garage.hold_sent
+    assert hass.states.get("switch.garage").state == "off"
+    # The option off: on again, as before it.
+    await household.async_update_settings({"hold_unknown": []})
+    await settle(hass, freezer)
+    assert not garage.hold_sent and hass.states.get("switch.garage").state == "on"
+
+
+async def test_a_car_of_the_household_at_a_held_charger_follows_its_plan(
+    hass: HomeAssistant, home: MockConfigEntry, freezer: FrozenDateTimeFactory, switches: SwitchCalls
+) -> None:
+    household = home.runtime_data
+    garage = household.chargers[GARAGE]
+    await household.async_update_settings({"hold_unknown": [GARAGE]})
+    await settle(hass, freezer)
+    assert garage.hold_sent
+    # The Elroq comes home and is found at once: the hold is over, and its own plan decides.
+    _set_car(hass, "elroq", place="home", cable=True)
+    hass.states.async_set("binary_sensor.garage_car", "on")
+    await settle(hass, freezer)
+    elroq = household.vehicles[ELROQ]
+    assert elroq.charger_id == GARAGE and not garage.hold_sent
+    assert elroq.decision.control in (CONTROL_CHARGE, CONTROL_PAUSE)
+    on = hass.states.get("switch.garage").state == "on"
+    assert on == (elroq.decision.control == CONTROL_CHARGE)
+    # It says "away" for a moment while plugged in: not held for it.
+    _set_car(hass, "elroq", place="not_home", cable=True)
+    await settle(hass, freezer)
+    _set_car(hass, "elroq", place="home", cable=True)
+    await settle(hass, freezer)
+    assert not garage.hold_sent
+    # Unplugged: off for the next car.
+    hass.states.async_set("binary_sensor.garage_car", "off")
+    _set_car(hass, "elroq", place="home", cable=False)
+    await settle(hass, freezer)
+    assert garage.hold_sent and hass.states.get("switch.garage").state == "off"
+
+
+async def test_a_charger_held_for_a_car_nobody_knows_stays_held_over_a_restart(
+    hass: HomeAssistant, home: MockConfigEntry, freezer: FrozenDateTimeFactory, switches: SwitchCalls
+) -> None:
+    household = home.runtime_data
+    await household.async_update_settings({"hold_unknown": [GARAGE]})
+    await settle(hass, freezer)
+    assert household.chargers[GARAGE].hold_sent
+    assert await hass.config_entries.async_reload(home.entry_id)
+    await hass.async_block_till_done()
+    await settle(hass, freezer)
+    household = home.runtime_data
+    assert household.chargers[GARAGE].hold_sent
+    assert hass.states.get("switch.garage").state == "off"

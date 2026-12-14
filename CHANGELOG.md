@@ -2,6 +2,11 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
+## [2.5.2b31] - 2026-12-14
+
+### Added
+- **"Hold laderen, til bilen er kendt"** for each charger with a switch and a plug sensor (PLANREGLER rule 27, GitHub #45, #57), off by default: the charger is switched off when the car is unplugged, and a car EV Planner does not know does not charge until it is found, is a guest, or is allowed this time ("Tillad denne gang" in the message and on the charger's page, until it is unplugged). A car of the household follows its own plan as before; one that is found a little late, or says "away" for a moment, is not stopped for it (two minutes). Never at an open place. The hold is kept over a restart. Off: nothing changed.
+
 ## [2.5.2b30] - 2026-12-14
 
 ### Added

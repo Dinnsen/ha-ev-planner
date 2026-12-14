@@ -39,6 +39,7 @@ from .const import (
     GUEST_USE_READY_BY,
     MESSAGE_KINDS,
     MODES,
+    OCCUPANT_ALLOWED,
     OCCUPANT_GUEST,
     OPPORTUNISTIC_OPTIONS,
     OUTSIDE_KINDS,
@@ -375,6 +376,7 @@ SETTINGS_SCHEMA = vol.Schema(
         vol.Optional("messages_fewer"): vol.All(cv.ensure_list, [vol.In(["evening", "morning"])]),
         # The Easee chargers that pause a car by their current, not their switch (2.5.0b109).
         vol.Optional("pause_by_current"): vol.All(cv.ensure_list, [cv.string]),
+        vol.Optional("hold_unknown"): vol.All(cv.ensure_list, [cv.string]),
         vol.Optional("places"): {
             cv.string: vol.Schema(
                 {
@@ -731,6 +733,10 @@ def panel_state(hass: HomeAssistant, household: Household) -> dict[str, Any]:
                 "has_meter": charger.energy_entity is not None,
                 # An Easee charger whose current EV Planner sets: it can pause a car by it (2.5.0b109).
                 "easee_current": household.pause_current_entity(charger) is not None,
+                # "Hold laderen, til bilen er kendt" can be set (2.5.2b31), and it is held now for a car nobody knows.
+                "can_hold": charger.switch_entity is not None and charger.connected_entity is not None,
+                "held_unknown": charger.hold_sent and charger.connected is True,
+                "allowed": charger.allowed,
                 "image": household.image_url(charger.charger_id),
                 "image_original": household.original_image_url(charger.charger_id),
                 **panel_info(charger.config),
@@ -1176,7 +1182,7 @@ async def ws_charger_occupant(
     household = _household(hass, msg)
     who = msg["occupant"]
     if msg["charger_id"] not in household.chargers or (
-        who is not None and who != OCCUPANT_GUEST and who not in household.vehicles
+        who is not None and who not in (OCCUPANT_GUEST, OCCUPANT_ALLOWED) and who not in household.vehicles
     ):
         raise ServiceValidationError(translation_domain=DOMAIN, translation_key="car_not_found")
     await household.pairing.async_set(msg["charger_id"], who)

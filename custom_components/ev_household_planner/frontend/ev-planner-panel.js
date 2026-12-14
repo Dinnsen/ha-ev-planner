@@ -665,6 +665,9 @@ const TEXT = {
     who_chosen: "{who}. Det har I selv valgt.",
     who_other: "Er det en anden?",
     who_pick_guest: "En gæst",
+    who_allow: "Tillad denne gang",
+    held_title: "Holdt: ukendt bil",
+    held_text: "Laderen er slukket, til bilen er kendt. Vælg bilen, eller tillad den denne gang.",
     finding_charger: "Finder laderen, bilen holder ved. Opladningen styres, når den er fundet.",
 
     // Charger page, pop-ups and dashboard cards
@@ -1838,6 +1841,9 @@ const TEXT = {
     who_chosen: "{who}. You chose it yourselves.",
     who_other: "Is it another one?",
     who_pick_guest: "A guest",
+    who_allow: "Allow this time",
+    held_title: "Held: unknown car",
+    held_text: "The charger is off until the car is known. Pick the car, or allow it this time.",
     finding_charger: "Finding the charger the car is at. Charging is controlled once it is found.",
 
     // Charger page, pop-ups and dashboard cards
@@ -3230,6 +3236,8 @@ Object.assign(TEXT.da, {
   place_no_supply_help: "Ingen fælles forsyning er sat op for stedet. Den sættes op under integrationen → stedet → Forsyning (sikring, faser og måler). Så kan vagten og deling mellem bilerne slås til her.",
   place_open: "Åben lader",
   pause_current: "Pause med strømgrænse",
+  hold_unknown: "Hold laderen, til bilen er kendt",
+  hold_unknown_hint: "Laderen slukkes, når bilen tages ud, og en bil, EV Planner ikke kender, lader ikke, før den er fundet, er en gæst, eller du tillader den denne gang (fra beskeden eller laderens side). En bil fra husstanden følger sin plan som før. Kræver en kontakt og en føler for, om en bil er sat i.",
   pause_current_hint: "En pause i planen sætter laderens strøm til 0 A i stedet for at slukke den, og en start giver strømmen tilbage. Til biler, der ikke starter igen efter en pause med kontakten (fx Škoda på Easee).",
   place_open_short: "åben for lejere",
   place_open_hint: "Biler, der ikke er jeres, lader straks og uden spørgsmål. Til et sommerhus, I lejer ud. Kræver en kontakt på laderen.",
@@ -3383,6 +3391,8 @@ Object.assign(TEXT.en, {
   place_no_supply_help: "No shared supply is set up for the place. It is set up under the integration → the place → Supply (fuse, phases and meter). Then the guard and how the cars share it can be turned on here.",
   place_open: "Open charger",
   pause_current: "Pause by current limit",
+  hold_unknown: "Hold the charger until the car is known",
+  hold_unknown_hint: "The charger is switched off when the car is unplugged, and a car EV Planner does not know does not charge until it is found, is a guest, or you allow it this time (from the message or the charger's page). A car of the household follows its plan as before. Needs a switch and a sensor for a car plugged in.",
   pause_current_hint: "A pause in the plan sets the charger's current to 0 A instead of switching it off, and a start gives the current back. For cars that do not start again after a pause by the switch (a Škoda on Easee, say).",
   place_open_short: "open to renters",
   place_open_hint: "Cars that are not yours charge right away, with no questions asked. For a summer house you let out. Needs a switch on the charger.",
@@ -9308,6 +9318,7 @@ class EvPlannerPanel extends HTMLElement {
 
   /* Who is at a charger: the car's name, the guest, an unknown car, or just whether a car is plugged in. */
   _chargerWho(c) {
+    if (c.held_unknown) return this._t("held_title");
     if (c.unknown) return this._t("car_unknown");
     if (c.occupant === "guest") return this._t("who_guest");
     const car = c.occupant ? this._cars.find((v) => v.id === c.occupant) : null;
@@ -9323,12 +9334,20 @@ class EvPlannerPanel extends HTMLElement {
   /* On a charger's page: who is at it, and the cars it can be when EV Planner got it wrong or cannot tell. */
   _chargerWhoHtml(c) {
     const floating = this._cars.filter((v) => v.finds_charger);
+    const chip = (who, name) =>
+      `<button data-act="occupant" data-id="${esc(c.id)}" data-who="${esc(who)}" data-f="who-${esc(c.id)}-${esc(who)}">${esc(name)}</button>`;
+    const allow = c.held_unknown ? chip("allowed", this._t("who_allow")) : "";
+    if (c.held_unknown && !c.unknown) {
+      return `<section class="panel who ask">
+        <h2>${ICONS.car}<span>${esc(this._t("held_title"))}</span></h2>
+        <p>${esc(this._t("held_text"))}</p>
+        <div class="chips">${allow}${this._guestsOn() ? chip("guest", this._t("who_pick_guest")) : ""}</div>
+      </section>`;
+    }
     if (!c.unknown && !(c.occupant && c.found_by)) return "";
     const ids = c.unknown ? c.choices || [] : floating.filter((v) => v.id !== c.occupant && !v.charger).map((v) => v.id);
     const cars = ids.map((id) => this._cars.find((v) => v.id === id)).filter(Boolean);
-    const chip = (who, name) =>
-      `<button data-act="occupant" data-id="${esc(c.id)}" data-who="${esc(who)}" data-f="who-${esc(c.id)}-${esc(who)}">${esc(name)}</button>`;
-    const chips = [...cars.map((v) => chip(v.id, v.name)), c.occupant === "guest" || !this._guestsOn() ? "" : chip("guest", this._t("who_pick_guest"))].join("");
+    const chips = [...cars.map((v) => chip(v.id, v.name)), c.occupant === "guest" || !this._guestsOn() ? "" : chip("guest", this._t("who_pick_guest")), allow].join("");
     const text = c.unknown ? this._t("who_ask") : this._t(`who_${c.found_by === "chosen" ? "chosen" : "found"}`, { who: this._chargerWho(c) });
     return `<section class="panel who ${c.unknown ? "ask" : ""}">
       <h2>${ICONS.car}<span>${esc(c.unknown ? this._t("car_unknown") : this._t("who_title"))}</span></h2>
@@ -14952,6 +14971,7 @@ class EvPlannerPanel extends HTMLElement {
           })}
           ${supplyRows}
           ${this._pauseCurrentRows(site, settings)}
+          ${this._holdRows(site, settings)}
           ${site.id === "home" ? this._houseMeterRow(settings) : ""}
         </div>`;
       })
@@ -14982,6 +15002,25 @@ class EvPlannerPanel extends HTMLElement {
           help: { key: `pause-current-${c.id}`, text: this._t("pause_current_hint") },
           off: !set,
           control: `<button class="switch" role="switch" data-act="pause-current" data-id="${esc(c.id)}" data-f="pc-${esc(c.id)}" aria-checked="${set}" aria-label="${esc(title)}"><i></i></button>`,
+        });
+      })
+      .join("");
+  }
+
+  /* "Hold laderen, til bilen er kendt" for each charger that can (a switch and a plug sensor; 2.5.2b31, #45, #57). */
+  _holdRows(site, settings) {
+    const on = new Set(settings.hold_unknown || []);
+    const chargers = this._chargers.filter((c) => c.can_hold && (c.site ?? "home") === site.id && !site.open);
+    return chargers
+      .map((c) => {
+        const set = on.has(c.id);
+        const title = this._chargers.length > 1 ? `${this._t("hold_unknown")} · ${c.name}` : this._t("hold_unknown");
+        return this._ruleRow({
+          icon: "charger",
+          title,
+          help: { key: `hold-${c.id}`, text: this._t("hold_unknown_hint") },
+          off: !set,
+          control: `<button class="switch" role="switch" data-act="hold-unknown" data-id="${esc(c.id)}" data-f="hu-${esc(c.id)}" aria-checked="${set}" aria-label="${esc(title)}"><i></i></button>`,
         });
       })
       .join("");
@@ -15432,6 +15471,13 @@ class EvPlannerPanel extends HTMLElement {
         else phones.add(button.dataset.phone);
         this._state = { ...this._state, config: { ...(this._state.config || {}), notify: [...phones] } };
         this._setHousehold({ phones: [...phones] });
+        break;
+      }
+      case "hold-unknown": {
+        const now = new Set(this._state.settings?.hold_unknown || []);
+        if (now.has(id)) now.delete(id);
+        else now.add(id);
+        this._setHousehold({ hold_unknown: [...now].sort() });
         break;
       }
       case "pause-current": {

@@ -107,6 +107,12 @@ CONTROL_SOURCES: Final = [CONTROL_CAR, CONTROL_CHARGER, CONTROL_NONE]
 # option, off by default (2.5.0b109, GitHub #43). A car paused so is ``paused_by`` this.
 SET_PAUSE_BY_CURRENT: Final = "pause_by_current"
 PAUSED_BY_CURRENT: Final = "current"
+# The chargers (their ids) that hold a car EV Planner does not know: switched off until the car is found, a guest, or
+# allowed this time (2.5.2b31, GitHub #45 and #57). Off by default; only a charger with a switch and a plug sensor.
+SET_HOLD_UNKNOWN: Final = "hold_unknown"
+# A car at a held charger that EV Planner does not know is held after this long: a car of the household that is
+# found a moment later (or that said "away" for a few seconds) is not stopped for it.
+HOLD_UNKNOWN_AFTER: Final = timedelta(minutes=2)
 
 DEFAULT_BATTERY_CAPACITY: Final = 75.0
 DEFAULT_CHARGE_POWER: Final = 11.0
@@ -116,6 +122,8 @@ NO_CHARGER: Final = "none"
 CHARGER_AUTO: Final = "auto"
 # Who is at a charger, besides a car's id.
 OCCUPANT_GUEST: Final = "guest"
+# An answer to "which car?" that is no car: let this one charge, until it is unplugged (2.5.2b31).
+OCCUPANT_ALLOWED: Final = "allowed"
 
 # Finding the car at a charger.
 # A car that said "plugged in" this long before the charger got its car was not the one.

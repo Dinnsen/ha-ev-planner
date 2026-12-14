@@ -477,6 +477,20 @@ intet ændret; facit er uændret.
 - Test: `tests/test_preheat.py::test_a_car_whose_limit_cannot_be_set_charges_only_when_allowed`
 - Test: `tests/test_preheat.py::test_the_limit_goes_back_when_the_car_is_unplugged_mid_preconditioning`
 
+## Regel 27 – Hold laderen, til bilen er kendt
+
+Brugeren 14/12 (2.5.2b31, GitHub #45, #57): En lader med "Hold laderen, til bilen er kendt" (pr. lader, slået fra som
+standard; kræver en kontakt og en føler for, om en bil er sat i) slukkes, når ingen holder den: med det samme, når
+bilen tages ud, og for en bil, EV Planner ikke kender, efter to minutter (en bil fra husstanden, der findes lidt
+senere eller siger "ude" et øjeblik, stoppes ikke for det). Den tændes igen, når bilen findes (bilens egen plan
+bestemmer), er en gæst, eller tillades denne gang (fra beskeden eller laderens side, til den tages ud), eller når
+indstillingen slås fra. Aldrig ved et åbent sted eller for en bil fra husstanden, også én sat til Fra. Holdet
+huskes over en genstart. Slået fra er intet ændret; facit er uændret.
+
+- Test: `tests/test_pairing.py::test_a_held_charger_is_off_without_a_car_and_holds_a_car_nobody_knows_until_it_is_allowed`
+- Test: `tests/test_pairing.py::test_a_car_of_the_household_at_a_held_charger_follows_its_plan`
+- Test: `tests/test_pairing.py::test_a_charger_held_for_a_car_nobody_knows_stays_held_over_a_restart`
+
 ## Vagten
 
 Efter hver planlægning ser `guard_plans.PlanGuard` efter, at bilens plan og ugeplanen er enige (regel 1-3). Er de
