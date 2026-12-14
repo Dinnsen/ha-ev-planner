@@ -2,6 +2,11 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
+## [2.5.2b35] - 2026-12-14
+
+### Fixed
+- **A charger switched off for a car that has gone is switched on again for the other car** (GitHub #43): with one charger for two cars, one paused by the charger's switch (a BMW i3s on an Easee) and one by its own switch or not by EV Planner at all (a Tesla, a plan-only car), the charger stayed off when the first car was unplugged or set to Fra, and the other could not charge at it. It is switched on again once nothing holds it off (a car paused by it, a charger held for a car nobody knows, the guest). A charger only one car uses stays as it was.
+
 ## [2.5.2b34] - 2026-12-14
 
 ### Added
