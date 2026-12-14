@@ -67,6 +67,9 @@ def test_match_model() -> None:
     # A model the catalog does not have, of a brand with several: not shown as the brand's first.
     assert _key("Easee", "Something New") is None
     assert _key("Easee", None) is not None
+    # Amina S on Zigbee2MQTT: by the manufacturer, never by MQTT itself (GitHub #57).
+    assert _key("Amina Distribution AS", "amina S", ["mqtt"]) == "amina_s"
+    assert _key("Shelly", "Plug S", ["mqtt"]) is None
 
 
 async def _device(hass: HomeAssistant, domain: str, manufacturer: str, model: str) -> tuple[MockConfigEntry, str]:
@@ -170,3 +173,54 @@ async def test_suggest_a_cars_entities(hass: HomeAssistant) -> None:
     }
     _entry, empty = await _device(hass, "other", "Nobody", "Nothing")
     assert suggest_vehicle_entities(hass, empty) == {}
+
+
+async def test_an_amina_s_on_zigbee2mqtt_is_read_by_its_keys(hass: HomeAssistant) -> None:
+    """GitHub #57: Zigbee2MQTT gives every entity the device's name ("Amina S EV charger"), so "enable offline" and
+    "charge limit with on/off" look as good as the charge switch and the charge limit by their names."""
+    entry, device_id = await _device(hass, "mqtt", "Amina Distribution AS", "amina S")
+    ieee = "0x00124b0029aa1234"
+
+    def add(domain: str, key: str, object_id: str, **kwargs: Any) -> str:
+        return (
+            er.async_get(hass)
+            .async_get_or_create(
+                domain,
+                "mqtt",
+                f"{ieee}_{key}_zigbee2mqtt",
+                config_entry=entry,
+                device_id=device_id,
+                suggested_object_id=object_id,
+                **kwargs,
+            )
+            .entity_id
+        )
+
+    offline = add("switch", "enable_offline", "amina_s_ev_charger_enable_offline")
+    add("switch", "single_phase", "amina_s_ev_charger_single_phase")
+    switch = add("switch", "switch", "amina_s_ev_charger")
+    add("number", "charge_limit_with_on_off", "amina_s_ev_charger_charge_limit_with_on_off", unit_of_measurement="A")
+    add("number", "offline_current", "amina_s_ev_charger_offline_current", unit_of_measurement="A")
+    limit = add("number", "charge_limit", "amina_s_ev_charger_charge_limit", unit_of_measurement="A")
+    add("binary_sensor", "charging", "amina_s_ev_charger_charging")
+    add("binary_sensor", "alarm_active", "amina_s_ev_charger_alarm_active")
+    plug = add("binary_sensor", "ev_connected", "amina_s_ev_charger_ev_connected")
+    add("sensor", "last_session_energy", "amina_s_ev_charger_last_session_energy", original_device_class="energy")
+    meter = add(
+        "sensor", "total_active_energy", "amina_s_ev_charger_total_active_energy", original_device_class="energy"
+    )
+    add("sensor", "power", "amina_s_ev_charger_power", original_device_class="power")
+    power = add("sensor", "total_active_power", "amina_s_ev_charger_total_active_power", original_device_class="power")
+    _name, model = describe_device(hass, device_id)
+    assert model is not None and model.key == "amina_s" and model.title == "Amina S"
+    assert suggest_entities(hass, device_id, model) == {
+        "switch_entity": switch,
+        "energy_entity": meter,
+        "current_entity": limit,
+        "power_entity": power,
+        "connected_entity": plug,
+    }
+    # Without the brand, the names alone: "offline" is never the charge switch or the current.
+    generic = suggest_entities(hass, device_id, None)
+    assert generic["switch_entity"] != offline and generic["connected_entity"] == plug
+    assert generic["current_entity"] != "number.amina_s_ev_charger_offline_current"

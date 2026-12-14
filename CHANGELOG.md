@@ -2,6 +2,11 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
+## [2.5.2b30] - 2026-12-14
+
+### Added
+- **Amina S in the list of chargers** (GitHub #57): found by its manufacturer on Zigbee2MQTT, with its charge switch, charge limit (6-32 A), "EV connected", total energy and total power. Zigbee2MQTT gives every entity the device's name, so "Enable offline" and "Charge limit with on/off" looked as good as the right ones; the Amina's are taken by their own keys. With any charger, an "offline" switch or current is never taken for the charge switch or the current.
+
 ## [2.5.2b29] - 2026-12-14
 
 ### Added
