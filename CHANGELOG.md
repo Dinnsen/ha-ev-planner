@@ -2,6 +2,11 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
+## [2.5.2b33] - 2026-12-14
+
+### Fixed
+- **Behind a supply limit, a car charging now with a little left finishes before the other car takes its turn** (PLANREGLER rule 29): where there is not room for two cars at once, a car with no more than half an hour left at its current was stopped at the hour's end and started again hours later (in a system test, the plug-in hybrid charged 22-00 with 0.9 kWh left, and got the rest at 04.00). It now finishes first, when no car ends shorter for it; the other car starts when it is done. Without a supply limit, and with one car, nothing changed.
+
 ## [2.5.2b32] - 2026-12-14
 
 ### Fixed
