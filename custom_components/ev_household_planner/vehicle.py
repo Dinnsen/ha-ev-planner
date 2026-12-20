@@ -442,6 +442,9 @@ class Vehicle:
     week_deadline: datetime | None = None
     # When the car last charged at home while its charger said no car: another charger there (2.5.0b89).
     other_charger_at: datetime | None = None
+    # One moment for each plug-in at home with no charger of EV Planner showing it (2.5.2b32): Test opsætning counts
+    # them for a week ("other_charge_point").
+    other_charger_log: list[str] = field(default_factory=list)
     trip_cap: float | None = None  # the price a departure at the cheapest prices only never goes over
     # The plan came from storage (Home Assistant restarted) and has not been acted on yet.
     plan_restored: bool = False
@@ -1392,6 +1395,7 @@ class Vehicle:
             "elsewhere": self.elsewhere,
             "odd_since": self.odd_since.isoformat() if self.odd_since else None,
             "other_charger_at": self.other_charger_at.isoformat() if self.other_charger_at else None,
+            "other_charger_log": self.other_charger_log[-20:],
             "last_soc_seen": self.last_soc_seen,
             "live_active": self.live_active,
             "reminded_on": self.reminded_on,
@@ -1442,6 +1446,8 @@ class Vehicle:
             # Checked against the chargers there are when the household starts.
             self.at_charger = at_charger
         self.elsewhere = data.get("elsewhere") is True
+        log = data.get("other_charger_log")
+        self.other_charger_log = [str(item) for item in log if isinstance(item, str)][-20:] if isinstance(log, list) else []
         other = data.get("other_charger_at")
         try:
             self.other_charger_at = datetime.fromisoformat(other) if isinstance(other, str) else None

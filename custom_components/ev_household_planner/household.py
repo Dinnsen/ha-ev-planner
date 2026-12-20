@@ -230,7 +230,7 @@ from .insight import INSIGHT_SETTINGS, SET_INSIGHT, SET_INSIGHT_NOTIFY, SET_INSI
 from .layout import clean_layouts
 from .learning import MIN_POWER_KW
 from .notifications import COLOR_CHARGE, COLOR_ERROR, COLOR_WARN, Notifier, tag_for
-from .pairing import Pairing, Site
+from .pairing import Pairing, Recognition, Site
 from .planner import FULL_WITHIN, PlanError, PriceSlot, Segment, segments_to_schedule
 from .prices import extract_price_slots
 from .rules import (
@@ -453,7 +453,10 @@ def mode_default_of(stored: Any) -> str:
 
 # A place where a car that is not the household's charges as soon as it is plugged in (a summer house let out).
 PLACE_OPEN = "open_charging"
-PLACE_SETTINGS = (CONF_SUPPLY_GUARD, CONF_SUPPLY_WAIT, CONF_SUPPLY_SHARE, PLACE_OPEN)
+# "Vi lader også her på et ladepunkt, EV Planner ikke ser" (2.5.2b32): "sat i her" alone places no car in EV Planner's
+# charger at this place; the car's own plug-in must fit the charger's (used by the new car recognition).
+PLACE_OTHER_POINTS = "other_charge_points"
+PLACE_SETTINGS = (CONF_SUPPLY_GUARD, CONF_SUPPLY_WAIT, CONF_SUPPLY_SHARE, PLACE_OPEN, PLACE_OTHER_POINTS)
 # How long an open charger's switch is left after it was turned on, before it is tried again.
 OPEN_RETRY = timedelta(minutes=2)
 TRIP_TARGET = re.compile(r"(\d{2,3})\s*%")
@@ -755,6 +758,8 @@ class Household(DataUpdateCoordinator[None]):
                 else:
                     site.data.pop(key, None)
         self.pairing = Pairing(self)
+        # The new car recognition (2.5.2b32): always in the shadow; it steers only with "Ny bil-genkendelse" on.
+        self.recognition = Recognition(self)
         self.guest = GuestSession(hass, self)
         self.settings: dict[str, Any] = dict(SETTINGS_DEFAULTS)
         # Photos of the cars and chargers: {car or charger id: image_upload id}.
@@ -869,6 +874,24 @@ class Household(DataUpdateCoordinator[None]):
     def open_place(self, site_id: str | None) -> bool:
         """At this place a car that is not the household's charges at once (a summer house let out)."""
         return bool(self.place_settings(site_id or SITE_HOME).get(PLACE_OPEN))
+
+    def other_points(self, site_id: str | None) -> bool:
+        """The household also charges at this place on a charge point EV Planner does not see (2.5.2b32)."""
+        return bool(self.place_settings(site_id or SITE_HOME).get(PLACE_OTHER_POINTS))
+
+    def recognition_checks(self, now: datetime) -> list[dict[str, Any]]:
+        """Test opsætning's lines from what EV Planner saw happen (2.5.2b32): a car plugged in at home that no charger of
+        EV Planner showed, and (with the new recognition) what it could not tell and how it did in the shadow."""
+        out: list[dict[str, Any]] = []
+        week = now - timedelta(days=7)
+        for vehicle in self.vehicles.values():
+            times = [at for item in vehicle.other_charger_log if (at := dt_util.parse_datetime(item)) and at >= week]
+            charger = self.chargers.get(vehicle.charger_id or "")
+            site = self.pairing.site_of(charger).site_id if charger is not None else SITE_HOME
+            if times and not self.other_points(site):
+                out.append({"key": "other_charge_point", "state": "warn", "name": vehicle.name, "vars": {"n": len(times)}})
+        out.extend(self.recognition.checks(now))
+        return out
 
     def charger_open(self, charger: Charger) -> bool:
         site = self.pairing.site_of(charger)
@@ -1937,6 +1960,10 @@ class Household(DataUpdateCoordinator[None]):
             and self._is_charging(vehicle)
         ):
             vehicle.other_charger_at = now  # charging at home, its charger with no car: another charger there
+            since = vehicle.connected_since
+            last = dt_util.parse_datetime(vehicle.other_charger_log[-1]) if vehicle.other_charger_log else None
+            if last is None or (since is not None and last < since) or (since is None and elapsed(now, last) > timedelta(hours=6)):
+                vehicle.other_charger_log = [*vehicle.other_charger_log[-19:], now.isoformat()]
         known = (
             charger is not None
             and charger.connected_entity is not None

@@ -616,3 +616,18 @@ class Pairing:
         self._asked[charger_id] = household.now()
         household.async_save()
         await household.async_recalculate(force=True)
+
+
+# ----------------------------------------------------------------------
+# The new car recognition (2.5.2b32): identify.py fed with every reading, in the shadow or steering.
+
+
+class Recognition:
+    """The adapter between Home Assistant and ``identify.Model``."""
+
+    def __init__(self, household: Household) -> None:
+        self.household = household
+
+    def checks(self, now: datetime) -> list[dict[str, Any]]:
+        """Test opsætning's lines from the recognition."""
+        return []

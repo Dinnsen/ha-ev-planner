@@ -794,6 +794,8 @@ def panel_state(hass: HomeAssistant, household: Household) -> dict[str, Any]:
                 "has_meter": bool(household.supplies[site.site_id].meters),
                 # Cars that are not the household's charge at once (a summer house let out).
                 "open": household.open_place(site.site_id),
+                # The household also charges here on a charge point EV Planner does not see (2.5.2b32).
+                "other_points": household.other_points(site.site_id),
             }
             for site in household.sites.values()
         ],

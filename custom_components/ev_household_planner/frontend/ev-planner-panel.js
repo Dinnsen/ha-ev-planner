@@ -1139,6 +1139,55 @@ const TEXT = {
     st_h_car_plug: "Uden den ved EV Planner først, at bilen er sat i, når den lader. \"Brug\" sætter sensoren med dens tilstande.",
     st_h_charger_status: "Laderens status står på \"Available\", også med en bil i kablet. Så tror EV Planner, at bilen sidder i en anden lader. Stikkets status viser kablet.",
     st_h_charger_plug: "Uden den kan EV Planner ikke se, at laderen står tom. Lader bilen hjemme ved en anden lader (fx en Clever-boks), tror EV Planner, at den sidder i denne og styrer den. Kortet på Forside sætter sensoren med ét tryk.",
+    st_h_sensors: "Hvad bilerne og laderne melder, og hvad der mangler, for at EV Planner selv kan se, hvilken bil der er hvor.",
+    st_car_no_plug: "{name} kan ikke selv sige, at den er sat i",
+    st_h_car_no_plug: "Bilen har hverken en sensor for sat i eller en ladestatus. EV Planner tager den så for bilen i laderen, når ingen anden bil siger, den er sat i, og en gæst kan blive taget for den. Vælg bilens stik- eller ladestatus i opsætningen, hvis integrationen har en.",
+    st_car_no_location: "{name} har ingen placering",
+    st_h_car_no_location: "Uden bilens egen placering kan EV Planner ikke se, om den er hjemme eller ved en anden lader. Vælg bilens egen device_tracker (ikke en telefons).",
+    st_car_location_proxy: "{name}s placering er en persons telefon",
+    st_h_car_location_proxy: "En telefon er ikke bilen: den, der kører, kan være et andet sted end bilen. EV Planner bruger den ikke til at afgøre, hvor bilen er. Vælg bilens egen placering.",
+    st_car_location_home_only: "{name}s placering siger kun \"hjemme\" / \"ude\"",
+    st_h_car_location_home_only: "En sensor, der kun siger hjemme eller ude, kender ikke sommerhuset eller andre steder. Har bilen en device_tracker med GPS, giver den mere.",
+    st_car_lag_modes: "{name} melder sig langsommere i nogle tilstande (op til {minutes} min)",
+    st_h_car_lag_modes: "Integrationen melder langsommere om natten, i dvale eller fra en sky. Så venter EV Planner længere på bilen, før den afgør, hvilken bil der er i laderen.",
+    st_car_slow: "{name} melder sig først efter op til {minutes} min",
+    st_h_car_slow: "Bilens integration spørger bilen sjældent. En opdateringsknap (fx \"Opdater data\") lader EV Planner spørge bilen, når en lader får en bil.",
+    st_car_no_power: "{name} har ingen effektsensor",
+    st_h_car_no_power: "Med bilens egen effekt kan EV Planner udelukke en bil, der lader et andet sted, når laderens effekt er en anden.",
+    st_charger_stop_ends: "{name} kan kun stoppe ved at afslutte ladningen",
+    st_h_charger_stop_ends: "Laderens stop afslutter ladningen, og bilen starter ikke igen, før den sættes i på ny. EV Planner bruger det aldrig som pause: den pauser via bilens egen kontakt, eller slet ikke. Vælg laderens strøm (A) i opsætningen, så pauser EV Planner med 0 A.",
+    st_hold_without_lever: "\"Hold laderen\" er slået til, men {name} kan ikke pause",
+    st_h_hold_without_lever: "At holde laderen kræver en pause, der kan genoptages (en kontakt eller 0 A). Uden den holdes laderen ikke.",
+    st_charger_no_plug: "{name} kan ikke se, om en bil er sat i",
+    st_h_charger_no_plug: "Uden laderens stik eller status ser EV Planner kun bilerne. Har laderen en sensor for bil sat i, så vælg den.",
+    st_charger_no_power: "{name} har ingen effektsensor",
+    st_h_charger_no_power: "Med laderens effekt kan EV Planner se, hvilken bil der lader i den, og at en bil, der lader et andet sted, ikke er i den.",
+    st_charger_late: "{name} melder først efter op til {minutes} min",
+    st_h_charger_late: "Laderens integration er langsom. Indtil den melder, følger en bil, der selv siger sat i og hjemme, sin plan via sin egen kontakt.",
+    st_relay_manual_car: "{cars} kan ikke selv sige, at den er sat i, og {name} kan ikke se biler",
+    st_h_relay_manual_car: "Byttes bilen, mens laderen er slukket, kan den nye bil blive taget for den gamle. En stiksensor på bilen eller laderen fjerner det.",
+    st_other_charge_point: "{name} var sat i hjemme, uden at nogen lader i EV Planner viste det ({n} gange)",
+    st_h_other_charge_point: "Lader I også hjemme på et ladepunkt, EV Planner ikke ser (fx en Clever-boks eller et ladekabel), så slå \"Vi lader også her …\" til under Steder.",
+    st_hands_off: "EV Planner kunne ikke afgøre {name} i {minutes} min denne uge",
+    st_h_hands_off: "Hvor sensorerne ikke kan skelne bilerne, styrer EV Planner ikke, og bilen lader, som den ville uden EV Planner. Rækkerne ovenfor siger, hvilken sensor der ville hjælpe.",
+    st_lag_exceeded: "{name} meldte sig senere end forventet ({minutes} min)",
+    st_h_lag_exceeded: "En melding kom senere, end integrationen plejer. EV Planner venter længere fremover.",
+    st_contradiction: "{name} sagde \"ikke sat i\", mens laderen ladede den",
+    st_h_contradiction: "Bilens stiksensor og laderen siger hver sit. Tjek, at bilens stiksensor er den rigtige.",
+    st_charger_stuck: "{name} har sagt \"bil\" i {hours} timer uden strøm",
+    st_h_charger_stuck: "Laderens status siger, at der er en bil i, men der er ikke løbet strøm, og ingen kendt bil er i den. Tjek laderens status-sensor, og vælg \"Ingen bil her\" på laderens side.",
+    st_car_silent: "{name} har ikke meldt noget i {hours} timer",
+    st_h_car_silent: "Alle bilens sensorer har været ukendte længe. Er bilen solgt, eller integrationen fjernet, så fjern bilen fra EV Planner.",
+    st_entity_unknown: "{name}: en sensor har været ukendt i {hours} timer",
+    st_h_entity_unknown: "En af de valgte sensorer svarer ikke, mens enhedens andre gør. Er den omdøbt ved en opdatering, så vælg den igen i opsætningen.",
+    st_command_lost: "{name} har tabt EV Planners kommando flere gange",
+    st_h_command_lost: "Enheden var væk, hver gang EV Planner sendte sin kommando. Den sendes igen, når enheden er tilbage, men højst 3 gange. Tjek forbindelsen.",
+    st_recognition_ready: "Ny bil-genkendelse har ramt rigtigt i {right} af {total} tilfælde – anbefales slået til",
+    st_h_recognition_ready: "Ny bil-genkendelse har kørt ved siden af i mindst 14 dage. Hver gang den ville have afgjort noget andet end i dag, så EV Planner efter, hvem der fik ret. Den tog aldrig fejl, hvor i dag ramte rigtigt. Den slår sig aldrig selv til.",
+    st_recognition_on: "Slå til",
+    place_other: "Vi lader også her på et ladepunkt, EV Planner ikke ser",
+    place_other_short: "andet ladepunkt",
+    place_other_hint: "Fx en Clever-boks eller et ladekabel i en stikkontakt. Så tager EV Planner ikke en bil, der er sat i her, for bilen i jeres lader, før laderen viser den samme tilslutning.",
     st_h_other_charger: "Bilen har ladet derhjemme, mens dens lader sagde, at der ikke var en bil i: den lader også et andet sted, fx på en Clever-lader. Der starter og stopper EV Planner via bilen selv.",
     st_soc_ok: "{name}: SoC {soc} %",
     st_soc_manual: "{name}: ingen SoC-sensor (manuel)",
@@ -2325,6 +2374,55 @@ const TEXT = {
     st_h_car_plug: "Without it EV Planner only knows the car is plugged in once it charges. \"Use\" sets the sensor with its states.",
     st_h_charger_status: "The charger's status says \"Available\" with a car in the cable too. EV Planner then takes the car to be at another charger. The connector's status is the cable's.",
     st_h_charger_plug: "Without it EV Planner cannot see the charger stand empty. A car charging at home at another charger (a Clever box, say) is taken to be at this one and steered. The card on Home sets the sensor with one tap.",
+    st_h_sensors: "What the cars and chargers report, and what is missing for EV Planner to tell by itself which car is where.",
+    st_car_no_plug: "{name} cannot say itself that it is plugged in",
+    st_h_car_no_plug: "The car has neither a plugged-in sensor nor a charging state. EV Planner then takes it for the car in the charger when no other car says it is plugged in, and a guest may be taken for it. Choose the car's plug or charging state in its setup, if its integration has one.",
+    st_car_no_location: "{name} has no location",
+    st_h_car_no_location: "Without the car's own location EV Planner cannot tell whether it is home or at another charger. Choose the car's own device_tracker (not a phone's).",
+    st_car_location_proxy: "{name}'s location is a person's phone",
+    st_h_car_location_proxy: "A phone is not the car: the driver can be somewhere else than the car. EV Planner does not use it to tell where the car is. Choose the car's own location.",
+    st_car_location_home_only: "{name}'s location only says \"home\" / \"away\"",
+    st_h_car_location_home_only: "A sensor that only says home or away does not know the summer house or other places. A device_tracker with GPS gives more.",
+    st_car_lag_modes: "{name} reports more slowly in some states (up to {minutes} min)",
+    st_h_car_lag_modes: "The integration reports more slowly at night, asleep or from a cloud. EV Planner then waits longer for the car before it tells which car is in the charger.",
+    st_car_slow: "{name} reports after up to {minutes} min",
+    st_h_car_slow: "The car's integration seldom asks the car. A refresh button (such as \"Update data\") lets EV Planner ask the car when a charger gets a car.",
+    st_car_no_power: "{name} has no power sensor",
+    st_h_car_no_power: "With the car's own power EV Planner can rule out a car that charges elsewhere when the charger's power differs.",
+    st_charger_stop_ends: "{name} can only stop by ending the session",
+    st_h_charger_stop_ends: "The charger's stop ends the session, and the car does not start again until it is plugged in anew. EV Planner never uses it as a pause: it pauses through the car's own switch, or not at all. Choose the charger's current (A) in its setup, and EV Planner pauses at 0 A.",
+    st_hold_without_lever: "\"Hold the charger\" is on, but {name} cannot pause",
+    st_h_hold_without_lever: "Holding the charger needs a pause that can be taken up again (a switch or 0 A). Without it the charger is not held.",
+    st_charger_no_plug: "{name} cannot see whether a car is plugged in",
+    st_h_charger_no_plug: "Without the charger's plug or status EV Planner sees only the cars. If the charger has a car-plugged-in sensor, choose it.",
+    st_charger_no_power: "{name} has no power sensor",
+    st_h_charger_no_power: "With the charger's power EV Planner sees which car charges in it, and that a car charging elsewhere is not in it.",
+    st_charger_late: "{name} reports after up to {minutes} min",
+    st_h_charger_late: "The charger's integration is slow. Until it reports, a car that says plugged in and home follows its plan through its own switch.",
+    st_relay_manual_car: "{cars} cannot say itself that it is plugged in, and {name} cannot see cars",
+    st_h_relay_manual_car: "A car swapped while the charger is off may be taken for the one before. A plug sensor on the car or the charger removes that.",
+    st_other_charge_point: "{name} was plugged in at home without any charger in EV Planner showing it ({n} times)",
+    st_h_other_charge_point: "If you also charge at home on a charge point EV Planner does not see (a Clever box or a charging cable), turn on \"We also charge here …\" under Places.",
+    st_hands_off: "EV Planner could not tell {name} for {minutes} min this week",
+    st_h_hands_off: "Where the sensors cannot tell the cars apart, EV Planner does not steer, and the car charges as it would without EV Planner. The lines above say which sensor would help.",
+    st_lag_exceeded: "{name} reported later than expected ({minutes} min)",
+    st_h_lag_exceeded: "A report came later than the integration usually does. EV Planner waits longer from now on.",
+    st_contradiction: "{name} said \"not plugged in\" while the charger charged it",
+    st_h_contradiction: "The car's plug sensor and the charger disagree. Check that the car's plug sensor is the right one.",
+    st_charger_stuck: "{name} has said \"car\" for {hours} hours with no power",
+    st_h_charger_stuck: "The charger's status says a car is in, but no power has flowed and no known car is in it. Check the charger's status sensor, and choose \"No car here\" on the charger's page.",
+    st_car_silent: "{name} has reported nothing for {hours} hours",
+    st_h_car_silent: "All the car's sensors have been unknown for long. If the car is sold or its integration removed, remove the car from EV Planner.",
+    st_entity_unknown: "{name}: a sensor has been unknown for {hours} hours",
+    st_h_entity_unknown: "One of the chosen sensors does not answer while the device's others do. If an update renamed it, choose it again in the setup.",
+    st_command_lost: "{name} has lost EV Planner's command several times",
+    st_h_command_lost: "The device was away each time EV Planner sent its command. It is sent again when the device is back, at most 3 times. Check the connection.",
+    st_recognition_ready: "The new car recognition was right in {right} of {total} cases – recommended on",
+    st_h_recognition_ready: "The new car recognition has run alongside for at least 14 days. Each time it would have decided differently from today, EV Planner checked afterwards who was right. It was never wrong where today was right. It never turns itself on.",
+    st_recognition_on: "Turn on",
+    place_other: "We also charge here on a charge point EV Planner does not see",
+    place_other_short: "other charge point",
+    place_other_hint: "A Clever box or a charging cable in a socket, say. EV Planner then does not take a car plugged in here for the car in your charger until the charger shows the same plug-in.",
     st_h_other_charger: "The car has charged at home while its charger said no car was in: it also charges somewhere else, a Clever box for one. There EV Planner starts and stops it through the car itself.",
     st_soc_ok: "{name}: SoC {soc} %",
     st_soc_manual: "{name}: no SoC sensor (manual)",
@@ -14440,7 +14538,7 @@ class EvPlannerPanel extends HTMLElement {
   _selftestTile() {
     const st = this._state?.selftest || null;
     const running = !!(this._stBusy || st?.running);
-    const keys = ["charger", "soc", "limit", "prices", "house", "fuse", ...(this._stLive ? ["startstop"] : [])];
+    const keys = ["charger", "soc", "limit", "prices", "house", "fuse", "sensors", ...(this._stLive ? ["startstop"] : [])];
     const rows = running ? keys.map((key) => ({ key, state: "run", vars: {} })) : st?.checks || [];
     const when = st?.at ? this._stWhen(st.at) : "";
     const summary = running ? this._t("st_running") : st?.state ? `${this._t(`st_sum_${st.state}`)} · ${when}` : this._t("st_summary");
@@ -14507,12 +14605,13 @@ class EvPlannerPanel extends HTMLElement {
         if (v.why === "command") return t("st_startstop_cmd");
         return row.state === "fail" ? t("st_startstop_none") : t("st_startstop_ok");
       default:
-        return row.key;
+        // The findings of what the cars and chargers report (2.5.2b32): each its own line.
+        return TEXT.en[`st_${row.key}`] ? t(`st_${row.key}`) : row.key;
     }
   }
 
   _stRow(row, i) {
-    const mark = { ok: "✓", warn: "!", fail: "✕", run: "" }[row.state] ?? "";
+    const mark = { ok: "✓", warn: "!", fail: "✕", info: "i", run: "" }[row.state] ?? "";
     const label = row.state === "run" ? this._t(`st_h_${row.key}`).split(".")[0] : this._stLine(row);
     const help = `st-${i}`;
     // A charger's entity that does not answer: which one, and the one that may have taken its place (2.5.0b84).
@@ -14529,7 +14628,11 @@ class EvPlannerPanel extends HTMLElement {
     const fix = row.vars?.finding && row.state !== "run" && this._hass?.user?.is_admin
       ? `<span class="st-btns"><button class="btn small" data-act="st-fix" data-id="${esc(row.vars.finding)}">${esc(this._t(`ck_${row.key}_fix`, row.vars))}</button></span>`
       : "";
-    return `<li class="st-row st-${esc(row.state)}"><span class="st-mark" aria-hidden="true">${mark}</span><span class="st-text">${esc(row.state === "run" ? this._t("st_running") : label)}</span>${row.state === "run" ? "" : this._helpButton(help, label)}${row.state === "run" ? "" : this._helpBubble(help, this._t(`st_h_${row.key}`))}${bad}${swap}${fix}</li>`;
+    // The new car recognition, right in the shadow for 14 days (2.5.2b32): one tap turns it on; it never does so itself.
+    const turnOn = row.key === "recognition_ready" && row.state !== "run" && this._hass?.user?.is_admin
+      ? `<span class="st-btns"><button class="btn small" data-act="st-recognition-on" data-f="st-recognition-on">${esc(this._t("st_recognition_on"))}</button></span>`
+      : "";
+    return `<li class="st-row st-${esc(row.state)}"><span class="st-mark" aria-hidden="true">${mark}</span><span class="st-text">${esc(row.state === "run" ? this._t("st_running") : label)}</span>${row.state === "run" ? "" : this._helpButton(help, label)}${row.state === "run" ? "" : this._helpBubble(help, this._t(`st_h_${row.key}`))}${bad}${swap}${fix}${turnOn}</li>`;
   }
 
   /* "Brug …": the charger's entity that does not answer, set to the one that took its place; then the test again. */
@@ -15009,6 +15112,13 @@ class EvPlannerPanel extends HTMLElement {
             off: !site.open,
             control: `<button class="switch" role="switch" data-act="place-set" data-site="${id}" data-key="open_charging" data-value="${site.open ? "" : "1"}" data-f="po-${id}" aria-checked="${Boolean(site.open)}" aria-label="${esc(this._t("place_open"))}"><i></i></button>`,
           })}
+          ${this._ruleRow({
+            icon: "charger",
+            title: this._t("place_other"),
+            help: { key: `other-${site.id}`, text: this._t("place_other_hint") },
+            off: !site.other_points,
+            control: `<button class="switch" role="switch" data-act="place-set" data-site="${id}" data-key="other_charge_points" data-value="${site.other_points ? "" : "1"}" data-f="pother-${id}" aria-checked="${Boolean(site.other_points)}" aria-label="${esc(this._t("place_other"))}"><i></i></button>`,
+          })}
           ${supplyRows}
           ${this._pauseCurrentRows(site, settings)}
           ${this._holdRows(site, settings)}
@@ -15020,7 +15130,7 @@ class EvPlannerPanel extends HTMLElement {
       icon: "home",
       title: this._t("places_title"),
       summary: sites
-        .map((site) => [site.name || this._t("place_home"), site.guard && this._t("place_guard_short"), site.open && this._t("place_open_short")].filter(Boolean).join(" "))
+        .map((site) => [site.name || this._t("place_home"), site.guard && this._t("place_guard_short"), site.open && this._t("place_open_short"), site.other_points && this._t("place_other_short")].filter(Boolean).join(" "))
         .join(" · "),
       body: `${body}
         <p class="hint">${this._t("places_hint")} <a href="/config/integrations/integration/ev_household_planner" target="_top">${this._t("open_integration")}</a></p>`,
@@ -15531,10 +15641,10 @@ class EvPlannerPanel extends HTMLElement {
         const site = button.dataset.site;
         const key = button.dataset.key;
         const raw = button.dataset.value;
-        const value = key === "supply_guard" || key === "open_charging" ? raw === "1" : key === "supply_wait" ? Number(raw) : raw;
+        const value = key === "supply_guard" || key === "open_charging" || key === "other_charge_points" ? raw === "1" : key === "supply_wait" ? Number(raw) : raw;
         const places = { ...(this._state.settings?.places || {}) };
         places[site] = { ...(places[site] || {}), [key]: value };
-        const field = { supply_guard: "guard", supply_wait: "wait", supply_share: "share", open_charging: "open" }[key];
+        const field = { supply_guard: "guard", supply_wait: "wait", supply_share: "share", open_charging: "open", other_charge_points: "other_points" }[key];
         this._state = { ...this._state, sites: (this._state.sites || []).map((x) => (x.id === site ? { ...x, [field]: value } : x)) };
         this._setHousehold({ places });
         break;
@@ -15555,6 +15665,11 @@ class EvPlannerPanel extends HTMLElement {
         break;
       case "ck-fix":
         this._ckDo(button.dataset.id, "fix");
+        break;
+      case "st-recognition-on":
+        // The new car recognition, recommended by the test (2.5.2b32): on by one tap, then the test again.
+        this._setHousehold({ recognition: true });
+        setTimeout(() => this._stRun(false), 4000);
         break;
       case "st-fix":
         // EV Planner starts again with the new setup: the test after a moment.
@@ -20333,6 +20448,7 @@ code { font-size: 13px; background: color-mix(in srgb, var(--evp-ink) 6%, transp
 .st-mark { display: inline-grid; place-items: center; flex: none; width: 22px; height: 22px; border-radius: 50%; font: 800 12px/1 inherit; color: #fff; }
 .st-ok .st-mark { background: var(--evp-good); }
 .st-warn .st-mark { background: #E0A030; }
+.st-info .st-mark { background: var(--evp-accent); }
 .st-fail .st-mark { background: var(--evp-bad); }
 .st-run .st-mark { border: 2.5px solid var(--evp-line); border-top-color: var(--evp-accent); animation: st-spin .8s linear infinite; }
 .st-run .st-text { color: var(--evp-soft); }

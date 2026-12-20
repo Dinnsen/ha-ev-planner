@@ -255,3 +255,72 @@ async def test_zaptec_without_a_car_answers_once_one_is_plugged_in_and_another_c
     assert [(row["state"], row["name"]) for row in rows] == [(OK, car.name)]
     car.other_charger_at = dt_util.now() - timedelta(days=8)
     assert not [row for row in await async_run(household) if row["key"] == "other_charger"]
+
+
+# ----------------------------------------------------------------------
+# What the cars and chargers report (2.5.2b32, the plan's §4.1): what is missing, and what is recommended.
+
+
+def keyed(result: list[dict]) -> dict[tuple[str, str | None], str]:
+    return {(row["key"], row["name"]): row["state"] for row in result}
+
+
+async def test_the_sensors_each_car_and_charger_lacks_are_said(
+    hass: HomeAssistant, init_integration: MockConfigEntry
+) -> None:
+    household = init_integration.runtime_data
+    found = keyed(await async_run(household))
+    # The Tesla: a cable and a charging state, no location of its own, no power.
+    assert found[("car_no_location", "Tesla")] == WARN
+    assert found[("car_no_power", "Tesla")] == "info"
+    assert ("car_no_plug", "Tesla") not in found
+    # The Mercedes says nothing of itself: no plug, no location; the carport cannot see it either.
+    assert found[("car_no_plug", "Mercedes")] == WARN
+    assert found[("car_no_location", "Mercedes")] == WARN
+    assert ("car_no_power", "Mercedes") not in found
+    assert found[("charger_no_plug", "Carport")] == "info"
+    assert found[("charger_no_power", "Carport")] == "info"
+    assert found[("relay_manual_car", "Carport")] == "info"
+    # Recommendations never make the result a warning by themselves.
+    assert summary([check("car_no_power", "info")]) == OK
+
+
+async def test_a_location_a_lag_and_a_stop_that_ends_the_session_are_said(
+    hass: HomeAssistant, init_integration: MockConfigEntry
+) -> None:
+    household = init_integration.runtime_data
+    registry = er.async_get(hass)
+    plug = registry.async_get_or_create("binary_sensor", "mbapi2020", "eqb_coupler", suggested_object_id="eqb_plug")
+    slow = registry.async_get_or_create("binary_sensor", "tesla_fleet", "m3_cable", suggested_object_id="m3_cable")
+    switch = registry.async_get_or_create("switch", "ocpp", "cp1_charge_control", suggested_object_id="cp_control")
+    tesla, mercedes = household.vehicles["tesla_id"], household.vehicles["mercedes_id"]
+    tesla.config.update({"connected_entity": slow.entity_id, "home_entity": "binary_sensor.tesla_home"})
+    mercedes.config.update({"connected_entity": plug.entity_id, "home_entity": "person.someone"})
+    household.chargers[CARPORT].config["switch_entity"] = switch.entity_id
+    household.settings["hold_unknown"] = [CARPORT]
+    found = keyed(await async_run(household))
+    assert found[("car_location_home_only", "Tesla")] == "info"
+    assert found[("car_slow", "Tesla")] == "info"
+    assert found[("car_location_proxy", "Mercedes")] == WARN
+    assert found[("car_lag_modes", "Mercedes")] == WARN
+    assert found[("charger_stop_ends", "Carport")] == WARN
+    assert found[("hold_without_lever", "Carport")] == WARN
+    # With a current to pause it by 0 A, neither.
+    household.chargers[CARPORT].config[CONF_CURRENT_ENTITY] = "number.carport_current"
+    found = keyed(await async_run(household))
+    assert ("charger_stop_ends", "Carport") not in found and ("hold_without_lever", "Carport") not in found
+
+
+async def test_a_car_plugged_in_at_home_that_no_charger_showed_is_said_until_the_place_says_so(
+    hass: HomeAssistant, init_integration: MockConfigEntry
+) -> None:
+    household = init_integration.runtime_data
+    now = dt_util.now()
+    household.vehicles["tesla_id"].other_charger_log = [(now - timedelta(days=1)).isoformat(), now.isoformat()]
+    rows_ = [row for row in await async_run(household) if row["key"] == "other_charge_point"]
+    assert rows_ == [{"key": "other_charge_point", "state": WARN, "name": "Tesla", "vars": {"n": 2}}]
+    # "Vi lader også her på et ladepunkt, EV Planner ikke ser": then it is no finding.
+    await household.async_update_settings({"places": {"home": {"other_charge_points": True}}})
+    assert household.other_points("home")
+    assert not [row for row in await async_run(household) if row["key"] == "other_charge_point"]
+    assert panel_state(hass, household)["sites"][0]["other_points"] is True

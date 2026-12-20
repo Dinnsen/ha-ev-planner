@@ -25,6 +25,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.loader import async_get_integration
 from homeassistant.util import dt as dt_util
 
+from .catalog import STOP_ENDS_KIND, entity_lag, entity_platform, stop_kind
 from .checks import (
     check_car_plug,
     check_car_plug_states,
@@ -39,6 +40,7 @@ from .const import (
     CONF_POWER_ENTITY,
     CONF_SWITCH_ENTITY,
     DOMAIN,
+    SET_HOLD_UNKNOWN,
 )
 
 if TYPE_CHECKING:
@@ -49,6 +51,8 @@ _LOGGER = logging.getLogger(__name__)
 OK = "ok"
 WARN = "warn"
 FAIL = "fail"
+# A recommendation (2.5.2b32): shown with an "i", never a warning, and the summary stays as it is.
+INFO = "info"
 
 STORAGE_KEY = f"{DOMAIN}.{{entry_id}}.selftest"
 ISSUE_SELFTEST = "selftest_failed"
@@ -343,6 +347,70 @@ def check_fuse(household: Household, now: datetime) -> list[Check]:
     return out
 
 
+# What a car or a charger reports, and how fast (2.5.2b32, the plan's §4.1): what is missing for EV Planner to tell
+# which car is where, and what is recommended. A car's sensors slower than this, without a refresh, is said.
+CAR_SLOW_S = 300.0
+CHARGER_LATE_S = 90.0
+# Integrations whose location entity follows a person's phone, not the car.
+PHONE_PLATFORMS = frozenset({"mobile_app", "life360", "icloud", "owntracks", "gpslogger"})
+
+
+def check_sensors(household: Household, now: datetime) -> list[Check]:
+    """What the cars and chargers report, and what EV Planner would need to tell which car is where by itself."""
+    hass = household.hass
+    out: list[Check] = []
+    car_plug_offered = {item["subject"] for v in household.vehicles.values() for item in check_car_plug(household, v, now)}
+    charger_plug_offered = {item["subject"] for item in check_charger_plug(household, now)}
+    for vehicle in household.vehicles.values():
+        name = vehicle.name
+        plug = vehicle.connected_entity or vehicle.charging_entity
+        if not plug and vehicle.vehicle_id not in car_plug_offered:
+            out.append(check("car_no_plug", WARN, name, car=vehicle.vehicle_id))
+        place = vehicle.home_entity
+        if not place:
+            out.append(check("car_no_location", WARN, name, car=vehicle.vehicle_id))
+        elif place.startswith("person.") or entity_platform(hass, place) in PHONE_PLATFORMS:
+            out.append(check("car_location_proxy", WARN, name, car=vehicle.vehicle_id))
+        elif place.startswith("binary_sensor."):
+            out.append(check("car_location_home_only", INFO, name, car=vehicle.vehicle_id))
+        if plug:
+            lag, _push, slower = entity_lag(hass, plug)
+            if slower is not None:
+                out.append(check("car_lag_modes", WARN, name, minutes=round(slower / 60)))
+            if lag > CAR_SLOW_S and not vehicle.refresh_entity:
+                out.append(check("car_slow", INFO, name, minutes=round(lag / 60)))
+        if plug and not vehicle.power_entity:
+            out.append(check("car_no_power", INFO, name, car=vehicle.vehicle_id))
+    for charger in household.chargers.values():
+        name = charger.name
+        switch = charger.switch_entity
+        ends = stop_kind(hass, switch) == STOP_ENDS_KIND
+        has_current = bool(charger.config.get(CONF_CURRENT_ENTITY))
+        if ends and not has_current:
+            out.append(check("charger_stop_ends", WARN, name, charger=charger.charger_id))
+        held = charger.charger_id in (household.settings.get(SET_HOLD_UNKNOWN) or [])
+        if held and (not switch or (ends and not has_current)):
+            out.append(check("hold_without_lever", WARN, name, charger=charger.charger_id))
+        if not charger.connected_entity:
+            if charger.charger_id not in charger_plug_offered:
+                out.append(check("charger_no_plug", INFO, name, charger=charger.charger_id))
+            blind = [
+                v.name
+                for v in household.vehicles.values()
+                if v.charger_id == charger.charger_id and not (v.connected_entity or v.charging_entity)
+            ]
+            if blind:
+                out.append(check("relay_manual_car", INFO, name, cars=", ".join(blind)))
+        else:
+            lag, _push, _slower = entity_lag(hass, charger.connected_entity)
+            if lag >= CHARGER_LATE_S:
+                out.append(check("charger_late", INFO, name, minutes=round(lag / 60)))
+        if not charger.power_entity:
+            out.append(check("charger_no_power", INFO, name, charger=charger.charger_id))
+    out.extend(household.recognition_checks(now))
+    return out
+
+
 CHECKS: tuple[Callable[[Household, datetime], list[Check]], ...] = (
     check_chargers,
     check_soc,
@@ -350,6 +418,7 @@ CHECKS: tuple[Callable[[Household, datetime], list[Check]], ...] = (
     check_prices,
     check_house,
     check_fuse,
+    check_sensors,
 )
 
 
@@ -430,7 +499,7 @@ async def async_run(household: Household, *, live: bool = False, now: datetime |
 
         return run
 
-    keys = ("charger", "soc", "limit", "prices", "house", "fuse")
+    keys = ("charger", "soc", "limit", "prices", "house", "fuse", "sensors")
     jobs = [_async_one(plain(fn), key, CHECK_TIMEOUT) for fn, key in zip(CHECKS, keys, strict=True)]
     if live:
         jobs.append(_async_one(lambda: async_start_stop(household, now), "startstop", LIVE_WAIT + 15))
