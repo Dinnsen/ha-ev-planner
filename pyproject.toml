@@ -6,6 +6,10 @@ line-length = 120
 select = ["B", "C4", "E", "F", "I", "PIE", "RUF", "SIM", "UP", "W"]
 ignore = ["E501"]
 
+[tool.ruff.lint.per-file-ignores]
+# The frozen identification model (revision 16), ported unchanged: its md5 is checked by tests/test_identify.py.
+"custom_components/ev_household_planner/identify.py" = ["B007", "C401", "C420", "E741", "F841", "RUF005", "RUF021", "RUF059", "SIM102", "SIM300"]
+
 [tool.ruff.lint.isort]
 force-sort-within-sections = true
 known-first-party = ["custom_components.ev_household_planner"]
@@ -35,6 +39,11 @@ implicit_reexport = true
 warn_unreachable = true
 enable_error_code = ["ignore-without-code", "redundant-self", "truthy-iterable"]
 disable_error_code = ["annotation-unchecked"]
+
+[[tool.mypy.overrides]]
+# The frozen identification model (revision 16), ported unchanged and untyped (tests/test_identify.py checks its md5).
+module = ["custom_components.ev_household_planner.identify", "ev_household_planner.identify"]
+ignore_errors = true
 
 [[tool.mypy.overrides]]
 module = ["voluptuous"]

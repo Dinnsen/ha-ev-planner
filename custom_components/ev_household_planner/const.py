@@ -112,6 +112,9 @@ PAUSED_BY_CURRENT: Final = "current"
 # The chargers (their ids) that hold a car EV Planner does not know: switched off until the car is found, a guest, or
 # allowed this time (2.5.2b28, GitHub #45 and #57). Off by default; only a charger with a switch and a plug sensor.
 SET_HOLD_UNKNOWN: Final = "hold_unknown"
+# "Ny bil-genkendelse (beta)" (2.5.2b32, D16): the new recognition steers. Off by default for every household; it runs
+# in the shadow either way, and Test opsætning recommends it once it has been right for 14 days.
+SET_RECOGNITION: Final = "recognition"
 # A car at a held charger that EV Planner does not know is held after this long: a car of the household that is
 # found a moment later (or that said "away" for a few seconds) is not stopped for it.
 HOLD_UNKNOWN_AFTER: Final = timedelta(minutes=2)

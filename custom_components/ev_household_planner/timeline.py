@@ -95,6 +95,10 @@ TEXTS: dict[str, dict[str, str]] = {
         "heat_pump_released": "varmepumpen frigivet",
         "open_charger": "{charger} åbnet",
         "hold_unknown": "{charger} slukket: ingen kendt bil",
+        "shadow_differs": "Ny genkendelse ville sige {model} ({what} {subject}); i dag: {today}",
+        "recognition": "Genkendelse: {what} {subject} ({by})",
+        "refrain": "{car} pauses ikke: intet kan pause den, så den starter igen",
+        "give_back": "{car} fik sin grænse tilbage",
         "hold_over": "{charger} tændt igen",
         "hand_back": "{charger} tændt igen: bilen, den var slukket for, er væk",
         "hold_allowed": "{charger}: bilen tilladt denne gang",
@@ -170,6 +174,10 @@ TEXTS: dict[str, dict[str, str]] = {
         "heat_pump_released": "heat pump released",
         "open_charger": "{charger} opened",
         "hold_unknown": "{charger} off: no car it knows",
+        "shadow_differs": "New recognition would say {model} ({what} {subject}); today: {today}",
+        "recognition": "Recognition: {what} {subject} ({by})",
+        "refrain": "{car} not paused: nothing can pause it so that it starts again",
+        "give_back": "{car} got its limit back",
         "hold_over": "{charger} on again",
         "hand_back": "{charger} on again: the car it was off for has gone",
         "hold_allowed": "{charger}: the car allowed this time",
@@ -516,6 +524,17 @@ def line(
         return t["calendar"].format(car=car, when=_day_hm(item.get("departure"), tz), target=_pct(item.get("target")))
     if kind == "open_charger":
         return t["open_charger"].format(charger=clean(item.get("charger") or "?"))
+    if kind in ("shadow_differs", "recognition"):
+        subject = clean(item.get("vehicle") or item.get("charger") or "")
+        return t[kind].format(
+            what=clean(item.get("what") or ""),
+            subject=subject,
+            model=clean(str(item.get("model"))),
+            today=clean(str(item.get("today"))),
+            by=clean(str(item.get("by") or "-")),
+        )
+    if kind in ("refrain", "give_back"):
+        return t[kind].format(car=car)
     if kind in ("hold_unknown", "hold_over", "hold_allowed", "hand_back"):
         return t[kind].format(charger=clean(item.get("charger") or "?"))
     if kind in ("heat_pump_held", "heat_pump_released", "guest_released", "guest_cleared"):

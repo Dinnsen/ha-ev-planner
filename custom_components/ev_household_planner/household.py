@@ -181,6 +181,7 @@ from .const import (
     SET_PREHEAT_CHARGE,
     SET_PREHEAT_GRID,
     SET_PREHEAT_LIMIT_FROM,
+    SET_RECOGNITION,
     SET_REMINDER,
     SET_REMINDER_DAYS,
     SET_REMINDER_HORIZON,
@@ -347,6 +348,8 @@ SETTINGS_DEFAULTS: dict[str, Any] = {
     SET_PAUSE_BY_CURRENT: [],
     # The chargers that hold a car EV Planner does not know (2.5.2b28).
     SET_HOLD_UNKNOWN: [],
+    # The new car recognition steers (2.5.2b32): off for everyone until the household turns it on.
+    SET_RECOGNITION: False,
     # Insight: the log, the evening's message, the window the cars are not moved in, and the plan following it.
     **INSIGHT_SETTINGS,
 }
@@ -537,6 +540,10 @@ class Charger:
     meter_moved_at: datetime | None = None
     # When its own lever last paused a car (2.5.2b32): over its budget the car's own lever pauses (Zaptec).
     pause_log: list[datetime] = field(default_factory=list)
+    # The new car recognition's conclusion while it steers (2.5.2b32): who is in it (a car's id, "foreign" for a car
+    # that is not the household's, "allowed"), and whether it cannot tell ("Styres ikke nu").
+    model_occupant: str | None = None
+    hands_off: bool = False
 
     @property
     def power(self) -> float:
@@ -963,6 +970,8 @@ class Household(DataUpdateCoordinator[None]):
         await self.selftest.async_load()
         await self.checks.async_load()
         await self._async_load_status_texts()
+        # The new car recognition first (2.5.2b32): it has read a change before the household acts on it.
+        await self.recognition.async_start()
         hass = self.hass
         start = dt_util.now()
         await self.home.async_refresh(start, force=True)  # the Energy dashboard is the home's
@@ -1033,6 +1042,7 @@ class Household(DataUpdateCoordinator[None]):
         self.selftest.async_schedule_auto()
 
     async def async_shutdown(self) -> None:
+        self.recognition.stop()
         while self._unsub:
             self._unsub.pop()()
         if self._recalc_timer is not None:
@@ -1252,6 +1262,7 @@ class Household(DataUpdateCoordinator[None]):
         await self._async_plug_states_once()
         self._phases_forecast_once()
         self.plug_seen = self._known_plug_seen(stored.get("plug_seen"))
+        self.recognition.load(stored.get("recognition"))
         # How hard a day (80/90/95) gave way to the steps of how careful long ago, and is gone (2.5.0b35).
         self.settings.pop("insight_level", None)
         self.settings["weekplan_on"] = True
@@ -1512,6 +1523,7 @@ class Household(DataUpdateCoordinator[None]):
             "curator": self.curator.to_store(),
             "mode_default": self.mode_default,
             "plug_seen": self._known_plug_seen(self.plug_seen),
+            "recognition": self.recognition.to_store(),
         }
 
     # ------------------------------------------------------------------
@@ -1768,6 +1780,16 @@ class Household(DataUpdateCoordinator[None]):
         if vehicle.connected_entity:
             vehicle.connected = self._read_plug(vehicle, vehicle.connected_entity)
         vehicle.connected_car = vehicle.connected
+        if self.recognition.steers:
+            # "Ny bil-genkendelse" (2.5.2b32): the model says whether the car is plugged in, where, and at which
+            # charger; no sticky "elsewhere", no charger that makes the car plugged in, no two-minute "away".
+            if vehicle.home_entity:
+                vehicle.place = self._state(vehicle.home_entity)
+                if vehicle.home is None or self.recognition.car(vehicle.vehicle_id).get("place") is None:
+                    vehicle.home = self.pairing.at_a_site(vehicle.place)
+            self.recognition.write_vehicle(vehicle)
+            self._read_charging(vehicle)
+            return
         if vehicle.home_entity:
             # At home, or at another of the household's places (a summer house with a charger).
             place = self._state(vehicle.home_entity)
@@ -2134,6 +2156,8 @@ class Household(DataUpdateCoordinator[None]):
             self._count_soc(vehicle, old_soc, vehicle.soc, now)
         if vehicle.connected is False and was_connected is True and vehicle.finish_measurement(unplugged=True):
             self.async_save()
+        if vehicle.connected_car is False and entity_id == vehicle.connected_entity:
+            self.recognition.note_unplug("car", vehicle_id)
         self._connection_changed(vehicle, was_connected, now)
         self.schedule_recalculate()
 
@@ -2294,15 +2318,18 @@ class Household(DataUpdateCoordinator[None]):
                 for vehicle in self.vehicles.values():
                     if vehicle.charger_id == charger_id:
                         vehicle.enforce_until = charger.plugged_at + ENFORCE_AFTER_PLUG_IN
-                self._schedule_asks(charger_id)
+                if not self.recognition.steers:
+                    self._schedule_asks(charger_id)
             if charger.connected is False and was is True:
+                self.recognition.note_unplug("charger", charger_id)
                 # The car that was at it is asked to report, or its cloud may say it is plugged in for long.
                 at_it = [
                     v.vehicle_id
                     for v in self.vehicles.values()
                     if v.charger_id == charger_id or v.fixed_charger == charger_id
                 ]
-                self._schedule_unplug_asks(charger_id, at_it)
+                if not self.recognition.steers:
+                    self._schedule_unplug_asks(charger_id, at_it)
             if charger.connected is not was:
                 now = dt_util.now()
                 for vehicle in self.vehicles.values():
@@ -2861,7 +2888,9 @@ class Household(DataUpdateCoordinator[None]):
                 await self.insight._async_hold(now)
             finally:
                 self._rehold = False
-        if self.pairing.resolve(now):
+        if self.recognition.steers:
+            self._recognition_write()
+        elif self.pairing.resolve(now):
             self.async_save()
         if (car := self.guest.yield_to_household(now, self.vehicles.values())) is not None:
             self.events.add(now, "guest_released", reason="household_car", vehicle=car)
@@ -2907,6 +2936,7 @@ class Household(DataUpdateCoordinator[None]):
 
     async def _async_tick(self, now: datetime) -> None:
         now = dt_util.now()
+        self.recognition.tick(now)
         replan = False
         for vehicle in self.vehicles.values():
             # A plan that has just ended: plan again from the new charge level.
@@ -2921,7 +2951,7 @@ class Household(DataUpdateCoordinator[None]):
                 # minute, as its power is not followed (2.5.1b7).
                 self._read_charging(vehicle)
             self._count_time(vehicle, now)
-            if self._check_elsewhere(vehicle, now):
+            if not self.recognition.steers and self._check_elsewhere(vehicle, now):
                 replan = True
         for vehicle in self.vehicles.values():
             await self._async_auto_climate(vehicle, now)
@@ -2947,10 +2977,14 @@ class Household(DataUpdateCoordinator[None]):
         self._watch_house_meter(now)
         await self.insight.async_tick(now)
         # Cars and chargers found each other, or lost each other: the plans follow.
-        if self.pairing.resolve(now):
+        if self.recognition.steers:
+            # The new car recognition decides which car is where; nobody is asked (D12).
+            self._recognition_write()
+        elif self.pairing.resolve(now):
             self.async_save()
             replan = True
-        await self.pairing.async_follow_up(now)
+        if not self.recognition.steers:
+            await self.pairing.async_follow_up(now)
         if await self.solar.async_refresh_forecast(now):  # the forecast is the home's
             replan = True
         # How the morning went, before the plan moves on to the next ready-by time.
@@ -3211,6 +3245,8 @@ class Household(DataUpdateCoordinator[None]):
                 decision = Decision(CONTROL_PAUSE, REASON_NO_ROOM)
             changed = decision != vehicle.decision
             vehicle.decision = decision
+            # What the plan wants, for the new car recognition to act on (only while it steers).
+            self.recognition.plan(vehicle.vehicle_id, decision.control)
             # After the decision: a car that reaches its target this minute was not at it before (rule 30).
             self._note_reached(vehicle)
             # The step it charges at, for the screens and the live message (rule 18; 2.5.0b110).
@@ -3500,6 +3536,9 @@ class Household(DataUpdateCoordinator[None]):
     async def _async_watch_held(self, now: datetime) -> None:
         """Chargers held at 0 A: renewed before Easee's time limit lets go while their car is paused by them, and
         given their current back when it is not any more (unplugged, let go of, another car, the option off)."""
+        if self.recognition.steers:
+            await self._async_recognition_renew(now)
+            return
         for charger in self.chargers.values():
             if not charger.held:
                 continue
@@ -3582,6 +3621,10 @@ class Household(DataUpdateCoordinator[None]):
         also does not wait after a command that failed.
         """
         desired = vehicle.decision.control
+        if self.recognition.steers:
+            # The new car recognition acts on the plan by the lever it chooses (A1, K4): nothing is sent from here.
+            self._control_worked(vehicle)
+            return desired == vehicle.decision.control
         if vehicle.control == CONTROL_NONE or desired == CONTROL_RELEASED:
             # Let go of: a command that failed before is no longer anything to report.
             self._control_worked(vehicle)
@@ -3761,6 +3804,81 @@ class Household(DataUpdateCoordinator[None]):
             self.events.add(now, "hand_back", charger=charger.name)
             await self._async_switch(entity, True, name=charger.name)
 
+    # ------------------------------------------------------------------
+    # The new car recognition's levers (2.5.2b32, "Ny bil-genkendelse" on)
+
+    def _recognition_write(self) -> None:
+        """The model's conclusions into the cars and chargers (while it steers)."""
+        for charger in self.chargers.values():
+            self.recognition.write_charger(charger)
+        for vehicle in self.vehicles.values():
+            self._read_vehicle(vehicle)
+
+    async def async_recognition_act(self, action: Mapping[str, Any]) -> None:
+        """One command of the model: a charger's pause (by 0 A or its switch: a pause that can be taken up again,
+        regel 32), a car's own lever, or a refresh. A re-send is the model's (K4): sent as it comes."""
+        kind = action.get("kind")
+        if kind == "refresh":
+            vehicle = self.vehicles.get(str(action.get("car") or ""))
+            if vehicle is not None and vehicle.refresh_entity:
+                vehicle.refreshed_at = dt_util.now()
+                self.events.add(dt_util.now(), "asked_car", vehicle=vehicle.name, entity=vehicle.refresh_entity)
+                await self.pairing._async_refresh(vehicle)
+            return
+        if kind != "command":
+            return
+        target, lever, value = str(action.get("target") or ""), action.get("lever"), action.get("value")
+        car = self.vehicles.get(str(action.get("car") or ""))
+        now = dt_util.now()
+        async with self._control_lock:
+            if lever == "car" and (vehicle := self.vehicles.get(target)) is not None:
+                entity = vehicle.car_control_entity
+                if not entity:
+                    return
+                error = await self._async_switch(entity, value == "on", name=vehicle.name, soc=vehicle.current_soc)
+                if error is None:
+                    vehicle.paused_by = CONTROL_CAR if value == "off" else None
+                return
+            charger = self.chargers.get(target)
+            if lever != "pause" or charger is None:
+                return
+            off = value == "off"
+            zero = self.zero_amp_entity(charger)
+            supply = self.supplies[self.pairing.site_of(charger).site_id]
+            if zero:
+                if off:
+                    if not charger.held:
+                        before = supply.setting(zero, now)
+                        charger.held_before = before if before is not None and before >= 0.5 else None
+                    if await supply.async_hold(zero, now, car.name if car else charger.name):
+                        charger.held = True
+                        charger.pause_log = [*charger.pause_log[-9:], now]
+                        if car is not None:
+                            car.paused_by = PAUSED_BY_CURRENT
+                elif charger.held and await supply.async_release(charger, zero, charger.held_before, now):
+                    charger.held, charger.held_before = False, None
+                    if car is not None and car.paused_by == PAUSED_BY_CURRENT:
+                        car.paused_by = None
+                self.async_save()
+                return
+            if charger.switch_entity and stop_kind(self.hass, charger.switch_entity) != STOP_ENDS_KIND:
+                error = await self._async_switch(charger.switch_entity, not off, name=car.name if car else charger.name)
+                if error is None:
+                    if off:
+                        charger.pause_log = [*charger.pause_log[-9:], now]
+                    if car is not None:
+                        car.paused_by = CONTROL_CHARGER if off else None
+
+    async def _async_recognition_renew(self, now: datetime) -> None:
+        """A charger the model holds at 0 A: renewed before Easee's time limit lets go of it."""
+        model = self.recognition.model
+        for charger in self.chargers.values():
+            zero = self.zero_amp_entity(charger)
+            if not charger.held or zero is None or model is None:
+                continue
+            if model.sent.get((charger.charger_id, "pause")) == "off":
+                await self.supplies[self.pairing.site_of(charger).site_id].async_hold(zero, now, charger.name)
+
     def hold_on(self, charger: Charger) -> bool:
         """The charger holds a car EV Planner does not know: the option is on, and it can (a switch, a plug sensor)."""
         return (
@@ -3793,6 +3911,8 @@ class Household(DataUpdateCoordinator[None]):
 
     async def _async_apply_hold(self, now: datetime) -> None:
         """Switch a charger off for a car nobody knows, and back for the car that is found or allowed (2.5.2b28)."""
+        if self.recognition.steers:
+            return  # the new car recognition holds from the plug-in, and lets go (rule 27 with it)
         for charger in self.chargers.values():
             await self._async_hand_back(charger, now)
             if charger.connected is False and (charger.allowed or charger.hold_told):
@@ -3857,6 +3977,8 @@ class Household(DataUpdateCoordinator[None]):
 
     def _watch_verify(self, vehicle: Vehicle) -> None:
         vid = vehicle.vehicle_id
+        if self.recognition.steers:
+            return  # the model sends again what may not have arrived (K4)
         if (cancel := self._verify_timers.pop(vid, None)) is not None:
             cancel()
         vehicle.verify_attempts = 0

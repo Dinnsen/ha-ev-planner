@@ -468,6 +468,8 @@ class Vehicle:
     pause_log: list[datetime] = field(default_factory=list)
     # Nothing could pause it so that it starts again (2.5.2b32): it was not stopped, and the timeline says so once.
     refrained: bool = False
+    # The new car recognition cannot tell where the car is now and keeps its hands off it (2.5.2b32): why.
+    hands_off: str | None = None
     problem: bool = False
     verify_attempts: int = 0
 

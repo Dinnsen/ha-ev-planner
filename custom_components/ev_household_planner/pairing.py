@@ -17,20 +17,29 @@ The choice itself (``choose``) is plain Python, so it can be tested alone.
 
 from __future__ import annotations
 
+from collections import deque
+from collections.abc import Callable
+import dataclasses
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timedelta
 import logging
 from typing import TYPE_CHECKING, Any
 
-from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
-from homeassistant.core import HomeAssistant
+from homeassistant.const import STATE_ON, STATE_UNAVAILABLE, STATE_UNKNOWN
+from homeassistant.core import Event, EventStateChangedData, HomeAssistant, State, callback
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers.event import async_track_point_in_utc_time, async_track_state_change_event
 from homeassistant.util import dt as dt_util
 
+from . import identify
+from .catalog import charging_map, entity_lag, entity_platform, inverted_switch, pause_budget, read_charging, stop_kind
 from .const import (
     ACTION_PAIR,
     CONF_SITE,
     CONF_ZONE,
+    CONTROL_CHARGE,
+    CONTROL_PAUSE,
+    DOMAIN,
     GUEST_CHARGER,
     OCCUPANT_ALLOWED,
     OCCUPANT_GUEST,
@@ -41,6 +50,8 @@ from .const import (
     PAIR_NO_SENSOR_AFTER,
     PAIR_POWER,
     PAIR_REFRESH_GAP,
+    SET_HOLD_UNKNOWN,
+    SET_RECOGNITION,
     SITE_HOME,
 )
 from .notifications import COLOR_WARN, tag_for
@@ -619,15 +630,796 @@ class Pairing:
 
 
 # ----------------------------------------------------------------------
-# The new car recognition (2.5.2b32): identify.py fed with every reading, in the shadow or steering.
+# The new car recognition (2.5.2b32, PLANREGLER regel 33-36): identify.py (the frozen model, revision 16) fed with
+# every reading. It runs in the shadow for every household and says where it would have decided otherwise
+# ("shadow_differs"), scores itself against what happened after, and steers only with "Ny bil-genkendelse" on.
+
+# A difference between the shadow and today counts once it has lasted this long (both have their own short delays).
+SHADOW_HOLD = timedelta(minutes=3)
+# A case left without proof this long is dropped.
+CASE_EXPIRE = timedelta(hours=24)
+# The recommendation: this many days in the shadow with no case where the shadow was wrong and today right, and at
+# least this many cases settled by proof.
+SCORE_DAYS = timedelta(days=14)
+SCORE_MIN = 3
+# The proof that a car is at a charger: its battery rose this much while the charger delivered, or its own plug and
+# the charger's went out within this of each other.
+PROOF_SOC = 2.0
+PROOF_UNPLUG = timedelta(seconds=90)
+# No car of the household rose while the charger delivered this long: not one of ours.
+PROOF_FOREIGN = timedelta(minutes=40)
+# The raw readings kept for the support file (enough to replay a decision).
+INPUTS_KEEP = timedelta(hours=48)
+INPUTS_MAX = 20000
+LOG_KEEP = 400
+# What the model logs is written to the timeline while it steers (the rest is in the support file).
+TIMELINE_KINDS = ("match", "hands_off", "unmatch", "unmatch_car", "hold", "release", "refrain", "override", "answer")
+# Why the model keeps its hands off a car it would control ("Styres ikke nu").
+HANDS_OFF_WHY = ("assumed", "place_unknown", "occupant_unknown", "unconfirmed", "evidence_due")
+
+
+def _epoch(moment: datetime) -> float:
+    return moment.timestamp()
 
 
 class Recognition:
-    """The adapter between Home Assistant and ``identify.Model``."""
+    """The adapter between Home Assistant and ``identify.Model``: profile, readings, and (when it steers) the levers."""
 
     def __init__(self, household: Household) -> None:
         self.household = household
+        self.model: Any = None
+        self.roles: dict[str, list[tuple[str, str, str]]] = {}
+        self.inputs: deque[list[Any]] = deque(maxlen=INPUTS_MAX)
+        self.since: datetime | None = None
+        self.cases: list[dict[str, Any]] = []
+        self.counts: dict[str, int] = {}
+        self.memory: dict[str, Any] = {}
+        self._differ: dict[str, dict[str, Any]] = {}
+        self._unsub: list[Callable[[], None]] = []
+        self._timer: Callable[[], None] | None = None
+        self._act_i = 0
+        self._log_i = 0
+        self._plans: dict[str, str | None] = {}
+        self._snap: dict[str, Any] = {}
+        self._soc: dict[str, list[tuple[float, float]]] = {}
+        self._unplugs: dict[str, float] = {}
+        self._flow_since: dict[str, float] = {}
+        self._hands_off_s: dict[str, float] = {}
+        self._hands_off_at: dict[str, float] = {}
+        self._lags: dict[str, float] = {}
+        self._steered: bool = False
+
+    @property
+    def hass(self) -> HomeAssistant:
+        return self.household.hass
+
+    @property
+    def steers(self) -> bool:
+        """"Ny bil-genkendelse (beta)" is on, and the model runs: it decides which car is where, and the levers."""
+        return self.model is not None and bool(self.household.settings.get(SET_RECOGNITION))
+
+    # ------------------------------------------------------------------
+    # Storage: the shadow's own record, and the model's memory over a restart (its pairings and holds).
+
+    def load(self, stored: Any) -> None:
+        if not isinstance(stored, dict):
+            return
+        since = dt_util.parse_datetime(str(stored.get("since") or ""))
+        self.since = since
+        cases = stored.get("cases")
+        self.cases = [case for case in cases if isinstance(case, dict)][-200:] if isinstance(cases, list) else []
+        counts = stored.get("counts")
+        self.counts = {str(k): int(v) for k, v in counts.items() if isinstance(v, int)} if isinstance(counts, dict) else {}
+        memory = stored.get("memory")
+        self.memory = dict(memory) if isinstance(memory, dict) else {}
+        hands = stored.get("hands_off")
+        if isinstance(hands, dict):
+            self._hands_off_s = {str(k): float(v) for k, v in hands.items() if isinstance(v, int | float)}
+
+    def to_store(self) -> dict[str, Any]:
+        return {
+            "since": self.since.isoformat() if self.since else None,
+            "cases": self.cases[-200:],
+            "counts": self.counts,
+            "memory": self._memory_now() if self.model is not None else self.memory,
+            "hands_off": {k: round(v) for k, v in self._hands_off_s.items()},
+        }
+
+    def _memory_now(self) -> dict[str, Any]:
+        """The model's pairings and holds: given back to it after a restart (nothing of the user's is deleted)."""
+        m = self.model
+        pairs = {c: s.occupant for c, s in m.chs.items() if s is not None and s.firm and s.occupant in m.p.cars}
+        return {"pairs": pairs, "holds": sorted(m.holding)}
+
+    # ------------------------------------------------------------------
+    # The profile: what the household gave EV Planner decides the car's and the charger's class (P1-P3).
+
+    def _sensor(self, entity: str | None) -> Any:
+        if not entity:
+            return None
+        lag, push, _slower = entity_lag(self.hass, entity)
+        return identify.Sensor(lag=self._lags.get(entity, lag), push=push)
+
+    def profile(self) -> Any:
+        household = self.household
+        sites = {
+            site_id: identify.SiteProfile(id=site_id, other_charge_points=household.other_points(site_id))
+            for site_id in household.sites
+        }
+        cars = {}
+        for vid, vehicle in household.vehicles.items():
+            place = vehicle.home_entity
+            proxy = bool(place) and (str(place).startswith("person.") or entity_platform(self.hass, place) in PHONES)
+            lever = None
+            if vehicle.car_control_entity:
+                keeps = household._lever_keeps(vehicle)
+                lever = {"start": True, "stop": True, "stop_effect": "limit" if keeps else "pause"}
+            plug = self._sensor(vehicle.connected_entity)
+            cars[vid] = identify.CarProfile(
+                id=vid,
+                plug=plug,
+                charging=self._sensor(vehicle.charging_entity),
+                power=self._sensor(vehicle.power_entity),
+                soc=self._sensor(vehicle.soc_entity),
+                # R0-A: a car without a location of its own is placed by the adapter at its charger's place when it
+                # says it is plugged in (as today), so a location reading it always has.
+                location=None if proxy else (self._sensor(place) if place else identify.Sensor(lag=1.0, push=True)),
+                location_proxy=proxy,
+                location_home=SITE_HOME if place and str(place).startswith("binary_sensor.") else None,
+                refresh_s=120.0 if vehicle.refresh_entity else None,
+                lever=lever,
+            )
+        chargers = {}
+        for cid, charger in household.chargers.items():
+            switch = charger.switch_entity
+            zero = household.zero_amp_entity(charger)
+            kind = stop_kind(self.hass, switch)
+            pause = "resumable" if zero else {"pause": "resumable", "cut": "cut", "ends": "ends"}.get(kind or "")
+            blind = not (charger.connected_entity or charger.power_entity)
+            chargers[cid] = identify.ChargerProfile(
+                id=cid,
+                site=household.site_key(charger.config.get(CONF_SITE)),
+                # R0-B: a charger with nothing to read shows its own car's plug (the adapter feeds it).
+                plug=self._sensor(charger.connected_entity) if not blind else identify.Sensor(lag=1.0, push=True),
+                power=self._sensor(charger.power_entity),
+                pause=pause,
+                start=bool(switch or zero),
+                budget=pause_budget(self.hass, switch),
+                hold_unknown=household.hold_on(charger) or (
+                    cid in (household.settings.get(SET_HOLD_UNKNOWN) or []) and pause in ("resumable", "cut")
+                ),
+                open_place=household.charger_open(charger),
+            )
+        return identify.Profile(sites=sites, cars=cars, chargers=chargers)
+
+    # ------------------------------------------------------------------
+    # Start: the model with its memory, every entity read once, then every change as it comes.
+
+    async def async_start(self) -> None:
+        household = self.household
+        now = dt_util.now()
+        self.since = self.since or now
+        try:
+            self.model = identify.Model(self.profile())
+        except Exception:  # a setup the model cannot take: the shadow is off, and today's way decides
+            _LOGGER.exception("The new car recognition could not start")
+            self.model = None
+            return
+        self._roles()
+        t = _epoch(now)
+        self._feed(t, {"k": "restart"})
+        pairs = self.memory.get("pairs") if isinstance(self.memory.get("pairs"), dict) else None
+        if pairs is None:
+            # Migration (2.5.2b32): today's pairings are the model's memory; nothing is deleted.
+            pairs = {
+                cid: charger.occupant
+                for cid, charger in household.chargers.items()
+                if charger.occupant in household.vehicles
+            }
+        for cid, vid in pairs.items():
+            if cid in household.chargers and vid in household.vehicles:
+                self._feed(t, {"k": "pair", "car": vid, "charger": cid})
+        holds = self.memory.get("holds") if isinstance(self.memory.get("holds"), list) else None
+        if holds is None:
+            holds = [cid for cid, charger in household.chargers.items() if charger.hold_sent]
+        for cid in holds:
+            if cid in household.chargers:
+                self.model.holding.add(cid)
+                self.model.sent[(cid, "pause")] = "off"
+        for entity in self.roles:
+            self._read(entity, self.hass.states.get(entity), t)
+        self._synthetic(t)
+        self._unsub.append(async_track_state_change_event(self.hass, list(self.roles), self._handle))
+        self._after(t)
+
+    def stop(self) -> None:
+        while self._unsub:
+            self._unsub.pop()()
+        if self._timer is not None:
+            self._timer()
+            self._timer = None
+
+    def _roles(self) -> None:
+        roles: dict[str, list[tuple[str, str, str]]] = {}
+
+        def add(entity: str | None, kind: str, dev: str, role: str) -> None:
+            if entity:
+                roles.setdefault(entity, []).append((kind, dev, role))
+
+        for vid, vehicle in self.household.vehicles.items():
+            add(vehicle.connected_entity, "car", vid, "plug")
+            add(vehicle.charging_entity, "car", vid, "charging")
+            add(vehicle.power_entity, "car", vid, "power")
+            add(vehicle.soc_entity, "car", vid, "soc")
+            if vehicle.home_entity and self.model.p.cars[vid].location is not None:
+                add(vehicle.home_entity, "car", vid, "location")
+            add(vehicle.car_control_entity, "car", vid, "lever")
+        for cid, charger in self.household.chargers.items():
+            add(charger.connected_entity, "charger", cid, "plug")
+            add(charger.power_entity, "charger", cid, "power")
+            add(charger.switch_entity, "charger", cid, "lever")
+        self.roles = roles
+
+    # ------------------------------------------------------------------
+    # Readings
+
+    @callback
+    def _handle(self, event: Event[EventStateChangedData]) -> None:
+        if self.model is None:
+            return
+        t = _epoch(dt_util.now())
+        self._read(event.data["entity_id"], event.data["new_state"], t)
+        self._synthetic(t)
+        self._after(t)
+
+    def _read(self, entity: str, state: State | None, t: float) -> None:
+        for kind, dev, role in self.roles.get(entity, []):
+            sig = self._signal(kind, dev, role, entity, state)
+            if sig is not None:
+                self._feed(t, sig)
+                if kind == "car" and role == "soc" and sig["v"] is not None:
+                    self._soc.setdefault(dev, []).append((t, float(sig["v"])))
+                    self._soc[dev] = self._soc[dev][-50:]
+
+    def _signal(self, kind: str, dev: str, role: str, entity: str, state: State | None) -> dict[str, Any] | None:
+        household = self.household
+        raw = None if state is None or state.state in (STATE_UNKNOWN, STATE_UNAVAILABLE, "") else state.state
+        if kind == "car":
+            vehicle = household.vehicles[dev]
+            if role == "plug":
+                return {"k": "car", "id": dev, "s": "plug", "v": household._read_plug(vehicle, entity)}
+            if role == "charging":
+                unit = state.attributes.get("unit_of_measurement") if state is not None else None
+                charging = read_charging(raw, unit, charging_map(self.hass, entity))
+                word: str | None
+                if charging is None:
+                    word = None
+                elif charging:
+                    word = "charging"
+                else:
+                    plug = None if vehicle.connected_entity else household._read_plug(vehicle, entity)
+                    word = "disconnected" if plug is False else "withheld" if plug is True else "idle"
+                return {"k": "car", "id": dev, "s": "charging", "v": word}
+            if role == "power":
+                kw = power_kw(state)
+                return {"k": "car", "id": dev, "s": "power", "v": None if kw is None else (kw, None)}
+            if role == "soc":
+                return {"k": "car", "id": dev, "s": "soc", "v": number_of(state)}
+            if role == "location":
+                return {"k": "car", "id": dev, "s": "location", "v": self._place(entity, raw)}
+            if role == "lever":
+                unavailable = state is None or state.state == STATE_UNAVAILABLE
+                return {"k": "car", "id": dev, "s": "lever", "v": None if unavailable else (raw or "unknown")}
+            return None
+        charger = household.chargers[dev]
+        if role == "plug":
+            return {"k": "charger", "id": dev, "s": "plug", "v": household._read_plug(charger, entity)}
+        if role == "power":
+            kw = power_kw(state)
+            return {"k": "charger", "id": dev, "s": "power", "v": None if kw is None else (kw, None)}
+        if role == "lever":
+            if raw is None:
+                return None
+            on = raw == STATE_ON
+            if inverted_switch(self.hass, entity):
+                on = not on
+            return {"k": "charger", "id": dev, "s": "lever", "v": "on" if on else "off"}
+        return None
+
+    def _place(self, entity: str, raw: str | None) -> str | None:
+        """A site id, "away", or None (not known)."""
+        if raw is None:
+            return None
+        if entity.startswith("binary_sensor."):
+            return SITE_HOME if raw == STATE_ON else "away"
+        for site in self.household.sites.values():
+            if place_matches(self.hass, site, raw) is True:
+                return site.site_id
+        return "away"
+
+    def _synthetic(self, t: float) -> None:
+        """R0-A and R0-B (the owner's D15): where no sensor can tell, the setup does. A car without a location of its
+        own is at its charger's place when it says it is plugged in; a charger with nothing to read shows its own car's
+        plug."""
+        household, m = self.household, self.model
+        for vid, vehicle in household.vehicles.items():
+            if vehicle.home_entity:
+                continue
+            plugged = m._car_plug(vid)
+            charger = household.chargers.get(vehicle.fixed_charger or "")
+            site = household.site_key(charger.config.get(CONF_SITE)) if charger is not None else SITE_HOME
+            want = site if plugged is True else None
+            if plugged is True and m.r[(vid, "location")].value != want:
+                self._feed(t, {"k": "car", "id": vid, "s": "location", "v": want})
+        for cid, charger in household.chargers.items():
+            if charger.connected_entity or charger.power_entity:
+                continue
+            own = [v for v in household.vehicles.values() if v.fixed_charger == cid]
+            plugs = [m._car_plug(v.vehicle_id) for v in own]
+            value = True if any(p is True for p in plugs) else False if own and all(p is False for p in plugs) else None
+            if m.r[(cid, "plug")].value != value:
+                self._feed(t, {"k": "charger", "id": cid, "s": "plug", "v": value})
+
+    def _feed(self, t: float, sig: dict[str, Any]) -> None:
+        self.inputs.append([round(t, 1), sig])
+        try:
+            self.model.feed(t, sig)
+        except Exception:  # never let the model take EV Planner down: today's way goes on
+            _LOGGER.exception("The new car recognition failed on %s", sig.get("k"))
+
+    def plan(self, vehicle_id: str, control: str | None) -> None:
+        """What the plan wants for the car, for the model to act on (only while it steers)."""
+        if self.model is None or vehicle_id not in self.model.p.cars:
+            return
+        want = {CONTROL_CHARGE: "charge", CONTROL_PAUSE: "pause"}.get(str(control)) if self.steers else None
+        if self._plans.get(vehicle_id, "-") == want:
+            return
+        self._plans[vehicle_id] = want
+        t = _epoch(dt_util.now())
+        self._feed(t, {"k": "plan", "id": vehicle_id, "v": want})
+        self._after(t)
+
+    def correct(self, charger_id: str, who: str) -> None:
+        """A correction on the charger's page in the panel (N6): a car, "guest", "allow" or "none" (no car here)."""
+        if self.model is None or charger_id not in self.model.p.chargers:
+            return
+        t = _epoch(dt_util.now())
+        self._feed(t, {"k": "answer", "charger": charger_id, "v": who, "panel": True})
+        self._resolve_by_answer(charger_id, who, t)
+        self._after(t)
+
+    @callback
+    def tick(self, now: datetime) -> None:
+        """Every minute: time passes for the model (its own timers come on time too), and the shadow is scored."""
+        if self.model is None:
+            return
+        t = _epoch(now)
+        try:
+            self.model.advance(t)
+        except Exception:
+            _LOGGER.exception("The new car recognition failed to advance")
+        self._after(t)
+
+    @callback
+    def _due(self, _now: datetime) -> None:
+        self._timer = None
+        self.tick(dt_util.now())
+
+    def _after(self, t: float) -> None:
+        """After the model has evaluated: its next timer, its actions, the shadow's comparison and the timeline."""
+        m = self.model
+        if m is None:
+            return
+        try:
+            due = m.next_due()
+        except Exception:
+            due = None
+        if self._timer is not None:
+            self._timer()
+            self._timer = None
+        if due is not None and due < INF:
+            self._timer = async_track_point_in_utc_time(
+                self.hass, self._due, dt_util.utc_from_timestamp(max(due, t) + 0.05)
+            )
+        steers = self.steers
+        if steers != self._steered:
+            self._steered = steers
+            if not steers:
+                self._plans.clear()
+        actions = m.actions[self._act_i :]
+        self._act_i = len(m.actions)
+        if steers:
+            for action in actions:
+                self.household.config_entry.async_create_task(
+                    self.hass, self.household.async_recognition_act(action), f"{DOMAIN} recognition"
+                )
+        self._timeline(t, steers)
+        snap = m.snapshot()
+        changed = snap != self._snap
+        self._snap = snap
+        self._count_hands_off(t, snap)
+        if steers:
+            if changed:
+                self.household.schedule_recalculate()
+        else:
+            self._compare(t, snap)
+        self._settle_cases(t)
+
+    def _timeline(self, t: float, steers: bool) -> None:
+        log = self.model.log
+        new = log[self._log_i :]
+        self._log_i = len(log)
+        if len(log) > 4 * LOG_KEEP:
+            del log[: len(log) - LOG_KEEP]
+            self._log_i = len(log)
+        if not steers:
+            return
+        vehicles, chargers = self.household.vehicles, self.household.chargers
+        for entry in new:
+            if entry.get("kind") not in TIMELINE_KINDS:
+                continue
+            car = vehicles.get(str(entry.get("car") or ""))
+            charger = chargers.get(str(entry.get("charger") or ""))
+            self.household.events.add(
+                dt_util.now(),
+                "recognition",
+                what=entry.get("kind"),
+                vehicle=car.name if car else None,
+                charger=charger.name if charger else None,
+                by=entry.get("by") or entry.get("why") or entry.get("how"),
+            )
+
+    # ------------------------------------------------------------------
+    # What the model says, for the household (when it steers)
+
+    def car(self, vehicle_id: str) -> dict[str, Any]:
+        return dict((self._snap.get("cars") or {}).get(vehicle_id) or {})
+
+    def charger(self, charger_id: str) -> dict[str, Any]:
+        return dict((self._snap.get("chargers") or {}).get(charger_id) or {})
+
+    def route(self, vehicle_id: str) -> tuple[str | None, str]:
+        """By which lever EVP may act for the car now (A1), or (None, why)."""
+        if self.model is None or vehicle_id not in self.model.p.cars:
+            return None, "not_known"
+        route, why = self.model.may_control(vehicle_id)
+        return route, str(why)
+
+    def write_vehicle(self, vehicle: Vehicle) -> None:
+        """The model's conclusion is the car's (while it steers): plugged in, where, at which charger. Where no sensor
+        of the car tells (no plug or charging sensor, no location of its own), today's reading stays (R0-A)."""
+        snap = self.car(vehicle.vehicle_id)
+        if not snap:
+            return
+        reports = bool(vehicle.connected_entity or vehicle.charging_entity)
+        at = snap.get("at") or snap.get("probably")
+        if reports:
+            vehicle.connected = snap.get("plugged")
+        elif at in self.household.chargers:
+            vehicle.connected = True
+        vehicle.plugged_by_charger = False
+        vehicle.elsewhere = False
+        vehicle.away_since = None
+        if vehicle.home_entity and snap.get("place") is not None:
+            place = snap["place"]
+            vehicle.home = place in self.household.sites
+        if at in self.household.chargers:
+            vehicle.at_charger = str(at)
+        elif vehicle.fixed_charger in self.household.chargers:
+            vehicle.at_charger = vehicle.fixed_charger
+        elif vehicle.finds_charger:
+            vehicle.at_charger = None
+        route, why = self.route(vehicle.vehicle_id)
+        vehicle.hands_off = why if route is None and why in HANDS_OFF_WHY and vehicle.connected is True else None
+
+    def write_charger(self, charger: Charger) -> None:
+        snap = self.charger(charger.charger_id)
+        if not snap:
+            return
+        who = snap.get("occupant")
+        charger.occupant = str(who) if who in self.household.vehicles else None
+        charger.found_by = "recognition" if charger.occupant else None
+        charger.model_occupant = who if isinstance(who, str) else None
+        charger.hands_off = bool(snap.get("hands_off"))
+
+    # ------------------------------------------------------------------
+    # The shadow: where it would decide otherwise than today, and who was right (D16)
+
+    def _today(self) -> dict[str, Any]:
+        household = self.household
+        out: dict[str, Any] = {}
+        for cid, charger in household.chargers.items():
+            out[f"occupant:{cid}"] = household.pairing.occupant(charger) if charger.connected is not False else None
+        for vid, vehicle in household.vehicles.items():
+            out[f"plugged:{vid}"] = vehicle.connected
+        return out
+
+    def _compare(self, t: float, snap: dict[str, Any]) -> None:
+        today = self._today()
+        model: dict[str, Any] = {}
+        for cid, ch in (snap.get("chargers") or {}).items():
+            occ = ch.get("occupant")
+            model[f"occupant:{cid}"] = occ if occ not in ("none",) else None
+            if ch.get("hands_off"):
+                model[f"occupant:{cid}"] = "?"
+        for vid, car in (snap.get("cars") or {}).items():
+            if self.household.vehicles[vid].connected_entity or self.household.vehicles[vid].charging_entity:
+                model[f"plugged:{vid}"] = car.get("plugged")
+        for key, mine in model.items():
+            theirs = today.get(key)
+            if key.startswith("occupant:") and mine is None and theirs is None:
+                continue
+            same = mine == theirs or (key.startswith("occupant:") and mine in ("foreign", "guest") and theirs == OCCUPANT_GUEST)
+            if same or (mine == "?" and theirs is None):
+                self._differ.pop(key, None)
+                continue
+            open_ = self._differ.get(key)
+            if open_ is None or open_["today"] != theirs or open_["model"] != mine:
+                self._differ[key] = {"t": t, "today": theirs, "model": mine, "case": False}
+                continue
+            if not open_["case"] and t - open_["t"] >= SHADOW_HOLD.total_seconds():
+                open_["case"] = True
+                self._open_case(key, theirs, mine, t)
+
+    def _open_case(self, key: str, today: Any, model: Any, t: float) -> None:
+        kind, subject = key.split(":", 1)
+        household = self.household
+        name = (household.chargers.get(subject) or household.vehicles.get(subject))
+        case = {
+            "at": dt_util.utc_from_timestamp(t).isoformat(),
+            "t": t,
+            "kind": kind,
+            "subject": subject,
+            "today": today,
+            "model": model,
+            "soc": {vid: self._last_soc(vid) for vid in household.vehicles},
+            "result": None,
+        }
+        self.cases.append(case)
+        self.cases = self.cases[-200:]
+        self._bump("cases")
+        household.events.add(
+            dt_util.now(),
+            "shadow_differs",
+            what=kind,
+            charger=name.name if kind == "occupant" and name else None,
+            vehicle=name.name if kind == "plugged" and name else None,
+            today=self._who(today),
+            model=self._who(model),
+        )
+        household.async_save()
+
+    def _who(self, value: Any) -> Any:
+        vehicle = self.household.vehicles.get(str(value)) if value is not None else None
+        return vehicle.name if vehicle else value
+
+    def _last_soc(self, vehicle_id: str) -> float | None:
+        hist = self._soc.get(vehicle_id) or []
+        return hist[-1][1] if hist else None
+
+    def _bump(self, key: str, n: int = 1) -> None:
+        self.counts[key] = self.counts.get(key, 0) + n
+
+    def _settle_cases(self, t: float) -> None:
+        """The proof that came since a case was opened: a car's battery rose while the charger delivered, its plug and
+        the charger's went out together, or no car of the household rose while the charger delivered."""
+        if not self.cases:
+            return
+        m = self.model
+        for case in self.cases:
+            if case.get("result") is not None:
+                continue
+            if t - float(case.get("t") or t) > CASE_EXPIRE.total_seconds():
+                case["result"] = "expired"
+                continue
+            truth = self._truth(case, t)
+            if truth is not None:
+                self._settle(case, truth)
+        # Remembered energy for the "not ours" proof: when each charger began to deliver.
+        for cid in m.p.chargers:
+            flow = m._ch_flow(cid)
+            if flow is True:
+                self._flow_since.setdefault(cid, t)
+            else:
+                self._flow_since.pop(cid, None)
+
+    def _truth(self, case: dict[str, Any], t: float) -> Any:
+        household, m = self.household, self.model
+        subject, kind = str(case["subject"]), case["kind"]
+        start = float(case.get("t") or t)
+        if kind == "occupant" and subject in household.chargers:
+            if m._ch_flow(subject) is True:
+                risen = [
+                    vid
+                    for vid, before in (case.get("soc") or {}).items()
+                    if before is not None and (now := self._last_soc(vid)) is not None and now - before >= PROOF_SOC
+                ]
+                if len(risen) == 1:
+                    return risen[0]
+                since = self._flow_since.get(subject)
+                with_soc = [vid for vid, v in household.vehicles.items() if v.soc_entity]
+                if (
+                    not risen
+                    and since is not None
+                    and t - max(since, start) >= PROOF_FOREIGN.total_seconds()
+                    and len(with_soc) == len(household.vehicles)
+                ):
+                    return "guest"
+            gone = self._unplugs.get(f"charger:{subject}")
+            if gone is not None and gone >= start:
+                cars = [
+                    vid
+                    for vid in household.vehicles
+                    if (at := self._unplugs.get(f"car:{vid}")) is not None
+                    and abs(at - gone) <= PROOF_UNPLUG.total_seconds()
+                ]
+                if len(cars) == 1:
+                    return cars[0]
+        if kind == "plugged" and subject in household.vehicles:
+            before = (case.get("soc") or {}).get(subject)
+            now = self._last_soc(subject)
+            if before is not None and now is not None and now - before >= PROOF_SOC:
+                return True
+        return None
+
+    def note_unplug(self, what: str, ident: str) -> None:
+        """A car's own plug or a charger's went out now (for the proof)."""
+        self._unplugs[f"{what}:{ident}"] = _epoch(dt_util.now())
+
+    def _resolve_by_answer(self, charger_id: str, who: str, t: float) -> None:
+        truth: Any = who if who in self.household.vehicles else "guest" if who in ("guest", "allow") else None
+        for case in self.cases:
+            if case.get("result") is None and case["kind"] == "occupant" and case["subject"] == charger_id:
+                self._settle(case, truth)
+
+    def _settle(self, case: dict[str, Any], truth: Any) -> None:
+        def right(value: Any) -> bool:
+            if truth == "guest":
+                return value in ("guest", "foreign", "allowed", OCCUPANT_GUEST)
+            return bool(value == truth)
+
+        model, today = right(case["model"]), right(case["today"])
+        unsure = case["model"] in ("?", None)
+        case["truth"] = truth
+        case["result"] = (
+            "both" if model and today else "model" if model else "unsure" if unsure and today else "today" if today else "neither"
+        )
+        case["settled"] = dt_util.now().isoformat()
+        self._bump("resolved")
+        self._bump(f"right_{case['result']}")
+        self.household.async_save()
+
+    def recommend(self, now: datetime) -> dict[str, int] | None:
+        """D16: after 14 days in the shadow with no case where it was wrong and today was right (and enough cases
+        settled by proof), the new recognition is recommended. It never turns itself on."""
+        if self.since is None or now - self.since < SCORE_DAYS or self.steers:
+            return None
+        window = now - SCORE_DAYS
+        recent = [
+            case
+            for case in self.cases
+            if case.get("result") not in (None, "expired")
+            and (at := dt_util.parse_datetime(str(case.get("at") or ""))) is not None
+            and at >= window
+        ]
+        if any(case["result"] == "today" for case in recent):
+            return None
+        settled = [case for case in self.cases if case.get("result") not in (None, "expired")]
+        if len(settled) < SCORE_MIN:
+            return None
+        right = sum(1 for case in settled if case["result"] in ("model", "both"))
+        return {"right": right, "total": len(settled)}
+
+    def _count_hands_off(self, t: float, snap: dict[str, Any]) -> None:
+        """How long each charger was "hands off" (the model could not tell), for Test opsætning."""
+        for cid, ch in (snap.get("chargers") or {}).items():
+            if ch.get("hands_off"):
+                at = self._hands_off_at.get(cid)
+                if at is not None:
+                    self._hands_off_s[cid] = self._hands_off_s.get(cid, 0.0) + max(0.0, t - at)
+                self._hands_off_at[cid] = t
+            else:
+                self._hands_off_at.pop(cid, None)
+
+    # ------------------------------------------------------------------
+    # Test opsætning and the support file
 
     def checks(self, now: datetime) -> list[dict[str, Any]]:
-        """Test opsætning's lines from the recognition."""
-        return []
+        out: list[dict[str, Any]] = []
+        if self.model is None:
+            return out
+        household = self.household
+        if self.steers:
+            for cid, seconds in self._hands_off_s.items():
+                charger = household.chargers.get(cid)
+                if charger is not None and seconds >= 60:
+                    out.append({"key": "hands_off", "state": "warn", "name": charger.name,
+                                "vars": {"minutes": round(seconds / 60)}})
+        names = {**{k: v.name for k, v in household.vehicles.items()}, **{k: c.name for k, c in household.chargers.items()}}
+        try:
+            found = self.model.selftest()
+        except Exception:
+            found = []
+        for item in found:
+            dev = item.get("charger") or item.get("car") or item.get("target")
+            state = "warn" if item.get("severity") == "WARN" else "info"
+            values = {key: item[key] for key in ("hours",) if key in item}
+            text = str(item.get("text") or "")
+            hours = next((int(word) for word in text.split() if word.isdigit()), None)
+            if hours is not None:
+                values["hours"] = hours
+            out.append({"key": item["id"], "state": state, "name": names.get(str(dev), str(dev)), "vars": values})
+        if (best := self.recommend(now)) is not None:
+            out.append({"key": "recognition_ready", "state": "info", "name": None, "vars": best})
+        return out
+
+    def support(self) -> dict[str, Any]:
+        """The support file's ``identify`` block: the conclusions, the profile, the score, and the raw readings of the
+        last 48 hours, so a decision can be replayed exactly in identify.py."""
+        if self.model is None:
+            return {"running": False}
+        m = self.model
+        cut = _epoch(dt_util.now() - INPUTS_KEEP)
+        profile = {
+            "cars": {k: dataclasses.asdict(v) for k, v in m.p.cars.items()},
+            "chargers": {k: dataclasses.asdict(v) for k, v in m.p.chargers.items()},
+            "sites": {k: dataclasses.asdict(v) for k, v in m.p.sites.items()},
+        }
+        routes = {}
+        for vid in m.p.cars:
+            route, why = self.route(vid)
+            routes[vid] = {"route": route, "why": why}
+        return {
+            "running": True,
+            "steers": self.steers,
+            "model": identify.__name__.rsplit(".", 1)[-1],
+            "since": self.since.isoformat() if self.since else None,
+            "snapshot": self._snap,
+            "routes": routes,
+            "profile": _plain_json(profile),
+            "score": dict(self.counts),
+            "cases": self.cases[-50:],
+            "recommend": self.recommend(dt_util.now()),
+            "hands_off_s": {k: round(v) for k, v in self._hands_off_s.items()},
+            "log": _plain_json(m.log[-LOG_KEEP:]),
+            "inputs": _plain_json([item for item in self.inputs if item[0] >= cut]),
+        }
+
+
+PHONES = frozenset({"mobile_app", "life360", "icloud", "owntracks", "gpslogger"})
+
+
+def _plain_json(value: Any) -> Any:
+    if isinstance(value, float):
+        return None if value != value else ("inf" if value == INF else "-inf" if value == -INF else round(value, 3))
+    if isinstance(value, dict):
+        return {str(k): _plain_json(v) for k, v in value.items()}
+    if isinstance(value, list | tuple):
+        return [_plain_json(v) for v in value]
+    if isinstance(value, set):
+        return sorted((_plain_json(v) for v in value), key=str)
+    return value
+
+
+def number_of(state: State | None) -> float | None:
+    if state is None or state.state in (STATE_UNKNOWN, STATE_UNAVAILABLE):
+        return None
+    try:
+        return float(state.state)
+    except (TypeError, ValueError):
+        return None
+
+
+def power_kw(state: State | None) -> float | None:
+    """A power reading in kW (W and MW turned)."""
+    value = number_of(state)
+    if value is None or state is None:
+        return None
+    unit = str(state.attributes.get("unit_of_measurement") or "")
+    if unit == "W":
+        return value / 1000
+    if unit == "MW":
+        return value * 1000
+    return value
+
+INF = float("inf")

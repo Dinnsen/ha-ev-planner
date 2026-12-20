@@ -416,6 +416,9 @@ async def async_bundle(hass: HomeAssistant, household: Household, hours: int = H
         "selftest": redact(household.selftest.last),
         # The guard over the plans: when the plans disagreed, and how (PLANREGLER.md; 2.5.0b82).
         "plan_guard": redact({"now": household.plan_guard.problems, "history": household.plan_guard.history}),
+        # The new car recognition (2.5.2b32): what it concluded, from what, how it scored in the shadow, and its raw
+        # readings of the last 48 hours (ids of cars and chargers, never an entity id), to replay it in identify.py.
+        "identify": redact(household.recognition.support()),
         "events": _events(household.events.since(start)),
         "log": list(LOG_CAPTURE.lines),
         "system_log": _system_log(hass),
