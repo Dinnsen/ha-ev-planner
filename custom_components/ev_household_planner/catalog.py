@@ -842,7 +842,7 @@ def panel_info(config: Mapping[str, Any]) -> dict[str, Any]:
 
 
 # ----------------------------------------------------------------------
-# How a charger's switch stops a car, and how late each integration reports (2.5.2b32, PLANREGLER regel 32).
+# How a charger's switch stops a car, and how late each integration reports (2.5.2b32, PLANREGLER regel 33).
 # A stop that ends the session (OCPP's RemoteStopTransaction, Monta's stop, Zaptec's "stop charging final") is never a
 # pause: the car does not start again before it is plugged in anew. Such a charger is paused at 0 A when it has a
 # current, else by the car's own switch, else not at all (and Test opsætning says so).

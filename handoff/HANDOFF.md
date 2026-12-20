@@ -99,6 +99,16 @@ This file is for the next Claude session. Reply to the user in Danish. Do not sp
 - **Next:** nothing pending. (artifact idea 3), when the user says go. – see the plan in the chat of 24/11 (in NEXT.md).
   The car page on its own clock (idea 3 in Forside's style in
   the artifact "Bilen på sit ur" (the user chose 3), waiting for go-ahead to build).
+- **2.5.2b32 (bil-genkendelse, β2-β5 som én beta, D15/D16):** regel 33 (stop der afslutter ladningen: `catalog.stop_kind`,
+  `STOP_ENDS` ocpp/monta/zaptec, `PAUSE_BUDGETS`; `Household.zero_amp_entity`/`ends_current_entity`, `_pause_sources`,
+  `_over_budget`, `_async_give_back_car`; `Vehicle.refrained`). Test opsætning `selftest.check_sensors` (fund fra planens
+  §4.1, tilstand `info`) og `Household.recognition_checks`. Stedsvalget `other_charge_points`. `identify.py` = analysens
+  `model.py` r16 byte for byte (md5 i `tests/test_identify.py`; optagede kørsler i `tests/fixtures/identify`, lavet af
+  `sim/identify_record.py`; ruff/mypy/coverage undtaget). Adapteren `pairing.Recognition`: profil, signaler, R0-A/R0-B
+  (syntetisk placering/stik), skygge (`shadow_differs`, sager og bevis, `recommend`), styring bag `recognition`
+  (`SET_RECOGNITION`, fra): `write_vehicle`/`write_charger`, `Household.async_recognition_act`, `_async_apply` pauser ikke
+  selv (start som i dag), ingen spørgsmål/verify/hold/hand back fra den gamle vej; rød hold 15 R1 (`_own_step`), R8
+  (`_asleep_step`), R11 (`_veto`). Regel 34-37, ændringer under regel 27/28, undtagelse 4-5. Status `hands_off`.
 - **2.5.2b31 (faser, GitHub #60):** PLANREGLER regel 32 og regel 0-undtagelse 3. `SupplyControl._learn_phases` lærer kun
   ved en start, laderens egen måler viser (`_charger_kw` fra under `CHARGES_KW` til over), med laderens effekt; ikke ved
   vagtens stop. `PHASES_SEEN_ENOUGH` = 3, og kun observationer med `by: "charger"` tæller (`seen_phases`); det gamle

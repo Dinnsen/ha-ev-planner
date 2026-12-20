@@ -2,6 +2,17 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
+## [2.5.2b32] - 2026-12-20
+
+### Fixed
+- **A stop that ends the session is never used as a pause** (PLANREGLER rule 33, rule 0 exception 4, for every household): OCPP's "stop transaction", Monta's stop and Zaptec's "stop charging final" end the charge, and the car did not start again before it was plugged in anew. Such a charger is now paused at 0 A when it has a current, else by the car's own switch, else not at all (the timeline says so once). Over a charger's pause budget (Zaptec: one change in 15 minutes) the car's own switch pauses. When the car leaves, what EV Planner changed is given back: the charger's current, and a Mercedes' limit it was paused by.
+
+### Added
+- **"Ny bil-genkendelse (beta)"** under Steder, off for everyone (rules 34-37, rule 0 exception 5). On, EV Planner tells by itself from the cars' and chargers' own sensors which car is in which charger and where it is, and never asks: no sticky "elsewhere" (#58: a Tesla at a Monta that reports late keeps its plan and is the car in the Monta when it reports), the charger's "car" alone never makes the household's car plugged in, a car where the sensors cannot tell is "Styres ikke nu" (why behind "?"), the hold starts from the plug-in, a command lost while a charger was away is sent again, and a correction is made on the charger's page. A car that says itself it is plugged in and home follows its plan by its own switch, also at a charge point EV Planner does not see.
+- **The new recognition runs alongside for everyone, also off**: where it would have decided otherwise than today, the timeline says so ("shadow_differs"), and it checks afterwards who was right (the car's battery rose while the charger delivered, both plugs out together, or a correction). After 14 days without a case where it was wrong and today was right, Test opsætning recommends it with one tap. It never turns itself on and sends no message for it. The support file has its conclusions, score and readings ("identify").
+- **Test opsætning says what each car and charger reports**: no plug or location of its own, a phone as the car's place, a slow or night-slow integration, no power sensor, a charger that cannot see a car, a stop that ends the session, "Hold laderen" without a pause, a car plugged in at home that no charger showed (recommendations as "i").
+- **"Vi lader også her på et ladepunkt, EV Planner ikke ser"** per place (Steder).
+
 ## [2.5.2b31] - 2026-12-20
 
 ### Fixed

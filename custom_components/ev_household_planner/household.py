@@ -2101,7 +2101,7 @@ class Household(DataUpdateCoordinator[None]):
             # Unplugged: whatever paused it has let go of it, and a charger switched off for it is handed back.
             self._let_go(vehicle)
             if vehicle.paused_by == CONTROL_CAR and self._lever_keeps(vehicle):
-                # A car paused by its own limit keeps it after the cable is out: it is given back (2.5.2b32, regel 32).
+                # A car paused by its own limit keeps it after the cable is out: it is given back (2.5.2b32, regel 33).
                 self.config_entry.async_create_task(
                     self.hass, self._async_give_back_car(vehicle), f"{DOMAIN} give the car its limit back"
                 )
@@ -3374,7 +3374,7 @@ class Household(DataUpdateCoordinator[None]):
         if not want_on:
             sources = self._pause_sources(vehicle, sources)
             if not sources:
-                # Nothing can pause it and let it start again (PLANREGLER regel 32): it is not stopped at all.
+                # Nothing can pause it and let it start again (PLANREGLER regel 33): it is not stopped at all.
                 if not vehicle.refrained:
                     vehicle.refrained = True
                     self.events.add(dt_util.now(), "refrain", vehicle=vehicle.name, why="no_resumable_lever")
@@ -3430,7 +3430,7 @@ class Household(DataUpdateCoordinator[None]):
 
     def ends_current_entity(self, charger: Charger) -> str | None:
         """What pauses a charger at 0 A whose switch ends the session (OCPP, Monta, Zaptec; 2.5.2b32, PLANREGLER regel
-        32): its current, when it has one (None: it has none, or its switch pauses)."""
+        33): its current, when it has one (None: it has none, or its switch pauses)."""
         raw = charger.config.get(CONF_CURRENT_ENTITY)
         if not raw or stop_kind(self.hass, charger.switch_entity) != STOP_ENDS_KIND:
             return None
@@ -3466,7 +3466,7 @@ class Household(DataUpdateCoordinator[None]):
         return sum(1 for at in charger.pause_log if elapsed(now, at).total_seconds() < budget[1]) >= budget[0]
 
     def _pause_sources(self, vehicle: Vehicle, sources: list[tuple[str, str]]) -> list[tuple[str, str]]:
-        """What may pause the car (PLANREGLER regel 32, 2.5.2b32): never a charger's switch that ends the session; a
+        """What may pause the car (PLANREGLER regel 33, 2.5.2b32): never a charger's switch that ends the session; a
         charger over its pause budget after the car's own switch; the car's own switch where the charger cannot."""
         charger = self.chargers.get(vehicle.charger_id or "")
         own = vehicle.car_control_entity
@@ -3820,7 +3820,7 @@ class Household(DataUpdateCoordinator[None]):
 
     async def async_recognition_act(self, action: Mapping[str, Any]) -> None:
         """One command of the model: a charger's pause (by 0 A or its switch: a pause that can be taken up again,
-        regel 32), a car's own lever, or a refresh. A re-send is the model's (K4): sent as it comes."""
+        regel 33), a car's own lever, or a refresh. A re-send is the model's (K4): sent as it comes."""
         kind = action.get("kind")
         if kind == "refresh":
             vehicle = self.vehicles.get(str(action.get("car") or ""))

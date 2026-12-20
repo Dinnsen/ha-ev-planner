@@ -63,10 +63,10 @@ ikke som pause (regel 33). En husstand uden sensorer på bil og lader er som fø
 
 - Test: `tests/test_control.py::test_a_stop_that_ends_the_session_is_never_used_as_a_pause`
 
-Undtagelse 4, godkendt af brugeren 20/12 (D15, D16; 2.5.2b32), kun med "Ny bil-genkendelse (beta)" slået til (fra som
+Undtagelse 5, godkendt af brugeren 20/12 (D15, D16; 2.5.2b32), kun med "Ny bil-genkendelse (beta)" slået til (fra som
 standard): ingen klæbende "et andet sted" (#58); laderens "bil i" alene gør ikke husstandens bil sat i og hjemme; en
 bil uden egen stiksensor tages ud med sin lader; "Styres ikke nu", hvor sensorerne ikke kan skelne; hold fra
-tilslutningen; ingen spørgsmål; kommandoer sendes igen, når en enhed er tilbage (regel 33-36). Slået fra er alt som
+tilslutningen; ingen spørgsmål; kommandoer sendes igen, når en enhed er tilbage (regel 34-37). Slået fra er alt som
 før, og facit er uændret. Slået til giver husstanden i facit de samme planer og mål; kun "start igen" efter
 kontrollen af, at bilen startede, sendes ikke igen (K4 erstatter den).
 
@@ -652,7 +652,7 @@ bil-genkendelse". En lader, hvis kontakt pauser, er uændret; facit er uændret.
 - Test: `tests/test_control.py::test_what_ev_planner_changed_is_given_back_when_the_car_leaves`
 - Test: `tests/test_control.py::test_a_car_paused_by_its_own_limit_gets_it_back_when_it_leaves`
 
-## Regel 33 – Hvilken bil og hvor afgøres af sensorerne, uden spørgsmål
+## Regel 34 – Hvilken bil og hvor afgøres af sensorerne, uden spørgsmål
 
 Brugeren 16/12 og 20/12 (D12, D15, D16; 2.5.2b32): "Ny bil-genkendelse (beta)" (Steder, fra som standard for alle).
 Slået til afgør EV Planner selv ud fra bilernes og ladernes egne meldinger, hvilken bil der er i hvilken lader, og hvor
@@ -665,7 +665,7 @@ det, gælder opsætningen (en bil uden egen placering er hjemme, når den er sat
 bil). En bil, der selv siger sat i og hjemme, følger sin plan via sin egen kontakt, mens laderen ikke kan bekræfte den,
 også ved et ladepunkt, EV Planner ikke ser (Franks Škoda; undtagelse 11 blev afvist). Planlægningen er uændret: modellen
 ændrer kun, hvilken bil der er hvor, om den må styres, og med hvilket håndtag. Slået fra kører modellen ved siden af
-uden at styre (regel 36).
+uden at styre (regel 37).
 
 - Test: `tests/test_identify.py::test_identify_is_the_frozen_model_unchanged`
 - Test: `tests/test_identify.py::test_every_scenario_concludes_as_simulated`
@@ -678,7 +678,7 @@ uden at styre (regel 36).
 - Test: `tests/test_identify_ha.py::test_own_lever_after_guest_at_a_blind_charger`
 - Test: `tests/test_identify_ha.py::test_sleeping_tesla_does_not_block_the_silent_car`
 
-## Regel 34 – I tvivl holder EV Planner fingrene væk og siger hvorfor
+## Regel 35 – I tvivl holder EV Planner fingrene væk og siger hvorfor
 
 Brugeren 16/12 (D12; 2.5.2b32), med "Ny bil-genkendelse" slået til: kan sensorerne ikke skelne, hvilken bil der er i
 laderen, styres hverken bilen eller laderen. Bilen står som "Styres ikke nu", og hvorfor står bag "?". Den lader, som
@@ -690,7 +690,7 @@ forklarer), styres der ikke ved den første lader, før det er afgjort.
 - Test: `tests/test_identify_ha.py::test_two_cars_that_fit_are_hands_off_with_the_reason`
 - Test: `tests/test_identify_ha.py::test_no_exact_edge_while_a_polled_charger_is_silent`
 
-## Regel 35 – Det, EV Planner vil med et håndtag, sendes igen
+## Regel 36 – Det, EV Planner vil med et håndtag, sendes igen
 
 Brugeren 20/12 (D15; 2.5.2b32), med "Ny bil-genkendelse" slået til: det, EV Planner vil med en lader eller bil, er en
 stående hensigt. En enhed, der var væk (WiFi, sky) og er tilbage, eller som ikke gjorde det, den fik besked på, får
@@ -699,7 +699,7 @@ kommandoen igen, højst 3 gange; så siger Test opsætning `command_lost`. Der s
 - Test: `tests/test_identify_ha.py::test_a_command_lost_while_the_charger_was_away_is_sent_again`
 - Test: `tests/test_identify_ha.py::test_after_three_lost_commands_the_selftest_says_so`
 
-## Regel 36 – Ny bil-genkendelse ser med og slår sig aldrig selv til
+## Regel 37 – Ny bil-genkendelse ser med og slår sig aldrig selv til
 
 Brugeren 20/12 (D16; 2.5.2b32): den nye genkendelse kører altid ved siden af ("skygge") for alle husstande, også med
 indstillingen fra, og styrer intet da. Hver gang den ville have afgjort andet end i dag (i mindst 3 minutter), skriver

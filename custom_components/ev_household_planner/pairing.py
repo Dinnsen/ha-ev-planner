@@ -639,7 +639,7 @@ class Pairing:
 
 
 # ----------------------------------------------------------------------
-# The new car recognition (2.5.2b32, PLANREGLER regel 33-36): identify.py (the frozen model, revision 16) fed with
+# The new car recognition (2.5.2b32, PLANREGLER regel 34-37): identify.py (the frozen model, revision 16) fed with
 # every reading. It runs in the shadow for every household and says where it would have decided otherwise
 # ("shadow_differs"), scores itself against what happened after, and steers only with "Ny bil-genkendelse" on.
 
