@@ -89,3 +89,15 @@ def test_the_households_numbers_with_identify_in_the_harness() -> None:
 
 def test_the_fixtures_are_there() -> None:
     assert {path.name for path in FIXTURES.glob("*.json.gz")} >= {f"{f}.json.gz" for f in HOUSEHOLDS}
+
+
+def test_the_last_red_team_concludes_as_simulated() -> None:
+    """Red team 15 (PLAN.md §10), every variation at nominal timing: the frozen model's answers, failures included (the
+    adapter's tests for R1, R8 and R11 are in tests/test_identify_ha.py)."""
+    data = load("redteam15.json.gz")
+    assert data["model_md5"] == FROZEN_MD5
+    assert len(data["runs"]) >= 200
+    for run in data["runs"]:
+        model = replay(run)
+        assert digest(model) == run["digest"], run["id"]
+        assert not [a for a in model.actions if a["kind"] == "ask"], run["id"]
