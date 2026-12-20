@@ -98,6 +98,7 @@ def main(analysis: str) -> None:
                     return getattr(Base, name)(self, *args, **kw)
                 finally:
                     object.__setattr__(self, "_inside", self._inside - 1)
+
             return call
 
         feed = _wrap("feed")
@@ -128,8 +129,12 @@ def main(analysis: str) -> None:
             "profile": m._rec["profile"],
             "ops": m._rec["ops"],
             "digest": digest(m),
-            "run": {"p16_s": nu["p16_s"], "p16_beyond_s": nu["p16_beyond_s"], "questions": nu["questions"],
-                    "violations": sorted({v["p"] for v in viol})},
+            "run": {
+                "p16_s": nu["p16_s"],
+                "p16_beyond_s": nu["p16_beyond_s"],
+                "questions": nu["questions"],
+                "violations": sorted({v["p"] for v in viol}),
+            },
             "r16": {"p16": numbers["p16"].get(sc["id"]), "p17": numbers["p17"].get(sc["id"])},
         }
         path = OUT / f"{sc['id']}.json.gz"
@@ -151,7 +156,9 @@ def main(analysis: str) -> None:
                 continue  # (the setup changed during the run: a car added or removed; not replayable from the start)
             out_rt.append({"id": sc["id"], "profile": m._rec["profile"], "ops": m._rec["ops"], "digest": digest(m)})
         path = OUT / f"{name}.json.gz"
-        path.write_bytes(gzip.compress(json.dumps({"model_md5": md5, "runs": out_rt}, separators=(",", ":")).encode(), 9))
+        path.write_bytes(
+            gzip.compress(json.dumps({"model_md5": md5, "runs": out_rt}, separators=(",", ":")).encode(), 9)
+        )
         print(name, len(out_rt), path.stat().st_size, flush=True)
 
     # The written scenarios (sim_model): each base scenario at nominal timing, and every variation.
@@ -172,14 +179,16 @@ def main(analysis: str) -> None:
             m, snaps = S.run(sc, sigs, prof, S.end_time(sc, k, prof))
             exp = S.check_expect(sc, m, snaps, ex, by, scale=k)
             mn = S.check_mustnot(sc, m, snaps, ex, prof, scale=k, vname=name if name != "base" else "")
-            out.append({
-                "id": f"{sc['id']}/{name}",
-                "profile": m._rec["profile"],
-                "ops": m._rec["ops"],
-                "digest": digest(m),
-                "reached": all(ok for _, ok, _, _ in exp),
-                "mustnot": len(mn),
-            })
+            out.append(
+                {
+                    "id": f"{sc['id']}/{name}",
+                    "profile": m._rec["profile"],
+                    "ops": m._rec["ops"],
+                    "digest": digest(m),
+                    "reached": all(ok for _, ok, _, _ in exp),
+                    "mustnot": len(mn),
+                }
+            )
     path = OUT / "sim_model.json.gz"
     path.write_bytes(gzip.compress(json.dumps({"model_md5": md5, "runs": out}, separators=(",", ":")).encode(), 9))
     print("sim", len(out), path.stat().st_size)

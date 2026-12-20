@@ -1452,7 +1452,9 @@ class Vehicle:
             self.at_charger = at_charger
         self.elsewhere = data.get("elsewhere") is True
         log = data.get("other_charger_log")
-        self.other_charger_log = [str(item) for item in log if isinstance(item, str)][-20:] if isinstance(log, list) else []
+        self.other_charger_log = (
+            [str(item) for item in log if isinstance(item, str)][-20:] if isinstance(log, list) else []
+        )
         other = data.get("other_charger_at")
         try:
             self.other_charger_at = datetime.fromisoformat(other) if isinstance(other, str) else None

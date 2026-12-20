@@ -359,7 +359,9 @@ def check_sensors(household: Household, now: datetime) -> list[Check]:
     """What the cars and chargers report, and what EV Planner would need to tell which car is where by itself."""
     hass = household.hass
     out: list[Check] = []
-    car_plug_offered = {item["subject"] for v in household.vehicles.values() for item in check_car_plug(household, v, now)}
+    car_plug_offered = {
+        item["subject"] for v in household.vehicles.values() for item in check_car_plug(household, v, now)
+    }
     charger_plug_offered = {item["subject"] for item in check_charger_plug(household, now)}
     for vehicle in household.vehicles.values():
         name = vehicle.name

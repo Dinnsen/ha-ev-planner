@@ -709,7 +709,7 @@ class Recognition:
 
     @property
     def steers(self) -> bool:
-        """"Ny bil-genkendelse (beta)" is on, and the model runs: it decides which car is where, and the levers."""
+        """ "Ny bil-genkendelse (beta)" is on, and the model runs: it decides which car is where, and the levers."""
         return self.model is not None and bool(self.household.settings.get(SET_RECOGNITION))
 
     # ------------------------------------------------------------------
@@ -723,7 +723,9 @@ class Recognition:
         cases = stored.get("cases")
         self.cases = [case for case in cases if isinstance(case, dict)][-200:] if isinstance(cases, list) else []
         counts = stored.get("counts")
-        self.counts = {str(k): int(v) for k, v in counts.items() if isinstance(v, int)} if isinstance(counts, dict) else {}
+        self.counts = (
+            {str(k): int(v) for k, v in counts.items() if isinstance(v, int)} if isinstance(counts, dict) else {}
+        )
         memory = stored.get("memory")
         self.memory = dict(memory) if isinstance(memory, dict) else {}
         hands = stored.get("hands_off")
@@ -988,7 +990,10 @@ class Recognition:
             ch = self.model.p.chargers.get(cid)
             if ch is None:
                 continue
-            ch.hold_unknown = cid in (household.settings.get(SET_HOLD_UNKNOWN) or []) and ch.pause in ("resumable", "cut")
+            ch.hold_unknown = cid in (household.settings.get(SET_HOLD_UNKNOWN) or []) and ch.pause in (
+                "resumable",
+                "cut",
+            )
             ch.open_place = household.charger_open(charger)
         for site_id, site in self.model.p.sites.items():
             site.other_charge_points = household.other_points(site_id)
@@ -1118,8 +1123,12 @@ class Recognition:
         if action.get("lever") == "pause" and target in self.model.p.chargers and target in self._vetoed:
             self._vetoed[target].append(action)
             return True
-        if action.get("lever") == "pause" and str(action.get("reason") or "").startswith("plan") and \
-                target in self.model.p.chargers and self._edge_too_soon(target):
+        if (
+            action.get("lever") == "pause"
+            and str(action.get("reason") or "").startswith("plan")
+            and target in self.model.p.chargers
+            and self._edge_too_soon(target)
+        ):
             self._vetoed[target] = [action]
             return True
         if action.get("lever") == "car" and action.get("reason") == "one_lever":
@@ -1179,13 +1188,22 @@ class Recognition:
                 value = "off" if want == "pause" else ("on" if sent == "off" else None)
                 if value is not None and value != sent:
                     self._own[x] = value
-                    self._act({"kind": "command", "target": x, "lever": "car", "value": value,
-                               "reason": "plan(own_lever_home)", "car": x})
+                    self._act(
+                        {
+                            "kind": "command",
+                            "target": x,
+                            "lever": "car",
+                            "value": value,
+                            "reason": "plan(own_lever_home)",
+                            "car": x,
+                        }
+                    )
             elif sent is not None:
                 self._own.pop(x)
                 if sent == "off" and m.sent.get((x, "car")) != "off":
-                    self._act({"kind": "command", "target": x, "lever": "car", "value": "on", "reason": "give_back",
-                               "car": x})
+                    self._act(
+                        {"kind": "command", "target": x, "lever": "car", "value": "on", "reason": "give_back", "car": x}
+                    )
 
     # R8: a car that reports nothing is the car in a charger the model cannot decide, when every other car that may be
     # in it is asleep (its own switch there, its own cable unknown now, its last cable report "unplugged": a plug-in
@@ -1217,7 +1235,10 @@ class Recognition:
                 self._asleep_done[c] = s.start
                 self._feed(t, {"k": "answer", "charger": c, "v": silent[0], "panel": True})
                 self.household.events.add(
-                    dt_util.now(), "recognition", what="asleep", charger=self.household.chargers[c].name,
+                    dt_util.now(),
+                    "recognition",
+                    what="asleep",
+                    charger=self.household.chargers[c].name,
                     vehicle=self.household.vehicles[silent[0]].name,
                 )
 
@@ -1259,8 +1280,12 @@ class Recognition:
         if self.model is None or vehicle_id not in self.model.p.cars:
             return None, "not_known"
         route, why = self.model.may_control(vehicle_id)
-        if route is None and why in HANDS_OFF_WHY and self._own_lever_home(vehicle_id) and \
-                self.model.plan.get(vehicle_id) in ("pause", "charge"):
+        if (
+            route is None
+            and why in HANDS_OFF_WHY
+            and self._own_lever_home(vehicle_id)
+            and self.model.plan.get(vehicle_id) in ("pause", "charge")
+        ):
             return "car", "own_lever_home"
         if route is not None and route.startswith("charger:") and self._held_back(route.split(":", 1)[1]) == vehicle_id:
             return None, "waiting_other_charger"
@@ -1333,7 +1358,9 @@ class Recognition:
             theirs = today.get(key)
             if key.startswith("occupant:") and mine is None and theirs is None:
                 continue
-            same = mine == theirs or (key.startswith("occupant:") and mine in ("foreign", "guest") and theirs == OCCUPANT_GUEST)
+            same = mine == theirs or (
+                key.startswith("occupant:") and mine in ("foreign", "guest") and theirs == OCCUPANT_GUEST
+            )
             if same or (mine == "?" and theirs is None):
                 self._differ.pop(key, None)
                 continue
@@ -1348,7 +1375,7 @@ class Recognition:
     def _open_case(self, key: str, today: Any, model: Any, t: float) -> None:
         kind, subject = key.split(":", 1)
         household = self.household
-        name = (household.chargers.get(subject) or household.vehicles.get(subject))
+        name = household.chargers.get(subject) or household.vehicles.get(subject)
         case = {
             "at": dt_util.utc_from_timestamp(t).isoformat(),
             "t": t,
@@ -1469,7 +1496,15 @@ class Recognition:
         unsure = case["model"] in ("?", None)
         case["truth"] = truth
         case["result"] = (
-            "both" if model and today else "model" if model else "unsure" if unsure and today else "today" if today else "neither"
+            "both"
+            if model and today
+            else "model"
+            if model
+            else "unsure"
+            if unsure and today
+            else "today"
+            if today
+            else "neither"
         )
         case["settled"] = dt_util.now().isoformat()
         self._bump("resolved")
@@ -1520,9 +1555,18 @@ class Recognition:
             for cid, seconds in self._hands_off_s.items():
                 charger = household.chargers.get(cid)
                 if charger is not None and seconds >= 60:
-                    out.append({"key": "hands_off", "state": "warn", "name": charger.name,
-                                "vars": {"minutes": round(seconds / 60)}})
-        names = {**{k: v.name for k, v in household.vehicles.items()}, **{k: c.name for k, c in household.chargers.items()}}
+                    out.append(
+                        {
+                            "key": "hands_off",
+                            "state": "warn",
+                            "name": charger.name,
+                            "vars": {"minutes": round(seconds / 60)},
+                        }
+                    )
+        names = {
+            **{k: v.name for k, v in household.vehicles.items()},
+            **{k: c.name for k, c in household.chargers.items()},
+        }
         try:
             found = self.model.selftest()
         except Exception:
@@ -1608,6 +1652,7 @@ def power_kw(state: State | None) -> float | None:
     if unit == "MW":
         return value * 1000
     return value
+
 
 INF = float("inf")
 _live: Callable[[Any], bool] = identify._live

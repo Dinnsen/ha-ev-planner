@@ -24,7 +24,11 @@ def test_values_as_the_model_reads_them() -> None:
     assert power_kw(State("sensor.p", "unavailable")) is None
     assert number_of(State("sensor.p", "abc")) is None
     assert _plain_json({"a": {1, 2}, "b": float("inf"), "c": -float("inf"), "d": float("nan"), "e": (1.23456,)}) == {
-        "a": [1, 2], "b": "inf", "c": "-inf", "d": None, "e": [1.235]
+        "a": [1, 2],
+        "b": "inf",
+        "c": "-inf",
+        "d": None,
+        "e": [1.235],
     }
 
 
@@ -38,8 +42,15 @@ async def test_a_recognition_that_has_not_started_says_so(hass: HomeAssistant, i
     idle.correct(CARPORT, TESLA)
     idle.tick(dt_util.now())
     idle.refresh_profile()
-    idle.load({"since": "2026-12-01T00:00:00+00:00", "cases": [{"x": 1}, "no"], "counts": {"cases": 2, "x": "y"},
-               "memory": {"pairs": {}}, "hands_off": {CARPORT: 90}})
+    idle.load(
+        {
+            "since": "2026-12-01T00:00:00+00:00",
+            "cases": [{"x": 1}, "no"],
+            "counts": {"cases": 2, "x": "y"},
+            "memory": {"pairs": {}},
+            "hands_off": {CARPORT: 90},
+        }
+    )
     assert idle.cases == [{"x": 1}] and idle.counts == {"cases": 2} and idle.to_store()["hands_off"] == {CARPORT: 90}
 
 
@@ -132,7 +143,9 @@ async def test_a_charger_out_of_sight_meanwhile_does_not_stop_the_shadow(
 
 def test_an_unknown_timeline_word_stays_plain() -> None:
     now = dt_util.now()
-    items = [{"at": (now - timedelta(minutes=1)).isoformat(), "kind": "refrain", "vehicle": "Tesla"},
-             {"at": now.isoformat(), "kind": "give_back", "vehicle": "Tesla"}]
+    items = [
+        {"at": (now - timedelta(minutes=1)).isoformat(), "kind": "refrain", "vehicle": "Tesla"},
+        {"at": now.isoformat(), "kind": "give_back", "vehicle": "Tesla"},
+    ]
     lines = timeline.lines(items, lang="da", tz=dt_util.get_default_time_zone(), now=now)
     assert any("pauses ikke" in line for line in lines) and any("grænse tilbage" in line for line in lines)

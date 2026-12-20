@@ -21,8 +21,18 @@ from .identify_replay import FIXTURES, digest, load, replay
 FROZEN_MD5 = "bc2319c1ae96b41e5372888162c8d68c"
 HOUSEHOLDS = ("O01", "O02", "O03", "O04", "O05", "F40", "F41", "P10", "M30", "M32")
 # The plan's numbers for each household (revision 16, PLAN.md §1): hands-off minutes a day (P16), mean of the clean runs.
-R16_P16 = {"O01": 1.22, "O02": 1.13, "O03": 4.35, "O04": 1.86, "O05": 1.59, "F40": 0.33, "F41": 0.7, "P10": 0.91,
-           "M30": 0.44, "M32": 0.69}
+R16_P16 = {
+    "O01": 1.22,
+    "O02": 1.13,
+    "O03": 4.35,
+    "O04": 1.86,
+    "O05": 1.59,
+    "F40": 0.33,
+    "F41": 0.7,
+    "P10": 0.91,
+    "M30": 0.44,
+    "M32": 0.69,
+}
 
 
 def test_identify_is_the_frozen_model_unchanged() -> None:

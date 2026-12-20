@@ -896,7 +896,9 @@ class Household(DataUpdateCoordinator[None]):
             charger = self.chargers.get(vehicle.charger_id or "")
             site = self.pairing.site_of(charger).site_id if charger is not None else SITE_HOME
             if times and not self.other_points(site):
-                out.append({"key": "other_charge_point", "state": "warn", "name": vehicle.name, "vars": {"n": len(times)}})
+                out.append(
+                    {"key": "other_charge_point", "state": "warn", "name": vehicle.name, "vars": {"n": len(times)}}
+                )
         out.extend(self.recognition.checks(now))
         return out
 
@@ -1984,7 +1986,11 @@ class Household(DataUpdateCoordinator[None]):
             vehicle.other_charger_at = now  # charging at home, its charger with no car: another charger there
             since = vehicle.connected_since
             last = dt_util.parse_datetime(vehicle.other_charger_log[-1]) if vehicle.other_charger_log else None
-            if last is None or (since is not None and last < since) or (since is None and elapsed(now, last) > timedelta(hours=6)):
+            if (
+                last is None
+                or (since is not None and last < since)
+                or (since is None and elapsed(now, last) > timedelta(hours=6))
+            ):
                 vehicle.other_charger_log = [*vehicle.other_charger_log[-19:], now.isoformat()]
         known = (
             charger is not None
@@ -3841,7 +3847,9 @@ class Household(DataUpdateCoordinator[None]):
                     return
                 if self._state(entity) == value:
                     # Already there: the car is not woken for nothing (as today).
-                    vehicle.paused_by = CONTROL_CAR if value == "off" and vehicle.paused_by is None else vehicle.paused_by
+                    vehicle.paused_by = (
+                        CONTROL_CAR if value == "off" and vehicle.paused_by is None else vehicle.paused_by
+                    )
                     return
                 error = await self._async_switch(entity, value == "on", name=vehicle.name, soc=vehicle.current_soc)
                 if error is None:

@@ -84,7 +84,10 @@ async def setup(
     subs = [
         charger_sub(
             carport_data(
-                switch_entity=CHARGER_SWITCH, connected_entity=CHARGER_CAR, power_entity=CARPORT_POWER, **(charger or {})
+                switch_entity=CHARGER_SWITCH,
+                connected_entity=CHARGER_CAR,
+                power_entity=CARPORT_POWER,
+                **(charger or {}),
             )
         ),
         vehicle_sub(
@@ -94,7 +97,9 @@ async def setup(
         ),
     ]
     if mercedes:
-        subs.append(vehicle_sub(MERCEDES, "Mercedes", mercedes_data(connected_entity=MERC_PLUG, home_entity=MERC_PLACE)))
+        subs.append(
+            vehicle_sub(MERCEDES, "Mercedes", mercedes_data(connected_entity=MERC_PLUG, home_entity=MERC_PLACE))
+        )
     entry = entry_with(*subs)
     entry.add_to_hass(hass)
     if stored is not None:
@@ -114,7 +119,9 @@ def dump(household: Any) -> None:
         if e["kind"] in ("excluded", "place_pending"):
             continue
         print("  ", round(e["t"] - 1792432800), e["kind"], {k: v for k, v in e.items() if k not in ("t", "kind")})
-    print("  PLAN", m.plan, "SENT", {k: v for k, v in m.sent.items() if not (isinstance(k, tuple) and k[0] == "refrain")})
+    print(
+        "  PLAN", m.plan, "SENT", {k: v for k, v in m.sent.items() if not (isinstance(k, tuple) and k[0] == "refrain")}
+    )
 
 
 async def later(hass: HomeAssistant, freezer: FrozenDateTimeFactory, seconds: float) -> None:
@@ -126,8 +133,9 @@ MONTA_CABLE = "binary_sensor.monta_cable_plugged_in"
 
 async def monta_setup(hass: HomeAssistant, now: datetime, freezer: FrozenDateTimeFactory, *, steer: bool) -> Any:
     """MTrab (GitHub #58): one Tesla (its own switch, its own place) and a Monta whose cable sensor reports late."""
-    er.async_get(hass).async_get_or_create("binary_sensor", "monta", "m1_cable_plugged_in",
-                                          suggested_object_id="monta_cable_plugged_in")
+    er.async_get(hass).async_get_or_create(
+        "binary_sensor", "monta", "m1_cable_plugged_in", suggested_object_id="monta_cable_plugged_in"
+    )
     set_prices(hass, now, NIGHT)
     set_tesla(hass, cable=False)
     hass.states.async_set(TESLA_PLACE, "home")
@@ -447,7 +455,9 @@ async def test_no_exact_edge_while_a_polled_charger_is_silent(
     guest into the live one 3 s later at the same power: the live one's plug-in coincides with the Tesla's. Until the
     Zaptec has reported, nothing is paused for the Tesla at the live charger (a guest would be controlled as it)."""
     registry = er.async_get(hass)
-    zaptec = registry.async_get_or_create("sensor", "zaptec", "z1_charger_mode", suggested_object_id="zaptec_mode").entity_id
+    zaptec = registry.async_get_or_create(
+        "sensor", "zaptec", "z1_charger_mode", suggested_object_id="zaptec_mode"
+    ).entity_id
     set_prices(hass, now, NIGHT)
     set_tesla(hass, cable=False)
     hass.states.async_set(TESLA_PLACE, "home")
@@ -456,10 +466,19 @@ async def test_no_exact_edge_while_a_polled_charger_is_silent(
     kw(hass, CARPORT_POWER, 0)
     hass.states.async_set(CHARGER_SWITCH, "on")
     hass.states.async_set(zaptec, "disconnected")
-    zap = {"power": 11.0, "connected_entity": zaptec, "unplugged_states": ["disconnected"], "plugged_states": ["connected_charging", "connected_requesting"]}
+    zap = {
+        "power": 11.0,
+        "connected_entity": zaptec,
+        "unplugged_states": ["disconnected"],
+        "plugged_states": ["connected_charging", "connected_requesting"],
+    }
     entry = entry_with(
-        charger_sub(carport_data(switch_entity=CHARGER_SWITCH, connected_entity=CHARGER_CAR, power_entity=CARPORT_POWER)),
-        ConfigSubentryDataWithId(data=zap, subentry_id="zaptec_id", subentry_type="charger", title="Zaptec", unique_id=None),
+        charger_sub(
+            carport_data(switch_entity=CHARGER_SWITCH, connected_entity=CHARGER_CAR, power_entity=CARPORT_POWER)
+        ),
+        ConfigSubentryDataWithId(
+            data=zap, subentry_id="zaptec_id", subentry_type="charger", title="Zaptec", unique_id=None
+        ),
         vehicle_sub(TESLA, "Tesla", tesla_data(home_entity=TESLA_PLACE, power_entity=TESLA_POWER, charger="auto")),
     )
     entry.add_to_hass(hass)
@@ -555,8 +574,18 @@ async def test_after_14_days_right_the_selftest_recommends_it_and_it_never_turns
     assert rec.recommend(dt_util.now()) is None  # not 14 days yet
     # Three cases settled by proof, the shadow right in each (as the late Monta, #58).
     for n in range(3):
-        rec.cases.append({"at": (dt_util.now() + timedelta(days=n)).isoformat(), "t": 0, "kind": "occupant",
-                          "subject": CARPORT, "today": None, "model": TESLA, "result": "model", "truth": TESLA})
+        rec.cases.append(
+            {
+                "at": (dt_util.now() + timedelta(days=n)).isoformat(),
+                "t": 0,
+                "kind": "occupant",
+                "subject": CARPORT,
+                "today": None,
+                "model": TESLA,
+                "result": "model",
+                "truth": TESLA,
+            }
+        )
     await move(hass, freezer, rec.since + timedelta(days=14, minutes=1))
     assert rec.recommend(dt_util.now()) == {"right": 3, "total": 3}
     rows = [row for row in await async_run(household) if row["key"] == "recognition_ready"]
@@ -565,8 +594,18 @@ async def test_after_14_days_right_the_selftest_recommends_it_and_it_never_turns
     assert household.settings["recognition"] is False and not rec.steers
     assert not [call for call in notify.calls if "genkendelse" in str(call).casefold()]
     # One case where it was wrong and today right, within the 14 days: no recommendation.
-    rec.cases.append({"at": dt_util.now().isoformat(), "t": 0, "kind": "occupant", "subject": CARPORT,
-                      "today": TESLA, "model": "foreign", "result": "today", "truth": TESLA})
+    rec.cases.append(
+        {
+            "at": dt_util.now().isoformat(),
+            "t": 0,
+            "kind": "occupant",
+            "subject": CARPORT,
+            "today": TESLA,
+            "model": "foreign",
+            "result": "today",
+            "truth": TESLA,
+        }
+    )
     assert rec.recommend(dt_util.now()) is None
     # The counts are in the support file.
     assert "score" in rec.support() and rec.support()["recommend"] is None
@@ -585,7 +624,11 @@ async def test_the_new_recognition_is_off_by_default_and_its_record_is_kept(
 
 
 async def test_stored_pairings_and_holds_become_the_models_memory_and_nothing_is_deleted(
-    hass: HomeAssistant, now: datetime, freezer: FrozenDateTimeFactory, switches: SwitchCalls, hass_storage: dict[str, Any]
+    hass: HomeAssistant,
+    now: datetime,
+    freezer: FrozenDateTimeFactory,
+    switches: SwitchCalls,
+    hass_storage: dict[str, Any],
 ) -> None:
     """Migration (2.5.2b32): a household from before has today's pairing (the Tesla at the carport) and a held
     charger. The model starts with them as its memory; the stored pairing, the hold and every setting are kept."""
