@@ -63,6 +63,16 @@ ikke som pause (regel 33). En husstand uden sensorer på bil og lader er som fø
 
 - Test: `tests/test_control.py::test_a_stop_that_ends_the_session_is_never_used_as_a_pause`
 
+Undtagelse 4, godkendt af brugeren 20/12 (D15, D16; 2.5.2b32), kun med "Ny bil-genkendelse (beta)" slået til (fra som
+standard): ingen klæbende "et andet sted" (#58); laderens "bil i" alene gør ikke husstandens bil sat i og hjemme; en
+bil uden egen stiksensor tages ud med sin lader; "Styres ikke nu", hvor sensorerne ikke kan skelne; hold fra
+tilslutningen; ingen spørgsmål; kommandoer sendes igen, når en enhed er tilbage (regel 33-36). Slået fra er alt som
+før, og facit er uændret. Slået til giver husstanden i facit de samme planer og mål; kun "start igen" efter
+kontrollen af, at bilen startede, sendes ikke igen (K4 erstatter den).
+
+- Test: `tests/test_freeze_without_insight.py::test_without_insight_nothing_changes`
+- Test: `tests/test_identify_ha.py::test_where_no_sensor_can_tell_the_setup_decides`
+
 ## Regel 1 – Én plan
 
 Når Insight styrer, er ugeplanen den eneste plan (godkendt af brugeren 24/11 og 27/11; samlet til ét afsnit i
@@ -512,6 +522,15 @@ huskes over en genstart. Slået fra er intet ændret; facit er uændret.
 - Test: `tests/test_pairing.py::test_a_car_of_the_household_at_a_held_charger_follows_its_plan`
 - Test: `tests/test_pairing.py::test_a_charger_held_for_a_car_nobody_knows_stays_held_over_a_restart`
 
+Med "Ny bil-genkendelse" slået til (brugeren 20/12, D12, D16; 2.5.2b32): holdet starter, så snart ingen af husstandens
+biler kan nå at melde sig (deres forsinkelse og 30 s), ikke efter to minutter; det kræver en pause, der kan genoptages
+(0 A eller en kontakt, der ikke afslutter ladningen), eller et relæ; der sendes ingen besked, og holdet slippes på
+laderens side (rettelsen i panelet), når bilen tages ud, eller når den er kendt. En bil fra husstanden, der selv har
+meldt en passende tilslutning, holdes aldrig.
+
+- Test: `tests/test_identify_ha.py::test_the_hold_starts_when_no_household_car_can_still_report`
+- Test: `tests/test_identify_ha.py::test_a_household_car_that_told_its_plug_in_is_never_held`
+
 ## Regel 28 – "Ude" et øjeblik, mens bilen er sat i, er ikke ude
 
 Brugeren 14/12 (2.5.2b28): En bil, der er sat i ved et af husstandens steder, og hvis sted siger "ude" (eller intet),
@@ -521,6 +540,12 @@ med det samme, som før. En bil, der lader ude (fx i sommerhuset), er uændret.
 
 - Test: `tests/test_away.py::test_away_for_a_few_seconds_while_plugged_in_is_not_away`
 - Test: `tests/test_away.py::test_the_cable_out_is_unplugged_at_once_and_a_car_away_unplugged_is_away_at_once`
+
+Med "Ny bil-genkendelse" slået til (2.5.2b32) gælder i stedet: en placering tæller først, når den har stået i 30 s; en
+bil i en af husstandens ladere er ved laderens sted; det viste sted beholder sin sidste værdi, mens placeringen er
+ukendt. (De to minutter går.)
+
+- Test: `tests/test_identify_ha.py::test_a_location_that_flickers_changes_nothing_while_the_car_is_in_its_charger`
 
 ## Regel 29 – En bil i ét stræk, der lader nu, med lidt tilbage, lader færdig først
 
@@ -626,6 +651,69 @@ bil-genkendelse". En lader, hvis kontakt pauser, er uændret; facit er uændret.
 - Test: `tests/test_control.py::test_over_the_chargers_pause_budget_the_car_pauses`
 - Test: `tests/test_control.py::test_what_ev_planner_changed_is_given_back_when_the_car_leaves`
 - Test: `tests/test_control.py::test_a_car_paused_by_its_own_limit_gets_it_back_when_it_leaves`
+
+## Regel 33 – Hvilken bil og hvor afgøres af sensorerne, uden spørgsmål
+
+Brugeren 16/12 og 20/12 (D12, D15, D16; 2.5.2b32): "Ny bil-genkendelse (beta)" (Steder, fra som standard for alle).
+Slået til afgør EV Planner selv ud fra bilernes og ladernes egne meldinger, hvilken bil der er i hvilken lader, og hvor
+bilen er (modellen `identify.py`, analysens model ved revision 16, uændret): den bil, der selv melder sat i og hjemme,
+er bilen i laderen; en bil, der intet melder, er bilen, når ingen anden bil kan være det; siger alle husstandens biler
+"ikke sat i" eller "et andet sted", er det en gæst, og den styres aldrig som husstandens bil. Beviser retter med det
+samme (bilen lader, mens laderen intet giver, eller omvendt). Der spørges aldrig; en rettelse sker på laderens side i
+panelet (en bil, en gæst, tillad denne gang, ingen bil her) og gælder, til kablet tages ud. Hvor ingen sensor kan vise
+det, gælder opsætningen (en bil uden egen placering er hjemme, når den er sat i; en lader uden sensorer har sin egen
+bil). En bil, der selv siger sat i og hjemme, følger sin plan via sin egen kontakt, mens laderen ikke kan bekræfte den,
+også ved et ladepunkt, EV Planner ikke ser (Franks Škoda; undtagelse 11 blev afvist). Planlægningen er uændret: modellen
+ændrer kun, hvilken bil der er hvor, om den må styres, og med hvilket håndtag. Slået fra kører modellen ved siden af
+uden at styre (regel 36).
+
+- Test: `tests/test_identify.py::test_identify_is_the_frozen_model_unchanged`
+- Test: `tests/test_identify.py::test_every_scenario_concludes_as_simulated`
+- Test: `tests/test_identify.py::test_every_household_concludes_as_simulated`
+- Test: `tests/test_identify_ha.py::test_on_a_late_monta_finds_the_car_that_was_plugged_in_before_it_and_the_plan_stays`
+- Test: `tests/test_identify_ha.py::test_the_charger_alone_never_makes_the_households_car_plugged_in_or_home`
+- Test: `tests/test_identify_ha.py::test_nothing_is_ever_asked`
+- Test: `tests/test_identify_ha.py::test_where_no_sensor_can_tell_the_setup_decides`
+- Test: `tests/test_identify_ha.py::test_a_correction_on_the_chargers_side_is_the_car`
+- Test: `tests/test_identify_ha.py::test_own_lever_after_guest_at_a_blind_charger`
+- Test: `tests/test_identify_ha.py::test_sleeping_tesla_does_not_block_the_silent_car`
+
+## Regel 34 – I tvivl holder EV Planner fingrene væk og siger hvorfor
+
+Brugeren 16/12 (D12; 2.5.2b32), med "Ny bil-genkendelse" slået til: kan sensorerne ikke skelne, hvilken bil der er i
+laderen, styres hverken bilen eller laderen. Bilen står som "Styres ikke nu", og hvorfor står bag "?". Den lader, som
+den ville uden EV Planner, og afgøres, så snart et bevis kommer. Har alle biler, der kan være i laderen, planen "pause",
+og kan en gæst udelukkes, pauses laderen for dem alle. Er bilen fundet ved en præcis samtidig tilslutning, mens en
+anden lader på stedet, der melder sent, endnu ikke har meldt sig (eller har meldt en bil, ingen af husstandens biler
+forklarer), styres der ikke ved den første lader, før det er afgjort.
+
+- Test: `tests/test_identify_ha.py::test_two_cars_that_fit_are_hands_off_with_the_reason`
+- Test: `tests/test_identify_ha.py::test_no_exact_edge_while_a_polled_charger_is_silent`
+
+## Regel 35 – Det, EV Planner vil med et håndtag, sendes igen
+
+Brugeren 20/12 (D15; 2.5.2b32), med "Ny bil-genkendelse" slået til: det, EV Planner vil med en lader eller bil, er en
+stående hensigt. En enhed, der var væk (WiFi, sky) og er tilbage, eller som ikke gjorde det, den fik besked på, får
+kommandoen igen, højst 3 gange; så siger Test opsætning `command_lost`. Der sendes altid det, der gælder nu.
+
+- Test: `tests/test_identify_ha.py::test_a_command_lost_while_the_charger_was_away_is_sent_again`
+- Test: `tests/test_identify_ha.py::test_after_three_lost_commands_the_selftest_says_so`
+
+## Regel 36 – Ny bil-genkendelse ser med og slår sig aldrig selv til
+
+Brugeren 20/12 (D16; 2.5.2b32): den nye genkendelse kører altid ved siden af ("skygge") for alle husstande, også med
+indstillingen fra, og styrer intet da. Hver gang den ville have afgjort andet end i dag (i mindst 3 minutter), skriver
+tidslinjen det ("shadow_differs"), og sagen afgøres senere af beviser: bilens batteri steg, mens laderen gav strøm;
+bilens og laderens stik gik ud sammen; ingen af husstandens biler steg, mens laderen gav strøm; eller en rettelse på
+laderens side. Efter 14 dage uden en sag, hvor den tog fejl og i dag ramte rigtigt (og mindst 3 afgjorte sager),
+anbefaler Test opsætning den med én knap: "Ny bil-genkendelse har ramt rigtigt i X af Y tilfælde – anbefales slået
+til". Den slår sig aldrig selv til og sender ingen besked om det. Tallene står i supportfilen. Ved opdateringen blev
+de gemte parringer og hold dens hukommelse; intet blev slettet.
+
+- Test: `tests/test_identify_ha.py::test_off_a_late_monta_is_as_today_and_the_shadow_says_it_would_have_the_tesla`
+- Test: `tests/test_identify_ha.py::test_after_14_days_right_the_selftest_recommends_it_and_it_never_turns_itself_on`
+- Test: `tests/test_identify_ha.py::test_the_new_recognition_is_off_by_default_and_its_record_is_kept`
+- Test: `tests/test_identify_ha.py::test_stored_pairings_and_holds_become_the_models_memory_and_nothing_is_deleted`
 
 ## Vagten
 

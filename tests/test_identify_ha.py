@@ -20,6 +20,7 @@ from homeassistant.util import dt as dt_util
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
+from custom_components.ev_household_planner.selftest import async_run
 from custom_components.ev_household_planner.websocket import vehicle_state
 
 from .conftest import (
@@ -66,16 +67,18 @@ async def setup(
     mercedes: bool = True,
     charger: dict[str, Any] | None = None,
     tesla: dict[str, Any] | None = None,
+    stored: tuple[dict[str, Any], dict[str, Any]] | None = None,
+    plugged: bool = False,
 ) -> MockConfigEntry:
     """A Tesla (cable, charging, power, its own place and switch) and a Mercedes (plug and place, no lever) sharing a
     carport with a plug sensor, power and a switch."""
     set_prices(hass, now, NIGHT)
-    set_tesla(hass, cable=False)
+    set_tesla(hass, cable=plugged)
     hass.states.async_set(TESLA_PLACE, "home")
     kw(hass, TESLA_POWER, 0)
     hass.states.async_set(MERC_PLUG, "off")
     hass.states.async_set(MERC_PLACE, "home")
-    hass.states.async_set(CHARGER_CAR, "off")
+    hass.states.async_set(CHARGER_CAR, "on" if plugged else "off")
     hass.states.async_set(CHARGER_SWITCH, "on")
     kw(hass, CARPORT_POWER, 0)
     subs = [
@@ -94,6 +97,9 @@ async def setup(
         subs.append(vehicle_sub(MERCEDES, "Mercedes", mercedes_data(connected_entity=MERC_PLUG, home_entity=MERC_PLACE)))
     entry = entry_with(*subs)
     entry.add_to_hass(hass)
+    if stored is not None:
+        key = f"ev_household_planner.{entry.entry_id}"
+        stored[0][key] = {"version": 1, "minor_version": 1, "key": key, "data": stored[1]}
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
     if steer:
@@ -533,3 +539,88 @@ async def test_where_no_sensor_can_tell_the_setup_decides(
         assert golden["commands"] == [["turn_on", CHARGE_SWITCH]] * 2
         golden = {**golden, "commands": [["turn_on", CHARGE_SWITCH]]}
     assert found == golden
+
+
+# ----------------------------------------------------------------------
+# D16: the shadow scores itself, and Test opsætning recommends it; it never turns itself on.
+
+
+async def test_after_14_days_right_the_selftest_recommends_it_and_it_never_turns_itself_on(
+    hass: HomeAssistant, now: datetime, freezer: FrozenDateTimeFactory, switches: SwitchCalls, notify: Any
+) -> None:
+    entry = await setup(hass, now, freezer, mercedes=False)
+    household = entry.runtime_data
+    rec = household.recognition
+    assert rec.since is not None and not rec.steers
+    assert rec.recommend(dt_util.now()) is None  # not 14 days yet
+    # Three cases settled by proof, the shadow right in each (as the late Monta, #58).
+    for n in range(3):
+        rec.cases.append({"at": (dt_util.now() + timedelta(days=n)).isoformat(), "t": 0, "kind": "occupant",
+                          "subject": CARPORT, "today": None, "model": TESLA, "result": "model", "truth": TESLA})
+    await move(hass, freezer, rec.since + timedelta(days=14, minutes=1))
+    assert rec.recommend(dt_util.now()) == {"right": 3, "total": 3}
+    rows = [row for row in await async_run(household) if row["key"] == "recognition_ready"]
+    assert rows == [{"key": "recognition_ready", "state": "info", "name": None, "vars": {"right": 3, "total": 3}}]
+    # It does not turn itself on, and nobody is told by a message.
+    assert household.settings["recognition"] is False and not rec.steers
+    assert not [call for call in notify.calls if "genkendelse" in str(call).casefold()]
+    # One case where it was wrong and today right, within the 14 days: no recommendation.
+    rec.cases.append({"at": dt_util.now().isoformat(), "t": 0, "kind": "occupant", "subject": CARPORT,
+                      "today": TESLA, "model": "foreign", "result": "today", "truth": TESLA})
+    assert rec.recommend(dt_util.now()) is None
+    # The counts are in the support file.
+    assert "score" in rec.support() and rec.support()["recommend"] is None
+
+
+async def test_the_new_recognition_is_off_by_default_and_its_record_is_kept(
+    hass: HomeAssistant, now: datetime, freezer: FrozenDateTimeFactory, switches: SwitchCalls
+) -> None:
+    entry = await setup(hass, now, freezer, mercedes=False)
+    household = entry.runtime_data
+    assert household.settings["recognition"] is False
+    stored = household.stored_data()["recognition"]
+    assert stored["since"] and stored["memory"] == {"pairs": {}, "holds": []}
+    household.recognition.load({**stored, "counts": {"cases": 4}})
+    assert household.recognition.to_store()["counts"] == {"cases": 4}
+
+
+async def test_stored_pairings_and_holds_become_the_models_memory_and_nothing_is_deleted(
+    hass: HomeAssistant, now: datetime, freezer: FrozenDateTimeFactory, switches: SwitchCalls, hass_storage: dict[str, Any]
+) -> None:
+    """Migration (2.5.2b32): a household from before has today's pairing (the Tesla at the carport) and a held
+    charger. The model starts with them as its memory; the stored pairing, the hold and every setting are kept."""
+    data = {
+        "settings": {"hold_unknown": [CARPORT], "language": "da"},
+        "chargers": {CARPORT: {"occupant": TESLA, "found_by": "found", "hold_sent": True}},
+        "vehicles": {TESLA: {"at_charger": CARPORT, "elsewhere": True}},
+    }
+    entry = await setup(hass, now, freezer, mercedes=False, stored=(hass_storage, data), plugged=True)
+    household = entry.runtime_data
+    model = household.recognition.model
+    assert model.chs[CARPORT] is not None and model.chs[CARPORT].occupant == TESLA
+    # The hold it was given is let go of: the car in it is the household's (known from the memory).
+    assert [e for e in model.log if e["kind"] == "match" and e["by"] == "restored"]
+    assert [e for e in model.log if e["kind"] == "release" and e["charger"] == CARPORT]
+    # Nothing of the household's own is deleted: the settings, the pairing as stored.
+    assert household.settings["hold_unknown"] == [CARPORT] and household.settings["language"] == "da"
+    stored = household.stored_data()
+    assert stored["chargers"][CARPORT]["occupant"] == TESLA
+    assert stored["recognition"]["memory"]["pairs"] == {CARPORT: TESLA}
+
+
+async def test_after_three_lost_commands_the_selftest_says_so(
+    hass: HomeAssistant, now: datetime, freezer: FrozenDateTimeFactory, switches: SwitchCalls
+) -> None:
+    entry = await setup(hass, now, freezer, steer=True, mercedes=False)
+    household = entry.runtime_data
+    # The carport takes the command and does not do it: its switch still shows "on" after it had its time.
+    switches.mirror = False
+    hass.states.async_set(CHARGER_CAR, "on")
+    set_tesla(hass, cable=True)
+    for _ in range(16):
+        await later(hass, freezer, 30)
+        hass.states.async_set(CHARGER_SWITCH, "on", {"n": dt_util.now().isoformat()})
+    # Sent once, then again three times (K4), then Test opsætning says so.
+    assert switches.calls.count(("turn_off", CHARGER_SWITCH)) == 4
+    rows = [row for row in await async_run(household) if row["key"] == "command_lost"]
+    assert rows and rows[0]["state"] == "warn" and rows[0]["name"] == "Carport"
