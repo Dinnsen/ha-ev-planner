@@ -2,6 +2,12 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
+## [2.5.2b29] - 2026-12-20
+
+### Fixed
+- **No stop while the car warms from the charger after its departure time** (PLANREGLER rule 30, GitHub #55): a car at its target since the night, with the charger kept on, preconditioned from the charger after its departure time and dropped to 99 %. A new plan came for the 1 % (the next night's quarter, "04:00–04:15"), and the charger was stopped in the middle of the warmth. Now a car that has reached its target and draws from a charger that is on, up to an hour before or after its departure, gets warmth from the grid as with "Varme fra laderen", also without a climate EV Planner can read: no stop. A charger that is off is not switched on for it.
+- **A small drop at the target is no new plan**: once the car has reached its target while plugged in, a drop of no more than the margin under "Lad ved lavt batteri" ("Og videre") does not make a new plan before the next stay. Without that rule the margin is 0, as before.
+
 ## [2.5.2b28] - 2026-12-14
 
 ### Fixed

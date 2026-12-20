@@ -214,7 +214,7 @@ from .layout import clean_layouts
 from .learning import MIN_POWER_KW
 from .notifications import COLOR_CHARGE, COLOR_ERROR, COLOR_WARN, Notifier, tag_for
 from .pairing import Pairing, Site
-from .planner import PlanError, PriceSlot, Segment, segments_to_schedule
+from .planner import FULL_WITHIN, PlanError, PriceSlot, Segment, segments_to_schedule
 from .prices import extract_price_slots
 from .rules import (
     Car,
@@ -250,6 +250,8 @@ TICK = timedelta(minutes=1)
 # be read counts as running this long after its own start time.
 PREHEAT_AT_LIMIT = 1.0
 PREHEAT_AFTER_MINUTES = 10
+# A car at its target that draws from its charger this close to its departure takes warmth (rule 30).
+AROUND_DEPARTURE = timedelta(hours=1)
 # A car held at 0 A that draws at least this (kW) by its charger's or its own reading charges after all.
 DRAWS_KW = 0.5
 # A charger's meter that has not moved for this long while the car charges is not waited for (2.5.1b7).
@@ -2190,6 +2192,23 @@ class Household(DataUpdateCoordinator[None]):
             for segment in other.plan.segments
         ]
 
+    @staticmethod
+    def _read_deadline(vehicle: Vehicle, now: datetime) -> None:
+        """The ready-by time read again; one that has passed is kept as the last departure (rule 30)."""
+        if vehicle.deadline is not None and vehicle.deadline <= now:
+            vehicle.last_deadline = vehicle.deadline
+        vehicle.deadline = vehicle.next_deadline(now)
+
+    @staticmethod
+    def _note_reached(vehicle: Vehicle) -> None:
+        """The stay the car is at its target for while plugged in at home, kept until it is unplugged (rule 30)."""
+        if vehicle.connected is not True or vehicle.at_home is False:
+            vehicle.reached_for = None
+            return
+        soc = vehicle.current_soc
+        if soc is not None and vehicle.deadline is not None and soc + FULL_WITHIN >= vehicle.target:
+            vehicle.reached_for = vehicle.deadline
+
     def plan_one(self, vehicle: Vehicle, now: datetime, blocked: list[Segment], *, stable: bool = False) -> None:
         """Make the car's plan. A plan that is charging now is kept until its period ends.
 
@@ -2203,7 +2222,7 @@ class Household(DataUpdateCoordinator[None]):
             self.events.add(now, "trip_over", vehicle=vehicle.name)
             trip = None
             self.async_save()
-        vehicle.deadline = vehicle.next_deadline(now)
+        self._read_deadline(vehicle, now)
         vehicle.plan_restored = False
         if vehicle.deadline is None and vehicle.night is not None:
             vehicle.night = None
@@ -2282,6 +2301,15 @@ class Household(DataUpdateCoordinator[None]):
                 # Less than 1 % short of the week's target: there, not a start for a minute and a stop
                 # (PLANREGLER.md, rule 1; 2.5.0b89: 19.9 % of 20 % started and stopped the car twice).
                 car = replace(car, target=car.soc)
+        if (
+            vehicle.reached_for is not None
+            and vehicle.reached_for == vehicle.deadline
+            and vehicle.connected is True
+            and car.target - car.soc <= vehicle.restart_margin
+        ):
+            # At its target for this stay, and dropped no more than the margin since: no new plan before the next
+            # stay (PLANREGLER.md, rule 30; 2.5.2b29).
+            car = replace(car, target=min(car.target, car.soc))
 
         # The week plan steers: it is the one plan (PLANREGLER.md, rules 1-3; 2.5.0b82). The car's own planner only
         # lays the week's hours for this stay out in quarters: never another car's hours (it charges, or has the
@@ -2618,7 +2646,7 @@ class Household(DataUpdateCoordinator[None]):
             else:
                 # The plan is kept, but the ready-by time is read again: after a restart it is not known
                 # yet, and without it a trip's target gave way to the week plan's and stopped the charge.
-                vehicle.deadline = vehicle.next_deadline(now)
+                self._read_deadline(vehicle, now)
             if charger_id and vehicle.plan is not None and vehicle.connected is True:
                 taken.setdefault(charger_id, []).extend(vehicle.plan.segments)
         # On a shared supply the plugged-in cars are planned together, under the limit: each place its own.
@@ -2941,6 +2969,8 @@ class Household(DataUpdateCoordinator[None]):
                 decision = Decision(CONTROL_PAUSE, REASON_NO_ROOM)
             changed = decision != vehicle.decision
             vehicle.decision = decision
+            # After the decision: a car that reaches its target this minute was not at it before (rule 30).
+            self._note_reached(vehicle)
             # The step it charges at, for the screens and the live message (rule 18; 2.5.0b110).
             step = vehicle.low_price_step(price_now) if decision.reason == REASON_LOW_PRICE else None
             vehicle.low_step = (step[0], step[1], price_now) if step is not None and price_now is not None else None
@@ -4552,6 +4582,18 @@ class Household(DataUpdateCoordinator[None]):
             return shown.state == "on" if shown.state in ("on", "off") else None
         return None
 
+    def _draws_at_departure(self, vehicle: Vehicle, now: datetime) -> bool:
+        """The car has been at its target since it was plugged in, the charger is on for it, and it draws from it,
+        within ``AROUND_DEPARTURE`` of the departure that passed last or the next one (rule 30)."""
+        if vehicle.reached_for is None or vehicle.decision.control != CONTROL_CHARGE:
+            return False
+        if not (vehicle.charging is True or self._draws(vehicle)):
+            return False
+        last, coming = vehicle.last_deadline, vehicle.deadline
+        return (last is not None and timedelta(0) <= now - last <= AROUND_DEPARTURE) or (
+            coming is not None and timedelta(0) <= coming - now <= AROUND_DEPARTURE
+        )
+
     def _preheat(self, vehicle: Vehicle, now: datetime) -> bool:
         """Whether the car may have warmth from the grid now: it preconditions, at home, at its charger (rule 26).
 
@@ -4573,6 +4615,10 @@ class Household(DataUpdateCoordinator[None]):
             # A climate that cannot be read (a start button): as long as EV Planner's own start lasts.
             minutes = to_float(settings.get(SET_CLIMATE_MINUTES)) or 15.0
             running = elapsed(now, vehicle.climate_on_at) <= timedelta(minutes=minutes + PREHEAT_AFTER_MINUTES)
+        if not running and self._draws_at_departure(vehicle, now):
+            # At its target, around its departure, and it draws from the charger that is on: warmth, also without a
+            # climate EV Planner can read; no stop is sent for it (PLANREGLER.md, rule 30; GitHub #55, 2.5.2b29).
+            running = True
         if not running:
             return False
         vehicle.preheat_climate = True

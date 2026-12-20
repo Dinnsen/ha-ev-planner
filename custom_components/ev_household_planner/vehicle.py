@@ -423,6 +423,10 @@ class Vehicle:
     # The car's own limit is raised for a low-price step now (the limit before is SET_TRIP_LIMIT_FROM; 2.5.0b110).
     step_raised: bool = False
     plan_done: bool = False
+    # The stay (its ready-by time) the car has been at its target for since it was plugged in, and the ready-by time
+    # that passed last (PLANREGLER.md, rule 30; 2.5.2b29).
+    reached_for: datetime | None = None
+    last_deadline: datetime | None = None
     # The ready-by time came before the target: charging on to this target, while plugged in.
     late_target: float | None = None
     # The charger's energy meter when the car's charging was last counted by it (kWh).
@@ -978,6 +982,15 @@ class Vehicle:
             floor = min(self.pause_floor, self.target)
             level = floor if level is None else max(level, floor)
         return level
+
+    @property
+    def restart_margin(self) -> float:
+        """How far (%) a car that has reached its target may drop before a new plan: the margin of GitHub #38.
+
+        "Lad ved lavt batteri" goes on by it ("Og videre"); 0 when that rule is off (PLANREGLER.md, rule 30).
+        """
+        s = self.settings
+        return max(0.0, to_float(s.get(SET_LOW_SOC_MARGIN)) or 0.0) if s.get(SET_LOW_SOC_ENABLED) else 0.0
 
     @property
     def ready_by(self) -> time | None:

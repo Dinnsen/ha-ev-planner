@@ -512,6 +512,30 @@ valgt. Uden en grænse, og for én bil, er intet ændret; facit er uændret.
 
 - Test: `tests/test_supply.py::test_a_car_charging_now_with_a_little_left_finishes_before_the_other_takes_its_turn`
 
+## Regel 30 – Bilen ved målet omkring afgangen
+
+Brugeren 20/12 (2.5.2b29, GitHub #55): En 8 kWh-bil stod på 100 % fra natten med laderen holdt tændt. Kl. 06.00 gik
+afgangen, kl. 06.18 forvarmede bilen fra laderen og faldt til 99 %; der kom en ny plan "04:00–04:15" (næste nats
+kvarter), og laderen fik stop midt i forvarmningen. Bilen havde ingen klima-entitet, så regel 26 vidste ikke, den varmede.
+
+1. **Et ophold slutter ved sin afgang.** Behov, der opstår efter afgangen, hører til det næste ophold, og et kvarter,
+   der er gået, bruges aldrig i en plan.
+2. **Et lille fald ved målet er ingen ny plan.** Har bilen nået målet, mens den er sat i, starter et fald på højst
+   margenen under "Lad ved lavt batteri" ("Og videre", GitHub #38) ikke en ny plan før næste ophold. Står bilen stadig
+   ved målet, når afgangen er gået, har den også nået det næste opholds mål; tages den ud, er det forbi. Uden "Lad ved
+   lavt batteri" er margenen 0, som før.
+3. **Intet stop til en lader, bilen varmer fra.** Har bilen nået målet, mens den er sat i, er laderen tændt, og trækker
+   bilen strøm fra den højst en time før eller efter afgangen, er det forvarmning (regel 26), også uden en
+   klima-entitet: laderen får intet stop, og bilens grænse og "Må lade imens" virker som i regel 26. En lader, der er
+   slukket, tændes ikke for det.
+
+Gælder med og uden Insight (brugerens beslutning 20/12: rettelserne gælder husstande med følere). En bil, der ikke
+trækker strøm ved målet omkring afgangen, er uændret; facit er uændret.
+
+- Test: `tests/test_departure.py::test_a_car_at_its_target_that_draws_around_its_departure_is_not_stopped`
+- Test: `tests/test_departure.py::test_only_around_the_departure_and_only_a_charger_that_is_on`
+- Test: `tests/test_departure.py::test_a_drop_within_the_margin_after_the_target_starts_no_new_plan_before_the_next_stay`
+
 ## Vagten
 
 Efter hver planlægning ser `guard_plans.PlanGuard` efter, at bilens plan og ugeplanen er enige (regel 1-3). Er de

@@ -99,6 +99,11 @@ This file is for the next Claude session. Reply to the user in Danish. Do not sp
 - **Next:** nothing pending. (artifact idea 3), when the user says go. – see the plan in the chat of 24/11 (in NEXT.md).
   The car page on its own clock (idea 3 in Forside's style in
   the artifact "Bilen på sit ur" (the user chose 3), waiting for go-ahead to build).
+- **2.5.2b29:** bilen ved målet omkring afgangen (PLANREGLER regel 30, GitHub #55): `Vehicle.reached_for` (opholdet,
+  bilen stod ved målet for, sat efter beslutningen i `_note_reached`, ryddet ved kablet ud), `Vehicle.last_deadline`
+  (sat i `_read_deadline`), `Vehicle.restart_margin` (#38-margenen, kun med "Lad ved lavt batteri"). `plan_one`: fald
+  ≤ margenen i samme ophold giver ingen plan. `_preheat`: `_draws_at_departure` (laderen tændt, bilen trækker, ±1 t
+  fra afgangen, `AROUND_DEPARTURE`) tæller som klima kørende (regel 26). Tests: `tests/test_departure.py`.
 - **2.5.2b27:** prognosens kilde (PLANREGLER regel 19 D): hver gemt prognose har `source` (= `household.price_entity`),
   `Insight.kept_forecasts()` giver kun den nuværende sensors (brugt i `forecast_quality`, `corrected`, `fresh`);
   `_tag_forecasts()` ved load giver gamle uden kilde sensoren nu, men `""` med Strømlignings sensor. Strømligning
