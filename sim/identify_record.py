@@ -136,6 +136,24 @@ def main(analysis: str) -> None:
         path.write_bytes(gzip.compress(json.dumps(fixture, separators=(",", ":")).encode(), 9))
         print(sc["id"], len(m._rec["ops"]), path.stat().st_size, flush=True)
 
+    # The red teams' households (13, 14, 15): every variation at nominal timing, seed 0 (their failures included: the
+    # model is frozen, these are its answers; PLAN.md §10 has the tests for what it should do instead).
+    for name in ("redteam13", "redteam14", "redteam15"):
+        if which and name not in which:
+            continue
+        mod = __import__(name)
+        out_rt = []
+        for sc in mod.SCEN:
+            runs.clear()
+            r, _viol, _speed = mod.run_one(sc, "nominal", 0)
+            m = r.m
+            if profile_of(m.p) != m._rec["profile"]:
+                continue  # (the setup changed during the run: a car added or removed; not replayable from the start)
+            out_rt.append({"id": sc["id"], "profile": m._rec["profile"], "ops": m._rec["ops"], "digest": digest(m)})
+        path = OUT / f"{name}.json.gz"
+        path.write_bytes(gzip.compress(json.dumps({"model_md5": md5, "runs": out_rt}, separators=(",", ":")).encode(), 9))
+        print(name, len(out_rt), path.stat().st_size, flush=True)
+
     # The written scenarios (sim_model): each base scenario at nominal timing, and every variation.
     if which and "sim" not in which:
         return

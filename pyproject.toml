@@ -25,6 +25,9 @@ pythonpath = ["."]
 
 [tool.coverage.run]
 source = ["custom_components.ev_household_planner"]
+# The frozen identification model (revision 16): not measured here; tests/test_identify.py replays the analysis's
+# runs through it and checks that it concludes and does exactly what was simulated (and its md5).
+omit = ["*/ev_household_planner/identify.py"]
 
 [tool.coverage.report]
 show_missing = true
