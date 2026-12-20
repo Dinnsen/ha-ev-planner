@@ -208,6 +208,8 @@ async def test_guest_commands(
         "messages_defaults_kept": True,
         # Its cars and chargers have their plug lists from the setup (2.5.2b30).
         "plug_states_added": True,
+        # It has no house forecast learned with a car on one phase too few (2.5.2b31).
+        "phases_forecast_cleared": True,
     }
     msg = await _ws(client, 90, type="ev_household_planner/settings", settings={"language": "da"})
     assert msg["success"] and init_integration.runtime_data.settings["language"] == "da"

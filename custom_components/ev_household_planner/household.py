@@ -173,6 +173,7 @@ from .const import (
     SET_NOTIFY_RECEIPT,
     SET_NOW_TARGET,
     SET_PAUSE_BY_CURRENT,
+    SET_PHASES,
     SET_PREHEAT_CHARGE,
     SET_PREHEAT_GRID,
     SET_PREHEAT_LIMIT_FROM,
@@ -246,7 +247,8 @@ from .rules import (
 from .selftest import SelfTest
 from .solar_control import SolarControl
 from .stromligning import forecast_sibling
-from .supply_control import SupplyControl
+from .supply import HouseForecast
+from .supply_control import PHASES_BY, SupplyControl
 from .vehicle import Vehicle, elapsed, to_float
 
 # The week's target is there within this (%): no start for less (2.5.0b89).
@@ -354,6 +356,8 @@ OLD_EVENING_ON = True
 SET_MESSAGES_KEPT = "messages_defaults_kept"
 # Each car's and charger's status sensor got its "plugged in" list once (2.5.2b30).
 SET_PLUG_STATES_ADDED = "plug_states_added"
+# The house's forecast learned while a car was counted on one phase it did not charge on was cleared once (2.5.2b31).
+SET_PHASES_FORECAST_CLEARED = "phases_forecast_cleared"
 # The states a plug sensor has shown: this far back, for the list and for the checks.
 PLUG_SEEN_FOR = timedelta(days=7)
 # A plug sensor with only on and off: no list.
@@ -1166,6 +1170,7 @@ class Household(DataUpdateCoordinator[None]):
             self.settings[SET_MESSAGES_KEPT] = True
             # Its cars and chargers have the lists from their setup.
             self.settings[SET_PLUG_STATES_ADDED] = True
+            self.settings[SET_PHASES_FORECAST_CLEARED] = True
             return
         if stored.get("mode_default") != self.mode_default:
             self._store.async_delay_save(self._data_to_store, 5)
@@ -1216,6 +1221,7 @@ class Household(DataUpdateCoordinator[None]):
         self._keep_messages(vehicles)
         self._learning_once()
         await self._async_plug_states_once()
+        self._phases_forecast_once()
         self.plug_seen = self._known_plug_seen(stored.get("plug_seen"))
         # How hard a day (80/90/95) gave way to the steps of how careful long ago, and is gone (2.5.0b35).
         self.settings.pop("insight_level", None)
@@ -1320,6 +1326,35 @@ class Household(DataUpdateCoordinator[None]):
                 owner.config[CONF_PLUGGED_STATES] = plugged
                 self.events.add(now, "plug_states", name=owner.name, entity=entity, states=", ".join(plugged))
         self.settings[SET_PLUG_STATES_ADDED] = True
+        self._store.async_delay_save(self._data_to_store, 5)
+
+    def _phases_forecast_once(self) -> None:
+        """The house's forecast learned while a car was counted on one phase, from what was seen before 2.5.2b31, is
+        cleared once (rule 32, GitHub #60).
+
+        Before 2.5.2b31 one step on the meters while the car said it charged made it one phase: the car's current on
+        the two other phases was then counted as the house's, and learned for those hours. Where a car with the phases
+        on Auto had one phase so seen, the forecast of each place with a meter on each of three phases (the only
+        places it was seen at) is learned anew. Nothing else is cleared: the cars' settings, plans and what was seen
+        are kept (what was seen is not believed until the charger's own starts show it three times).
+        """
+        if self.settings.get(SET_PHASES_FORECAST_CLEARED):
+            return
+        wrong = [
+            vehicle.name
+            for vehicle in self.vehicles.values()
+            if str(vehicle.settings.get(SET_PHASES) or "auto") not in ("1", "3")
+            and (seen := vehicle.phases_seen)
+            and seen.get("by") != PHASES_BY
+            and seen.get("phases") == 1
+            and int(seen.get("count") or 0) >= 1
+        ]
+        if wrong:
+            for supply in self.supplies.values():
+                if supply.phases == 3 and len(supply.meters) == 3 and supply.forecast.samples:
+                    supply.forecast = HouseForecast()
+                    _LOGGER.info("The house's forecast is learned anew: %s was counted on one phase", ", ".join(wrong))
+        self.settings[SET_PHASES_FORECAST_CLEARED] = True
         self._store.async_delay_save(self._data_to_store, 5)
 
     @staticmethod

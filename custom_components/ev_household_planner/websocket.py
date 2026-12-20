@@ -603,7 +603,7 @@ def vehicle_state(household: Household, vehicle: Vehicle) -> dict[str, Any]:
         # The phases the car charges on, as the guard counts it, and as the meters have shown it (GitHub #49).
         "phases": {
             "used": supply.car_phases(vehicle),
-            "seen": vehicle.phases_seen,
+            "seen": supply.seen_phases(vehicle),
             "place_phases": supply.phases,
             "meters": len(supply.meters),
             "limit": bool(supply.active),

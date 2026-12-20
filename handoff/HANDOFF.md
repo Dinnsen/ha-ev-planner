@@ -99,6 +99,12 @@ This file is for the next Claude session. Reply to the user in Danish. Do not sp
 - **Next:** nothing pending. (artifact idea 3), when the user says go. – see the plan in the chat of 24/11 (in NEXT.md).
   The car page on its own clock (idea 3 in Forside's style in
   the artifact "Bilen på sit ur" (the user chose 3), waiting for go-ahead to build).
+- **2.5.2b31 (faser, GitHub #60):** PLANREGLER regel 32 og regel 0-undtagelse 3. `SupplyControl._learn_phases` lærer kun
+  ved en start, laderens egen måler viser (`_charger_kw` fra under `CHARGES_KW` til over), med laderens effekt; ikke ved
+  vagtens stop. `PHASES_SEEN_ENOUGH` = 3, og kun observationer med `by: "charger"` tæller (`seen_phases`); det gamle
+  gemmes. `charger_phases`: en lader under `CHARGER_ONE_PHASE_BELOW` (4 kW) har én fase, og `car_phases` er aldrig
+  flere end laderens. `Household._phases_forecast_once` (markør `phases_forecast_cleared`) rydder husets prognose én
+  gang, hvor en bil på Auto var set på én fase før. Tests: `tests/test_phases_learned.py`.
 - **2.5.2b30 (β1 aflæsning):** ukendt er ukendt (PLANREGLER regel 31, regel 0-undtagelse 1 og 2): `catalog.read_plug`
   (fejl/offline aldrig bil; lister, så `PLUG_MAPS` pr. integration/nøgle, så `GENERIC_PLUG`), `read_charging` (tal kun
   med W/kW/A-enhed; `CHARGING_MAPS` for Mercedes), `inverted_switch` (V2C `paused`). Ny `plugged_states` pr. bil/lader,

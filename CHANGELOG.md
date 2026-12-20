@@ -2,6 +2,12 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
+## [2.5.2b31] - 2026-12-20
+
+### Fixed
+- **A car's phases are learned only from its charger's own starts, three alike** (PLANREGLER rule 32, rule 0 exception 3, GitHub #60): one step in the house at midnight, while the car charged on and its cloud said it began, made a car on three phases "one phase". Behind a supply limit it was then planned at a third of its power, started in the dear hours and said it could not reach its target, and its current on the two other phases was learned as the house's. Now only a start the charger's own meter shows (from nothing to what it gives) counts, with the charger's power, and three alike are needed; until then the charger's phases are used. A car never gets more phases than its charger: at a 3.7 kW charger it charges on one, also when it is set to 3.
+- **The house is the meters less the car on every phase it charges on.** A house forecast learned while a car was counted on one phase is cleared once and learned anew; nothing else is removed.
+
 ## [2.5.2b30] - 2026-12-20
 
 ### Fixed

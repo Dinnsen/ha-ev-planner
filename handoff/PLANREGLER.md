@@ -51,6 +51,13 @@ uændret.
 - Test: `tests/test_catalog.py::test_mercedes_numeric_states`
 - Test: `tests/test_migration.py::test_the_plugged_in_lists_are_added_once_and_nothing_is_deleted`
 
+Undtagelse 3, godkendt af brugeren 20/12 (GitHub #60; 2.5.2b31), for alle husstande med og uden Insight: bilens faser
+læres kun af laderens egne starter, tre ens, og en bil får aldrig flere faser end sin lader (regel 32). Husets prognose,
+lært mens en bil blev regnet på én fase ud fra det, der blev set før 2.5.2b31, ryddes én gang; intet andet slettes. En
+husstand uden en grænse på forsyningen er som før; facit er uændret.
+
+- Test: `tests/test_phases_learned.py::test_the_forecast_learned_with_one_phase_too_few_is_cleared_once_and_nothing_else`
+
 ## Regel 1 – Én plan
 
 Når Insight styrer, er ugeplanen den eneste plan (godkendt af brugeren 24/11 og 27/11; samlet til ét afsnit i
@@ -566,6 +573,37 @@ blev slettet. En tilstand, EV Planner ikke kender, giver FAIL i Test opsætning 
 - Test: `tests/test_migration.py::test_the_plugged_in_lists_are_added_once_and_nothing_is_deleted`
 - Test: `tests/test_checks.py::test_a_plug_state_ev_planner_does_not_know_is_said_and_put_right_with_one_tap`
 - Test: `tests/test_checks.py::test_a_mercedes_without_a_plug_sensor_is_offered_its_coupler`
+
+## Regel 32 – Bilens faser læres af laderens egne starter
+
+Brugeren 20/12 (2.5.2b31, GitHub #60): 16/12 kl. 00.01 blev en Nissan Micra lært som 1-faset. Laderen havde givet den
+6,5 kW længe; ved midnat steg L1 ca. 6 A fra noget i huset, mens bilens sky sagde, at den begyndte at lade, og bilens
+egen (lave) effekt blev brugt som det, den trak. Én måling var nok. Den fælles plan gav den så 16 A på én fase (3,7 kW,
+en tredjedel), startede i de dyre timer og sagde, at den ikke kunne nå 90 %; bilens strøm på L2 og L3 blev lært som
+husets.
+
+1. **Kun en start, laderen selv viser.** Bilens faser læres kun, når laderens egen måler går fra intet til det, den
+   giver, og med laderens egen effekt. Ikke af bilens sky, ikke af en stigning i huset, mens bilen lader videre, og
+   ikke når vagten stopper en bil. Uden en måler på laderen læres intet.
+2. **Tre ens.** Først når tre starter efter hinanden har vist det samme (samme antal faser, og for én fase den samme),
+   bruges det. Indtil da bruges laderens faser: stedets, og én for en lader, der giver mindre end tre faser ved
+   mindste strøm (under 4 kW). En bil får aldrig flere faser end sin lader, heller ikke når den er sat til 3, og ved
+   en lader med én fase læres intet om bilen. Det, der blev set før 2.5.2b31, gemmes, men bruges ikke.
+3. **Bilen trækkes fra på alle sine faser.** Husets forbrug er målerne minus bilens strøm på hver fase, den lader på
+   (L1–L3 for en bil på tre faser), også når huset læres til prognosen.
+4. **Én oprydning.** Har en bil på Auto været set på én fase før 2.5.2b31, ryddes husets prognose én gang for de steder,
+   der har en måler på hver af tre faser, og læres forfra. Intet andet slettes: bilernes indstillinger, planer og det
+   sete bliver.
+
+Gælder med og uden Insight (brugerens beslutning 20/12). Uden en grænse på forsyningen er intet ændret; facit er uændret.
+
+- Test: `tests/test_phases_learned.py::test_a_step_in_the_house_while_the_car_charges_on_teaches_no_phases`
+- Test: `tests/test_phases_learned.py::test_three_starts_the_charger_shows_alike_are_believed`
+- Test: `tests/test_phases_learned.py::test_a_car_is_never_given_more_phases_than_its_charger`
+- Test: `tests/test_phases_learned.py::test_the_house_is_the_meters_less_the_car_on_each_phase_it_charges_on`
+- Test: `tests/test_phases_learned.py::test_the_forecast_learned_with_one_phase_too_few_is_cleared_once_and_nothing_else`
+- Test: `tests/test_phases_learned.py::test_the_forecast_is_kept_once_cleared_and_where_no_car_was_seen_on_one_phase`
+- Test: `tests/test_phases_learned.py::test_phases_set_by_hand_keep_the_forecast`
 
 ## Vagten
 

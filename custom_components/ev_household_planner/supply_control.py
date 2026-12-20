@@ -125,7 +125,15 @@ PHASE_LOOK_FROM = timedelta(seconds=60)
 PHASE_LOOK_UNTIL = timedelta(minutes=10)
 # ... after it starts, against the meters at most this long before; and believed when seen alike this many times.
 PHASE_BEFORE = timedelta(minutes=5)
-PHASES_SEEN_ENOUGH = 1
+# Three starts alike, each one the charger's own (rule 32, GitHub #60, 2.5.2b31): one step in the house at midnight,
+# while the car charged on, was taken for a start, and a car on three phases was planned at a third of its power.
+PHASES_SEEN_ENOUGH = 3
+# What a start was seen by: the charger's own meter going from nothing to what it gives (rule 32). What was seen
+# before 2.5.2b31 (by any step on the meters while the car said it charged) is kept, and not believed.
+PHASES_BY = "charger"
+# A charger that gives less than three phases at the least current (3 x 6 A = 4.1 kW) has one phase (rule 32): a car
+# there charges on one, whatever it does at another charger.
+CHARGER_ONE_PHASE_BELOW = 4.0
 # After the guard stops a car, the meters are read again this long after: what fell is what the car drew on its
 # phase, and what there must be room for before it is started again (GitHub #49).
 STOP_MEASURE = timedelta(seconds=30)
@@ -408,21 +416,42 @@ class SupplyControl:
     # The car's phases (GitHub #49, 2.5.2b10)
 
     def car_phases(self, vehicle: Vehicle) -> int:
-        """The phases the car charges on: as set for the car, else as seen on the place's three meters, else the
-        place's. A plug-in hybrid often charges on one: its 16 A are all on that phase, not a third on each."""
+        """The phases the car charges on: as set for the car, else as its charger's starts have shown it on the place's
+        three meters (three alike, rule 32), else the place's; never more than its charger has. A plug-in hybrid often
+        charges on one: its 16 A are all on that phase, not a third on each."""
         if self.phases == 1:
             return 1
         setting = str(vehicle.settings.get(SET_PHASES) or "auto")
         if setting in ("1", "3"):
-            return int(setting)
-        seen = vehicle.phases_seen or {}
-        if int(seen.get("count") or 0) >= PHASES_SEEN_ENOUGH and seen.get("phases") in (1, 3):
-            return int(seen["phases"])
+            phases = int(setting)
+        elif (seen := self.seen_phases(vehicle)) is not None:
+            phases = int(seen["phases"])
+        else:
+            phases = self.phases
+        return min(phases, self.charger_phases(vehicle))
+
+    def charger_phases(self, vehicle: Vehicle) -> int:
+        """The phases the car's charger has (rule 32): one for a charger too small for three, else the place's."""
+        charger = self.household.chargers.get(vehicle.charger_id or "")
+        if charger is not None and charger.power < CHARGER_ONE_PHASE_BELOW:
+            return 1
         return self.phases
 
-    def car_phase(self, vehicle: Vehicle) -> int | None:
-        """The phase (0-2) a car charging on one charges on, when the meters have shown it."""
+    @staticmethod
+    def seen_phases(vehicle: Vehicle) -> dict[str, Any] | None:
+        """The phases the car's charger's own starts have shown alike at least three times (rule 32), else None."""
         seen = vehicle.phases_seen or {}
+        if (
+            seen.get("by") == PHASES_BY
+            and int(seen.get("count") or 0) >= PHASES_SEEN_ENOUGH
+            and seen.get("phases") in (1, 3)
+        ):
+            return seen
+        return None
+
+    def car_phase(self, vehicle: Vehicle) -> int | None:
+        """The phase (0-2) a car charging on one charges on, when its charger's starts have shown it."""
+        seen = self.seen_phases(vehicle) or {}
         phase = seen.get("phase")
         if self.car_phases(vehicle) == 1 and seen.get("phases") == 1 and isinstance(phase, int) and 0 <= phase <= 2:
             return phase
@@ -438,8 +467,8 @@ class SupplyControl:
 
     def _measure_stops(self, now: datetime) -> None:
         """A car the guard stopped: what fell on the meters is what it drew (on its phase, with a meter on each), and
-        what there must be room for before it starts again. With a meter on each phase it also shows the phases."""
-        for vid, (before, at, power) in list(self._stop_seen.items()):
+        what there must be room for before it starts again. The phases are learned only at a start (rule 32)."""
+        for vid, (before, at, _power) in list(self._stop_seen.items()):
             if elapsed(now, at) < STOP_MEASURE:
                 continue
             del self._stop_seen[vid]
@@ -452,20 +481,16 @@ class SupplyControl:
             drop = max(b - a for a, b in zip(after, before, strict=True))
             if drop > 0.5:
                 self._stop_need[vid] = round(drop, 1)
-            vehicle = next((v for v in self.cars() if v.vehicle_id == vid), None)
-            if vehicle is not None and power and len(before) == 3 and (shape := phase_shape(after, before, power)):
-                self._note_phases(vehicle, shape, now)
 
     def _note_phases(self, vehicle: Vehicle, shape: tuple[int, int | None], now: datetime) -> None:
+        """One start the charger showed (rule 32). Alike the one before, it counts one more; else it starts over. Said
+        in the timeline when it is believed (the third alike)."""
         phases, phase = shape
         seen = vehicle.phases_seen or {}
-        same = seen.get("phases") == phases and seen.get("phase") == phase
-        vehicle.phases_seen = {
-            "phases": phases,
-            "phase": phase,
-            "count": (int(seen.get("count") or 0) + 1) if same else 1,
-        }
-        if not same:
+        same = seen.get("by") == PHASES_BY and seen.get("phases") == phases and seen.get("phase") == phase
+        count = (int(seen.get("count") or 0) + 1) if same else 1
+        vehicle.phases_seen = {"phases": phases, "phase": phase, "count": count, "by": PHASES_BY}
+        if count == PHASES_SEEN_ENOUGH:
             self.household.events.add(now, "phases_seen", vehicle=vehicle.name, phases=phases, phase=phase)
         self.household.async_save()
 
@@ -500,14 +525,26 @@ class SupplyControl:
         return [max(0.0, readings[i] - drawn[i]) for i in range(3)], drawn
 
     def _learn_phases(self, now: datetime) -> None:
-        """Watch a car start on the place's three meters: one phase up by all it draws, or all three by a third."""
+        """Watch a car start on the place's three meters: one phase up by all it draws, or all three by a third.
+
+        Only a start its charger's own meter shows, from nothing to what it gives, and by that (rule 32, GitHub #60):
+        not what the car's cloud says, and not a step in the house while the car charged on. At a charger with one
+        phase nothing is learned about the car (it may have three at another).
+        """
         readings = self._phase_readings()
         if readings is None or self.phases == 1:
             return
         cars = self.cars()
         for vehicle in cars:
             vid = vehicle.vehicle_id
-            if not self.household.is_charging(vehicle):
+            power = self._charger_kw(vehicle)
+            if power is None or self.charger_phases(vehicle) == 1:
+                # No charger meter for this car (or a charger with one phase): no start can be told.
+                self._probe.pop(vid, None)
+                self._charging_since.pop(vid, None)
+                self._probed.discard(vid)
+                continue
+            if power < CHARGES_KW:
                 self._probe[vid] = (list(readings), now)
                 self._charging_since.pop(vid, None)
                 self._probed.discard(vid)
@@ -526,9 +563,6 @@ class SupplyControl:
                 and elapsed(now, t) < PHASE_LOOK_UNTIL
                 for other in cars
             ):
-                continue
-            power = self.car_kw(vehicle) or self._charger_kw(vehicle) or self.household.power_reading(vehicle)
-            if not power:
                 continue
             shape = phase_shape(before[0], readings, float(power))
             if shape is None:
