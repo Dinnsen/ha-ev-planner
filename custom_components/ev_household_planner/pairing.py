@@ -1083,6 +1083,9 @@ class Recognition:
     # polled, has not reported since that plug-in (the car may be in it): its commands wait, as hands off.
 
     def _edge_too_soon(self, charger_id: str) -> bool:
+        """A pairing by an exact plug-in, while another charger at the place with a polled plug entity has not
+        reported since (its lag), or has reported a car since that no car of the household explains: the car may be in
+        that one (red team 15, R11). Hands off until it is told."""
         m = self.model
         s = m.chs.get(charger_id)
         if s is None or not s.firm or s.by != "edge":
@@ -1092,8 +1095,12 @@ class Recognition:
             if c2 == charger_id or ch2.site != site or ch2.plug is None or _live(ch2.plug):
                 continue
             s2 = m.chs.get(c2)
-            if (s2 is None or not s2.firm) and m.r[(c2, "plug")].arr < s.start and \
-                    m.now < s.start + ch2.plug.lag + identify.SETTLE:
+            if s2 is not None and s2.firm and s2.occupant in m.p.cars:
+                continue  # (another car of the household is in it: it explains its car)
+            rd = m.r[(c2, "plug")]
+            silent = rd.arr < s.start and m.now < s.start + ch2.plug.lag + identify.SETTLE
+            shows = rd.value is True and rd.first1 >= s.start - ch2.plug.lag - identify.SETTLE
+            if silent or shows:
                 return True
         return False
 
@@ -1129,6 +1136,16 @@ class Recognition:
         m = self.model
         for c in list(self._vetoed):
             if self._edge_too_soon(c):
+                # (the car's own lever, held for the plan's pause, is given back when its plan says charge)
+                x = self._held_back(c)
+                if x is not None and m.plan.get(x) == "charge":
+                    keep = []
+                    for action in self._vetoed[c]:
+                        if action.get("lever") == "car" and action.get("value") == "on":
+                            self._act(action)
+                        else:
+                            keep.append(action)
+                    self._vetoed[c] = keep
                 continue
             queued = self._vetoed.pop(c)
             for action in queued:
@@ -1285,6 +1302,9 @@ class Recognition:
         charger.found_by = "recognition" if charger.occupant else None
         charger.model_occupant = who if isinstance(who, str) else None
         charger.hands_off = bool(snap.get("hands_off"))
+        if self._held_back(charger.charger_id) is not None:
+            # (R11: paired by an exact plug-in while another charger here may have the car: not acted on, not shown)
+            charger.occupant, charger.found_by, charger.hands_off = None, None, True
 
     # ------------------------------------------------------------------
     # The shadow: where it would decide otherwise than today, and who was right (D16)

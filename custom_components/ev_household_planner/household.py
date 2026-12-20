@@ -3622,9 +3622,13 @@ class Household(DataUpdateCoordinator[None]):
         """
         desired = vehicle.decision.control
         if self.recognition.steers:
-            # The new car recognition acts on the plan by the lever it chooses (A1, K4): nothing is sent from here.
-            self._control_worked(vehicle)
-            return desired == vehicle.decision.control
+            # The new car recognition pauses by the lever it chooses (A1, a pause that can be taken up again, K4). A car
+            # it may act for is started as today (a car that does not charge is started when its plan says charge);
+            # one it cannot tell is left alone ("Styres ikke nu").
+            route, _why = self.recognition.route(vehicle.vehicle_id)
+            if route is None or desired != CONTROL_CHARGE:
+                self._control_worked(vehicle)
+                return route is not None
         if vehicle.control == CONTROL_NONE or desired == CONTROL_RELEASED:
             # Let go of: a command that failed before is no longer anything to report.
             self._control_worked(vehicle)
@@ -3835,6 +3839,10 @@ class Household(DataUpdateCoordinator[None]):
                 entity = vehicle.car_control_entity
                 if not entity:
                     return
+                if self._state(entity) == value:
+                    # Already there: the car is not woken for nothing (as today).
+                    vehicle.paused_by = CONTROL_CAR if value == "off" and vehicle.paused_by is None else vehicle.paused_by
+                    return
                 error = await self._async_switch(entity, value == "on", name=vehicle.name, soc=vehicle.current_soc)
                 if error is None:
                     vehicle.paused_by = CONTROL_CAR if value == "off" else None
@@ -3862,6 +3870,11 @@ class Household(DataUpdateCoordinator[None]):
                 self.async_save()
                 return
             if charger.switch_entity and stop_kind(self.hass, charger.switch_entity) != STOP_ENDS_KIND:
+                shown = self._state(charger.switch_entity)
+                if inverted_switch(self.hass, charger.switch_entity) and shown in (STATE_ON, STATE_OFF):
+                    shown = STATE_OFF if shown == STATE_ON else STATE_ON
+                if shown == (STATE_OFF if off else STATE_ON) and action.get("reason") != "reissue":
+                    return  # already there
                 error = await self._async_switch(charger.switch_entity, not off, name=car.name if car else charger.name)
                 if error is None:
                     if off:
@@ -4001,7 +4014,7 @@ class Household(DataUpdateCoordinator[None]):
 
     async def _async_verify(self, vehicle_id: str) -> None:
         vehicle = self.vehicles.get(vehicle_id)
-        if vehicle is None or vehicle.connected is False or vehicle.control == CONTROL_NONE:
+        if vehicle is None or vehicle.connected is False or vehicle.control == CONTROL_NONE or self.recognition.steers:
             return
         desired = vehicle.decision.control
         charging = vehicle.charging

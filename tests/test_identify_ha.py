@@ -9,21 +9,26 @@ which lever EV Planner acts, and nobody is asked.
 from __future__ import annotations
 
 from datetime import datetime, timedelta
+import json
 from typing import Any
 
 from freezegun.api import FrozenDateTimeFactory
+from homeassistant.config_entries import ConfigSubentryDataWithId
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
+import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.ev_household_planner.websocket import vehicle_state
 
 from .conftest import (
+    CABLE,
     CARPORT,
     CHARGE_SWITCH,
     CHARGER_CAR,
     CHARGER_SWITCH,
+    CHARGING,
     MERCEDES,
     NIGHT,
     TESLA,
@@ -39,6 +44,7 @@ from .conftest import (
     tesla_data,
     vehicle_sub,
 )
+from .test_freeze_without_insight import GOLDEN, SITUATIONS, snapshot
 
 TESLA_PLACE = "device_tracker.tesla"
 TESLA_POWER = "sensor.tesla_power"
@@ -343,3 +349,187 @@ async def test_a_correction_on_the_chargers_side_is_the_car(
     assert household.chargers[CARPORT].occupant == MERCEDES
     assert household.vehicles[MERCEDES].hands_off is None
     assert ("turn_off", CHARGER_SWITCH) in switches.calls
+
+
+# ----------------------------------------------------------------------
+# Red team 15's findings (PLAN.md §10), outside the frozen model: tests with the new recognition on.
+
+TESLA_HOME = "binary_sensor.tesla_located_at_home"
+
+
+async def test_own_lever_after_guest_at_a_blind_charger(
+    hass: HomeAssistant, now: datetime, freezer: FrozenDateTimeFactory, switches: SwitchCalls
+) -> None:
+    """R1 (OW09c, MT03b/c): a guest charges at the carport (it shows only its power), leaves, and the Tesla is plugged
+    in 37 s later: the energy never stops. The Tesla says, live, that it is plugged in and at home: it follows its plan
+    (pause) by its own switch, as D12 says, and the carport's switch is not used for it."""
+    set_prices(hass, now, NIGHT)
+    set_tesla(hass, cable=False, switch=True)
+    hass.states.async_set(TESLA_HOME, "on")
+    kw(hass, CARPORT_POWER, 0)
+    hass.states.async_set(CHARGER_SWITCH, "on")
+    entry = entry_with(
+        charger_sub(carport_data(switch_entity=CHARGER_SWITCH, power_entity=CARPORT_POWER)),
+        vehicle_sub(TESLA, "Tesla", tesla_data(home_entity=TESLA_HOME, control="car")),
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    household = entry.runtime_data
+    await household.async_update_settings({"recognition": True})
+    await settle(hass, freezer)
+    # The guest, for an hour.
+    kw(hass, CARPORT_POWER, 7.4)
+    for _ in range(12):
+        await later(hass, freezer, 300)
+    assert household.recognition.charger(CARPORT)["provisional"] == "foreign"
+    switches.calls.clear()
+    # Out, and the Tesla in 37 s after: the carport goes on drawing.
+    await later(hass, freezer, 37)
+    set_tesla(hass, cable=True, switch=True, charging=True)
+    for _ in range(8):
+        await later(hass, freezer, 15)
+    tesla = household.vehicles[TESLA]
+    assert tesla.decision.control == "pause"
+    assert ("turn_off", CHARGE_SWITCH) in switches.calls
+    assert ("turn_off", CHARGER_SWITCH) not in switches.calls
+    assert tesla.hands_off is None
+
+
+async def test_sleeping_tesla_does_not_block_the_silent_car(
+    hass: HomeAssistant, now: datetime, freezer: FrozenDateTimeFactory, switches: SwitchCalls
+) -> None:
+    """R8 (XH04a/b): a granny cable on a power-only socket shared by a car that reports nothing and a Tesla that has
+    gone to sleep (its switch there, its cable unknown, its last cable report "unplugged"). The silent car is plugged
+    in: it is the car on the socket, and its plan (pause) cuts the relay."""
+    set_prices(hass, now, NIGHT)
+    set_tesla(hass, cable=False)
+    hass.states.async_set(TESLA_PLACE, "home")
+    kw(hass, CARPORT_POWER, 0)
+    hass.states.async_set(CHARGER_SWITCH, "on")
+    entry = entry_with(
+        charger_sub(carport_data(switch_entity=CHARGER_SWITCH, power_entity=CARPORT_POWER)),
+        vehicle_sub(TESLA, "Tesla", tesla_data(home_entity=TESLA_PLACE, control="car")),
+        vehicle_sub(MERCEDES, "Leaf", mercedes_data(control="charger")),
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    household = entry.runtime_data
+    await household.async_update_settings({"recognition": True})
+    await settle(hass, freezer)
+    await later(hass, freezer, 60)
+    # The Tesla falls asleep: its streamed values unknown, its switch still there.
+    for entity in (CABLE, CHARGING):
+        hass.states.async_set(entity, "unknown")
+    await later(hass, freezer, 600)
+    switches.calls.clear()
+    hass.states.async_set(CHARGER_SWITCH, "on")
+    # The Leaf on the socket.
+    kw(hass, CARPORT_POWER, 2.3)
+    for _ in range(10):
+        await later(hass, freezer, 30)
+    assert household.chargers[CARPORT].occupant == MERCEDES
+    assert household.recognition.route(MERCEDES)[0] == f"charger:{CARPORT}"
+    assert ("turn_off", CHARGER_SWITCH) in switches.calls
+
+
+async def test_no_exact_edge_while_a_polled_charger_is_silent(
+    hass: HomeAssistant, now: datetime, freezer: FrozenDateTimeFactory, switches: SwitchCalls
+) -> None:
+    """R11 (XH11b): two chargers at home, a live one and a polled Zaptec. The Tesla is plugged into the Zaptec and a
+    guest into the live one 3 s later at the same power: the live one's plug-in coincides with the Tesla's. Until the
+    Zaptec has reported, nothing is paused for the Tesla at the live charger (a guest would be controlled as it)."""
+    registry = er.async_get(hass)
+    zaptec = registry.async_get_or_create("sensor", "zaptec", "z1_charger_mode", suggested_object_id="zaptec_mode").entity_id
+    set_prices(hass, now, NIGHT)
+    set_tesla(hass, cable=False)
+    hass.states.async_set(TESLA_PLACE, "home")
+    kw(hass, TESLA_POWER, 0)
+    hass.states.async_set(CHARGER_CAR, "off")
+    kw(hass, CARPORT_POWER, 0)
+    hass.states.async_set(CHARGER_SWITCH, "on")
+    hass.states.async_set(zaptec, "disconnected")
+    zap = {"power": 11.0, "connected_entity": zaptec, "unplugged_states": ["disconnected"], "plugged_states": ["connected_charging", "connected_requesting"]}
+    entry = entry_with(
+        charger_sub(carport_data(switch_entity=CHARGER_SWITCH, connected_entity=CHARGER_CAR, power_entity=CARPORT_POWER)),
+        ConfigSubentryDataWithId(data=zap, subentry_id="zaptec_id", subentry_type="charger", title="Zaptec", unique_id=None),
+        vehicle_sub(TESLA, "Tesla", tesla_data(home_entity=TESLA_PLACE, power_entity=TESLA_POWER, charger="auto")),
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    household = entry.runtime_data
+    await household.async_update_settings({"recognition": True})
+    await settle(hass, freezer)
+    switches.calls.clear()
+    start = dt_util.now()
+    set_tesla(hass, cable=True, charging=True, switch=True)
+    kw(hass, TESLA_POWER, 11)
+    await hass.async_block_till_done()
+    freezer.move_to(start + timedelta(seconds=3))
+    hass.states.async_set(CHARGER_CAR, "on")
+    kw(hass, CARPORT_POWER, 11)
+    await hass.async_block_till_done()
+    for _ in range(4):
+        await later(hass, freezer, 15)
+    # EV Planner stops the Tesla by its own switch while it is not sure (its plan is to wait): its power falls, the
+    # live charger goes on drawing (the guest).
+    assert ("turn_off", CHARGE_SWITCH) in switches.calls
+    set_tesla(hass, cable=True, charging=False, switch=False)
+    kw(hass, TESLA_POWER, 0)
+    for _ in range(6):
+        await later(hass, freezer, 15)
+    # Two minutes on: the Zaptec has not reported; the live charger (the guest) is not paused for the Tesla.
+    assert ("turn_off", CHARGER_SWITCH) not in switches.calls
+    assert household.chargers[CARPORT].occupant != TESLA
+    # The Zaptec reports the Tesla: it is there, and the guest stays a guest.
+    hass.states.async_set(zaptec, "connected_requesting")
+    for _ in range(6):
+        await later(hass, freezer, 30)
+    assert ("turn_off", CHARGER_SWITCH) not in switches.calls
+    assert household.chargers[CARPORT].occupant != TESLA
+    assert household.vehicles[TESLA].hands_off == "waiting_other_charger"
+
+
+# ----------------------------------------------------------------------
+# Rule 0 and R0-A/R0-B: a household with no sensors to tell by behaves as today, also with the new recognition on.
+
+
+@pytest.mark.parametrize("name", list(SITUATIONS))
+async def test_where_no_sensor_can_tell_the_setup_decides(
+    hass: HomeAssistant,
+    now: datetime,
+    mock_config_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+    switches: SwitchCalls,
+    name: str,
+) -> None:
+    """The frozen household of rule 0 (a carport with nothing to read, a Tesla without a place of its own, a Mercedes
+    with no sensors) with "Ny bil-genkendelse" on: the setup decides where no sensor can (R0-A: the Tesla is at home
+    when it says it is plugged in; R0-B: the carport has its own car), and the plans, targets and commands are those
+    of tests/golden/without_insight.json."""
+    set_prices(hass, now, NIGHT)
+    set_tesla(hass)
+    mock_config_entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(mock_config_entry.entry_id)
+    await hass.async_block_till_done()
+    household = mock_config_entry.runtime_data
+    household.settings["recognition"] = True
+    household.recognition.refresh_profile()
+    for step in SITUATIONS[name]:
+        await step(hass, household)
+    await settle(hass, freezer)
+    for _ in range(3):
+        await later(hass, freezer, 20)
+    found = {"evening": snapshot(household)}
+    await move(hass, freezer, now + timedelta(hours=10, minutes=30))
+    found["morning"] = snapshot(household)
+    found["commands"] = [list(call) for call in switches.calls]
+    golden = json.loads(GOLDEN.read_text())[name]
+    if name == "charge_now":
+        # The one difference: today's check that the car started sends the start again when the car does not say it
+        # charges; with the new recognition the start is sent again only when the car was away (K4).
+        assert golden["commands"] == [["turn_on", CHARGE_SWITCH]] * 2
+        golden = {**golden, "commands": [["turn_on", CHARGE_SWITCH]]}
+    assert found == golden
