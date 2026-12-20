@@ -58,6 +58,11 @@ husstand uden en grænse på forsyningen er som før; facit er uændret.
 
 - Test: `tests/test_phases_learned.py::test_the_forecast_learned_with_one_phase_too_few_is_cleared_once_and_nothing_else`
 
+Undtagelse 4, godkendt af brugeren 20/12 (D15; 2.5.2b32), for alle husstande: et stop, der afslutter ladningen, bruges
+ikke som pause (regel 33). En husstand uden sensorer på bil og lader er som før; facit er uændret.
+
+- Test: `tests/test_control.py::test_a_stop_that_ends_the_session_is_never_used_as_a_pause`
+
 ## Regel 1 – Én plan
 
 Når Insight styrer, er ugeplanen den eneste plan (godkendt af brugeren 24/11 og 27/11; samlet til ét afsnit i
@@ -604,6 +609,23 @@ Gælder med og uden Insight (brugerens beslutning 20/12). Uden en grænse på fo
 - Test: `tests/test_phases_learned.py::test_the_forecast_learned_with_one_phase_too_few_is_cleared_once_and_nothing_else`
 - Test: `tests/test_phases_learned.py::test_the_forecast_is_kept_once_cleared_and_where_no_car_was_seen_on_one_phase`
 - Test: `tests/test_phases_learned.py::test_phases_set_by_hand_keep_the_forecast`
+
+## Regel 33 – Et stop, der afslutter ladningen, er ingen pause
+
+Brugeren 20/12 (D15, D16; 2.5.2b32): En laders stop, der afslutter ladningen (OCPP's "Stop transaction", Monta,
+Zaptec), bruges aldrig som pause, for bilen starter ikke igen, før den sættes i på ny. Sådan en lader pauses med 0 A,
+når den har en strøm-indstilling; ellers med bilens egen kontakt; ellers pauses den ikke, og tidslinjen siger det én
+gang ("refrain"). Har laderen et loft over pauser (Zaptec: én ændring pr. 15 minutter), pauser bilens egen kontakt,
+når loftet er nået. Det håndtag, der pausede, starter igen. Når bilen tages ud, gives det tilbage, EV Planner ændrede:
+laderens strøm og en grænse, bilen blev pauset med (Mercedes). Gælder med og uden Insight og uanset "Ny
+bil-genkendelse". En lader, hvis kontakt pauser, er uændret; facit er uændret.
+
+- Test: `tests/test_control.py::test_a_stop_that_ends_the_session_is_never_used_as_a_pause`
+- Test: `tests/test_control.py::test_a_stop_that_ends_the_session_pauses_by_the_car_or_not_at_all`
+- Test: `tests/test_control.py::test_a_stop_that_ends_the_session_with_nothing_else_is_no_pause`
+- Test: `tests/test_control.py::test_over_the_chargers_pause_budget_the_car_pauses`
+- Test: `tests/test_control.py::test_what_ev_planner_changed_is_given_back_when_the_car_leaves`
+- Test: `tests/test_control.py::test_a_car_paused_by_its_own_limit_gets_it_back_when_it_leaves`
 
 ## Vagten
 

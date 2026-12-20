@@ -9,6 +9,7 @@ from freezegun.api import FrozenDateTimeFactory
 from homeassistant.const import ATTR_ENTITY_ID
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed
@@ -482,3 +483,165 @@ async def test_a_plan_on_forecast_prices_says_so_and_can_be_made_from_the_known_
     assert tesla.other_cost is not None and tesla.other_cost < tesla.plan.cost
     # The ready-by time is the household's own, as before.
     assert tesla.deadline is not None and tesla.deadline > known_end
+
+
+# ----------------------------------------------------------------------
+# A pause that can be taken up again (2.5.2b32, PLANREGLER regel 32): a stop that ends the session is never a pause.
+
+
+def _amps(household: Household) -> list[tuple[str, float]]:
+    """The currents EV Planner set, by its own timeline."""
+    return [(e["entity"], float(e["amps"])) for e in household.events.since() if e["kind"] == "current"]
+
+
+def _input_numbers(hass: HomeAssistant) -> None:
+    """``input_number.set_value`` mirrored in the state (a charger's current, as a helper: no integration needed)."""
+
+    async def record(call: ServiceCall) -> None:
+        hass.states.async_set(call.data[ATTR_ENTITY_ID], str(call.data["value"]), {"min": 0, "max": 16})
+
+    hass.services.async_register("input_number", "set_value", record)
+
+
+def _registered(hass: HomeAssistant, domain: str, platform: str, key: str, object_id: str) -> str:
+    return er.async_get(hass).async_get_or_create(domain, platform, key, suggested_object_id=object_id).entity_id
+
+
+async def _ocpp_setup(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory, now: datetime, *, current: bool, own_switch: bool
+) -> tuple[MockConfigEntry, str, str | None]:
+    """The Tesla controlled by an OCPP charger's switch (its "off" ends the transaction)."""
+    switch = _registered(hass, "switch", "ocpp", "cp1_charge_control", "carport_charge_control")
+    number = "input_number.carport_maximum_current" if current else None
+    _input_numbers(hass)
+    hass.states.async_set(switch, "on")
+    if number:
+        hass.states.async_set(number, "16", {"min": 0, "max": 16})
+    set_prices(hass, now, NIGHT)
+    set_tesla(hass, switch=True)
+    data = carport_data(switch_entity=switch, **({"current_entity": number} if number else {}))
+    car = tesla_data(control="charger", **({} if own_switch else {"control_entity": None}))
+    entry = entry_with(charger_sub(data), vehicle_sub(TESLA, "Tesla", car))
+    await _setup(hass, freezer, entry)
+    return entry, switch, number
+
+
+async def test_a_stop_that_ends_the_session_is_never_used_as_a_pause(
+    hass: HomeAssistant, now: datetime, freezer: FrozenDateTimeFactory, switches: SwitchCalls
+) -> None:
+    # With a current: the pause is 0 A, the switch is left alone, and the start gives the current back.
+    entry, switch, number = await _ocpp_setup(hass, freezer, now, current=True, own_switch=False)
+    household = entry.runtime_data
+    tesla = household.vehicles[TESLA]
+    assert (switch_off := ("turn_off", switch)) not in switches.calls
+    assert _amps(household) == [(number, 0.0)]
+    assert tesla.paused_by == "current"
+    await move(hass, freezer, dt_util.now() + timedelta(minutes=3))
+    await household.async_set_vehicle(TESLA, {"mode": "charge_now"})
+    await settle(hass, freezer)
+    assert _amps(household)[-1][0] == number and _amps(household)[-1][1] >= 6
+    assert switch_off not in switches.calls
+    await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+
+
+async def test_a_stop_that_ends_the_session_pauses_by_the_car_or_not_at_all(
+    hass: HomeAssistant, now: datetime, freezer: FrozenDateTimeFactory, switches: SwitchCalls
+) -> None:
+    # No current, the car has its own switch: the car pauses, and the car starts again.
+    entry, switch, _ = await _ocpp_setup(hass, freezer, now, current=False, own_switch=True)
+    household = entry.runtime_data
+    tesla = household.vehicles[TESLA]
+    assert ("turn_off", switch) not in switches.calls
+    assert ("turn_off", CHARGE_SWITCH) in switches.calls
+    assert tesla.paused_by == "car"
+    await move(hass, freezer, dt_util.now() + timedelta(minutes=3))
+    await household.async_set_vehicle(TESLA, {"mode": "charge_now"})
+    await settle(hass, freezer)
+    assert switches.calls[-1] == ("turn_on", CHARGE_SWITCH)
+    await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+
+
+async def test_a_stop_that_ends_the_session_with_nothing_else_is_no_pause(
+    hass: HomeAssistant, now: datetime, freezer: FrozenDateTimeFactory, switches: SwitchCalls
+) -> None:
+    entry, _switch, _ = await _ocpp_setup(hass, freezer, now, current=False, own_switch=False)
+    household = entry.runtime_data
+    tesla = household.vehicles[TESLA]
+    # Nothing can pause it and let it start again: no stop at all, and the timeline says why once.
+    assert switches.calls == []
+    assert tesla.refrained and tesla.paused_by is None
+    refrains = [e for e in household.events.since() if e.get("kind") == "refrain"]
+    assert len(refrains) == 1 and refrains[0]["why"] == "no_resumable_lever"
+
+
+async def test_over_the_chargers_pause_budget_the_car_pauses(
+    hass: HomeAssistant, now: datetime, freezer: FrozenDateTimeFactory, switches: SwitchCalls
+) -> None:
+    # A Zaptec: its current changes at most once in 15 minutes; its switch ends the session.
+    switch = _registered(hass, "switch", "zaptec", "z1_charger_operation_mode", "carport_charging")
+    number = "input_number.carport_max_current"
+    _input_numbers(hass)
+    hass.states.async_set(switch, "on")
+    hass.states.async_set(number, "16", {"min": 0, "max": 16})
+    set_prices(hass, now, NIGHT)
+    set_tesla(hass, switch=True)
+    entry = entry_with(
+        charger_sub(carport_data(switch_entity=switch, current_entity=number)),
+        vehicle_sub(TESLA, "Tesla", tesla_data(control="charger")),
+    )
+    await _setup(hass, freezer, entry)
+    household = entry.runtime_data
+    tesla = household.vehicles[TESLA]
+    assert _amps(household) == [(number, 0.0)] and tesla.paused_by == "current"
+    await move(hass, freezer, dt_util.now() + timedelta(minutes=3))
+    await household.async_set_vehicle(TESLA, {"mode": "charge_now"})
+    await settle(hass, freezer)
+    assert _amps(household)[-1][1] >= 6
+    await move(hass, freezer, dt_util.now() + timedelta(minutes=3))
+    await household.async_set_vehicle(TESLA, {"mode": "smart"})
+    await settle(hass, freezer)
+    # The second pause within 15 minutes: the car's own switch, not the charger's current.
+    assert tesla.paused_by == "car"
+    assert switches.calls[-1] == ("turn_off", CHARGE_SWITCH)
+    assert [value for _entity, value in _amps(household)].count(0.0) == 1
+    await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+
+
+async def test_what_ev_planner_changed_is_given_back_when_the_car_leaves(
+    hass: HomeAssistant, now: datetime, freezer: FrozenDateTimeFactory, switches: SwitchCalls
+) -> None:
+    entry, _switch, number = await _ocpp_setup(hass, freezer, now, current=True, own_switch=False)
+    household = entry.runtime_data
+    assert _amps(household) == [(number, 0.0)]
+    # The cable out: the charger gets its current back (it was at 0 A for this car).
+    set_tesla(hass, cable=False, switch=True)
+    await settle(hass, freezer)
+    await move(hass, freezer, dt_util.now() + timedelta(minutes=1))
+    assert _amps(household)[-1][0] == number and _amps(household)[-1][1] >= 6
+    assert not household.chargers[CARPORT].held
+    await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+
+
+async def test_a_car_paused_by_its_own_limit_gets_it_back_when_it_leaves(
+    hass: HomeAssistant, now: datetime, freezer: FrozenDateTimeFactory, switches: SwitchCalls
+) -> None:
+    # A Mercedes pauses by lowering its limit (its switch; maxSocLowerLimit): the limit goes back with the cable out.
+    set_prices(hass, now, NIGHT)
+    set_tesla(hass, switch=True)
+    hass.states.async_set(SOC, "50", {"unit_of_measurement": "%", "maxSocLowerLimit": 50})
+    entry = entry_with(charger_sub(), vehicle_sub(TESLA, "Tesla", tesla_data()))
+    await _setup(hass, freezer, entry)
+    household = entry.runtime_data
+    tesla = household.vehicles[TESLA]
+    assert switches.calls[-1] == ("turn_off", CHARGE_SWITCH) and tesla.paused_by == "car"
+    hass.states.async_set(CABLE, "off")
+    await settle(hass, freezer)
+    await move(hass, freezer, dt_util.now() + timedelta(minutes=3))
+    assert switches.calls[-1] == ("turn_on", CHARGE_SWITCH)
+    assert any(e.get("kind") == "give_back" for e in household.events.since())
+    await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()

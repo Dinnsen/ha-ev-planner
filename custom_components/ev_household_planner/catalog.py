@@ -839,3 +839,106 @@ def panel_info(config: Mapping[str, Any]) -> dict[str, Any]:
         "model_title": model.title if model else None,
         "style": model.style if model else STYLE_BOX,
     }
+
+
+# ----------------------------------------------------------------------
+# How a charger's switch stops a car, and how late each integration reports (2.5.2b32, PLANREGLER regel 32).
+# A stop that ends the session (OCPP's RemoteStopTransaction, Monta's stop, Zaptec's "stop charging final") is never a
+# pause: the car does not start again before it is plugged in anew. Such a charger is paused at 0 A when it has a
+# current, else by the car's own switch, else not at all (and Test opsætning says so).
+
+STOP_ENDS = frozenset({"ocpp", "monta", "zaptec"})
+# A switch that cuts the power (a smart plug, a relay): the car starts again when it comes back.
+STOP_CUTS = frozenset({"shelly", "tasmota", "tplink", "sonoff", "tuya", "meross", "esphome", "zha"})
+# How many pauses a charger's own lever takes in how many seconds (Zaptec asks for at most one change per 15 min).
+PAUSE_BUDGETS: dict[str, tuple[int, float]] = {"zaptec": (1, 900.0), "peblar": (3, 600.0)}
+
+STOP_PAUSE = "pause"
+STOP_ENDS_KIND = "ends"
+STOP_CUT = "cut"
+
+
+def entity_platform(hass: HomeAssistant, entity_id: str | None) -> str | None:
+    """The integration an entity belongs to (None: not in the registry)."""
+    if not entity_id:
+        return None
+    entry = er.async_get(hass).async_get(entity_id)
+    return entry.platform if entry is not None else None
+
+
+def stop_kind(hass: HomeAssistant, entity_id: str | None) -> str | None:
+    """How the switch stops a car: ``pause`` (it starts again), ``ends`` (the session is over) or ``cut`` (a relay).
+    None without a switch."""
+    if not entity_id:
+        return None
+    platform = entity_platform(hass, entity_id)
+    if platform in STOP_ENDS:
+        return STOP_ENDS_KIND
+    if platform in STOP_CUTS:
+        return STOP_CUT
+    return STOP_PAUSE
+
+
+def pause_budget(hass: HomeAssistant, entity_id: str | None) -> tuple[int, float] | None:
+    """How many pauses the charger's own lever takes in how many seconds (None: no limit known)."""
+    return PAUSE_BUDGETS.get(entity_platform(hass, entity_id) or "")
+
+
+# How soon a change reaches Home Assistant, worst case, per integration: (lag s, push). A push source with a lag of at
+# most 30 s is "live"; anything slower is polled. Where an integration reports slower at night or asleep, the slower
+# figure is the third value (Test opsætning: "melder sig langsommere i nogle tilstande"). Sources: cars.md and
+# chargers.md of the analysis (2.5.2b32). Unknown integrations: live, 5 s (what a template or an automation gives).
+LAGS: dict[str, tuple[float, bool, float | None]] = {
+    # Cars
+    "teslemetry": (5.0, True, None),
+    "tessie": (10.0, False, None),
+    "tesla_fleet": (600.0, False, None),
+    "tesla_custom": (660.0, False, None),
+    "teslamate": (60.0, True, None),
+    "mbapi2020": (5.0, True, 180.0),
+    "myskoda": (300.0, False, None),
+    "skodaconnect": (300.0, False, None),
+    "volvo": (120.0, False, None),
+    "renault": (420.0, False, None),
+    "smart": (300.0, False, None),
+    "nissan_leaf": (600.0, False, None),
+    "toyota": (360.0, False, None),
+    "kia_uvo": (1800.0, False, None),
+    "hyundai_kia_connect": (1800.0, False, None),
+    "audiconnect": (900.0, False, None),
+    "porscheconnect": (1920.0, False, None),
+    "polestar_api": (60.0, False, None),
+    "stellantis_vehicles": (60.0, False, 600.0),
+    "mg_saic": (600.0, False, None),
+    "bmw_connected_drive": (300.0, False, None),
+    "bmw_cardata": (300.0, True, 1800.0),
+    "volkswagencarnet": (300.0, False, None),
+    "ford": (60.0, True, None),
+    "ovms": (10.0, True, None),
+    # Chargers
+    "easee": (60.0, True, None),
+    "zaptec": (600.0, False, None),
+    "wallbox": (90.0, False, None),
+    "monta": (3600.0, False, None),
+    "goecharger": (20.0, False, None),
+    "goecharger_api2": (5.0, True, None),
+    "ocpp": (5.0, True, None),
+    "ohme": (30.0, False, None),
+    "podpoint": (300.0, False, None),
+    "myenergi": (60.0, False, None),
+    "keba": (5.0, False, None),
+    "alfen_wallbox": (20.0, False, None),
+    "peblar": (10.0, True, None),
+    "tesla_wall_connector": (30.0, False, None),
+    "nrgkick": (30.0, False, None),
+    "v2c": (5.0, False, None),
+    "openevse": (5.0, True, None),
+    "chargeamps": (30.0, False, None),
+    "mqtt": (10.0, True, None),
+}
+DEFAULT_LAG: tuple[float, bool, float | None] = (5.0, True, None)
+
+
+def entity_lag(hass: HomeAssistant, entity_id: str | None) -> tuple[float, bool, float | None]:
+    """How late the entity's integration reports: (lag s, push, slower lag in some modes or None)."""
+    return LAGS.get(entity_platform(hass, entity_id) or "", DEFAULT_LAG)

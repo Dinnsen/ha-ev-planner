@@ -463,6 +463,8 @@ class Vehicle:
     paused_by: str | None = None
     # When it was paused in the last minutes (a charger takes only so many pauses in a row).
     pause_log: list[datetime] = field(default_factory=list)
+    # Nothing could pause it so that it starts again (2.5.2b32): it was not stopped, and the timeline says so once.
+    refrained: bool = False
     problem: bool = False
     verify_attempts: int = 0
 
