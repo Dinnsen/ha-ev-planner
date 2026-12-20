@@ -604,6 +604,15 @@ class Pairing:
         """The household says who is at a charger: a car, the guest, or (None) find it again."""
         household = self.household
         charger = household.chargers[charger_id]
+        if household.recognition.steers:
+            # A correction on the charger's side (N6, 2.5.2b32): a car, a guest, allowed this time, or no car here. It
+            # holds until the cable is out; the car's own later report that it is elsewhere wins (D10).
+            answer = {OCCUPANT_ALLOWED: "allow", OCCUPANT_GUEST: "guest", None: "none"}.get(who, who)
+            household.events.add(household.now(), "recognition", what="answer", charger=charger.name, by=answer)
+            household.recognition.correct(charger_id, str(answer))
+            household.async_save()
+            await household.async_recalculate(force=True)
+            return
         current = charger.occupant
         was = household.vehicles.get(str(current)) if current not in (None, OCCUPANT_GUEST) else None
         if was is not None and self.floats(was):
@@ -655,7 +664,7 @@ LOG_KEEP = 400
 # What the model logs is written to the timeline while it steers (the rest is in the support file).
 TIMELINE_KINDS = ("match", "hands_off", "unmatch", "unmatch_car", "hold", "release", "refrain", "override", "answer")
 # Why the model keeps its hands off a car it would control ("Styres ikke nu").
-HANDS_OFF_WHY = ("assumed", "place_unknown", "occupant_unknown", "unconfirmed", "evidence_due")
+HANDS_OFF_WHY = ("assumed", "place_unknown", "occupant_unknown", "unconfirmed", "evidence_due", "waiting_other_charger")
 
 
 def _epoch(moment: datetime) -> float:
@@ -688,6 +697,11 @@ class Recognition:
         self._hands_off_at: dict[str, float] = {}
         self._lags: dict[str, float] = {}
         self._steered: bool = False
+        # Red team 15's findings, outside the frozen model (PLAN.md §10): the car's own lever at home (R1), the silent
+        # car beside a sleeping one (R8), an exact plug-in while another charger here has not reported (R11).
+        self._own: dict[str, str] = {}
+        self._asleep_done: dict[str, float] = {}
+        self._vetoed: dict[str, list[dict[str, Any]]] = {}
 
     @property
     def hass(self) -> HomeAssistant:
@@ -785,9 +799,7 @@ class Recognition:
                 pause=pause,
                 start=bool(switch or zero),
                 budget=pause_budget(self.hass, switch),
-                hold_unknown=household.hold_on(charger) or (
-                    cid in (household.settings.get(SET_HOLD_UNKNOWN) or []) and pause in ("resumable", "cut")
-                ),
+                hold_unknown=cid in (household.settings.get(SET_HOLD_UNKNOWN) or []) and pause in ("resumable", "cut"),
                 open_place=household.charger_open(charger),
             )
         return identify.Profile(sites=sites, cars=cars, chargers=chargers)
@@ -967,6 +979,21 @@ class Recognition:
         except Exception:  # never let the model take EV Planner down: today's way goes on
             _LOGGER.exception("The new car recognition failed on %s", sig.get("k"))
 
+    def refresh_profile(self) -> None:
+        """The household's settings that are part of the profile, as they are now (hold, open place, other points)."""
+        if self.model is None:
+            return
+        household = self.household
+        for cid, charger in household.chargers.items():
+            ch = self.model.p.chargers.get(cid)
+            if ch is None:
+                continue
+            ch.hold_unknown = cid in (household.settings.get(SET_HOLD_UNKNOWN) or []) and ch.pause in ("resumable", "cut")
+            ch.open_place = household.charger_open(charger)
+        for site_id, site in self.model.p.sites.items():
+            site.other_charge_points = household.other_points(site_id)
+        self.tick(dt_util.now())
+
     def plan(self, vehicle_id: str, control: str | None) -> None:
         """What the plan wants for the car, for the model to act on (only while it steers)."""
         if self.model is None or vehicle_id not in self.model.p.cars:
@@ -1010,6 +1037,7 @@ class Recognition:
         m = self.model
         if m is None:
             return
+        self._asleep_step(t)
         try:
             due = m.next_due()
         except Exception:
@@ -1030,9 +1058,10 @@ class Recognition:
         self._act_i = len(m.actions)
         if steers:
             for action in actions:
-                self.household.config_entry.async_create_task(
-                    self.hass, self.household.async_recognition_act(action), f"{DOMAIN} recognition"
-                )
+                if not self._veto(action):
+                    self._act(action)
+            self._unveto()
+            self._own_step()
         self._timeline(t, steers)
         snap = m.snapshot()
         changed = snap != self._snap
@@ -1044,6 +1073,136 @@ class Recognition:
         else:
             self._compare(t, snap)
         self._settle_cases(t)
+
+    def _act(self, action: dict[str, Any]) -> None:
+        self.household.config_entry.async_create_task(
+            self.hass, self.household.async_recognition_act(action), f"{DOMAIN} recognition"
+        )
+
+    # R11: a pairing made by an exact plug-in is not acted on while another charger at the place, whose plug entity is
+    # polled, has not reported since that plug-in (the car may be in it): its commands wait, as hands off.
+
+    def _edge_too_soon(self, charger_id: str) -> bool:
+        m = self.model
+        s = m.chs.get(charger_id)
+        if s is None or not s.firm or s.by != "edge":
+            return False
+        site = m.p.chargers[charger_id].site
+        for c2, ch2 in m.p.chargers.items():
+            if c2 == charger_id or ch2.site != site or ch2.plug is None or _live(ch2.plug):
+                continue
+            s2 = m.chs.get(c2)
+            if (s2 is None or not s2.firm) and m.r[(c2, "plug")].arr < s.start and \
+                    m.now < s.start + ch2.plug.lag + identify.SETTLE:
+                return True
+        return False
+
+    def _held_back(self, charger_id: str) -> str | None:
+        """The car whose charger's pairing waits for another charger here (R11), if any."""
+        if charger_id in self._vetoed:
+            s = self.model.chs.get(charger_id)
+            return s.occupant if s is not None else None
+        return None
+
+    def _veto(self, action: dict[str, Any]) -> bool:
+        if action.get("kind") != "command":
+            return False
+        target = str(action.get("target") or "")
+        if action.get("lever") == "pause" and target in self.model.p.chargers and target in self._vetoed:
+            self._vetoed[target].append(action)
+            return True
+        if action.get("lever") == "pause" and str(action.get("reason") or "").startswith("plan") and \
+                target in self.model.p.chargers and self._edge_too_soon(target):
+            self._vetoed[target] = [action]
+            return True
+        if action.get("lever") == "car" and action.get("reason") == "one_lever":
+            # (the car's own lever is not given back for a charger pause that waits)
+            held = {self._held_back(c) for c in self._vetoed}
+            if target in held:
+                for c in self._vetoed:
+                    if self._held_back(c) == target:
+                        self._vetoed[c].append(action)
+                return True
+        return False
+
+    def _unveto(self) -> None:
+        m = self.model
+        for c in list(self._vetoed):
+            if self._edge_too_soon(c):
+                continue
+            queued = self._vetoed.pop(c)
+            for action in queued:
+                key = (action["target"], action["lever"])
+                if m.sent.get(key) == action["value"]:
+                    self._act(action)
+
+    # R1: D12's own-lever clause where the model keeps its hands off for want of a charger the car may be in: a car
+    # that says itself, live, that it is plugged in, and whose own place says it is at a household place, follows its
+    # plan by its own switch (as a car at a charge point EV Planner does not see is, the owner's D15).
+
+    def _own_lever_home(self, x: str) -> bool:
+        m = self.model
+        cs, cp = m.cars.get(x), m.p.cars[x]
+        if cs is None or cs.manual or not (cp.lever and cp.lever.get("stop")):
+            return False
+        if not _live(cp.plug or cp.charging) or not m._reports(x) or cp.plug_only_with_energy:
+            return False
+        if m._car_plug(x) is not True or m._sensor_unknown(x) or m._evidence_due(x) is not None:
+            return False
+        return m._x_site(x, cs.start, cs.obs0) in m.p.sites
+
+    def _own_step(self) -> None:
+        m = self.model
+        for x in m.p.cars:
+            route, why = m.may_control(x)
+            want = m.plan.get(x)
+            use = route is None and why in HANDS_OFF_WHY and want in ("pause", "charge") and self._own_lever_home(x)
+            sent = self._own.get(x)
+            if use:
+                value = "off" if want == "pause" else ("on" if sent == "off" else None)
+                if value is not None and value != sent:
+                    self._own[x] = value
+                    self._act({"kind": "command", "target": x, "lever": "car", "value": value,
+                               "reason": "plan(own_lever_home)", "car": x})
+            elif sent is not None:
+                self._own.pop(x)
+                if sent == "off" and m.sent.get((x, "car")) != "off":
+                    self._act({"kind": "command", "target": x, "lever": "car", "value": "on", "reason": "give_back",
+                               "car": x})
+
+    # R8: a car that reports nothing is the car in a charger the model cannot decide, when every other car that may be
+    # in it is asleep (its own switch there, its own cable unknown now, its last cable report "unplugged": a plug-in
+    # wakes a car, so it cannot be this one). Told to the model as a correction on the charger's side.
+
+    def _asleep(self, y: str) -> bool:
+        m = self.model
+        rd = m.r[(y, "plug_own")]
+        return bool(
+            m.p.cars[y].lever is not None
+            and rd.value is None
+            and rd.known is False
+            and m.r[(y, "lever")].value is not None
+            and y not in m.lever_away
+        )
+
+    def _asleep_step(self, t: float) -> None:
+        m = self.model
+        for c, s in m.chs.items():
+            if s is None or s.firm or not s.hands_off or self._asleep_done.get(c) == s.start:
+                continue
+            try:
+                cands, _ev = m._candidates(c, s)
+            except Exception:
+                continue
+            silent = [x for x in cands if not m._reports(x)]
+            others = [x for x in cands if m._reports(x)]
+            if len(silent) == 1 and others and all(self._asleep(y) for y in others):
+                self._asleep_done[c] = s.start
+                self._feed(t, {"k": "answer", "charger": c, "v": silent[0], "panel": True})
+                self.household.events.add(
+                    dt_util.now(), "recognition", what="asleep", charger=self.household.chargers[c].name,
+                    vehicle=self.household.vehicles[silent[0]].name,
+                )
 
     def _timeline(self, t: float, steers: bool) -> None:
         log = self.model.log
@@ -1083,6 +1242,11 @@ class Recognition:
         if self.model is None or vehicle_id not in self.model.p.cars:
             return None, "not_known"
         route, why = self.model.may_control(vehicle_id)
+        if route is None and why in HANDS_OFF_WHY and self._own_lever_home(vehicle_id) and \
+                self.model.plan.get(vehicle_id) in ("pause", "charge"):
+            return "car", "own_lever_home"
+        if route is not None and route.startswith("charger:") and self._held_back(route.split(":", 1)[1]) == vehicle_id:
+            return None, "waiting_other_charger"
         return route, str(why)
 
     def write_vehicle(self, vehicle: Vehicle) -> None:
@@ -1264,7 +1428,10 @@ class Recognition:
 
     def note_unplug(self, what: str, ident: str) -> None:
         """A car's own plug or a charger's went out now (for the proof)."""
-        self._unplugs[f"{what}:{ident}"] = _epoch(dt_util.now())
+        t = _epoch(dt_util.now())
+        self._unplugs[f"{what}:{ident}"] = t
+        if self.model is not None:
+            self._settle_cases(t)
 
     def _resolve_by_answer(self, charger_id: str, who: str, t: float) -> None:
         truth: Any = who if who in self.household.vehicles else "guest" if who in ("guest", "allow") else None
@@ -1423,3 +1590,4 @@ def power_kw(state: State | None) -> float | None:
     return value
 
 INF = float("inf")
+_live: Callable[[Any], bool] = identify._live

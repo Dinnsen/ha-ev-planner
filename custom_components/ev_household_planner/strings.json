@@ -748,6 +748,7 @@
           "planned": "Planned",
           "charging": "Charging",
           "charging_now": "Charging now",
+          "hands_off": "Not steered now",
           "charging_low_soc": "Low battery: charging",
           "charging_low_price": "Cheap power: charging",
           "keeping_on": "Keeping the charger on",

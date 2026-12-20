@@ -534,6 +534,8 @@ STATUS_SOLAR: Final = "charging_solar"
 STATUS_WAITING_SUN: Final = "waiting_for_sun"
 STATUS_WAITING_ROOM: Final = "waiting_for_room"
 STATUS_PREHEATING: Final = "preheating"
+# The new car recognition cannot tell where the car is, and keeps its hands off it (2.5.2b32): "Styres ikke nu".
+STATUS_HANDS_OFF: Final = "hands_off"
 ERROR_INVALID_INPUT: Final = "invalid_input"
 ERROR_LIMIT_NOT_ABOVE_SOC: Final = "limit_not_above_soc"
 ERROR_NO_PRICE_DATA: Final = "no_price_data"
@@ -562,6 +564,7 @@ VEHICLE_STATUS_OPTIONS: Final = [
     ERROR_NO_WINDOW,
     ERROR_CEILING_TOO_LOW,
     STATUS_PREHEATING,
+    STATUS_HANDS_OFF,
 ]
 
 # Guest (EV Guest's statuses)

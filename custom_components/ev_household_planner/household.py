@@ -5417,7 +5417,9 @@ class Household(DataUpdateCoordinator[None]):
         self.notifier.set_services(self.notify_services)
         if "price_add" in changes:
             self._slots_cache.clear()
-        if changes.keys() & {"places", "price_add", SET_PAUSE_BY_CURRENT, SET_HOLD_UNKNOWN}:
+        if changes.keys() & {"places", SET_HOLD_UNKNOWN, SET_RECOGNITION}:
+            self.recognition.refresh_profile()
+        if changes.keys() & {"places", "price_add", SET_PAUSE_BY_CURRENT, SET_HOLD_UNKNOWN, SET_RECOGNITION}:
             self.schedule_recalculate(force=True)
         await self.insight.async_settings_changed(changes, dt_util.now())
         self.async_save()

@@ -705,6 +705,11 @@ const TEXT = {
 
     // Vehicle statuses (const.py VEHICLE_STATUS_OPTIONS)
     vstatus_off: "Fra",
+    vstatus_hands_off: "Styres ikke nu",
+    hands_off_why: "EV Planner kan ikke afgøre, hvilken bil der er i laderen, så den lader, som den ville uden EV Planner. Den afgøres, så snart en sensor viser det; du kan også vælge bilen på laderens side.",
+    hands_off_waiting_other_charger: "Venter på, at den anden lader her melder sig.",
+    recognition_title: "Ny bil-genkendelse (beta)",
+    recognition_hint: "EV Planner afgør selv ud fra bilernes og ladernes sensorer, hvilken bil der er hvor, og spørger aldrig. Hvor sensorerne ikke kan skelne, styres bilen ikke (\"Styres ikke nu\"). Den kører altid ved siden af og tæller, om den ville have ramt rigtigt; Test opsætning anbefaler den, når den har vist sig bedre. Den slår sig aldrig selv til.",
     vstatus_paused: "Pause",
     vstatus_unplugged: "Ikke tilsluttet",
     vstatus_elsewhere: "Anden lader",
@@ -1943,6 +1948,11 @@ const TEXT = {
     tap_panel: "Opens EV Planner",
     tap_none: "Does nothing",
 
+    vstatus_hands_off: "Not steered now",
+    hands_off_why: "EV Planner cannot tell which car is in the charger, so it charges as it would without EV Planner. It is decided as soon as a sensor shows it; you can also pick the car on the charger's page.",
+    hands_off_waiting_other_charger: "Waiting for the other charger here to report.",
+    recognition_title: "New car recognition (beta)",
+    recognition_hint: "EV Planner tells by itself from the cars' and chargers' sensors which car is where, and never asks. Where the sensors cannot tell, the car is not steered (\"Not steered now\"). It always runs alongside and counts whether it would have been right; Test your setup recommends it once it has shown itself better. It never turns itself on.",
     vstatus_off: "Off",
     vstatus_paused: "Paused",
     vstatus_unplugged: "Not plugged in",
@@ -3526,6 +3536,7 @@ Object.assign(TEXT.en, {
   place_open_hint: "Cars that are not yours charge right away, with no questions asked. For a summer house you let out. Needs a switch on the charger.",
 });
 const STATUS_TONE = {
+  hands_off: "amber",
   planned: "teal",
   charging: "teal",
   charging_now: "teal",
@@ -10392,11 +10403,12 @@ class EvPlannerPanel extends HTMLElement {
     const tone = this._statusTone(v);
     this._patch(
       root.querySelector(".car-head"),
-      JSON.stringify([v.name, v.status, sub, tone, lang, v.image, this._busy === `photo:${v.id}`]),
+      JSON.stringify([v.name, v.status, sub, tone, lang, v.image, this._busy === `photo:${v.id}`, v.hands_off, this._helpOpen]),
       `<button class="icon back" data-act="back" data-f="back" aria-label="${this._t("back_label")}">${ICONS.back}</button>
        ${this._photoHtml(v.id, v.image, ICONS.car, { wide: true })}
        <div class="car-title"><h1>${esc(v.name)}</h1><span>${esc(sub)}</span></div>
-       <span class="pill ${tone}">${esc(this._statusText(v))}</span>`,
+       <span class="pill ${tone}"${v.hands_off ? ` title="${esc(this._t(v.hands_off === "waiting_other_charger" ? "hands_off_waiting_other_charger" : "hands_off_why"))}"` : ""}>${esc(this._statusText(v))}</span>
+       ${v.hands_off ? `${this._helpButton(`hands-off-${v.id}`, this._statusText(v))}${this._helpBubble(`hands-off-${v.id}`, this._t(v.hands_off === "waiting_other_charger" ? "hands_off_waiting_other_charger" : "hands_off_why"))}` : ""}`,
     );
 
     const mode = v.mode;
@@ -15133,6 +15145,13 @@ class EvPlannerPanel extends HTMLElement {
         .map((site) => [site.name || this._t("place_home"), site.guard && this._t("place_guard_short"), site.open && this._t("place_open_short"), site.other_points && this._t("place_other_short")].filter(Boolean).join(" "))
         .join(" · "),
       body: `${body}
+        ${this._ruleRow({
+          icon: "car",
+          title: this._t("recognition_title"),
+          help: { key: "recognition", text: this._t("recognition_hint") },
+          off: !settings.recognition,
+          control: `<button class="switch" role="switch" data-act="recognition-set" data-value="${settings.recognition ? "" : "1"}" data-f="recognition" aria-checked="${Boolean(settings.recognition)}" aria-label="${esc(this._t("recognition_title"))}"><i></i></button>`,
+        })}
         <p class="hint">${this._t("places_hint")} <a href="/config/integrations/integration/ev_household_planner" target="_top">${this._t("open_integration")}</a></p>`,
     };
   }
@@ -15665,6 +15684,9 @@ class EvPlannerPanel extends HTMLElement {
         break;
       case "ck-fix":
         this._ckDo(button.dataset.id, "fix");
+        break;
+      case "recognition-set":
+        this._setHousehold({ recognition: button.dataset.value === "1" });
         break;
       case "st-recognition-on":
         // The new car recognition, recommended by the test (2.5.2b32): on by one tap, then the test again.

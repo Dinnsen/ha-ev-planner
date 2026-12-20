@@ -107,6 +107,7 @@ from .const import (
     STATUS_CHARGING,
     STATUS_CHARGING_NOW,
     STATUS_COMPLETED,
+    STATUS_HANDS_OFF,
     STATUS_KEEPING_ON,
     STATUS_LOW_PRICE,
     STATUS_LOW_SOC,
@@ -1060,6 +1061,8 @@ class Vehicle:
     def status(self) -> str:
         """The vehicle status sensor."""
         decision = self.decision
+        if self.hands_off and decision.reason not in ("unplugged", "away", "off"):
+            return STATUS_HANDS_OFF
         if decision.reason in REASON_STATUS and decision.reason not in ("unplugged", "away"):
             return REASON_STATUS[decision.reason]
         if decision.reason in ("unplugged", "away"):

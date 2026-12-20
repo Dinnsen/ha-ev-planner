@@ -514,6 +514,8 @@ def vehicle_state(household: Household, vehicle: Vehicle) -> dict[str, Any]:
         "control_source": vehicle.control,
         # What paused the car, when it was the backup (the other of the car and the charger).
         "paused_by": vehicle.paused_by,
+        # The new car recognition keeps its hands off the car now (2.5.2b32): why (shown behind "?").
+        "hands_off": vehicle.hands_off,
         "control_backup": len(household.control_sources(vehicle)) > 1,
         # The car's charger is found each time; "charger" below is the one it is at now.
         "finds_charger": household.pairing.floats(vehicle),

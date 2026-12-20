@@ -748,6 +748,7 @@
           "planned": "Planlagt",
           "charging": "Lader",
           "charging_now": "Lader nu",
+          "hands_off": "Styres ikke nu",
           "charging_low_soc": "Lavt batteri: lader",
           "charging_low_price": "Billig strøm: lader",
           "keeping_on": "Holder laderen tændt",
