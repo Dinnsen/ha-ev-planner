@@ -99,6 +99,12 @@ This file is for the next Claude session. Reply to the user in Danish. Do not sp
 - **Next:** nothing pending. (artifact idea 3), when the user says go. – see the plan in the chat of 24/11 (in NEXT.md).
   The car page on its own clock (idea 3 in Forside's style in
   the artifact "Bilen på sit ur" (the user chose 3), waiting for go-ahead to build).
+- **2.5.2b30 (β1 aflæsning):** ukendt er ukendt (PLANREGLER regel 31, regel 0-undtagelse 1 og 2): `catalog.read_plug`
+  (fejl/offline aldrig bil; lister, så `PLUG_MAPS` pr. integration/nøgle, så `GENERIC_PLUG`), `read_charging` (tal kun
+  med W/kW/A-enhed; `CHARGING_MAPS` for Mercedes), `inverted_switch` (V2C `paused`). Ny `plugged_states` pr. bil/lader,
+  udfyldt én gang af `Household._async_plug_states_once` (markør `plug_states_added`; kun tilføjet). `plug_seen` (7
+  dage) i husstandens fil; fund `car_plug_states`/`charger_plug_states` (FAIL, "Ret") og `car_plug` (Mercedes'
+  kobler-status, fix-type `car_setup`) i `checks.py` og Test opsætning.
 - **2.5.2b29:** bilen ved målet omkring afgangen (PLANREGLER regel 30, GitHub #55): `Vehicle.reached_for` (opholdet,
   bilen stod ved målet for, sat efter beslutningen i `_note_reached`, ryddet ved kablet ud), `Vehicle.last_deadline`
   (sat i `_read_deadline`), `Vehicle.restart_margin` (#38-margenen, kun med "Lad ved lavt batteri"). `plan_one`: fald

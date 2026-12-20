@@ -1065,6 +1065,15 @@ const TEXT = {
     hm_no: "Nej",
     ck_charger_status: "{charger}: kablet læses fra laderens status, ikke stikkets",
     ck_charger_plug: "{charger} kan se, om en bil er sat i: {better}",
+    ck_car_plug_states: "{car}: stikket har tilstande, EV Planner ikke kender: {states}",
+    ck_car_plug_states_fix: "Ret",
+    ck_h_car_plug_states: "En tilstand, EV Planner ikke kender, er hverken sat i eller ikke sat i, så bilen kan blive overset. \"Ret\" lægger tilstande med ord som \"disconnected\" eller \"standby\" under ikke sat i og resten under sat i. Passer det ikke, så ret listerne i bilens opsætning.",
+    ck_charger_plug_states: "{charger}: status har værdier, EV Planner ikke kender: {states}",
+    ck_charger_plug_states_fix: "Ret",
+    ck_h_charger_plug_states: "En værdi, EV Planner ikke kender, er hverken en bil eller ingen bil, så en bil i laderen kan blive overset. Fejl og offline er aldrig en bil. \"Ret\" lægger værdier med ord som \"disconnected\" eller \"standby\" under ingen bil og resten under bil. Passer det ikke, så ret listerne i laderens opsætning.",
+    ck_car_plug: "{car} kan selv sige, om den er sat i: {better}",
+    ck_car_plug_fix: "Brug {better}",
+    ck_h_car_plug: "Uden en sensor for sat i ved EV Planner først, at bilen er sat i, når den lader. Bilen har sensoren: \"{better}\". For en Mercedes er det kobler-status: 0 = sat i, 1 = kun kablet i bilen, 2 = ikke sat i.",
     ck_price_today_only: "Prissensoren har kun dagens priser",
     ck_price_today_only_fix: "Brug {better}",
     ck_h_price_today_only: "Strømlignings \"{now}\" har kun dagens priser, så EV Planner kan ikke se natten. \"{better}\" har både i dag og i morgen.",
@@ -1122,6 +1131,12 @@ const TEXT = {
     st_h_meter_still: "Måleren stod stille, mens bilen ladede. EV Planner talte så ladningen på laderens effekt og lagde resten til, da måleren nåede op. Har laderen en anden energisensor, der opdaterer oftere, så vælg den.",
     st_charger_status_warn: "{name}: kablet læses fra laderens \"{now}\", ikke stikkets \"{better}\"",
     st_charger_plug_warn: "{name} mangler sensoren for bil sat i. Laderen har en: {better}",
+    st_car_plug_states_fail: "{name}: stikket har tilstande, EV Planner ikke kender: {states}",
+    st_charger_plug_states_fail: "{name}: status har værdier, EV Planner ikke kender: {states}",
+    st_car_plug_warn: "{name} mangler sensoren for sat i. Bilen har en: {better}",
+    st_h_car_plug_states: "En tilstand, EV Planner ikke kender, regnes aldrig som sat i. \"Ret\" lægger hver under sat i eller ikke sat i; passer det ikke, så ret listerne i bilens opsætning.",
+    st_h_charger_plug_states: "En værdi, EV Planner ikke kender, regnes aldrig som en bil. \"Ret\" lægger hver under bil eller ingen bil; passer det ikke, så ret listerne i laderens opsætning.",
+    st_h_car_plug: "Uden den ved EV Planner først, at bilen er sat i, når den lader. \"Brug\" sætter sensoren med dens tilstande.",
     st_h_charger_status: "Laderens status står på \"Available\", også med en bil i kablet. Så tror EV Planner, at bilen sidder i en anden lader. Stikkets status viser kablet.",
     st_h_charger_plug: "Uden den kan EV Planner ikke se, at laderen står tom. Lader bilen hjemme ved en anden lader (fx en Clever-boks), tror EV Planner, at den sidder i denne og styrer den. Kortet på Forside sætter sensoren med ét tryk.",
     st_h_other_charger: "Bilen har ladet derhjemme, mens dens lader sagde, at der ikke var en bil i: den lader også et andet sted, fx på en Clever-lader. Der starter og stopper EV Planner via bilen selv.",
@@ -2236,6 +2251,15 @@ const TEXT = {
     hm_no: "No",
     ck_charger_status: "{charger}: the cable is read from the charger's status, not the connector's",
     ck_charger_plug: "{charger} can see whether a car is plugged in: {better}",
+    ck_car_plug_states: "{car}: the plug has states EV Planner does not know: {states}",
+    ck_car_plug_states_fix: "Fix",
+    ck_h_car_plug_states: "A state EV Planner does not know is neither plugged in nor unplugged, so the car can be missed. \"Fix\" puts states with words like \"disconnected\" or \"standby\" under unplugged and the rest under plugged in. If that is wrong, change the lists in the car's setup.",
+    ck_charger_plug_states: "{charger}: the status has values EV Planner does not know: {states}",
+    ck_charger_plug_states_fix: "Fix",
+    ck_h_charger_plug_states: "A value EV Planner does not know is neither a car nor no car, so a car at the charger can be missed. Errors and offline are never a car. \"Fix\" puts values with words like \"disconnected\" or \"standby\" under no car and the rest under a car. If that is wrong, change the lists in the charger's setup.",
+    ck_car_plug: "{car} can tell whether it is plugged in: {better}",
+    ck_car_plug_fix: "Use {better}",
+    ck_h_car_plug: "Without a sensor for plugged in, EV Planner only knows the car is plugged in once it charges. The car has the sensor: \"{better}\". On a Mercedes it is the coupler status: 0 = plugged in, 1 = the cable in the car only, 2 = unplugged.",
     ck_price_today_only: "The price sensor has today's prices only",
     ck_price_today_only_fix: "Use {better}",
     ck_h_price_today_only: "Strømligning's \"{now}\" has today's prices only, so EV Planner cannot see the night. \"{better}\" has both today and tomorrow.",
@@ -2293,6 +2317,12 @@ const TEXT = {
     st_h_meter_still: "The meter stood still while the car charged. EV Planner then counted the charge by the charger's power and added the rest when the meter caught up. If the charger has another energy sensor that updates more often, choose that.",
     st_charger_status_warn: "{name}: the cable is read from the charger's \"{now}\", not the connector's \"{better}\"",
     st_charger_plug_warn: "{name} has no sensor for a car plugged in. The charger has one: {better}",
+    st_car_plug_states_fail: "{name}: the plug has states EV Planner does not know: {states}",
+    st_charger_plug_states_fail: "{name}: the status has values EV Planner does not know: {states}",
+    st_car_plug_warn: "{name} has no sensor for plugged in. The car has one: {better}",
+    st_h_car_plug_states: "A state EV Planner does not know is never taken as plugged in. \"Fix\" puts each under plugged in or unplugged; if that is wrong, change the lists in the car's setup.",
+    st_h_charger_plug_states: "A value EV Planner does not know is never taken as a car. \"Fix\" puts each under a car or no car; if that is wrong, change the lists in the charger's setup.",
+    st_h_car_plug: "Without it EV Planner only knows the car is plugged in once it charges. \"Use\" sets the sensor with its states.",
     st_h_charger_status: "The charger's status says \"Available\" with a car in the cable too. EV Planner then takes the car to be at another charger. The connector's status is the cable's.",
     st_h_charger_plug: "Without it EV Planner cannot see the charger stand empty. A car charging at home at another charger (a Clever box, say) is taken to be at this one and steered. The card on Home sets the sensor with one tap.",
     st_h_other_charger: "The car has charged at home while its charger said no car was in: it also charges somewhere else, a Clever box for one. There EV Planner starts and stops it through the car itself.",
@@ -14451,6 +14481,12 @@ class EvPlannerPanel extends HTMLElement {
         return t("st_charger_status_warn");
       case "charger_plug":
         return t("st_charger_plug_warn");
+      case "charger_plug_states":
+        return t("st_charger_plug_states_fail");
+      case "car_plug_states":
+        return t("st_car_plug_states_fail");
+      case "car_plug":
+        return t("st_car_plug_warn");
       case "meter_still":
         return t("st_meter_still_warn");
       case "soc":
@@ -14489,7 +14525,11 @@ class EvPlannerPanel extends HTMLElement {
     const swap = row.key === "charger_status" && row.vars?.charger && row.vars?.entity && this._hass?.user?.is_admin
       ? `<span class="st-btns"><button class="btn small" data-act="st-swap" data-charger="${esc(row.vars.charger)}" data-role="connected" data-entity="${esc(row.vars.entity)}" data-name="${esc(row.vars.better || row.vars.entity)}">${esc(this._t("st_use", { name: row.vars.better || row.vars.entity }))}</button></span>`
       : "";
-    return `<li class="st-row st-${esc(row.state)}"><span class="st-mark" aria-hidden="true">${mark}</span><span class="st-text">${esc(row.state === "run" ? this._t("st_running") : label)}</span>${row.state === "run" ? "" : this._helpButton(help, label)}${row.state === "run" ? "" : this._helpBubble(help, this._t(`st_h_${row.key}`))}${bad}${swap}</li>`;
+    // A plug sensor's states (2.5.2b30): "Ret" (or "Brug …") does what the card on Forside does, then the test again.
+    const fix = row.vars?.finding && row.state !== "run" && this._hass?.user?.is_admin
+      ? `<span class="st-btns"><button class="btn small" data-act="st-fix" data-id="${esc(row.vars.finding)}">${esc(this._t(`ck_${row.key}_fix`, row.vars))}</button></span>`
+      : "";
+    return `<li class="st-row st-${esc(row.state)}"><span class="st-mark" aria-hidden="true">${mark}</span><span class="st-text">${esc(row.state === "run" ? this._t("st_running") : label)}</span>${row.state === "run" ? "" : this._helpButton(help, label)}${row.state === "run" ? "" : this._helpBubble(help, this._t(`st_h_${row.key}`))}${bad}${swap}${fix}</li>`;
   }
 
   /* "Brug …": the charger's entity that does not answer, set to the one that took its place; then the test again. */
@@ -15515,6 +15555,10 @@ class EvPlannerPanel extends HTMLElement {
         break;
       case "ck-fix":
         this._ckDo(button.dataset.id, "fix");
+        break;
+      case "st-fix":
+        // EV Planner starts again with the new setup: the test after a moment.
+        this._ckDo(button.dataset.id, "fix").then(() => setTimeout(() => this._stRun(false), 4000));
         break;
       case "ck-hide":
         this._ckDo(button.dataset.id, "hide");

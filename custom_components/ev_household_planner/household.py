@@ -19,7 +19,7 @@ import re
 from typing import Any, Literal
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import STATE_OFF, STATE_UNAVAILABLE, STATE_UNKNOWN, UnitOfEnergy, UnitOfPower
+from homeassistant.const import STATE_OFF, STATE_ON, STATE_UNAVAILABLE, STATE_UNKNOWN, UnitOfEnergy, UnitOfPower
 from homeassistant.core import CALLBACK_TYPE, Event, EventStateChangedData, HomeAssistant, State, callback
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import entity_registry as er, issue_registry as ir
@@ -30,6 +30,17 @@ from homeassistant.helpers.translation import async_get_translations
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
 
+from .catalog import (
+    charging_map,
+    inverted_switch,
+    is_fault,
+    plug_map,
+    plugged_from,
+    read_charging,
+    read_plug,
+    states_list,
+    word_of,
+)
 from .checks import Checks, finding
 from .const import (
     ACTION_CHARGE_NOW,
@@ -62,6 +73,7 @@ from .const import (
     CONF_MOTORAPI_KEY,
     CONF_NOTIFY,
     CONF_PLATE_PROVIDER,
+    CONF_PLUGGED_STATES,
     CONF_POWER,
     CONF_POWER_ENTITY,
     CONF_PRICE_ADD,
@@ -235,7 +247,7 @@ from .selftest import SelfTest
 from .solar_control import SolarControl
 from .stromligning import forecast_sibling
 from .supply_control import SupplyControl
-from .vehicle import Vehicle, elapsed, is_charging_state, to_float
+from .vehicle import Vehicle, elapsed, to_float
 
 # The week's target is there within this (%): no start for less (2.5.0b89).
 STEER_CLOSE = 1.0
@@ -340,6 +352,51 @@ OLD_EVENING_ON = True
 # The markers that the steps of 2.5.0b112 are done (kept with the household's settings): the old message defaults
 # written, and learning switched on. Never taken again, so a household that turns learning off keeps it off.
 SET_MESSAGES_KEPT = "messages_defaults_kept"
+# Each car's and charger's status sensor got its "plugged in" list once (2.5.2b30).
+SET_PLUG_STATES_ADDED = "plug_states_added"
+# The states a plug sensor has shown: this far back, for the list and for the checks.
+PLUG_SEEN_FOR = timedelta(days=7)
+# A plug sensor with only on and off: no list.
+ON_OFF_DOMAINS = ("binary_sensor", "switch", "input_boolean")
+
+
+async def async_states_seen(
+    hass: HomeAssistant, entity_ids: list[str], start: datetime, end: datetime
+) -> dict[str, set[str]] | None:
+    """Each entity's states between ``start`` and ``end`` in the recorder; None when the recorder cannot say."""
+    try:
+        from homeassistant.components.recorder import get_instance, history
+
+        result: dict[str, list[Any]] = await get_instance(hass).async_add_executor_job(
+            lambda: history.get_significant_states(
+                hass,
+                start,
+                end,
+                entity_ids,
+                include_start_time_state=True,
+                significant_changes_only=False,
+                minimal_response=True,
+                no_attributes=True,
+            )
+        )
+    except Exception as err:  # no recorder, or not yet: tried again at the next start
+        _LOGGER.debug("No history of the plug sensors: %s", err)
+        return None
+    out: dict[str, set[str]] = {entity_id: set() for entity_id in entity_ids}
+    for entity_id, rows in (result or {}).items():
+        for row in rows:
+            value = (
+                row.state
+                if isinstance(row, State)
+                else row.get("state", row.get("s"))
+                if isinstance(row, dict)
+                else None
+            )
+            if value is not None:
+                out.setdefault(entity_id, set()).add(str(value))
+    return out
+
+
 SET_LEARNING_ON = "learning_on"
 # What 2.3.x stored (2.3.0 had no choice of pages; 2.5.0b111): the household's settings and the file's own keys. A
 # household whose file has anything else, or a car with "late_target" (stored since 2.4.0b1), ran a 2.4/2.5 beta.
@@ -488,13 +545,18 @@ class Charger:
     def power_entity(self) -> str | None:
         return self.config.get(CONF_POWER_ENTITY) or None
 
-    def read_connected(self, state: str | None) -> bool | None:
-        if state is None or state in (STATE_UNKNOWN, STATE_UNAVAILABLE):
-            return None
-        raw = self.config.get(CONF_UNPLUGGED_STATES) or DEFAULT_UNPLUGGED_STATES
-        if isinstance(raw, str):
-            raw = raw.split(",")
-        return state.strip().lower() not in {str(item).strip().lower() for item in raw}
+    @property
+    def unplugged_states(self) -> list[str]:
+        return states_list(self.config.get(CONF_UNPLUGGED_STATES) or DEFAULT_UNPLUGGED_STATES)
+
+    @property
+    def plugged_states(self) -> list[str]:
+        """The states that mean a car (2.5.2b30); empty: every state that is not "no car", as before."""
+        return states_list(self.config.get(CONF_PLUGGED_STATES))
+
+    def read_connected(self, state: str | None, known: Mapping[str, bool | None] | None = None) -> bool | None:
+        """A car, no car, or not known (a fault, the charger offline, a state not on the lists): ``read_plug``."""
+        return read_plug(state, self.plugged_states, self.unplugged_states, known)
 
 
 def meter_value(state: State | None) -> float | None:
@@ -729,6 +791,8 @@ class Household(DataUpdateCoordinator[None]):
         # One evaluation at a time: two at once would send the same command twice.
         self._control_lock = asyncio.Lock()
         self._save_due: float | None = None
+        # The states each plug sensor has shown, and when last (2.5.2b30): a state EV Planner does not know is said.
+        self.plug_seen: dict[str, dict[str, str]] = {}
         self._slots_cache: dict[str, tuple[State | None, date, float, list[PriceSlot], State | None]] = {}
         # The day the evening status went out.
         self._evening_sent: str | None = None
@@ -887,7 +951,7 @@ class Household(DataUpdateCoordinator[None]):
                 )
         for charger in self.chargers.values():
             if charger.connected_entity:
-                charger.connected = charger.read_connected(self._state(charger.connected_entity))
+                charger.connected = self._read_plug(charger, charger.connected_entity)
             if charger.energy_entity:
                 charger.meter_last = self.meter_kwh(charger.energy_entity)
             entities = [entity for entity in (charger.connected_entity, charger.energy_entity) if entity]
@@ -978,11 +1042,27 @@ class Household(DataUpdateCoordinator[None]):
         """The car's charging power now (kW), when it reports one."""
         return power_value(self.hass.states.get(vehicle.power_entity)) if vehicle.power_entity else None
 
+    def _read_plug(self, owner: Vehicle | Charger, entity_id: str | None) -> bool | None:
+        """A car's or a charger's plug, as its lists and its integration say (2.5.2b30); the state is kept as seen, so
+        the checks can tell a state EV Planner does not know."""
+        state = self._state(entity_id)
+        if entity_id and state is not None:
+            word = word_of(state)
+            if not is_fault(word) and state not in (STATE_UNKNOWN, STATE_UNAVAILABLE):
+                seen = self.plug_seen.setdefault(entity_id, {})
+                if word not in seen:
+                    self.async_save(60)
+                seen[word] = dt_util.now().isoformat()
+        return owner.read_connected(state, plug_map(self.hass, entity_id))
+
     def _state(self, entity_id: str | None) -> str | None:
         if not entity_id:
             return None
         state = self.hass.states.get(entity_id)
         value = state.state if state is not None else None
+        if value in (STATE_ON, STATE_OFF) and inverted_switch(self.hass, entity_id):
+            # V2C's "Pause session" is on while paused: read as the charge switch it is used as (2.5.2b30).
+            return STATE_OFF if value == STATE_ON else STATE_ON
         if value is not None and entity_id.split(".", 1)[0] in SELECT_DOMAINS:
             # A charger's dropdown is on or off as its options say; another option (go-e's Neutral) is neither.
             options = self.select_options(entity_id)
@@ -1084,6 +1164,8 @@ class Household(DataUpdateCoordinator[None]):
             self.settings[SET_INSIGHT] = True
             self.settings[SET_LEARNING_ON] = True
             self.settings[SET_MESSAGES_KEPT] = True
+            # Its cars and chargers have the lists from their setup.
+            self.settings[SET_PLUG_STATES_ADDED] = True
             return
         if stored.get("mode_default") != self.mode_default:
             self._store.async_delay_save(self._data_to_store, 5)
@@ -1133,6 +1215,8 @@ class Household(DataUpdateCoordinator[None]):
             self.settings[SET_INSIGHT_USE] = False
         self._keep_messages(vehicles)
         self._learning_once()
+        await self._async_plug_states_once()
+        self.plug_seen = self._known_plug_seen(stored.get("plug_seen"))
         # How hard a day (80/90/95) gave way to the steps of how careful long ago, and is gone (2.5.0b35).
         self.settings.pop("insight_level", None)
         self.settings["weekplan_on"] = True
@@ -1192,6 +1276,70 @@ class Household(DataUpdateCoordinator[None]):
                 self.settings["messages_by"] = BY_SELF
         self.settings[SET_LEARNING_ON] = True
         self._store.async_delay_save(self._data_to_store, 5)
+
+    async def _async_plug_states_once(self) -> None:
+        """Each car's and charger's status sensor (not one of on and off) gets its "plugged in" list, once (2.5.2b30).
+
+        From the states the sensor can have (its options) and has had the last 7 days, without those that are "not
+        plugged in" (its own list), a fault, or what its integration says is no car or not known: the states that were
+        read as a car before stay a car, and a state never seen is not known. Only added: nothing in the setup is
+        changed or taken away. Without the recorder nothing is done, and it is tried again at the next start.
+        """
+        if self.settings.get(SET_PLUG_STATES_ADDED):
+            return
+        owners: list[tuple[Vehicle | Charger, str, str]] = [
+            *((v, v.vehicle_id, v.connected_entity) for v in self.vehicles.values() if v.connected_entity),
+            *((c, c.charger_id, c.connected_entity) for c in self.chargers.values() if c.connected_entity),
+        ]
+        todo = [
+            (owner, subentry_id, entity)
+            for owner, subentry_id, entity in owners
+            if entity.split(".", 1)[0] not in ON_OFF_DOMAINS and CONF_PLUGGED_STATES not in owner.config
+        ]
+        if todo:
+            now = dt_util.now()
+            seen = await async_states_seen(
+                self.hass, sorted({entity for _o, _s, entity in todo}), now - PLUG_SEEN_FOR, now
+            )
+            if seen is None:
+                return
+            registry = er.async_get(self.hass)
+            entry = self.config_entry
+            for owner, subentry_id, entity in todo:
+                registered = registry.async_get(entity)
+                options = [str(o) for o in ((registered.capabilities or {}).get("options") or [] if registered else [])]
+                state = self.hass.states.get(entity)
+                words = [*options, *sorted(seen.get(entity, ())), *([state.state] if state is not None else [])]
+                plugged = plugged_from(words, owner.unplugged_states, plug_map(self.hass, entity))
+                subentry = entry.subentries.get(subentry_id)
+                if subentry is None:
+                    continue
+                self.hass.config_entries.async_update_subentry(
+                    entry, subentry, data={**subentry.data, CONF_PLUGGED_STATES: plugged}
+                )
+                owner.config[CONF_PLUGGED_STATES] = plugged
+                self.events.add(now, "plug_states", name=owner.name, entity=entity, states=", ".join(plugged))
+        self.settings[SET_PLUG_STATES_ADDED] = True
+        self._store.async_delay_save(self._data_to_store, 5)
+
+    @staticmethod
+    def _known_plug_seen(stored: Any) -> dict[str, dict[str, str]]:
+        """The plug states seen, as kept: only the last 7 days'."""
+        if not isinstance(stored, Mapping):
+            return {}
+        since = dt_util.now() - PLUG_SEEN_FOR
+        out: dict[str, dict[str, str]] = {}
+        for entity_id, words in stored.items():
+            if not isinstance(words, Mapping):
+                continue
+            kept = {
+                str(word): str(at)
+                for word, at in words.items()
+                if isinstance(at, str) and (moment := dt_util.parse_datetime(at)) is not None and moment >= since
+            }
+            if kept:
+                out[str(entity_id)] = kept
+        return out
 
     def _adopt_car_calendars(self) -> None:
         """A calendar from a car's setup (before 2.4) becomes one of the household's, with the car's word.
@@ -1299,6 +1447,7 @@ class Household(DataUpdateCoordinator[None]):
             "house_meter": self.house_meter.to_store(),
             "curator": self.curator.to_store(),
             "mode_default": self.mode_default,
+            "plug_seen": self._known_plug_seen(self.plug_seen),
         }
 
     # ------------------------------------------------------------------
@@ -1553,7 +1702,7 @@ class Household(DataUpdateCoordinator[None]):
         if vehicle.capacity_entity:
             vehicle.capacity_from_car = meter_value(self.hass.states.get(vehicle.capacity_entity))
         if vehicle.connected_entity:
-            vehicle.connected = vehicle.read_connected(self._state(vehicle.connected_entity))
+            vehicle.connected = self._read_plug(vehicle, vehicle.connected_entity)
         vehicle.connected_car = vehicle.connected
         if vehicle.home_entity:
             # At home, or at another of the household's places (a summer house with a charger).
@@ -1610,7 +1759,13 @@ class Household(DataUpdateCoordinator[None]):
     def _read_charging(self, vehicle: Vehicle) -> None:
         if not vehicle.charging_entity:
             return
-        charging = is_charging_state(self._state(vehicle.charging_entity))
+        entity = vehicle.charging_entity
+        state = self.hass.states.get(entity)
+        charging = read_charging(
+            self._state(entity),
+            state.attributes.get("unit_of_measurement") if state is not None else None,
+            charging_map(self.hass, entity),
+        )
         if charging and vehicle.paused_by == PAUSED_BY_CURRENT and not self._draws(vehicle):
             # Held at 0 A by its charger, a car may go on saying it charges (a Škoda does, and takes up the
             # charge when the current comes back): it draws nothing, and is paused (2.5.0b109).
@@ -1948,9 +2103,11 @@ class Household(DataUpdateCoordinator[None]):
         and off. Each time goes in the timeline; the second within an hour, the household is told once a day.
         """
         old, new = event.data.get("old_state"), event.data.get("new_state")
-        if old is None or new is None or old.state != STATE_OFF or new.state != "on":
-            return
         entity_id = event.data["entity_id"]
+        # An inverted switch (V2C's "Pause session") charges while it is off (2.5.2b30).
+        was_off, now_on = (STATE_ON, STATE_OFF) if inverted_switch(self.hass, entity_id) else (STATE_OFF, STATE_ON)
+        if old is None or new is None or old.state != was_off or new.state != now_on:
+            return
         now = dt_util.now()
         sent = self._sent_on.get(entity_id)
         if sent is not None and elapsed(now, sent) <= OUTSIDE_ON_OWN:
@@ -1996,7 +2153,7 @@ class Household(DataUpdateCoordinator[None]):
             return
         if vehicle.unplugged_at is None:
             return
-        if vehicle.read_connected(self._state(vehicle.connected_entity)) is not False:
+        if self._read_plug(vehicle, vehicle.connected_entity) is not False:
             return
         vehicle.connected = False
         if vehicle.finish_measurement(unplugged=True):
@@ -2043,7 +2200,7 @@ class Household(DataUpdateCoordinator[None]):
         new = event.data["new_state"]
         if entity_id == charger.connected_entity:
             was = charger.connected
-            charger.connected = charger.read_connected(new.state if new else None)
+            charger.connected = self._read_plug(charger, entity_id)
             if charger.connected is True and was is False:
                 charger.plugged_at = dt_util.now()
                 self.events.add(charger.plugged_at, "charger_plugged_in", charger=charger.name)
@@ -3238,6 +3395,9 @@ class Household(DataUpdateCoordinator[None]):
                 self.events.add(dt_util.now(), "command", entity=entity_id, on=on, name=name, soc=soc, error="options")
                 return "options"
             service_domain, service, data = domain, "select_option", {**data, "option": options[0 if on else 1]}
+        elif inverted_switch(self.hass, entity_id):
+            # V2C's "Pause session": on pauses, off lets the car charge (2.5.2b30).
+            service = "turn_off" if on else "turn_on"
         try:
             async with asyncio.timeout(COMMAND_TIMEOUT):
                 await self.hass.services.async_call(service_domain, service, data, blocking=True)

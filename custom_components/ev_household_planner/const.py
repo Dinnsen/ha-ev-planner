@@ -79,6 +79,8 @@ CONF_CAPACITY_ENTITY: Final = "capacity_entity"
 CONF_TARGET_ENTITY: Final = "target_entity"
 CONF_CONNECTED_ENTITY: Final = "connected_entity"
 CONF_UNPLUGGED_STATES: Final = "unplugged_states"
+# The states of a status sensor that mean a car (2.5.2b30): with the list, any other state is not known.
+CONF_PLUGGED_STATES: Final = "plugged_states"
 CONF_HOME_ENTITY: Final = "home_entity"
 CONF_CHARGER: Final = "charger"
 CONF_CONTROL: Final = "control"

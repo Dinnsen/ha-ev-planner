@@ -601,6 +601,8 @@ async def test_a_peblar_charger_fills_itself_in(hass: HomeAssistant) -> None:
         "energy_entity": energy,
         "connected_entity": state,
         "unplugged_states": ["no_ev_connected"],
+        # 2.5.2b30: error, fault and invalid are never a car.
+        "plugged_states": ["charging", "suspended"],
     }
 
 

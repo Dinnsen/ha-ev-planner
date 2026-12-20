@@ -2382,6 +2382,27 @@ test("Test opsætning says which of a charger's entities does not answer, and us
   });
 });
 
+test("Test opsætning fails on a plug state EV Planner does not know, and Ret puts it right in a tap (2.5.2b30)", async () => {
+  await withPanel("two-cars", { size: PHONE }, async ({ page, tap, read, calls, waitForCall }) => {
+    await page.evaluate(() => {
+      window.harness.selftest = { at: "2026-12-20T21:40:00+01:00", state: "fail", live: false, auto: false, checks: [
+        { key: "car_plug_states", state: "fail", name: "Mercedes", vars: { states: "5", finding: "car_plug_states:mercedes" } },
+        { key: "car_plug", state: "warn", name: "Mercedes", vars: { better: "Charge Coupler AC Status", finding: "car_plug:mercedes" } },
+      ] };
+      window.harness.panel._setTab("settings");
+    });
+    await tap('[data-act="tile"][data-tile="selftest"]');
+    await tap('[data-act="st-run"]');
+    await page.waitForFunction(() => window.harness.panel.shadowRoot.querySelector(".st-list .st-fail"));
+    assert.match(await read(".st-list .st-fail .st-text"), /Mercedes: .* 5/);
+    assert.match(await read(".st-list .st-warn"), /Charge Coupler AC Status/);
+    await tap('.st-list .st-fail [data-act="st-fix"]');
+    await waitForCall("check");
+    const call = (await calls("check"))[0];
+    assert.deepEqual([call.finding, call.action], ["car_plug_states:mercedes", "fix"]);
+  });
+});
+
 test("the car in 3D on its page, and its own photo instead when the car is shown by its photo (2.5.0b71)", async () => {
   await withPanel("two-cars", { size: PHONE }, async ({ page, tap }) => {
     await tap('.tabs button[data-tab="cars"]');

@@ -42,6 +42,15 @@ den fælles plan, så langt grænsen tillader. Før tog den fælles plan de bill
 - Test: `tests/test_freeze_supply.py::test_with_insight_steering_the_supply_limit_still_holds`
 - Facit: `tests/golden/with_supply.json` (lavet af 2.5.0b91). Ændres kun efter aftale med brugeren.
 
+Undtagelser 1 og 2, godkendt af brugeren 20/12 (D15; 2.5.2b30), for alle husstande med og uden Insight: en sensors
+fejl- og offline-tilstande er ukendt, aldrig "bil i", og Montas `disconnected` er offline (1); Mercedes' talstatus og
+andre integrationers ord læses rigtigt (2). Se regel 31. En husstand uden sensorer på bil og lader er som før; facit er
+uændret.
+
+- Test: `tests/test_catalog.py::test_every_brand_map_reads_faults_as_unknown`
+- Test: `tests/test_catalog.py::test_mercedes_numeric_states`
+- Test: `tests/test_migration.py::test_the_plugged_in_lists_are_added_once_and_nothing_is_deleted`
+
 ## Regel 1 – Én plan
 
 Når Insight styrer, er ugeplanen den eneste plan (godkendt af brugeren 24/11 og 27/11; samlet til ét afsnit i
@@ -535,6 +544,28 @@ trækker strøm ved målet omkring afgangen, er uændret; facit er uændret.
 - Test: `tests/test_departure.py::test_a_car_at_its_target_that_draws_around_its_departure_is_not_stopped`
 - Test: `tests/test_departure.py::test_only_around_the_departure_and_only_a_charger_that_is_on`
 - Test: `tests/test_departure.py::test_a_drop_within_the_margin_after_the_target_starts_no_new_plan_before_the_next_stay`
+
+## Regel 31 – Ukendt er ukendt
+
+Brugeren 20/12 (D15; 2.5.2b30): En stik- eller statussensors tilstand er "bil", "ingen bil" eller "ukendt", efter
+sensorens lister ("sat i" og "ikke sat i"), dens integrations kort og de ord, alle integrationer bruger. Fejl, offline,
+tom og ukendt er aldrig en bil, heller ikke når en liste siger det. Med en "sat i"-liste er en tilstand, der ikke står
+på nogen liste, ukendt; uden én er den en bil som før. Montas `disconnected` er offline; NRGkicks `standby` og go-e
+v1's "Charger ready, no vehicle" er ingen bil; V2C's "Pause session" er laderens kontakt, omvendt. Mercedes'
+ladestatus: "3" ikke sat i, "8" sat i og lader ikke, "0" lader, "1" sat i og færdig; kobler-status: "0" sat i, "2"
+ikke sat i, "1" kun kablet i bilen (ved ingen lader). Et tal er kun effekt med en enhed for effekt eller strøm. Hver
+sensor med tekst-tilstande fik én gang sin "sat i"-liste fra sine valgmuligheder og de sidste 7 dages tilstande; intet
+blev slettet. En tilstand, EV Planner ikke kender, giver FAIL i Test opsætning og et kort med "Ret".
+
+- Test: `tests/test_catalog.py::test_every_brand_map_reads_faults_as_unknown`
+- Test: `tests/test_catalog.py::test_mercedes_numeric_states`
+- Test: `tests/test_catalog.py::test_monta_reads_the_cable_not_the_status`
+- Test: `tests/test_catalog.py::test_nrgkick_and_go_e_v1_get_a_plug_suggestion`
+- Test: `tests/test_catalog.py::test_v2c_pause_switch_is_inverted`
+- Test: `tests/test_catalog.py::test_a_power_number_needs_a_power_unit`
+- Test: `tests/test_migration.py::test_the_plugged_in_lists_are_added_once_and_nothing_is_deleted`
+- Test: `tests/test_checks.py::test_a_plug_state_ev_planner_does_not_know_is_said_and_put_right_with_one_tap`
+- Test: `tests/test_checks.py::test_a_mercedes_without_a_plug_sensor_is_offered_its_coupler`
 
 ## Vagten
 

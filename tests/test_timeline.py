@@ -132,6 +132,8 @@ def test_a_plan_error_and_a_removed_trip_are_said_in_words() -> None:
 
 
 EVERY_KIND = [
+    {"kind": "plug_states", "name": "Carport", "entity": "sensor.carport_status", "states": "charging"},
+    {"kind": "plug_states", "name": "Carport", "entity": "sensor.carport_status"},
     {"kind": "plugged_in", "vehicle": "Tesla"},
     {"kind": "unplugged", "vehicle": "Tesla"},
     {"kind": "plan", "vehicle": "Tesla", "segments": []},

@@ -18,7 +18,7 @@ from custom_components.ev_household_planner.checks import check_fuse, check_limi
 from custom_components.ev_household_planner.const import DOMAIN
 from custom_components.ev_household_planner.selftest import check_chargers
 
-from .conftest import CARPORT, PRICE_ENTITY, SOC, TESLA, move, settle
+from .conftest import CARPORT, MERCEDES, PRICE_ENTITY, SOC, TESLA, move, settle
 
 NOW = datetime(2026, 11, 23, 20, 0)
 
@@ -307,7 +307,12 @@ async def test_a_charger_without_a_plug_sensor_whose_device_has_one_is_found_set
     found = [item for item in entry.runtime_data.checks.shown() if item["id"] == finding_id]
     assert found and found[0]["fix"] == {
         "kind": "charger",
-        "changes": {"connected_entity": mode, "unplugged_states": ["disconnected"]},
+        "changes": {
+            "connected_entity": mode,
+            # The states that are a car (2.5.2b30): "unknown" is a fault, never a car.
+            "plugged_states": ["connected_requesting", "connected_charging"],
+            "unplugged_states": ["disconnected"],
+        },
     }
     assert found[0]["vars"] == {"charger": "Carport", "better": "Charger mode"}
     rows = check_chargers(entry.runtime_data, dt_util.now())
@@ -487,3 +492,106 @@ def test_an_old_copy_of_the_cards_as_a_dashboard_resource_is_found() -> None:
         )
         == []
     )
+
+
+async def test_a_plug_state_ev_planner_does_not_know_is_said_and_put_right_with_one_tap(
+    hass: HomeAssistant, init_integration: MockConfigEntry
+) -> None:
+    """2.5.2b30: a state on neither list is not known (never a car). The self-test fails on it, and the card puts each
+    state on its list in one tap: "no car" by its words, else plugged in. A fault is never asked about."""
+    entry = init_integration
+    status = "sensor.carport_status"
+    hass.states.async_set(status, "charging")
+    subentry = entry.subentries[CARPORT]
+    data = {**subentry.data, "connected_entity": status, "plugged_states": ["charging"], "unplugged_states": ["idle"]}
+    hass.config_entries.async_update_subentry(entry, subentry, data=data)
+    await hass.async_block_till_done()
+    household = entry.runtime_data
+    assert household.chargers[CARPORT].connected is True
+    assert not [item for item in household.checks.shown() if item["key"] == "charger_plug_states"]
+
+    hass.states.async_set(status, "offline")
+    await hass.async_block_till_done()
+    assert household.chargers[CARPORT].connected is None
+    hass.states.async_set(status, "awaiting_start")
+    await hass.async_block_till_done()
+    assert household.chargers[CARPORT].connected is None, "not known: not a car"
+    hass.states.async_set(status, "standby")
+    await hass.async_block_till_done()
+
+    finding_id = f"charger_plug_states:{CARPORT}"
+    found = [item for item in household.checks.shown() if item["id"] == finding_id]
+    assert found and found[0]["vars"] == {"charger": "Carport", "states": "awaiting_start, standby"}
+    assert found[0]["fix"] == {
+        "kind": "charger",
+        "changes": {"plugged_states": ["charging", "awaiting_start"], "unplugged_states": ["idle", "standby"]},
+    }
+    rows = check_chargers(household, dt_util.now())
+    row = next(row for row in rows if row["key"] == "charger_plug_states")
+    assert row["state"] == "fail" and row["vars"]["finding"] == finding_id
+
+    assert await household.checks.async_fix(finding_id) is True
+    await hass.async_block_till_done()
+    household = entry.runtime_data
+    assert entry.subentries[CARPORT].data["plugged_states"] == ["charging", "awaiting_start"]
+    assert household.chargers[CARPORT].connected is False
+    hass.states.async_set(status, "awaiting_start")
+    await hass.async_block_till_done()
+    assert household.chargers[CARPORT].connected is True
+    assert not [item for item in household.checks.shown() if item["key"] == "charger_plug_states"]
+
+
+async def test_a_mercedes_without_a_plug_sensor_is_offered_its_coupler(
+    hass: HomeAssistant, init_integration: MockConfigEntry
+) -> None:
+    """2.5.2b30: the Mercedes' AC coupler status ("0" plugged in, "1" the cable in the car only, "2" not) is its plug.
+    A car without a plug sensor whose device has it gets a card that sets it with its lists in one tap."""
+    entry = init_integration
+    mb = MockConfigEntry(domain="mbapi2020")
+    mb.add_to_hass(hass)
+    device = dr.async_get(hass).async_get_or_create(
+        config_entry_id=mb.entry_id, identifiers={("mbapi2020", "w1n")}, manufacturer="Mercedes-Benz", model="EQB"
+    )
+    registry = er.async_get(hass)
+    soc = registry.async_get_or_create(
+        "sensor", "mbapi2020", "w1n_soc", config_entry=mb, device_id=device.id, original_device_class="battery"
+    ).entity_id
+    coupler = registry.async_get_or_create(
+        "sensor",
+        "mbapi2020",
+        "w1n_chargecoupleracstatus",
+        config_entry=mb,
+        device_id=device.id,
+        translation_key="chargecoupleracstatus",
+        original_name="Charge Coupler AC Status",
+    ).entity_id
+    hass.states.async_set(soc, "40")
+    hass.states.async_set(coupler, "1")
+    subentry = entry.subentries[MERCEDES]
+    hass.config_entries.async_update_subentry(entry, subentry, data={**subentry.data, "soc_entity": soc})
+    await hass.async_block_till_done()
+    household = entry.runtime_data
+
+    finding_id = f"car_plug:{MERCEDES}"
+    found = [item for item in household.checks.shown() if item["id"] == finding_id]
+    assert found and found[0]["fix"] == {
+        "kind": "car_setup",
+        "changes": {"connected_entity": coupler, "plugged_states": ["0"], "unplugged_states": ["1", "2"]},
+    }
+    rows = check_chargers(household, dt_util.now())
+    assert next(row for row in rows if row["key"] == "car_plug")["state"] == "warn"
+
+    assert await household.checks.async_fix(finding_id) is True
+    await hass.async_block_till_done()
+    household = entry.runtime_data
+    assert entry.subentries[MERCEDES].data["connected_entity"] == coupler
+    assert entry.subentries[MERCEDES].data["soc_entity"] == soc, "nothing else changed"
+    assert household.vehicles[MERCEDES].connected is False, "the cable in the car only"
+    hass.states.async_set(coupler, "0")
+    await hass.async_block_till_done()
+    assert household.vehicles[MERCEDES].connected is True
+    assert not [item for item in household.checks.shown() if item["key"] in ("car_plug", "car_plug_states")]
+
+    await household.checks.async_undo(finding_id)
+    await hass.async_block_till_done()
+    assert entry.subentries[MERCEDES].data.get("connected_entity") is None

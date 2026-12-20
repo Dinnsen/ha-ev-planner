@@ -2,6 +2,19 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
+## [2.5.2b30] - 2026-12-20
+
+### Fixed
+- **A charger or car that is offline or in fault is never "a car plugged in"** (PLANREGLER rule 31, rule 0 exception 1, for every household with or without Insight): every state that was not on the "not plugged in" list was a car, also "offline", "error", "" and Easee's "unknown 102", so a charger that lost its cloud had a car in it. A state is now a car, no car, or not known, by the sensor's lists, its integration and the words every integration uses; a fault is never a car, also when a list says so. Monta's "disconnected" (Monta cannot reach the charger) is offline, not "no car", and Monta's charger state is never suggested as the plug (its "cable plugged in" is).
+- **Mercedes' numbers are read as Mercedes means them** (rule 0 exception 2): the charging status was read as kW, so "0" (charging) was not charging and "3" (not plugged in) and "8" (plugged in, not charging) were charging. Now "0" charges, "1" is plugged in and done, "3" is not plugged in and "8" is plugged in and not charging; the AC coupler status "0" is plugged in, "2" not, and "1" (the cable in the car only) is at no charger. A number without a unit of power or current is no longer taken for a power.
+- **NRGkick's "standby" and go-e v1's "Charger ready, no vehicle" are no car**, and both get their status suggested as the plug. Porsche's "not_plugged", Toyota's "Not connected" and Škoda's "connect_cable" are not plugged in; MG's and Smart's AC/DC charging, Renault's and Ford's "in progress" are charging.
+- **V2C's "Pause session" is turned the right way**: on pauses, so EV Planner turns it off to charge. A "paused" switch of any other charger is no longer suggested as the charge switch.
+
+### Added
+- **"States that mean plugged in"** next to "States that mean unplugged" in a car's and a charger's setup. Each status sensor got the list once from its options and its last 7 days (nothing in the setup was changed or removed; the timeline says what was added). With the list, a state on neither list is not known.
+- **Test opsætning fails on a plug state EV Planner does not know**, and a card on Forside puts each on its list with one tap ("Ret").
+- **A Mercedes without a plug sensor is offered its coupler status**: the setup suggests it, and a card on Forside sets it with its states in one tap.
+
 ## [2.5.2b29] - 2026-12-20
 
 ### Fixed

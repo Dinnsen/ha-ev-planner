@@ -70,6 +70,7 @@ from .const import (
     CONF_NOTIFY,
     CONF_PHASE_ENTITY,
     CONF_PLATE_PROVIDER,
+    CONF_PLUGGED_STATES,
     CONF_POWER,
     CONF_POWER_ENTITY,
     CONF_PRICE_ENTITY,
@@ -586,6 +587,7 @@ class VehicleSubentryFlow(ConfigSubentryFlow):
                             opt(CONF_TARGET_ENTITY): LEVEL_SELECTOR,
                             opt(CONF_CAPACITY_ENTITY): CAPACITY_ENTITY_SELECTOR,
                             opt(CONF_CONNECTED_ENTITY): ANY_ENTITY_SELECTOR,
+                            opt(CONF_PLUGGED_STATES): STATES_SELECTOR,
                             opt(CONF_UNPLUGGED_STATES): STATES_SELECTOR,
                             opt(CONF_HOME_ENTITY): HOME_SELECTOR,
                             opt(CONF_CHARGING_ENTITY): ANY_ENTITY_SELECTOR,
@@ -796,6 +798,7 @@ class ChargerSubentryFlow(ConfigSubentryFlow):
                 opt(CONF_ENERGY_ENTITY): ENERGY_SELECTOR,
                 opt(CONF_POWER_ENTITY): POWER_ENTITY_SELECTOR,
                 opt(CONF_CONNECTED_ENTITY): ANY_ENTITY_SELECTOR,
+                opt(CONF_PLUGGED_STATES): STATES_SELECTOR,
                 opt(CONF_UNPLUGGED_STATES): STATES_SELECTOR,
             }
         )

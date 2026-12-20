@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from pathlib import Path
 from typing import Any
+from unittest.mock import patch
 
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant import config_entries
@@ -13,20 +14,26 @@ from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers import device_registry as dr, entity_registry as er, issue_registry as ir
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.ev_household_planner.const import DOMAIN
+from custom_components.ev_household_planner.catalog import read_plug
+from custom_components.ev_household_planner.const import DOMAIN, STORAGE_KEY
 from custom_components.ev_household_planner.migration import ISSUE_OLD_FILES, OLD_DOMAIN
 
 from .conftest import (
     CARPORT,
+    MERCEDES,
     NIGHT,
     PRICE_ENTITY,
     TESLA,
     SwitchCalls,
     carport_data,
+    charger_sub,
+    entry_with,
+    mercedes_data,
     set_prices,
     set_tesla,
     settle,
     tesla_data,
+    vehicle_sub,
 )
 
 OLD_ID = "old_entry_id"
@@ -159,3 +166,92 @@ async def test_the_files_of_1x_get_a_repair(hass: HomeAssistant, init_integratio
     finally:
         (folder / "manifest.json").unlink(missing_ok=True)
         folder.rmdir()
+
+
+# ----------------------------------------------------------------------
+# The "plugged in" lists, once (2.5.2b30): only added, nothing deleted.
+
+STATUS = "sensor.carport_status"
+COUPLER = "sensor.mercedes_coupler"
+HISTORY = "custom_components.ev_household_planner.household.async_states_seen"
+
+
+async def test_the_plugged_in_lists_are_added_once_and_nothing_is_deleted(
+    hass: HomeAssistant, now: datetime, freezer: FrozenDateTimeFactory, hass_storage: dict[str, Any]
+) -> None:
+    """A household from before 2.5.2b30: each status sensor (not one of on and off) gets the states that were a car
+    the last 7 days and in its options, without its "no car" states, faults and what its integration says is no car.
+    Every other value in the setup and the stored file is kept; a binary plug gets nothing; it is done once."""
+    registry = er.async_get(hass)
+    mb = MockConfigEntry(domain="mbapi2020")
+    mb.add_to_hass(hass)
+    coupler = registry.async_get_or_create(
+        "sensor",
+        "mbapi2020",
+        "w1n_chargecoupleracstatus",
+        config_entry=mb,
+        suggested_object_id="mercedes_coupler",
+        translation_key="chargecoupleracstatus",
+    ).entity_id
+    assert coupler == COUPLER
+    charger = carport_data(connected_entity=STATUS, unplugged_states=["disconnected"], model="easee_home")
+    tesla = tesla_data()
+    mercedes = mercedes_data(connected_entity=COUPLER, unplugged_states=["2"])
+    entry = entry_with(
+        charger_sub(charger), vehicle_sub(TESLA, "Tesla", tesla), vehicle_sub(MERCEDES, "Mercedes", mercedes)
+    )
+    key = STORAGE_KEY.format(entry_id=entry.entry_id)
+    stored = {"settings": {"learning_on": True, "messages_defaults_kept": True, "kept_value": 7}}
+    hass_storage[key] = {"version": 1, "minor_version": 1, "key": key, "data": stored}
+    set_prices(hass, now, NIGHT)
+    set_tesla(hass)
+    hass.states.async_set(STATUS, "charging")
+    hass.states.async_set(COUPLER, "0")
+    seen = {STATUS: {"disconnected", "awaiting_start", "offline", "completed", "unknown 102"}, COUPLER: {"0", "1", "2"}}
+
+    # No history (no recorder): nothing is done, and it is tried again at the next start.
+    with patch(HISTORY, return_value=None):
+        entry.add_to_hass(hass)
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+    assert dict(entry.subentries[CARPORT].data) == charger
+    assert entry.runtime_data.settings.get("plug_states_added") is None
+    # As before 2.5.2b30 without the list: a state that is not "no car" is a car; a fault never (rule 31).
+    assert entry.runtime_data.chargers[CARPORT].connected is True
+    hass.states.async_set(STATUS, "offline")
+    await hass.async_block_till_done()
+    assert entry.runtime_data.chargers[CARPORT].connected is None
+    hass.states.async_set(STATUS, "charging")
+
+    with patch(HISTORY, side_effect=lambda *_args: seen):
+        await hass.config_entries.async_reload(entry.entry_id)
+        await hass.async_block_till_done()
+    household = entry.runtime_data
+    assert dict(entry.subentries[CARPORT].data) == {
+        **charger,
+        "plugged_states": ["awaiting_start", "completed", "charging"],
+    }, "only added"
+    assert dict(entry.subentries[MERCEDES].data) == {**mercedes, "plugged_states": ["0"]}
+    assert dict(entry.subentries[TESLA].data) == tesla, "a binary plug has no list"
+    assert household.settings["plug_states_added"] is True
+    assert household.settings["kept_value"] == 7, "the stored settings are kept"
+    assert household.chargers[CARPORT].connected is True
+    assert household.vehicles[MERCEDES].connected is True
+    # A state never seen is not known now; "no car" and a fault as before.
+    plugged, unplugged = household.chargers[CARPORT].plugged_states, household.chargers[CARPORT].unplugged_states
+    assert read_plug("de_authorizing", plugged, unplugged) is None
+    assert read_plug("disconnected", plugged, unplugged) is False
+    assert read_plug("offline", plugged, unplugged) is None
+
+    # Once: a list the household changes afterwards stays as it is.
+    subentry = entry.subentries[CARPORT]
+    hass.config_entries.async_update_subentry(entry, subentry, data={**subentry.data, "plugged_states": ["charging"]})
+    await hass.async_block_till_done()
+    seen[STATUS].add("ready_to_charge")
+    with patch(HISTORY, side_effect=lambda *_args: seen):
+        await hass.config_entries.async_reload(entry.entry_id)
+        await hass.async_block_till_done()
+    assert entry.subentries[CARPORT].data["plugged_states"] == ["charging"]
+    await settle(hass, freezer)
+    await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()

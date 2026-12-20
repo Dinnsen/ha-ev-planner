@@ -105,6 +105,7 @@ TEXTS: dict[str, dict[str, str]] = {
         "house_includes": "husets måler {state} bilen",
         "plans_disagree": "VAGT: planerne er uenige ({what})",
         "charger_entity": "{charger}: {old} skiftet til {new}",
+        "plug_states": "{name}: {entity} er sat i ved {states}",
         "price_entity": "Prissensor: {old} skiftet til {new}",
         "house_includes_yes": "tæller",
         "house_includes_no": "tæller ikke",
@@ -179,6 +180,7 @@ TEXTS: dict[str, dict[str, str]] = {
         "house_includes": "the house meter {state} the car",
         "plans_disagree": "GUARD: the plans disagree ({what})",
         "charger_entity": "{charger}: {old} changed to {new}",
+        "plug_states": "{name}: {entity} is plugged in at {states}",
         "price_entity": "Price sensor: {old} changed to {new}",
         "house_includes_yes": "counts",
         "house_includes_no": "does not count",
@@ -527,6 +529,12 @@ def line(
         return t["house_includes"].format(state=state)
     if kind == "plans_disagree":
         return t["plans_disagree"].format(what=", ".join(clean(str(p)) for p in item.get("problems") or []))
+    if kind == "plug_states":
+        return t["plug_states"].format(
+            name=clean(item.get("name") or "?"),
+            entity=clean(item.get("entity") or "?"),
+            states=clean(item.get("states") or "-"),
+        )
     if kind.startswith("insight") or kind in ("decision_waits",):
         return None
     # Anything else: its kind and whose it is, nothing more.

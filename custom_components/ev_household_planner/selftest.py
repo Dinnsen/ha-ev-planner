@@ -25,7 +25,13 @@ from homeassistant.helpers.storage import Store
 from homeassistant.loader import async_get_integration
 from homeassistant.util import dt as dt_util
 
-from .checks import check_charger_plug, check_charger_status
+from .checks import (
+    check_car_plug,
+    check_car_plug_states,
+    check_charger_plug,
+    check_charger_plug_states,
+    check_charger_status,
+)
 from .const import (
     CONF_CONNECTED_ENTITY,
     CONF_CURRENT_ENTITY,
@@ -214,6 +220,21 @@ def check_chargers(household: Household, now: datetime) -> list[Check]:
     for item in check_charger_plug(household, now):
         values = item["vars"]
         out.append(check("charger_plug", WARN, values.get("charger"), better=values.get("better")))
+    # A plug sensor with a state EV Planner does not know (2.5.2b30): not known is never a car, so the car or the charger
+    # may not be seen. "Ret" puts each state on its list, as the card on Forside does.
+    for item in check_charger_plug_states(household, now):
+        values = item["vars"]
+        out.append(
+            check("charger_plug_states", FAIL, values.get("charger"), states=values.get("states"), finding=item["id"])
+        )
+    for vehicle in household.vehicles.values():
+        for item in check_car_plug_states(household, vehicle, now):
+            out.append(
+                check("car_plug_states", FAIL, vehicle.name, states=item["vars"].get("states"), finding=item["id"])
+            )
+        # A car with no plug sensor whose device has one (the Mercedes' AC coupler): "Brug …" sets it.
+        for item in check_car_plug(household, vehicle, now):
+            out.append(check("car_plug", WARN, vehicle.name, better=item["vars"].get("better"), finding=item["id"]))
     # A meter that stood still while a car charged (2.5.1b7, support #7): the charge was counted by the power.
     for charger in household.chargers.values():
         still = charger.meter_still_at

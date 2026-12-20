@@ -25,13 +25,24 @@ from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
-from .catalog import MODELS_BY_KEY, device_brand, suggest_entities
+from .catalog import (
+    MODELS_BY_KEY,
+    device_brand,
+    guess_plugged,
+    plug_map,
+    plug_state_known,
+    states_list,
+    suggest_entities,
+    suggest_vehicle_entities,
+    word_of,
+)
 from .const import (
     CONF_CONNECTED_ENTITY,
     CONF_COUNTRY,
     CONF_CURRENT_ENTITY,
     CONF_ENERGY_ENTITY,
     CONF_MODEL,
+    CONF_PLUGGED_STATES,
     CONF_POWER_ENTITY,
     CONF_PRICE_ENTITY,
     CONF_SUPPLY_GUARD,
@@ -56,6 +67,8 @@ SOC_SILENT = timedelta(hours=24)
 # The battery's size: from how many charges, and how far off before it is suggested.
 CAPACITY_MIN_COUNT = 3
 CAPACITY_OFF = 0.08
+# The states a plug sensor has shown this far back are checked (2.5.2b30).
+PLUG_SEEN_DAYS = timedelta(days=7)
 # How long a fix can be undone.
 UNDO_FOR = timedelta(minutes=2)
 # A fix that reloads the household (a charger's entity) keeps its undo here, past the reload.
@@ -291,8 +304,9 @@ def check_charger_plug(household: Household, now: datetime) -> list[Finding]:
         if not plug:
             continue
         changes: dict[str, Any] = {CONF_CONNECTED_ENTITY: plug}
-        if guess.get(CONF_UNPLUGGED_STATES):
-            changes[CONF_UNPLUGGED_STATES] = list(guess[CONF_UNPLUGGED_STATES])
+        for key in (CONF_PLUGGED_STATES, CONF_UNPLUGGED_STATES):
+            if guess.get(key):
+                changes[key] = list(guess[key])
         entry = registry.async_get(plug)
         out.append(
             finding(
@@ -303,6 +317,107 @@ def check_charger_plug(household: Household, now: datetime) -> list[Finding]:
             )
         )
     return out
+
+
+def unknown_plug_states(household: Household, owner: Any, entity_id: str | None) -> list[str]:
+    """The states a car's or a charger's plug sensor can have (its options) or has had (the last 7 days, and now) that
+    EV Planner does not know: on neither of its lists, no fault, and nothing its integration says (2.5.2b30)."""
+    if not entity_id:
+        return []
+    hass = household.hass
+    entry = er.async_get(hass).async_get(entity_id)
+    words = [str(o) for o in ((entry.capabilities or {}).get("options") or [] if entry is not None else [])]
+    since = dt_util.now() - PLUG_SEEN_DAYS
+    for word, at in ((getattr(household, "plug_seen", None) or {}).get(entity_id) or {}).items():
+        moment = dt_util.parse_datetime(at) if isinstance(at, str) else None
+        if moment is not None and moment >= since:
+            words.append(word)
+    state = hass.states.get(entity_id)
+    if state is not None and state.state not in (STATE_UNKNOWN, STATE_UNAVAILABLE):
+        words.append(state.state)
+    known = plug_map(hass, entity_id)
+    out: list[str] = []
+    for item in words:
+        word = word_of(item)
+        if word not in out and not plug_state_known(word, owner.plugged_states, owner.unplugged_states, known):
+            out.append(word)
+    return sorted(out)
+
+
+def _plug_fix(owner: Any, unknown: list[str]) -> dict[str, Any]:
+    """The lists with the unknown states added: "no car" by their words, else "plugged in" (as they were read)."""
+    changes: dict[str, Any] = {}
+    plugged = [word for word in unknown if guess_plugged(word)]
+    unplugged = [word for word in unknown if not guess_plugged(word)]
+    if plugged:
+        changes[CONF_PLUGGED_STATES] = [*states_list(owner.config.get(CONF_PLUGGED_STATES)), *plugged]
+    if unplugged:
+        before = owner.unplugged_states
+        changes[CONF_UNPLUGGED_STATES] = [*(before if isinstance(before, list) else sorted(before)), *unplugged]
+    return changes
+
+
+def check_charger_plug_states(household: Household, now: datetime) -> list[Finding]:
+    """A charger's plug sensor shows a state EV Planner does not know (2.5.2b30): one tap puts each on its list."""
+    out = []
+    for charger_id, charger in household.chargers.items():
+        unknown = unknown_plug_states(household, charger, charger.connected_entity)
+        if unknown:
+            out.append(
+                finding(
+                    "charger_plug_states",
+                    charger_id,
+                    {"charger": charger.name, "states": ", ".join(unknown)},
+                    {"kind": "charger", "changes": _plug_fix(charger, unknown)},
+                )
+            )
+    return out
+
+
+def check_car_plug_states(household: Household, vehicle: Vehicle, now: datetime) -> list[Finding]:
+    """The car's plug sensor shows a state EV Planner does not know (2.5.2b30): one tap puts each on its list."""
+    unknown = unknown_plug_states(household, vehicle, vehicle.connected_entity)
+    if not unknown:
+        return []
+    return [
+        finding(
+            "car_plug_states",
+            vehicle.vehicle_id,
+            {"car": vehicle.name, "states": ", ".join(unknown)},
+            {"kind": "car_setup", "changes": _plug_fix(vehicle, unknown)},
+        )
+    ]
+
+
+def check_car_plug(household: Household, vehicle: Vehicle, now: datetime) -> list[Finding]:
+    """A car with no plug sensor, while its own device in Home Assistant has one (2.5.2b30): the Mercedes' AC coupler
+    ("0" plugged in, "2" not, "1" the cable in the car only). One tap sets it with its lists, as the setup would."""
+    if vehicle.connected_entity:
+        return []
+    registry = er.async_get(household.hass)
+    devices = {
+        entry.device_id
+        for entity_id in vehicle.watched_entities()
+        if (entry := registry.async_get(entity_id)) is not None and entry.device_id is not None
+    }
+    if len(devices) != 1:
+        return []
+    guess = suggest_vehicle_entities(household.hass, next(iter(devices)))
+    plug = guess.get(CONF_CONNECTED_ENTITY)
+    if not plug:
+        return []
+    changes: dict[str, Any] = {CONF_CONNECTED_ENTITY: plug}
+    for key in (CONF_PLUGGED_STATES, CONF_UNPLUGGED_STATES):
+        if guess.get(key):
+            changes[key] = list(guess[key])
+    return [
+        finding(
+            "car_plug",
+            vehicle.vehicle_id,
+            {"car": vehicle.name, "better": _name(household, plug)},
+            {"kind": "car_setup", "changes": changes},
+        )
+    ]
 
 
 def check_price_today_only(household: Household, now: datetime) -> list[Finding]:
@@ -398,6 +513,8 @@ CAR_CHECKS: tuple[Callable[[Household, Vehicle, datetime], list[Finding]], ...] 
     check_window,
     check_soc,
     check_capacity,
+    check_car_plug_states,
+    check_car_plug,
 )
 HOUSE_CHECKS: tuple[Callable[[Household, datetime], list[Finding]], ...] = (
     check_prices,
@@ -407,6 +524,7 @@ HOUSE_CHECKS: tuple[Callable[[Household, datetime], list[Finding]], ...] = (
     check_fuse,
     check_charger_status,
     check_charger_plug,
+    check_charger_plug_states,
 )
 
 
@@ -517,14 +635,14 @@ class Checks:
             places.setdefault(str(fix["site"]), {}).update(fix["changes"])
             await household.async_update_settings({"places": places})
             undo = {"kind": "place", "places": before_places}
-        elif kind == "charger":
+        elif kind in ("charger", "car_setup"):
             undo = self._set_charger(str(item["subject"]), dict(fix["changes"]), now)
         elif kind == "price":
             undo = self._set_price(str(fix["changes"][CONF_PRICE_ENTITY]), now)
         household.events.add(now, "fix", key=item["key"], vehicle=item["vars"].get("car"))
         self._undo = (finding_id, undo, now + UNDO_FOR) if undo else None
         kept = self.hass.data.setdefault(UNDO_KEY, {})
-        if kind in ("charger", "price") and self._undo is not None:
+        if kind in ("charger", "car_setup", "price") and self._undo is not None:
             # The household reloads with the charger's new entity: the undo is kept past it.
             kept[household.config_entry.entry_id] = self._undo
         else:
@@ -533,7 +651,7 @@ class Checks:
         return undo is not None
 
     def _set_charger(self, charger_id: str, changes: dict[str, Any], now: datetime) -> dict[str, Any] | None:
-        """A charger's setup changed as the setup would (its subentry): the household reloads with it."""
+        """A charger's (or a car's) setup changed as the setup would (its subentry): the household reloads with it."""
         entry = self.household.config_entry
         subentry = entry.subentries.get(charger_id)
         if subentry is None:

@@ -44,6 +44,8 @@ class Brand:
     # The entity for a role by its own key, where the names alone cannot tell (Zigbee2MQTT gives every entity the
     # device's name): (role, key), the key as it ends the unique id ("<ieee>_<key>_zigbee2mqtt") or the entity id.
     keys: tuple[tuple[str, str], ...] = ()
+    # Entities never suggested as the plug, by their key (Monta's charger state: "disconnected" is offline).
+    avoid_plug: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -71,7 +73,13 @@ BRANDS: dict[str, Brand] = {
     "zaptec": Brand("Zaptec", ("zaptec",), ("disconnected",)),
     "wallbox": Brand("Wallbox", ("wallbox",), ("ready", "disconnected", "locked")),
     "tesla": Brand("Tesla", ("tesla_wall_connector",), aliases=("tesla motors", "tesla, inc.")),
-    "go_e": Brand("go-e", ("goecharger", "goecharger_api2", "go_e"), aliases=("go-e gmbh", "goe")),
+    # go-e API v1 (cathiele) says "Charger ready, no vehicle" with no car (2.5.2b30).
+    "go_e": Brand(
+        "go-e",
+        ("goecharger", "goecharger_api2", "go_e"),
+        ("charger ready, no vehicle",),
+        aliases=("go-e gmbh", "goe"),
+    ),
     "ohme": Brand("Ohme", ("ohme",), ("unplugged",)),
     # Peblar's own integration and the community ones for its local API. Chargers Peblar builds for
     # others (OK in Denmark, CoolBlue's BlueBuilt) show up as Peblar when their local API is on.
@@ -90,7 +98,14 @@ BRANDS: dict[str, Brand] = {
     "ctek": Brand("CTEK", ("ctek", "ocpp"), ("available",)),
     "elli": Brand("Elli", ("ocpp",), ("available",)),
     "mennekes": Brand("Mennekes", ("mennekes", "ocpp"), ("available",)),
-    "nrgkick": Brand("NRGkick", ("nrgkick",)),
+    "nrgkick": Brand("NRGkick", ("nrgkick",), ("standby",)),
+    # Monta (2.5.2b30): the cable is its own sensor; the charger's state says "disconnected" when Monta cannot reach
+    # the charger, so it is never the plug.
+    "monta": Brand(
+        "Monta", ("monta",), keys=(("connected_entity", "cable_plugged_in"),), avoid_plug=("charger_state",)
+    ),
+    # V2C Trydan (2.5.2b30): its switch is "Pause session", on = paused (``inverted_switch``).
+    "v2c": Brand("V2C", ("v2c",), keys=(("switch_entity", "paused"),)),
     "autel": Brand("Autel", ("ocpp",), ("available",)),
     "ocpp": Brand("OCPP", ("ocpp",), ("available",)),
     # Amina S on Zigbee2MQTT (GitHub #57): the device's name is in every entity, so the roles go by their keys. Not
@@ -234,6 +249,8 @@ SWITCH_BAD = (
     "auto",
     "solar",
     "offline",
+    # V2C's "Pause session" is on while paused: only taken for V2C, by its key (2.5.2b30).
+    "paused",
 )
 METER_GOOD = ("total", "lifetime", "meter", "import", "register", "life")
 METER_BAD = ("session", "added", "today", "day", "week", "month", "year", "last")
@@ -256,7 +273,269 @@ CURRENT_BAD = (
     "hardware",
 )
 POWER_BAD = ("phase", "l1", "l2", "l3", "solar", "grid", "threshold", "target")
-NO_CAR_WORDS = ("disconnect", "unplug", "no_ev", "not_connected", "no car", "no_car", "ev disconnected")
+NO_CAR_WORDS = (
+    "disconnect",
+    "unplug",
+    "no_ev",
+    "not_connected",
+    "no car",
+    "no_car",
+    "ev disconnected",
+    # 2.5.2b30: Toyota "Not connected", go-e v1 "Charger ready, no vehicle", Porsche "not_plugged", Škoda's
+    # "connect_cable", NRGkick "standby".
+    "not connected",
+    "no vehicle",
+    "not_plugged",
+    "connect_cable",
+    "standby",
+)
+
+
+# ----------------------------------------------------------------------
+# What a plug or status state says (2.5.2b30, PLANREGLER regel 31): a car (True), no car (False), or not known (None).
+# Before, every state that was not on the "no car" list was a car, also "offline", "error" and "" (a charger that
+# lost its cloud was a car plugged in), and Mercedes' numbers were read as kW.
+
+# Never a car and never no car, also when a list says so: the entity or its device does not know.
+FAULT_WORDS = frozenset(
+    {"", "unknown", "unavailable", "error", "fault", "faulted", "offline", "booting", "updating", "invalid"}
+)
+# Said by any integration: no car, or a car.
+GENERIC_PLUG: dict[str, bool] = {
+    "off": False,
+    "false": False,
+    "disconnected": False,
+    "unplugged": False,
+    "not_connected": False,
+    "not connected": False,
+    "not_plugged": False,
+    "no_ev_connected": False,
+    "no ev connected": False,
+    "ev disconnected": False,
+    "connect_cable": False,
+    "charger ready, no vehicle": False,
+    "on": True,
+    "true": True,
+    "connected": True,
+    "plugged": True,
+    "plugged_in": True,
+    "plugged in": True,
+}
+
+# By integration (the entity registry's platform) and the entity's own key ("" = every entity of it): what each state
+# says. A state mapped to None is never a car or no car, whatever a list says (Monta's "disconnected" is offline).
+PLUG_MAPS: dict[tuple[str, str], dict[str, bool | None]] = {
+    # Monta's charger state (chargers.md 1.4).
+    ("monta", "charger_state"): {
+        "available": False,
+        "busy": True,
+        "busy-charging": True,
+        "busy-non-charging": True,
+        "busy-non-released": True,
+        "busy-scheduled": True,
+        "busy-blocked": None,
+        "busy-reserved": None,
+        "disconnected": None,
+        "passive": None,
+        "other": None,
+    },
+    # NRGkick Gen2's status.
+    ("nrgkick", ""): {"standby": False, "connected": True, "charging": True, "wakeup": None},
+    # go-e API v1's car status.
+    ("goecharger", ""): {
+        "charger ready, no vehicle": False,
+        "waiting for vehicle": True,
+        "charging": True,
+        "charging finished, vehicle still connected": True,
+    },
+    # OCPP: a reserved connector has no car.
+    ("ocpp", ""): {"reserved": False},
+    # Alfen: "Off" is the charger, not the cable.
+    ("alfen_wallbox", ""): {"off": None},
+    # Mercedes (mbapi2020), seen in the owner's car 15-20/12: the AC coupler "0" plugged in at both ends, "1" the
+    # cable in the car only (at no charger), "2" not plugged in; "3", "4" not known.
+    ("mbapi2020", "chargecoupleracstatus"): {"0": True, "1": False, "2": False, "3": None, "4": None},
+    # Mercedes' charging status: "3" not plugged in; "8" plugged in, not charging; "0" charging; "1" plugged in and
+    # done (seen at 100 % on 20/12); the others after cars.md.
+    ("mbapi2020", "chargingstatus"): {
+        "0": True,
+        "1": True,
+        "2": True,
+        "3": False,
+        "4": None,
+        "5": True,
+        "6": True,
+        "7": None,
+        "8": True,
+        "12": True,
+        "13": True,
+        "14": True,
+    },
+}
+# The same for "charging": True charging, False not charging, None not known.
+CHARGING_MAPS: dict[tuple[str, str], dict[str, bool | None]] = {
+    ("mbapi2020", "chargingstatus"): {
+        "0": True,
+        "1": False,
+        "2": False,
+        "3": False,
+        "4": None,
+        "5": True,
+        "6": True,
+        "7": False,
+        "8": False,
+        "12": False,
+        "13": True,
+        "14": True,
+    },
+}
+# A plug sensor the setup suggests for a car that has no binary one (the Mercedes' coupler).
+PLUG_SUGGEST = (("mbapi2020", "chargecoupleracstatus"),)
+# A number is power (or current) only with one of these units; else it is a code (Mercedes' "3").
+FLOW_UNITS = frozenset({"w", "kw", "mw", "a", "ma"})
+# Words that mean charging, from any integration (MG, Smart, Renault, Ford, Porsche, Monta; cars.md).
+CHARGING_WORDS = frozenset(
+    {
+        "on",
+        "charging",
+        "true",
+        "yes",
+        "active",
+        "charging_ac",
+        "charging_dc",
+        "dc_charging",
+        "charge_in_progress",
+        "in_progress",
+        "instant_charging",
+        "busy-charging",
+    }
+)
+
+
+def word_of(state: object) -> str:
+    """A state as it is compared: trimmed, any case."""
+    return str(state if state is not None else "").strip().casefold()
+
+
+def is_fault(word: str) -> bool:
+    """A fault, an offline device, or nothing at all (Easee's "unknown 102" too)."""
+    return word in FAULT_WORDS or word.startswith("unknown ")
+
+
+def _key_of(text: object) -> str:
+    return re.sub(r"[^a-z0-9]+", "", str(text or "").casefold())
+
+
+def _matches(entry: er.RegistryEntry, key: str) -> bool:
+    if not key:
+        return True
+    want = _key_of(key)
+    return any(
+        _key_of(part).endswith(want) for part in (entry.translation_key, entry.unique_id, entry.entity_id) if part
+    )
+
+
+def _entity_map(
+    hass: HomeAssistant, entity_id: str | None, maps: Mapping[tuple[str, str], Mapping[str, bool | None]]
+) -> dict[str, bool | None]:
+    if not entity_id:
+        return {}
+    entry = er.async_get(hass).async_get(entity_id)
+    if entry is None:
+        return {}
+    out: dict[str, bool | None] = {}
+    for (platform, key), states in maps.items():
+        if entry.platform == platform and _matches(entry, key):
+            out.update(states)
+    return out
+
+
+def plug_map(hass: HomeAssistant, entity_id: str | None) -> dict[str, bool | None]:
+    """What the entity's own integration says each of its states means, as a plug ({} when it says nothing)."""
+    return _entity_map(hass, entity_id, PLUG_MAPS)
+
+
+def charging_map(hass: HomeAssistant, entity_id: str | None) -> dict[str, bool | None]:
+    """What the entity's own integration says each of its states means, as charging."""
+    return _entity_map(hass, entity_id, CHARGING_MAPS)
+
+
+def states_list(raw: Any) -> list[str]:
+    """A list of states from the setup (a list, or text with commas), as compared."""
+    if isinstance(raw, str):
+        raw = raw.split(",")
+    return [word for item in raw or () if (word := word_of(item))]
+
+
+def read_plug(
+    state: str | None,
+    plugged: Iterable[str] = (),
+    unplugged: Iterable[str] = (),
+    known: Mapping[str, bool | None] | None = None,
+) -> bool | None:
+    """Whether a plug or status state says a car (True), no car (False), or nothing known (None).
+
+    A fault, an offline device and what the integration says is not known are None, whatever the lists say. Then the
+    setup's lists, then the integration, then the words every integration uses. With a "car" list, any other state is
+    not known; without one, as before 2.5.2b30, a car.
+    """
+    if state is None:
+        return None
+    word = word_of(state)
+    known = known or {}
+    if is_fault(word) or (word in known and known[word] is None):
+        return None
+    plugged = set(plugged)
+    if word in set(unplugged):
+        return False
+    if word in plugged:
+        return True
+    if word in known:
+        return known[word]
+    if word in GENERIC_PLUG:
+        return GENERIC_PLUG[word]
+    return None if plugged else True
+
+
+def plug_state_known(
+    state: str | None,
+    plugged: Iterable[str] = (),
+    unplugged: Iterable[str] = (),
+    known: Mapping[str, bool | None] | None = None,
+) -> bool:
+    """EV Planner knows what the state means (a fault is known: not known what it says)."""
+    word = word_of(state)
+    if state is None or is_fault(word):
+        return True
+    return word in set(plugged) or word in set(unplugged) or word in (known or {}) or word in GENERIC_PLUG
+
+
+def guess_plugged(word: str) -> bool:
+    """Where a state EV Planner does not know goes, when the household lets it put it right: "no car" by its words,
+    else a car (as it was read before 2.5.2b30)."""
+    if word in GENERIC_PLUG:
+        return GENERIC_PLUG[word]
+    return not any(no in word for no in NO_CAR_WORDS)
+
+
+def read_charging(state: str | None, unit: str | None, known: Mapping[str, bool | None] | None = None) -> bool | None:
+    """Whether a charging state says charging: the integration's own meaning, a power (or current) above zero, or a
+    word that means charging. A number without a unit of power or current is a code, not a power: not known."""
+    if state is None:
+        return None
+    word = word_of(state)
+    known = known or {}
+    if word in known:
+        return known[word]
+    if is_fault(word):
+        return None
+    try:
+        number = float(word)
+    except ValueError:
+        return word in CHARGING_WORDS
+    if number != number or word_of(unit) not in FLOW_UNITS:
+        return None
+    return number > 0.05
 
 
 def _words(entry: er.RegistryEntry) -> str:
@@ -367,6 +646,8 @@ def suggest_entities(
     for entry, _score_value in sorted(statuses, key=lambda item: -item[1]):
         if _score_value <= 0:
             break
+        if brand is not None and any(_matches(entry, key) for key in brand.avoid_plug):
+            continue
         options = [str(o).casefold() for o in (entry.capabilities or {}).get("options") or []]
         unplugged = [o for o in options if any(word in o for word in NO_CAR_WORDS)]
         if not unplugged and brand and brand.unplugged:
@@ -374,8 +655,39 @@ def suggest_entities(
         if unplugged:
             suggested["connected_entity"] = entry.entity_id
             suggested["unplugged_states"] = unplugged
+            # The states that are a car, so any other is not known (2.5.2b30); none without options, as before.
+            if plugged := plugged_from(options, unplugged, plug_map(hass, entry.entity_id)):
+                suggested["plugged_states"] = plugged
             break
     return suggested
+
+
+def plugged_from(
+    words: Iterable[str], unplugged: Iterable[str], known: Mapping[str, bool | None] | None = None
+) -> list[str]:
+    """The states among ``words`` that are a car: not "no car", not a fault, and not what the integration (or every
+    integration) says is no car or not known. As before 2.5.2b30, everything else was a car."""
+    unplugged = states_list(list(unplugged))
+    out: list[str] = []
+    for item in words:
+        word = word_of(item)
+        if word and word not in out and read_plug(word, (), unplugged, known) is True:
+            out.append(word)
+    return out
+
+
+# Switches whose "on" is "paused" (2.5.2b30): (integration, key).
+INVERTED_SWITCHES = (("v2c", "paused"),)
+
+
+def inverted_switch(hass: HomeAssistant, entity_id: str | None) -> bool:
+    """The charge switch is on while the charger pauses (V2C's "Pause session"): EV Planner turns it the other way."""
+    if not entity_id or not entity_id.startswith("switch."):
+        return False
+    entry = er.async_get(hass).async_get(entity_id)
+    return entry is not None and any(
+        entry.platform == platform and _matches(entry, key) for platform, key in INVERTED_SWITCHES
+    )
 
 
 ROLE_DOMAINS = {
@@ -451,6 +763,20 @@ def suggest_vehicle_entities(hass: HomeAssistant, device_id: str) -> dict[str, A
         for e in entries
         if e.domain in ("binary_sensor", "sensor")
     )
+    plug_states: dict[str, list[str]] = {}
+    if cable is None:
+        # No binary plug: a status the integration is known for (the Mercedes' AC coupler, 2.5.2b30), with its lists.
+        for entry in entries:
+            if entry.domain == "sensor" and any(
+                entry.platform == platform and _matches(entry, key) for platform, key in PLUG_SUGGEST
+            ):
+                states = plug_map(hass, entry.entity_id)
+                cable = entry.entity_id
+                plug_states = {
+                    "plugged_states": [word for word, value in states.items() if value is True],
+                    "unplugged_states": [word for word, value in states.items() if value is False],
+                }
+                break
     switch = _best((e, _score(_words(e), SWITCH_CAR_GOOD, SWITCH_CAR_BAD)) for e in entries if e.domain == "switch")
     tracker = next((e.entity_id for e in entries if e.domain == "device_tracker"), None)
     climate = next((e.entity_id for e in entries if e.domain == "climate"), None)
@@ -475,6 +801,7 @@ def suggest_vehicle_entities(hass: HomeAssistant, device_id: str) -> dict[str, A
             suggested[key] = value
     if switch:
         suggested["control"] = "car"
+    suggested.update(plug_states)
     return suggested
 
 

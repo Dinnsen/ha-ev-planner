@@ -14,6 +14,7 @@ from uuid import uuid4
 
 from homeassistant.util import dt as dt_util
 
+from .catalog import read_plug, states_list
 from .const import (
     BLIP_KWH,
     CHARGER_AUTO,
@@ -33,6 +34,7 @@ from .const import (
     CONF_HIDE_MAP,
     CONF_HOME_ENTITY,
     CONF_IMPORTED_SPEED,
+    CONF_PLUGGED_STATES,
     CONF_POWER_ENTITY,
     CONF_REFRESH_ENTITY,
     CONF_SOC_ENTITY,
@@ -710,10 +712,12 @@ class Vehicle:
 
     @property
     def unplugged_states(self) -> set[str]:
-        raw = self.config.get(CONF_UNPLUGGED_STATES) or DEFAULT_UNPLUGGED_STATES
-        if isinstance(raw, str):
-            raw = raw.split(",")
-        return {str(item).strip().lower() for item in raw if str(item).strip()}
+        return set(states_list(self.config.get(CONF_UNPLUGGED_STATES) or DEFAULT_UNPLUGGED_STATES))
+
+    @property
+    def plugged_states(self) -> set[str]:
+        """The states that mean plugged in (2.5.2b30); empty: every state that is not "unplugged", as before."""
+        return set(states_list(self.config.get(CONF_PLUGGED_STATES)))
 
     def watched_entities(self) -> list[str]:
         return [
@@ -733,10 +737,9 @@ class Vehicle:
     # ------------------------------------------------------------------
     # Live values
 
-    def read_connected(self, state: str | None) -> bool | None:
-        if state is None or state in ("unknown", "unavailable"):
-            return None
-        return state.strip().lower() not in self.unplugged_states
+    def read_connected(self, state: str | None, known: Mapping[str, bool | None] | None = None) -> bool | None:
+        """Plugged in, not, or not known (a fault, an offline car, a state not on the lists): ``catalog.read_plug``."""
+        return read_plug(state, self.plugged_states, self.unplugged_states, known)
 
     @staticmethod
     def read_home(state: str | None) -> bool | None:

@@ -206,6 +206,8 @@ async def test_guest_commands(
         "insight": True,
         "learning_on": True,
         "messages_defaults_kept": True,
+        # Its cars and chargers have their plug lists from the setup (2.5.2b30).
+        "plug_states_added": True,
     }
     msg = await _ws(client, 90, type="ev_household_planner/settings", settings={"language": "da"})
     assert msg["success"] and init_integration.runtime_data.settings["language"] == "da"
