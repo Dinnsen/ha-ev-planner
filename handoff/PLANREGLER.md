@@ -701,6 +701,13 @@ kommandoen igen, højst 3 gange; så siger Test opsætning `command_lost`. Der s
 - Test: `tests/test_identify_ha.py::test_a_command_lost_while_the_charger_was_away_is_sent_again`
 - Test: `tests/test_identify_ha.py::test_after_three_lost_commands_the_selftest_says_so`
 
+Vagten er EV Planners eget håndtag (brugeren 21/12; 2.5.2b33): den strøm, forsyningsvagten (og EV Planners pause ved
+0 A) sætter, fortælles til den nye genkendelse, også i skyggen. Vagtens 0 A er EV Planners eget stop, ikke "laderen giver
+intet"; et trin over en pause, genkendelsen holder på samme håndtag, er ikke en andens start, og pausen sendes igen.
+
+- Test: `tests/test_guard_recognition.py::test_a_guard_step_over_the_models_0_a_pause_is_evps_own_and_the_pause_is_sent_again`
+- Test: `tests/test_guard_recognition.py::test_the_guards_0_a_is_no_charger_that_gives_nothing`
+
 ## Regel 37 – Ny bil-genkendelse ser med og slår sig aldrig selv til
 
 Brugeren 20/12 (D16; 2.5.2b32): den nye genkendelse kører altid ved siden af ("skygge") for alle husstande, også med

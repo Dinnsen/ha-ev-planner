@@ -35,6 +35,7 @@ from . import identify
 from .catalog import charging_map, entity_lag, entity_platform, inverted_switch, pause_budget, read_charging, stop_kind
 from .const import (
     ACTION_PAIR,
+    CONF_CURRENT_ENTITY,
     CONF_SITE,
     CONF_ZONE,
     CONTROL_CHARGE,
@@ -702,6 +703,8 @@ class Recognition:
         self._own: dict[str, str] = {}
         self._asleep_done: dict[str, float] = {}
         self._vetoed: dict[str, list[dict[str, Any]]] = {}
+        # What the supply guard last set at each charger (A, None: lifted), as the model was told (2.5.2b33).
+        self._guards: dict[str, float | None] = {}
 
     @property
     def hass(self) -> HomeAssistant:
@@ -1010,6 +1013,47 @@ class Recognition:
         t = _epoch(dt_util.now())
         self._feed(t, {"k": "plan", "id": vehicle_id, "v": want})
         self._after(t)
+
+    def guard(self, entity: str, amps: float | None, *, own: bool = False) -> None:
+        """The supply guard (or EVP's own pause by 0 A) set a current, or lifted it (None), at a charger (2.5.2b33): the
+        model is told it is EVP's own lever (A6), so its 0 A is no "the charger gives nothing", its step up from 0 A is
+        EVP's start, and a pause the model holds on the same lever is sent again (K4) instead of read as someone else's
+        start. In the shadow too, so the shadow is not wrong for it. ``own``: the model's own command, which it knows;
+        it only lifts a 0 A the model was told of before (today's pause, before the recognition was turned on)."""
+        if self.model is None:
+            return
+        household = self.household
+        targets: set[str] = set()
+        for cid, charger in household.chargers.items():
+            if cid not in self.model.p.chargers:
+                continue
+            supply = household.supplies[household.pairing.site_of(charger).site_id]
+            knobs = {household.zero_amp_entity(charger), charger.config.get(CONF_CURRENT_ENTITY)}
+            if any(knob and entity in (knob, supply.knob(str(knob))) for knob in knobs):
+                targets.add(cid)
+        for vehicle in household.vehicles.values():
+            car_current = vehicle.config.get(CONF_CURRENT_ENTITY)
+            if (
+                car_current
+                and vehicle.charger_id in self.model.p.chargers
+                and entity in (car_current, household.supply_of(vehicle).knob(str(car_current)))
+            ):
+                targets.add(str(vehicle.charger_id))
+        if not targets:
+            return
+        t = _epoch(dt_util.now())
+        fed = False
+        for cid in sorted(targets):
+            if own and (self._guards.get(cid) != 0 or not amps):
+                continue
+            value = None if own else amps
+            if cid in self._guards and self._guards[cid] == value:
+                continue  # renewed (Easee's time limit), nothing new
+            self._guards[cid] = value
+            self._feed(t, {"k": "guard", "id": cid, "v": value})
+            fed = True
+        if fed:
+            self._after(t)
 
     def correct(self, charger_id: str, who: str) -> None:
         """A correction on the charger's page in the panel (N6): a car, "guest", "allow" or "none" (no car here)."""

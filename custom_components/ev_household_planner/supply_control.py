@@ -98,6 +98,8 @@ GUARD_SETTLE = timedelta(seconds=60)
 # A fuse carries a little more than its rating for many minutes; a large overload is cut at once.
 GUARD_CONFIRM = timedelta(seconds=30)
 GUARD_SMALL = 0.2
+# A current set back to what it was, or to full (the guard's limit lifted): the new car recognition is told "lifted".
+GUARD_LIFTS = frozenset({"rest", "release"})
 # A charger whose cloud shows the current it had a moment ago (a Zaptec's does for up to a minute):
 # what EV Planner set counts for this long, whatever the charger shows. Shown differently after
 # that, and for that long, someone else has set it (its app, a person), and that is what it is.
@@ -1415,9 +1417,20 @@ class SupplyControl:
         return shown
 
     async def _async_set(
-        self, entity: str, value: float, now: datetime, why: str, name: str | None = None, who: str | None = None
+        self,
+        entity: str,
+        value: float,
+        now: datetime,
+        why: str,
+        name: str | None = None,
+        who: str | None = None,
+        *,
+        own: bool = False,
     ) -> bool:
-        """Set a charger's current: through Easee's own action, or the number's ``set_value``."""
+        """Set a charger's current: through Easee's own action, or the number's ``set_value``.
+
+        The new car recognition is told (2.5.2b33): its own pause (``own``) it knows; every other current EV Planner
+        sets (the guard's steps, its 0 A, the sun's) is EVP's own lever to it, not someone else's (A6)."""
         if (device := self._easee_device(entity)) is not None:
             service = ("easee", "set_charger_dynamic_limit")
             data: dict[str, Any] = {"device_id": device, "current": value, "time_to_live": EASEE_TTL_MINUTES}
@@ -1440,6 +1453,8 @@ class SupplyControl:
                 self.household.schedule_recalculate()
         else:
             _LOGGER.warning("Could not set %s to %s A: %s", entity, value, error)
+        if error is None and (recognition := getattr(self.household, "recognition", None)) is not None:
+            recognition.guard(entity, None if why in GUARD_LIFTS else value, own=own)
         self.household.events.add(
             now,
             "current",
@@ -1479,12 +1494,13 @@ class SupplyControl:
         """``entity`` belongs to an Easee charger: its current is set through Easee's own action."""
         return self._easee_device(entity) is not None
 
-    async def async_hold(self, entity: str, now: datetime, name: str | None) -> bool:
-        """Hold the charger at 0 A, and renew that before Easee's time limit lets it go (as the supply's own)."""
+    async def async_hold(self, entity: str, now: datetime, name: str | None, *, own: bool = False) -> bool:
+        """Hold the charger at 0 A, and renew that before Easee's time limit lets it go (as the supply's own).
+        ``own``: the new car recognition's own pause (it knows it)."""
         last = self._sent.get(entity)
         if last is not None and last[0] < 0.5 and elapsed(now, last[1]) < EASEE_RENEW:
             return True
-        return await self._async_set(entity, 0.0, now, "pause", name, None)
+        return await self._async_set(entity, 0.0, now, "pause", name, None, own=own)
 
     def resume_amps(self, vehicle: Vehicle, entity: str, before: float | None, now: datetime) -> float | None:
         """What a car paused by its charger's current starts at again; None when its current is set already.
@@ -1515,7 +1531,9 @@ class SupplyControl:
             return True
         return await self._async_set(entity, amps, now, "resume", vehicle.name, WHO_CAR)
 
-    async def async_release(self, charger: Charger, entity: str, before: float | None, now: datetime) -> bool:
+    async def async_release(
+        self, charger: Charger, entity: str, before: float | None, now: datetime, *, own: bool = False
+    ) -> bool:
         """A charger held at 0 A that no car of the household is paused at any more (unplugged, let go of, the
         option turned off): back to what it had before, or its full current."""
         value = self.setting(entity, now)
@@ -1524,7 +1542,7 @@ class SupplyControl:
         low, high = self.bounds(entity)
         full = max(low, min(high, float(round(amps_for(charger.power, self.phases)))))
         amps = max(low, min(high, before)) if before is not None and before >= low - 0.5 else full
-        return await self._async_set(entity, amps, now, "release", charger.name, None)
+        return await self._async_set(entity, amps, now, "release", charger.name, None, own=own)
 
     def plan_amps(self, vehicle: Vehicle, now: datetime) -> float | None:
         """The car's share in the joint plan now (None without a plan or a share)."""

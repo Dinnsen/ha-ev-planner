@@ -3929,12 +3929,12 @@ class Household(DataUpdateCoordinator[None]):
                     if not charger.held:
                         before = supply.setting(zero, now)
                         charger.held_before = before if before is not None and before >= 0.5 else None
-                    if await supply.async_hold(zero, now, car.name if car else charger.name):
+                    if await supply.async_hold(zero, now, car.name if car else charger.name, own=True):
                         charger.held = True
                         charger.pause_log = [*charger.pause_log[-9:], now]
                         if car is not None:
                             car.paused_by = PAUSED_BY_CURRENT
-                elif charger.held and await supply.async_release(charger, zero, charger.held_before, now):
+                elif charger.held and await supply.async_release(charger, zero, charger.held_before, now, own=True):
                     charger.held, charger.held_before = False, None
                     if car is not None and car.paused_by == PAUSED_BY_CURRENT:
                         car.paused_by = None
@@ -3961,7 +3961,7 @@ class Household(DataUpdateCoordinator[None]):
             if not charger.held or zero is None or model is None:
                 continue
             if model.sent.get((charger.charger_id, "pause")) == "off":
-                await self.supplies[self.pairing.site_of(charger).site_id].async_hold(zero, now, charger.name)
+                await self.supplies[self.pairing.site_of(charger).site_id].async_hold(zero, now, charger.name, own=True)
 
     def hold_on(self, charger: Charger) -> bool:
         """The charger holds a car EV Planner does not know: the option is on, and it can (a switch, a plug sensor)."""
