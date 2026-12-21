@@ -581,6 +581,8 @@ trækker strøm ved målet omkring afgangen, er uændret; facit er uændret.
 - Test: `tests/test_departure.py::test_a_car_at_its_target_that_draws_around_its_departure_is_not_stopped`
 - Test: `tests/test_departure.py::test_only_around_the_departure_and_only_a_charger_that_is_on`
 - Test: `tests/test_departure.py::test_a_drop_within_the_margin_after_the_target_starts_no_new_plan_before_the_next_stay`
+- Test: `tests/test_departure.py::test_a_battery_update_from_100_to_99_after_the_ready_by_time_while_the_car_draws_sends_no_stop`
+  (Anders 21/12, 2.5.2b33: opdateringen 100 → 99 %, med laderens eller kun bilens måler, med og uden ugeplanen)
 
 ## Regel 31 – Ukendt er ukendt
 

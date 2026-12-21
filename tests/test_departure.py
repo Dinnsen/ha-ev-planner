@@ -11,6 +11,8 @@ from datetime import datetime, timedelta
 
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.core import HomeAssistant
+from homeassistant.util import dt as dt_util
+import pytest
 
 from .conftest import (
     CABLE,
@@ -30,6 +32,7 @@ from .conftest import (
 )
 
 POWER = "sensor.carport_power"
+CAR_POWER = "sensor.car_power"
 # Monday 20:00 and three nights on: cheapest 02-03 the first night, 04 the nights after.
 DAY = [2.0] * 13
 NIGHT_AFTER = [1.9, 1.8, 1.7, 1.6, 1.5, 1.4, 1.3, 1.2, 0.6, 1.0, 1.5]
@@ -184,3 +187,49 @@ async def test_a_drop_within_the_margin_after_the_target_starts_no_new_plan_befo
     # Without "Lad ved lavt batteri" there is no margin: as before.
     await household.async_set_vehicle(TESLA, {"low_soc_charging": False})
     assert car.restart_margin == 0
+
+
+@pytest.mark.parametrize("meter", ["charger", "car"])
+@pytest.mark.parametrize("steer", [False, True])
+async def test_a_battery_update_from_100_to_99_after_the_ready_by_time_while_the_car_draws_sends_no_stop(
+    hass: HomeAssistant,
+    now: datetime,
+    freezer: FrozenDateTimeFactory,
+    switches: SwitchCalls,
+    meter: str,
+    steer: bool,
+) -> None:
+    """AndersV209, 21/12 (2.5.2b33): "when it happens, the car has just sent an updated battery status from 100 % to
+    99 %". Rule 30 (2.5.2b29) covers it: the car at 100 % since the night, the ready-by time passed, the car draws for
+    its warmth, and the one update 100 -> 99 comes. No stop, no plan in a quarter that has passed, and the charger
+    stays on; whether the draw is seen on the charger's meter or only on the car's own, and with the week plan steering
+    or not."""
+    household, car = await _setup(hass, now, freezer)
+    if meter == "car":
+        # The charger's meter stands still (Anders: "måleren står stille"): only the car's own reading shows the draw.
+        car.config["power_entity"] = CAR_POWER
+        hass.states.async_set(CAR_POWER, "0", {"unit_of_measurement": "kW"})
+    if steer:
+        await household.async_update_settings({"insight": True, "insight_use": True})
+        await household.insight._async_hold(dt_util.now())
+        await settle(hass, freezer)
+        assert household.insight.steers(car), "the week plan steers"
+    await _night(hass, freezer, car, switches)
+    await move(hass, freezer, _at(now, 1, 6, 0) + timedelta(seconds=5))
+    assert car.plan is None
+    await move(hass, freezer, _at(now, 1, 6, 17))
+    switches.calls.clear()
+    if meter == "car":
+        hass.states.async_set(CAR_POWER, "2.5", {"unit_of_measurement": "kW"})
+    else:
+        _draws(hass, 2.5)
+    await settle(hass, freezer)
+    # The one battery update, 100 -> 99, while it draws.
+    _soc(hass, 99)
+    await settle(hass, freezer)
+    for minute in (19, 22, 26):
+        await move(hass, freezer, _at(now, 1, 6, minute))
+        assert _stops(switches) == [], minute
+        assert hass.states.get(CHARGER_SWITCH).state == "on"
+        assert car.decision.control == "charge" and car.decision.reason == "preheat", car.decision.reason
+        assert car.plan is None or all(seg["end"] > _at(now, 1, 6, 17) for seg in car.plan.segments)
