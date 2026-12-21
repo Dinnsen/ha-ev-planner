@@ -705,6 +705,8 @@ class Recognition:
         self._vetoed: dict[str, list[dict[str, Any]]] = {}
         # What the supply guard last set at each charger (A, None: lifted), as the model was told (2.5.2b33).
         self._guards: dict[str, float | None] = {}
+        # Test opsætning's progress line, counted once a day (2.5.2b33).
+        self._progress: tuple[Any, dict[str, int]] | None = None
 
     @property
     def hass(self) -> HomeAssistant:
@@ -1626,7 +1628,23 @@ class Recognition:
             out.append({"key": item["id"], "state": state, "name": names.get(str(dev), str(dev)), "vars": values})
         if (best := self.recommend(now)) is not None:
             out.append({"key": "recognition_ready", "state": "info", "name": None, "vars": best})
+        elif (progress := self.progress(now)) is not None:
+            out.append({"key": "recognition_progress", "state": "info", "name": None, "vars": progress})
         return out
+
+    def progress(self, now: datetime) -> dict[str, int] | None:
+        """How the new recognition does in the shadow (2.5.2b33): days since it began, and how many of the settled cases
+        it was right in. Counted once a day; None while it steers, or before it has run."""
+        if self.since is None or self.steers:
+            return None
+        day = dt_util.as_local(now).date()
+        if self._progress is not None and self._progress[0] == day:
+            return self._progress[1]
+        settled = [case for case in self.cases if case.get("result") not in (None, "expired")]
+        right = sum(1 for case in settled if case["result"] in ("model", "both"))
+        values = {"days": max(0, (now - self.since).days), "right": right, "total": len(settled)}
+        self._progress = (day, values)
+        return values
 
     def support(self) -> dict[str, Any]:
         """The support file's ``identify`` block: the conclusions, the profile, the score, and the raw readings of the

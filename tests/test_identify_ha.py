@@ -667,3 +667,41 @@ async def test_after_three_lost_commands_the_selftest_says_so(
     assert switches.calls.count(("turn_off", CHARGER_SWITCH)) == 4
     rows = [row for row in await async_run(household) if row["key"] == "command_lost"]
     assert rows and rows[0]["state"] == "warn" and rows[0]["name"] == "Carport"
+
+
+async def test_while_it_runs_in_the_shadow_the_selftest_says_how_it_does_once_a_day(
+    hass: HomeAssistant, now: datetime, freezer: FrozenDateTimeFactory, switches: SwitchCalls
+) -> None:
+    """2.5.2b33: off, Test opsætning has an info line "Ny bil-genkendelse: N dage, X af Y rigtige", counted once a day;
+    after 14 days right, the recommendation instead; turned on, neither."""
+    entry = await setup(hass, now, freezer, mercedes=False)
+    household = entry.runtime_data
+    rec = household.recognition
+
+    def rows() -> list[dict[str, Any]]:
+        return [row for row in rec.checks(dt_util.now()) if row["key"].startswith("recognition_")]
+
+    assert rows() == [
+        {"key": "recognition_progress", "state": "info", "name": None, "vars": {"days": 0, "right": 0, "total": 0}}
+    ]
+
+    def case(result: str) -> dict[str, Any]:
+        return {"at": dt_util.now().isoformat(), "t": 0, "kind": "occupant", "subject": CARPORT, "result": result}
+
+    rec.cases += [case("model"), case("both"), case("today"), case("expired")]
+    await move(hass, freezer, rec.since + timedelta(days=3, hours=1))
+    assert rows()[0]["vars"] == {"days": 3, "right": 2, "total": 3}
+    # Counted once a day: a case settled later the same day shows the next day.
+    rec.cases.append(case("model"))
+    assert rows()[0]["vars"] == {"days": 3, "right": 2, "total": 3}
+    await move(hass, freezer, rec.since + timedelta(days=4, hours=1))
+    assert rows()[0]["vars"] == {"days": 4, "right": 3, "total": 4}
+    selftest = [row for row in await async_run(household) if row["key"] == "recognition_progress"]
+    assert selftest and selftest[0]["state"] == "info"
+    # After 14 days without "today" right in the window: the recommendation, not the progress line.
+    rec.cases = [case("model") for _ in range(3)]
+    await move(hass, freezer, rec.since + timedelta(days=30))
+    assert [row["key"] for row in rows()] == ["recognition_ready"]
+    # On: neither.
+    await household.async_update_settings({"recognition": True})
+    assert rows() == []

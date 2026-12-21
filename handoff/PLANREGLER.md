@@ -724,6 +724,12 @@ de gemte parringer og hold dens hukommelse; intet blev slettet.
 - Test: `tests/test_identify_ha.py::test_the_new_recognition_is_off_by_default_and_its_record_is_kept`
 - Test: `tests/test_identify_ha.py::test_stored_pairings_and_holds_become_the_models_memory_and_nothing_is_deleted`
 
+Mens den ser med (slået fra), står der i Test opsætning en info-linje "Ny bil-genkendelse: N dage, X af Y rigtige"
+(forklaring bag "?"), talt én gang om dagen (brugeren 21/12; 2.5.2b33). Anbefalingen efter 14 dage står i stedet, når
+den kommer.
+
+- Test: `tests/test_identify_ha.py::test_while_it_runs_in_the_shadow_the_selftest_says_how_it_does_once_a_day`
+
 ## Regel 38 – En bil under 4 kW lader på én fase
 
 Brugeren 20/12 og 21/12 (2.5.2b33, GitHub #55): AndersV209's plug-in-hybrid (3,6 kW, faser på Auto) står ved en lader,
