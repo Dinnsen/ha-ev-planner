@@ -64,6 +64,7 @@ from .const import (
     COMMAND_REPEAT,
     COMMAND_TIMEOUT,
     CONF_CALENDAR_KEYWORD,
+    CONF_CAR_CURRENT_LIMIT,
     CONF_CHARGER,
     CONF_CLIMATE_ENTITY,
     CONF_CONNECTED_ENTITY,
@@ -252,7 +253,7 @@ from .rules import (
 from .selftest import SelfTest
 from .solar_control import SolarControl
 from .stromligning import forecast_sibling
-from .supply import HouseForecast
+from .supply import HouseForecast, kw
 from .supply_control import PHASES_BY, SupplyControl
 from .vehicle import Vehicle, elapsed, to_float
 
@@ -611,6 +612,13 @@ def state_float(state: State | None) -> float | None:
     if state is None or state.state in (STATE_UNKNOWN, STATE_UNAVAILABLE):
         return None
     return to_float(state.state)
+
+
+# A current limit (A) that caps a car's power (GitHub #59, 2.5.2b33): one outside this is no limit EV Planner trusts.
+MIN_CAP_AMPS = 6.0
+MAX_CAP_AMPS = 80.0
+# A charge held below this share of what the car takes (by its charger or its own limit) teaches no power (2.5.2b33).
+LIMITED_SHARE = 0.95
 
 
 # Charging on after the ready-by time is for a car that was plugged in at least this long before it.
@@ -2852,12 +2860,61 @@ class Household(DataUpdateCoordinator[None]):
         }
 
     def vehicle_power_source(self, vehicle: Vehicle) -> tuple[float, str]:
-        """The car's charging power (kW), and whether it was "learned" or "configured"."""
+        """The car's charging power (kW), and whether it was "learned" or "configured": at most what its charger and
+        the car's own limit give (GitHub #59, 2.5.2b33: a learned power was not capped by the charger)."""
         if vehicle.learned.power is not None:
-            return vehicle.learned.power, "learned"
-        charger = self.chargers.get(vehicle.charger_id or "")
-        power = vehicle.configured_power
-        return (min(power, charger.power) if charger is not None else power), "configured"
+            power, source = vehicle.learned.power, "learned"
+        else:
+            power, source = vehicle.configured_power, "configured"
+        cap = self.power_cap(vehicle)
+        # The learned speed in proportion to what the car can be given now against what it could be given when the
+        # speed was learned (GitHub #59, 2.5.2b33): 10 A instead of 16 is 10/16 of the speed.
+        nominal = self.nominal_power(vehicle, cap)
+        learned = vehicle.learned
+        taught = learned.speed is not None or bool(learned.curve)
+        if taught and learned.speed_at is None:
+            # Learned before 2.5.2b33: at its own charger's power, as it was planned then (only added, kept).
+            own = self.chargers.get(str(vehicle.config.get(CONF_CHARGER) or "")) or self.chargers.get(
+                vehicle.charger_id or ""
+            )
+            learned.speed_at = min(vehicle.configured_power, own.power) if own is not None else vehicle.configured_power
+        vehicle.speed_ratio = nominal / learned.speed_at if taught and learned.speed_at else 1.0
+        return (power if cap is None else min(power, cap)), source
+
+    def nominal_power(self, vehicle: Vehicle, cap: float | None = None) -> float:
+        """What the car can be given where it is (kW) by its setup and its limits, not by what it has shown: the power a
+        speed is learned at and planned in proportion to (GitHub #59, 2.5.2b33)."""
+        cap = self.power_cap(vehicle) if cap is None else cap
+        return vehicle.configured_power if cap is None else min(vehicle.configured_power, cap)
+
+    def power_cap(self, vehicle: Vehicle) -> float | None:
+        """The most the car can be given where it is (kW), or None: its charger's power, the most its charger's current
+        can be set to on the phases it has, and the car's own current limit on the phases it charges on (GitHub #59,
+        2.5.2b33: a dé charger whose current goes to 10 A gave a Micra 2.1 kW, planned at 3.7 kW; a Volvo set to 10 A
+        in its app drew 6.9 kW, planned at the 9.35 kW it had learned)."""
+        caps: list[float] = []
+        supply = self.supply_of(vehicle)
+        if (charger := self.chargers.get(vehicle.charger_id or "")) is not None:
+            caps.append(charger.power)
+            if (top := self._most_amps(charger.config.get(CONF_CURRENT_ENTITY))) is not None:
+                caps.append(kw(top, supply.charger_phases(vehicle)))
+        if (amps := self.car_current_limit(vehicle)) is not None:
+            caps.append(kw(amps, supply.car_phases(vehicle)))
+        return min(caps) if caps else None
+
+    def _most_amps(self, entity_id: Any) -> float | None:
+        """The most a current setting can be set to (A): its ``max``, when it has a sensible one."""
+        state = self.hass.states.get(entity_id) if isinstance(entity_id, str) and entity_id else None
+        top = to_float(state.attributes.get("max")) if state is not None else None
+        return top if top is not None and MIN_CAP_AMPS <= top <= MAX_CAP_AMPS else None
+
+    def car_current_limit(self, vehicle: Vehicle) -> float | None:
+        """The car's own charging current limit (A), from its "max charging current" sensor (GitHub #59), or None."""
+        entity = vehicle.config.get(CONF_CAR_CURRENT_LIMIT)
+        if not entity:
+            return None
+        amps = to_float(self._state(str(entity)))
+        return amps if amps is not None and MIN_CAP_AMPS <= amps <= MAX_CAP_AMPS else None
 
     def blocked_for(self, vehicle: Vehicle, now: datetime) -> list[Segment]:
         """Periods others have on the car's charger: the guest, and plugged-in cars planned before it."""
@@ -3077,6 +3134,12 @@ class Household(DataUpdateCoordinator[None]):
         vehicle.meter.tick(seconds, True, reading)
         if self.supply_of(vehicle).throttled(vehicle):
             vehicle.meter.throttled = True
+        # The power the plan has for it, and whether its charger or its own limit holds it below what it takes: its
+        # speed is then learned at that power, and its power is not learned (GitHub #59, 2.5.2b33).
+        cap = self.power_cap(vehicle)
+        vehicle.meter.planned(seconds, self.nominal_power(vehicle, cap))
+        if cap is not None and cap < vehicle.own_power * LIMITED_SHARE:
+            vehicle.meter.limited = True
         if vehicle.session is not None and (charger := self.chargers.get(vehicle.charger_id or "")) is not None:
             vehicle.session.charger = charger.name
         self._count_energy(vehicle, now, seconds, reading, metered)

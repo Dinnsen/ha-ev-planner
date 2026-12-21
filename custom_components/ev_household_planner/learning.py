@@ -136,7 +136,8 @@ class ChargeMeter:
     # A charger or the car's own limit held it below what the car takes (2.5.2b33, GitHub #59): its power is the
     # limit's, not the car's, and is not learned; its speed is, with the power it was learned at.
     limited: bool = False
-    # The power the plan had for it while it charged (kW x seconds), for the power the speed was learned at.
+    # What the car could be given while it charged (kW x seconds, by its setup and its limits): what its speed is
+    # learned at.
     plan_kwh: float = 0.0
     plan_seconds: float = 0.0
 
@@ -218,9 +219,7 @@ class ChargeMeter:
 
     @property
     def at_power(self) -> float | None:
-        """The power the charge was at (kW): as the car reported it, else as the plan had it (2.5.2b33)."""
-        if (power := self.power) is not None:
-            return power
+        """What the car could be given while it charged (kW), by its setup and its limits (2.5.2b33), or None."""
         return self.plan_kwh / (self.plan_seconds / 3600) if self.plan_seconds > 0 else None
 
     def to_dict(self) -> dict[str, Any]:
@@ -272,6 +271,9 @@ class Learned:
     speed_count: int = 0
     power: float | None = None
     power_count: int = 0
+    # What the car could be given (kW, by its setup and its limits) when the speed and the bands were learned
+    # (2.5.2b33, GitHub #59): the speed is planned in proportion to that now.
+    speed_at: float | None = None
     basis: tuple[float, float] | None = None
     # Whether the car charges again after a pause in a plan: None until it has shown it.
     resumes: bool | None = None
@@ -291,15 +293,23 @@ class Learned:
         learned_speed = False
         if meter.throttled:
             return False
+        # A speed measured where the car could be given less (or more) than where the speeds were learned is counted
+        # as it would have been there: speeds go with what the car can be given (2.5.2b33, GitHub #59).
+        at = meter.at_power
+        if at is not None and self.speed_at is None and self.speed is None and not self.curve:
+            self.speed_at = at
+        scale = self.speed_at / at if at is not None and self.speed_at is not None and at > 0 else 1.0
         if (speed := meter.speed_from(END_RISE if ended else MIN_RISE)) is not None:
+            speed *= scale
             self.speed = blend(self.speed, speed)
             self.speed_count += 1
             learned_speed = True
-        if (power := meter.power) is not None:
+        if (power := meter.power) is not None and not meter.limited:
+            # A charge held down by its charger or its own limit teaches no power: that is the limit's (2.5.2b33).
             self.power = blend(self.power, power)
             self.power_count += 1
         for key, speed in band_speeds(meter.readings).items():
-            self.curve[key] = blend(self.curve.get(key), speed)
+            self.curve[key] = blend(self.curve.get(key), speed * scale)
             self.curve_counts[key] = self.curve_counts.get(key, 0) + 1
         return learned_speed
 
@@ -353,6 +363,7 @@ class Learned:
         dropped = self.basis is not None and (self.speed is not None or self.power is not None)
         if self.basis is not None:
             self.speed, self.speed_count, self.power, self.power_count = None, 0, None, 0
+            self.speed_at = None
             self.curve, self.curve_counts = {}, {}
         self.basis = basis
         return dropped
@@ -363,6 +374,7 @@ class Learned:
             "speed_count": self.speed_count,
             "power": None if self.power is None else round(self.power, 3),
             "power_count": self.power_count,
+            "speed_at": None if self.speed_at is None else round(self.speed_at, 3),
             "basis": list(self.basis) if self.basis is not None else None,
             "resumes": self.resumes,
             "resume_failures": self.resume_failures,
@@ -390,6 +402,7 @@ class Learned:
             speed_count=int(_float(data.get("speed_count")) or 0),
             power=power if power is not None and power > 0 else None,
             power_count=int(_float(data.get("power_count")) or 0),
+            speed_at=_positive(data.get("speed_at")),
             basis=parsed,
             resumes=resumes if isinstance(resumes, bool) else None,
             resume_failures=int(_float(data.get("resume_failures")) or 0),
@@ -400,6 +413,11 @@ class Learned:
             margin=int(min(MAX_MARGIN, max(0.0, _float(data.get("margin")) or 0))),
             on_time=int(_float(data.get("on_time")) or 0),
         )
+
+
+def _positive(value: Any) -> float | None:
+    number = _float(value)
+    return number if number is not None and number > 0 else None
 
 
 def _curve(value: Any) -> dict[str, float]:

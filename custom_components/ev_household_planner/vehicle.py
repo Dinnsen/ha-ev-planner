@@ -396,6 +396,8 @@ class Vehicle:
     refreshed_at: datetime | None = None
     # Charging power in kW as the car reports it, when it does.
     power_from_car: float | None = None
+    # What the car can be given now against what it could when its speed was learned (2.5.2b33, GitHub #59).
+    speed_ratio: float = 1.0
 
     # What the car has shown of its charging speed and power.
     meter: ChargeMeter = field(default_factory=ChargeMeter)
@@ -594,7 +596,7 @@ class Vehicle:
         if (speed := self.meter.speed) is not None:
             return min(speed, top), SOURCE_MEASURING
         if self.learned.speed is not None:
-            return min(self.learned.speed, top), SOURCE_LEARNED
+            return min(self.learned.speed * self.speed_scale(power), top), SOURCE_LEARNED
         if (speed := self.imported_speed) is not None:
             return min(speed, top), SOURCE_IMPORTED
         return estimated_speed(self.capacity, power * CHARGE_EFFICIENCY), SOURCE_ESTIMATED
@@ -613,7 +615,14 @@ class Vehicle:
         gives (GitHub #39: a band of 17.4 %/h for a car that charges 11.1 %/h on 11 kW of 80 kWh planned 56 kWh in
         4 h 15 min; 2.5.0b93)."""
         top = max(self.charge_speed(power)[0], self.full_speed(power)) * BAND_ROOM
-        return tuple((low, high, min(speed, top)) for low, high, speed in self.learned.speeds())
+        scale = self.speed_scale(power)
+        return tuple((low, high, min(speed * scale, top)) for low, high, speed in self.learned.speeds())
+
+    def speed_scale(self, power: float) -> float:
+        """What a learned speed is multiplied by (GitHub #59, 2.5.2b33): what the car can be given now against what it
+        could be given when the speed was learned (``speed_ratio``, set with the power). A car set down to 10 A, or at
+        a charger that gives less, charges slower; 1 when nothing is known."""
+        return self.speed_ratio if power > 0 and self.speed_ratio > 0 else 1.0
 
     def finish_measurement(self, *, unplugged: bool = False) -> bool:
         """Learn from what the car has shown, once it is enough or the car is unplugged.

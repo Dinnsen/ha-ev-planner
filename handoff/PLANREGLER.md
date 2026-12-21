@@ -732,6 +732,31 @@ forsyningen, og for en bil på 4 kW eller mere, er intet ændret; facit er uænd
 - Test: `tests/test_phases_power.py::test_the_cars_own_setting_and_three_starts_go_first_and_a_car_of_4_kw_or_more_is_the_places`
 - Test: `tests/test_phases_power.py::test_a_car_of_11_kw_is_the_places_three_phases`
 
+## Regel 39 – Bilens og laderens rigtige grænse planlægges med
+
+Brugeren 20/12 og 21/12 (2.5.2b33, GitHub #59, korsgaard): en Volvo sat ned til 10 A i sin app (6,9 kW, ca. 8 %/t) blev
+planlagt med det, den havde lært ved fuld effekt (9,35 kW, 12,3 %/t), og planen var en tredjedel for kort. En Micra på
+en dé-lader, hvis strøm kun kan sættes til 10 A, fik 2,1 kW hele natten, men blev planlagt med 3,7 kW og nåede 55 % i
+stedet for 90 %.
+
+1. **Det lærte er højst laderens.** Den lærte effekt begrænses af laderens effekt, som den indstillede altid er blevet.
+2. **Laderens strøm-indstilling.** Laderens effekt er højst strøm-indstillingens max × laderens faser × 230 V.
+3. **Bilens egen grænse.** Et valgfrit felt på bilen, "Bilens maks. ladestrøm (sensor)", også en sensor, der kun kan
+   læses; planen bruger det laveste af bilens og laderens grænse (A × bilens faser × 230 V), og den fælles plan og
+   vagten regner bilen ved den strøm.
+4. **Hastigheden følger det, bilen kan få.** Den lærte hastighed planlægges i forhold til det, bilen kan få nu (bilens
+   indstillede effekt, højst grænserne), mod det, den kunne få, da den blev lært (lært før 2.5.2b33: ved sin egen
+   laders effekt). Ingen læring pr. lader. En ladning, en grænse holdt nede, lærer bilen hastighed, men ikke effekt.
+
+Gælder med og uden Insight. Uden en strøm-indstilling med et max under laderens effekt, uden bilens grænse og for en bil
+ved sin egen lader er intet ændret; intet lært slettes; facit er uændret.
+
+- Test: `tests/test_limits.py::test_the_volvo_set_to_10_a_in_its_app_is_planned_at_10_a`
+- Test: `tests/test_limits.py::test_the_micra_on_the_de_charger_is_planned_at_what_its_current_setting_allows`
+- Test: `tests/test_limits.py::test_a_speed_learned_at_one_charger_is_planned_in_proportion_at_another`
+- Test: `tests/test_limits.py::test_a_charge_held_down_by_a_limit_teaches_its_speed_at_that_power_and_no_power`
+- Test: `tests/test_limits.py::test_without_limits_the_power_and_speed_are_as_before`
+
 ## Vagten
 
 Efter hver planlægning ser `guard_plans.PlanGuard` efter, at bilens plan og ugeplanen er enige (regel 1-3). Er de

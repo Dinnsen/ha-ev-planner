@@ -162,6 +162,8 @@ CONF_SWITCH_ON: Final = "switch_on_option"
 CONF_SWITCH_OFF: Final = "switch_off_option"
 # A number entity that sets the charging current (A): on the car (Tesla's charging amps) or the charger.
 CONF_CURRENT_ENTITY: Final = "current_entity"
+# The car's own charging current limit (A), a sensor that may only be read, e.g. Volvo's (GitHub #59, 2.5.2b33).
+CONF_CAR_CURRENT_LIMIT: Final = "car_current_limit"
 # Shared supply (options): the most the house may draw per phase, its phases, the meter and,
 # without a meter, what the house is expected to draw.
 CONF_SUPPLY_LIMIT: Final = "supply_limit"

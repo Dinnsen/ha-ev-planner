@@ -145,6 +145,7 @@
                 "control": "Hvem starter og stopper ladningen",
                 "control_entity": "Bilens ladekontakt",
                 "current_entity": "Ladestrøm",
+                "car_current_limit": "Bilens maks. ladestrøm (sensor)",
                 "phase_entity": "Faseskifter",
                 "control_backup": "Den anden er backup"
               },
@@ -154,6 +155,7 @@
                 "control": "Vælg bilen, laderen eller ingen af dem. En lader er oftere til at få fat i end en bil.",
                 "control_entity": "Skal udfyldes, når bilen starter og stopper ladningen, fx switch.model3_charge.",
                 "current_entity": "Et tal, der sætter ladestrømmen (A), fx bilens ladeampere eller laderens strømgrænse, eller en vilkårlig sensor fra en Easee-lader (så bruger EV Planner Easees egen handling). Med det deler bilerne på en fælles forsyning strømmen; uden det lader de efter tur.",
+                "car_current_limit": "Bilens egen grænse for ladestrømmen (A), også en sensor, der kun kan læses (fx Volvos ladegrænse). Planen bruger den laveste af bilens og laderens grænse.",
                 "phase_entity": "Valgfri: en kontakt, der sætter laderen til tre faser (til) eller én (fra). På solen kan bilen så lade fra ca. 1,4 kW i stedet for 4,1 kW.",
                 "control_backup": "Når den første ikke svarer, træder den anden til: bilens egen kontakt, når laderen starter og stopper, og laderens, når bilen gør. Det, der satte bilen på pause, er også det, der starter den igen."
               }
@@ -218,6 +220,7 @@
                 "control": "Hvem starter og stopper ladningen",
                 "control_entity": "Bilens ladekontakt",
                 "current_entity": "Ladestrøm",
+                "car_current_limit": "Bilens maks. ladestrøm (sensor)",
                 "phase_entity": "Faseskifter",
                 "control_backup": "Den anden er backup"
               },
@@ -227,6 +230,7 @@
                 "control": "Vælg bilen, laderen eller ingen af dem. En lader er oftere til at få fat i end en bil.",
                 "control_entity": "Skal udfyldes, når bilen starter og stopper ladningen, fx switch.model3_charge.",
                 "current_entity": "Et tal, der sætter ladestrømmen (A), fx bilens ladeampere eller laderens strømgrænse, eller en vilkårlig sensor fra en Easee-lader (så bruger EV Planner Easees egen handling). Med det deler bilerne på en fælles forsyning strømmen; uden det lader de efter tur.",
+                "car_current_limit": "Bilens egen grænse for ladestrømmen (A), også en sensor, der kun kan læses (fx Volvos ladegrænse). Planen bruger den laveste af bilens og laderens grænse.",
                 "phase_entity": "Valgfri: en kontakt, der sætter laderen til tre faser (til) eller én (fra). På solen kan bilen så lade fra ca. 1,4 kW i stedet for 4,1 kW.",
                 "control_backup": "Når den første ikke svarer, træder den anden til: bilens egen kontakt, når laderen starter og stopper, og laderens, når bilen gør. Det, der satte bilen på pause, er også det, der starter den igen."
               }

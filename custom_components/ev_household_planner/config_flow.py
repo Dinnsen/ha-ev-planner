@@ -41,6 +41,7 @@ from .const import (
     CONF_BATTERY_POWER,
     CONF_BATTERY_SOC,
     CONF_CAPACITY_ENTITY,
+    CONF_CAR_CURRENT_LIMIT,
     CONF_CHARGE_POWER,
     CONF_CHARGER,
     CONF_CHARGING_ENTITY,
@@ -231,6 +232,8 @@ PHASES_SELECTOR = selector.SelectSelector(
     selector.SelectSelectorConfig(options=["1", "3"], mode=selector.SelectSelectorMode.LIST, translation_key="phases")
 )
 ENERGY_SELECTOR = selector.EntitySelector(selector.EntitySelectorConfig(domain="sensor", device_class="energy"))
+# The car's own current limit (GitHub #59): read only, so a sensor as well as a number.
+CAR_LIMIT_SELECTOR = selector.EntitySelector(selector.EntitySelectorConfig(domain=["sensor", "number", "input_number"]))
 POWER_ENTITY_SELECTOR = selector.EntitySelector(selector.EntitySelectorConfig(domain="sensor", device_class="power"))
 WEATHER_SELECTOR = selector.EntitySelector(selector.EntitySelectorConfig(domain="weather"))
 CAPACITY_ENTITY_SELECTOR = selector.EntitySelector(
@@ -614,6 +617,7 @@ class VehicleSubentryFlow(ConfigSubentryFlow):
                                 CONF_CONTROL_BACKUP, default=bool(values.get(CONF_CONTROL_BACKUP, False))
                             ): bool,
                             opt(CONF_CURRENT_ENTITY): CURRENT_SELECTOR,
+                            opt(CONF_CAR_CURRENT_LIMIT): CAR_LIMIT_SELECTOR,
                             opt(CONF_PHASE_ENTITY): SWITCH_SELECTOR,
                         }
                     ),

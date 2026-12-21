@@ -378,6 +378,9 @@ class SupplyControl:
         charger = self.household.chargers.get(vehicle.charger_id or "")
         power = vehicle.configured_power if charger is None else min(vehicle.configured_power, charger.power)
         amps = min(MAX_AMPS, amps_for(power, self.car_phases(vehicle)))
+        if (limit := self.household.car_current_limit(vehicle)) is not None:
+            # The car's own limit (GitHub #59, 2.5.2b33): a car set to 10 A draws no more, and is not counted at 16.
+            amps = min(amps, limit)
         entity = entity or self.current_entity(vehicle)
         if entity:
             low, high = self.bounds(entity)

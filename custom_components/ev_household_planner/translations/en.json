@@ -145,6 +145,7 @@
                 "control": "Who starts and stops charging",
                 "control_entity": "The car's charge switch",
                 "current_entity": "Charging current",
+                "car_current_limit": "Car's max charging current (sensor)",
                 "phase_entity": "Phase switch",
                 "control_backup": "The other one is the backup"
               },
@@ -154,6 +155,7 @@
                 "control": "Choose the car, the charger, or neither. A charger is more often there to answer than a car.",
                 "control_entity": "Needed when the car starts and stops charging, e.g. switch.model3_charge.",
                 "current_entity": "A number that sets the charging current (A), e.g. the car's charging amps or the charger's current limit, or any sensor of an Easee charger (EV Planner then uses Easee's own action). With it, cars on a shared supply share the current; without it they take turns.",
+                "car_current_limit": "The car's own charging current limit (A), also a sensor that can only be read (e.g. Volvo's charging limit). The plan uses the lower of the car's and the charger's limit.",
                 "phase_entity": "Optional: a switch that sets the charger to three phases (on) or one (off). On the sun, one phase lets the car charge from about 1.4 kW instead of 4.1 kW.",
                 "control_backup": "When the first does not answer, the other steps in: the car's own switch when the charger starts and stops charging, the charger's when the car does. What paused the car is also what starts it again."
               }
@@ -218,6 +220,7 @@
                 "control": "Who starts and stops charging",
                 "control_entity": "The car's charge switch",
                 "current_entity": "Charging current",
+                "car_current_limit": "Car's max charging current (sensor)",
                 "phase_entity": "Phase switch",
                 "control_backup": "The other one is the backup"
               },
@@ -227,6 +230,7 @@
                 "control": "Choose the car, the charger, or neither. A charger is more often there to answer than a car.",
                 "control_entity": "Needed when the car starts and stops charging, e.g. switch.model3_charge.",
                 "current_entity": "A number that sets the charging current (A), e.g. the car's charging amps or the charger's current limit, or any sensor of an Easee charger (EV Planner then uses Easee's own action). With it, cars on a shared supply share the current; without it they take turns.",
+                "car_current_limit": "The car's own charging current limit (A), also a sensor that can only be read (e.g. Volvo's charging limit). The plan uses the lower of the car's and the charger's limit.",
                 "phase_entity": "Optional: a switch that sets the charger to three phases (on) or one (off). On the sun, one phase lets the car charge from about 1.4 kW instead of 4.1 kW.",
                 "control_backup": "When the first does not answer, the other steps in: the car's own switch when the charger starts and stops charging, the charger's when the car does. What paused the car is also what starts it again."
               }
