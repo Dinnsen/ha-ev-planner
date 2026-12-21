@@ -730,6 +730,15 @@ den kommer.
 
 - Test: `tests/test_identify_ha.py::test_while_it_runs_in_the_shadow_the_selftest_says_how_it_does_once_a_day`
 
+Test opsætning siger også, hvad aflæsningerne viste (PLAN.md §4.1; 2.5.2b33): en sensor, der meldte en tilslutning senere
+end sin forsinkelse (`lag_exceeded`, WARN; den nye genkendelse venter så længere på den sensor), to sensorer på samme
+bil eller lader, der sagde hver sit i mindst 2 minutter 3 gange på en uge (`contradiction`, WARN), og en bil, der på 3
+dage ladede i husstandens lader, mens dens placering sagde et andet sted (`no_zone`, INFO). Planerne er uændrede.
+
+- Test: `tests/test_selftest_seen.py::test_a_car_that_reports_its_plug_in_later_than_its_lag_is_said_and_waited_for`
+- Test: `tests/test_selftest_seen.py::test_two_sensors_of_a_car_or_charger_that_contradict_each_other_three_times_a_week`
+- Test: `tests/test_selftest_seen.py::test_a_car_that_charges_at_home_while_its_location_says_elsewhere_on_three_days`
+
 ## Regel 38 – En bil under 4 kW lader på én fase
 
 Brugeren 20/12 og 21/12 (2.5.2b33, GitHub #55): AndersV209's plug-in-hybrid (3,6 kW, faser på Auto) står ved en lader,

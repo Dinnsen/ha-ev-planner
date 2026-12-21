@@ -660,6 +660,21 @@ PROOF_UNPLUG = timedelta(seconds=90)
 PROOF_FOREIGN = timedelta(minutes=40)
 # The raw readings kept for the support file (enough to replay a decision).
 INPUTS_KEEP = timedelta(hours=48)
+# Test opsætning's findings from what the cars and chargers reported (PLAN.md §4.1; 2.5.2b33).
+# lag_exceeded: a car's and its charger's plug-in edges at most this far apart are one plug-in; the later one is late
+# when it came more than its table's lag and this much (at least the lag again) after the earlier one.
+EDGE_WINDOW_S = 20 * 60.0
+LATE_MARGIN_S = 60.0
+# The measured lag a sensor is given at the most (s): beyond that it is no plug-in of the same car.
+LAG_MOST_S = 20 * 60.0
+# contradiction: "not plugged in" while the same device charges, for at least this long, this many times in a week.
+CONTRA_S = 120.0
+CONTRA_TIMES = 3
+# no_zone: the car charged at a household charger while its location said it was not at the charger's place, on this
+# many days in two weeks.
+NO_ZONE_DAYS = 3
+SEEN_KEEP = timedelta(days=14)
+FINDING_WEEK = timedelta(days=7)
 INPUTS_MAX = 20000
 LOG_KEEP = 400
 # What the model logs is written to the timeline while it steers (the rest is in the support file).
@@ -707,6 +722,15 @@ class Recognition:
         self._guards: dict[str, float | None] = {}
         # Test opsætning's progress line, counted once a day (2.5.2b33).
         self._progress: tuple[Any, dict[str, int]] | None = None
+        # What the readings showed for Test opsætning (2.5.2b33): the last value of each reading and since when, the
+        # plug-in edges, a sensor's late reports [(epoch, s)], contradictions per device [epoch], and the days a car
+        # charged at home with its location elsewhere.
+        self._last: dict[tuple[str, str], tuple[Any, float]] = {}
+        self._edges: dict[str, tuple[str, str, float]] = {}
+        self.late: dict[str, list[list[float]]] = {}
+        self.contra: dict[str, list[float]] = {}
+        self._contra_on: dict[str, float] = {}
+        self.no_zone: dict[str, list[str]] = {}
 
     @property
     def hass(self) -> HomeAssistant:
@@ -736,6 +760,30 @@ class Recognition:
         hands = stored.get("hands_off")
         if isinstance(hands, dict):
             self._hands_off_s = {str(k): float(v) for k, v in hands.items() if isinstance(v, int | float)}
+        seen = stored.get("seen")
+        if isinstance(seen, dict):
+            late, contra, no_zone = seen.get("late"), seen.get("contra"), seen.get("no_zone")
+            if isinstance(late, dict):
+                self.late = {
+                    str(k): [
+                        [float(a), float(b)] for a, b in v if isinstance(a, int | float) and isinstance(b, int | float)
+                    ]
+                    for k, v in late.items()
+                    if isinstance(v, list) and all(isinstance(i, list) and len(i) == 2 for i in v)
+                }
+            if isinstance(contra, dict):
+                self.contra = {
+                    str(k): [float(a) for a in v if isinstance(a, int | float)]
+                    for k, v in contra.items()
+                    if isinstance(v, list)
+                }
+            if isinstance(no_zone, dict):
+                self.no_zone = {str(k): [str(d) for d in v] for k, v in no_zone.items() if isinstance(v, list)}
+        lags = stored.get("lags")
+        if isinstance(lags, dict):
+            self._lags = {
+                str(k): float(v) for k, v in lags.items() if isinstance(v, int | float) and 0 < v <= LAG_MOST_S
+            }
 
     def to_store(self) -> dict[str, Any]:
         return {
@@ -744,6 +792,8 @@ class Recognition:
             "counts": self.counts,
             "memory": self._memory_now() if self.model is not None else self.memory,
             "hands_off": {k: round(v) for k, v in self._hands_off_s.items()},
+            "seen": {"late": self.late, "contra": self.contra, "no_zone": self.no_zone},
+            "lags": {k: round(v, 1) for k, v in self._lags.items()},
         }
 
     def _memory_now(self) -> dict[str, Any]:
@@ -896,6 +946,7 @@ class Recognition:
             sig = self._signal(kind, dev, role, entity, state)
             if sig is not None:
                 self._feed(t, sig)
+                self._observe(kind, dev, role, entity, sig["v"], t)
                 if kind == "car" and role == "soc" and sig["v"] is not None:
                     self._soc.setdefault(dev, []).append((t, float(sig["v"])))
                     self._soc[dev] = self._soc[dev][-50:]
@@ -944,6 +995,160 @@ class Recognition:
                 on = not on
             return {"k": "charger", "id": dev, "s": "lever", "v": "on" if on else "off"}
         return None
+
+    # ------------------------------------------------------------------
+    # What the readings show, for Test opsætning (PLAN.md §4.1; 2.5.2b33): measured from what EV Planner reads anyway.
+
+    def _observe(self, kind: str, dev: str, role: str, entity: str, value: Any, t: float) -> None:
+        """A reading: kept with since when it holds; a plug-in edge is matched with the other side's (lag_exceeded)."""
+        key = (dev, role)
+        before = self._last.get(key)
+        if before is None or before[0] != value:
+            self._last[key] = (value, t)
+        if role != "plug" or value is not True or before is None or before[0] is not False:
+            return
+        # A plug-in edge (not plugged -> plugged; not from unknown, as after a restart).
+        self._edges[entity] = (kind, dev, t)
+        household = self.household
+        if kind == "car":
+            vehicle = household.vehicles.get(dev)
+            charger = household.chargers.get(vehicle.charger_id or "") if vehicle is not None else None
+            pairs = [charger.connected_entity] if charger is not None and charger.connected_entity else []
+        else:
+            pairs = [
+                str(v.connected_entity)
+                for v in household.vehicles.values()
+                if v.connected_entity and v.charger_id == dev
+            ]
+        near = [
+            (other, self._edges[other][2])
+            for other in pairs
+            if other in self._edges and 0 <= t - self._edges[other][2] <= EDGE_WINDOW_S
+        ]
+        if len(near) != 1:
+            return  # none, or two cars at once: not one plug-in
+        _other, earlier = near[0]
+        late_by = t - earlier
+        lag = self._lags.get(entity) or entity_lag(self.hass, entity)[0]
+        if late_by <= lag + max(LATE_MARGIN_S, lag):
+            return
+        self.late.setdefault(entity, []).append([round(t, 1), round(late_by, 1)])
+        self.late[entity] = self.late[entity][-20:]
+        # The lag is raised to what was seen (PLAN.md §4.1: "den er sat op"): the model waits longer for it from now on.
+        measured = min(LAG_MOST_S, late_by)
+        if measured > self._lags.get(entity, 0.0):
+            self._lags[entity] = measured
+            self._raise_lag(kind, dev, entity, measured)
+        self.household.async_save(60)
+
+    def _raise_lag(self, kind: str, dev: str, entity: str, lag: float) -> None:
+        if self.model is None:
+            return
+        profile = self.model.p.cars.get(dev) if kind == "car" else self.model.p.chargers.get(dev)
+        if profile is None:
+            return
+        for kind_, dev_, role in self.roles.get(entity, []):
+            if (kind_, dev_) != (kind, dev):
+                continue
+            sensor = getattr(profile, "plug" if role == "plug" else role, None)
+            if sensor is not None and hasattr(sensor, "lag") and sensor.lag < lag:
+                sensor.lag = lag
+
+    def _observe_tick(self, now: datetime, t: float) -> None:
+        """Once a minute: a device whose two sensors contradict each other, and a car charging at home whose location
+        says elsewhere (no zone for the place)."""
+        household = self.household
+        changed = False
+        for vid, vehicle in household.vehicles.items():
+            plug = self._last.get((vid, "plug"))
+            if vehicle.connected_entity and vehicle.charging_entity != vehicle.connected_entity:
+                charging = self._last.get((vid, "charging"))
+                power = self._last.get((vid, "power"))
+                draws = (charging is not None and charging[0] == "charging") or (
+                    power is not None and isinstance(power[0], tuple) and power[0][0] >= 1.0
+                )
+                since = max(
+                    [plug[1] if plug else t]
+                    + [item[1] for item in (charging, power) if item is not None and item[0] is not None]
+                )
+                changed |= self._contradiction(vid, plug is not None and plug[0] is False and draws, since, t)
+            changed |= self._charged_elsewhere(now, vid, vehicle)
+        for cid in household.chargers:
+            plug, power = self._last.get((cid, "plug")), self._last.get((cid, "power"))
+            flows = power is not None and isinstance(power[0], tuple) and power[0][0] >= 1.0
+            since = max(plug[1] if plug else t, power[1] if power else t)
+            changed |= self._contradiction(cid, plug is not None and plug[0] is False and flows, since, t)
+        if changed:
+            household.async_save(60)
+
+    def _contradiction(self, dev: str, now_contra: bool, since: float, t: float) -> bool:
+        """One contradiction counted once it has held ``CONTRA_S``; True when one was counted."""
+        if not now_contra:
+            self._contra_on.pop(dev, None)
+            return False
+        if dev in self._contra_on or t - since < CONTRA_S:
+            return False
+        self._contra_on[dev] = t
+        self.contra.setdefault(dev, []).append(round(t, 1))
+        self.contra[dev] = self.contra[dev][-20:]
+        return True
+
+    def _charged_elsewhere(self, now: datetime, vid: str, vehicle: Vehicle) -> bool:
+        """The car says it is plugged in and charges, its charger says a car and gives power, and the car's location says
+        it is not at the charger's place (no zone for it): a day counted for ``no_zone``."""
+        place = self._last.get((vid, "location"))
+        entity = vehicle.home_entity
+        if place is None or place[0] is None or not entity or entity.startswith("binary_sensor."):
+            return False
+        household = self.household
+        charger = household.chargers.get(vehicle.charger_id or "")
+        if charger is None or vehicle.connected is not True or not household.is_charging(vehicle):
+            return False
+        plug, power = self._last.get((charger.charger_id, "plug")), self._last.get((charger.charger_id, "power"))
+        flows = power is not None and isinstance(power[0], tuple) and power[0][0] >= 1.0
+        site = household.pairing.site_of(charger)
+        if (plug is not None and plug[0] is False) or not flows or site is None or place[0] == site.site_id:
+            return False
+        day = dt_util.as_local(now).date().isoformat()
+        days = self.no_zone.setdefault(vid, [])
+        if day in days:
+            return False
+        days.append(day)
+        self.no_zone[vid] = days[-14:]
+        return True
+
+    def _seen_checks(self, now: datetime) -> list[dict[str, Any]]:
+        """lag_exceeded (WARN), contradiction (WARN) and no_zone (INFO), from what was seen (PLAN.md §4.1)."""
+        household = self.household
+        out: list[dict[str, Any]] = []
+        week = _epoch(now - FINDING_WEEK)
+        names = {
+            **{k: v.name for k, v in household.vehicles.items()},
+            **{k: c.name for k, c in household.chargers.items()},
+        }
+        for entity, items in self.late.items():
+            recent = [late for at, late in items if at >= week]
+            devs = [dev for _kind, dev, _role in self.roles.get(entity, [])]
+            if recent and devs:
+                name = names.get(devs[0], devs[0])
+                out.append(
+                    {
+                        "key": "lag_exceeded",
+                        "state": "warn",
+                        "name": name,
+                        "vars": {"minutes": max(1, round(max(recent) / 60))},
+                    }
+                )
+        for dev, times in self.contra.items():
+            n = sum(1 for at in times if at >= week)
+            if n >= CONTRA_TIMES and dev in names:
+                out.append({"key": "contradiction", "state": "warn", "name": names[dev], "vars": {"n": n}})
+        cut = dt_util.as_local(now - SEEN_KEEP).date().isoformat()
+        for vid, days in self.no_zone.items():
+            n = sum(1 for day in days if day >= cut)
+            if n >= NO_ZONE_DAYS and vid in household.vehicles:
+                out.append({"key": "no_zone", "state": "info", "name": names[vid], "vars": {"days": n}})
+        return out
 
     def _place(self, entity: str, raw: str | None) -> str | None:
         """A site id, "away", or None (not known)."""
@@ -1076,6 +1281,10 @@ class Recognition:
             self.model.advance(t)
         except Exception:
             _LOGGER.exception("The new car recognition failed to advance")
+        try:
+            self._observe_tick(now, t)
+        except Exception:  # Test opsætning's findings never cost the tick
+            _LOGGER.exception("Test opsætning's findings could not be updated")
         self._after(t)
 
     @callback
@@ -1626,6 +1835,7 @@ class Recognition:
             if hours is not None:
                 values["hours"] = hours
             out.append({"key": item["id"], "state": state, "name": names.get(str(dev), str(dev)), "vars": values})
+        out.extend(self._seen_checks(now))
         if (best := self.recommend(now)) is not None:
             out.append({"key": "recognition_ready", "state": "info", "name": None, "vars": best})
         elif (progress := self.progress(now)) is not None:
