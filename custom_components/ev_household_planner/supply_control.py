@@ -401,7 +401,8 @@ class SupplyControl:
         value = self.setting(self.knob(raw), self._now())
         if value is None or value >= round(self.full_amps(vehicle, raw)) - 0.5:
             return None
-        return kw(value, self.phases)
+        # On the phases the car charges on, not the place's (2.5.2b33): 10 A on one phase is 2.3 kW, not 6.9.
+        return kw(value, self.car_phases(vehicle))
 
     # ------------------------------------------------------------------
     # The chargers that draw now
@@ -417,8 +418,9 @@ class SupplyControl:
 
     def car_phases(self, vehicle: Vehicle) -> int:
         """The phases the car charges on: as set for the car, else as its charger's starts have shown it on the place's
-        three meters (three alike, rule 32), else the place's; never more than its charger has. A plug-in hybrid often
-        charges on one: its 16 A are all on that phase, not a third on each."""
+        three meters (three alike, rule 32), else one for a car that charges at under 4 kW (rule 38), else the place's;
+        never more than its charger has. A plug-in hybrid often charges on one: its 16 A are all on that phase, not a
+        third on each."""
         if self.phases == 1:
             return 1
         setting = str(vehicle.settings.get(SET_PHASES) or "auto")
@@ -426,6 +428,10 @@ class SupplyControl:
             phases = int(setting)
         elif (seen := self.seen_phases(vehicle)) is not None:
             phases = int(seen["phases"])
+        elif vehicle.own_power < CHARGER_ONE_PHASE_BELOW:
+            # A car that charges at less than three phases can give at the least current is on one (GitHub #55,
+            # 2.5.2b33): a 3.6 kW plug-in hybrid whose charger's meter never shows a start is not the place's three.
+            phases = 1
         else:
             phases = self.phases
         return min(phases, self.charger_phases(vehicle))

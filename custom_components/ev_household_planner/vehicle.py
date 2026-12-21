@@ -557,6 +557,16 @@ class Vehicle:
         return to_float(self.config.get(CONF_CHARGE_POWER)) or DEFAULT_CHARGE_POWER
 
     @property
+    def own_power(self) -> float:
+        """What the car itself charges at (kW), for its phases (rule 38, 2.5.2b33): learned, else measured in this
+        charge, else its setup. Not what a charger or a limit held it to: a charge held down teaches no power."""
+        if self.learned.power is not None:
+            return self.learned.power
+        if not self.meter.throttled and not self.meter.limited and (power := self.meter.power) is not None:
+            return power
+        return self.configured_power
+
+    @property
     def power_entity(self) -> str | None:
         return self.config.get(CONF_POWER_ENTITY) or None
 

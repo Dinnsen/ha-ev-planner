@@ -133,6 +133,12 @@ class ChargeMeter:
     # The car was turned down below its full current while it charged (for the house): its speed and
     # power then say what it was given, not what it can take, and are not learned from.
     throttled: bool = False
+    # A charger or the car's own limit held it below what the car takes (2.5.2b33, GitHub #59): its power is the
+    # limit's, not the car's, and is not learned; its speed is, with the power it was learned at.
+    limited: bool = False
+    # The power the plan had for it while it charged (kW x seconds), for the power the speed was learned at.
+    plan_kwh: float = 0.0
+    plan_seconds: float = 0.0
 
     def tick(self, seconds: float, charging: bool, power_kw: float | None = None) -> None:
         """Count ``seconds`` of time, and the reported power while charging."""
@@ -175,6 +181,8 @@ class ChargeMeter:
         self.power_kwh = self.power_seconds = 0.0
         self.readings = []
         self.throttled = False
+        self.limited = False
+        self.plan_kwh = self.plan_seconds = 0.0
 
     @property
     def rise(self) -> float:
@@ -202,6 +210,19 @@ class ChargeMeter:
             return None
         return self.power_kwh / (self.power_seconds / 3600)
 
+    def planned(self, seconds: float, power_kw: float) -> None:
+        """``seconds`` of charging the plan had ``power_kw`` for (2.5.2b33)."""
+        if seconds > 0 and power_kw > 0:
+            self.plan_kwh += power_kw * seconds / 3600
+            self.plan_seconds += seconds
+
+    @property
+    def at_power(self) -> float | None:
+        """The power the charge was at (kW): as the car reported it, else as the plan had it (2.5.2b33)."""
+        if (power := self.power) is not None:
+            return power
+        return self.plan_kwh / (self.plan_seconds / 3600) if self.plan_seconds > 0 else None
+
     def to_dict(self) -> dict[str, Any]:
         return {
             "charging_seconds": round(self.charging_seconds, 1),
@@ -213,6 +234,9 @@ class ChargeMeter:
             "power_seconds": round(self.power_seconds, 1),
             "readings": [[soc, round(seconds, 1)] for soc, seconds in self.readings],
             "throttled": self.throttled,
+            "limited": self.limited,
+            "plan_kwh": round(self.plan_kwh, 4),
+            "plan_seconds": round(self.plan_seconds, 1),
         }
 
     @classmethod
@@ -229,6 +253,9 @@ class ChargeMeter:
             power_seconds=_float(data.get("power_seconds")) or 0.0,
             readings=_readings(data.get("readings")),
             throttled=bool(data.get("throttled")),
+            limited=bool(data.get("limited")),
+            plan_kwh=_float(data.get("plan_kwh")) or 0.0,
+            plan_seconds=_float(data.get("plan_seconds")) or 0.0,
         )
 
 

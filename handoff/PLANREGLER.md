@@ -715,6 +715,21 @@ de gemte parringer og hold dens hukommelse; intet blev slettet.
 - Test: `tests/test_identify_ha.py::test_the_new_recognition_is_off_by_default_and_its_record_is_kept`
 - Test: `tests/test_identify_ha.py::test_stored_pairings_and_holds_become_the_models_memory_and_nothing_is_deleted`
 
+## Regel 38 – En bil under 4 kW lader på én fase
+
+Brugeren 20/12 og 21/12 (2.5.2b33, GitHub #55): AndersV209's plug-in-hybrid (3,6 kW, faser på Auto) står ved en lader,
+hvis egen måler aldrig bevæger sig, så den kan ikke lære sine faser efter regel 32 og blev regnet på stedets tre: dens
+16 A blev taget for 5 A på hver fase (#49's fejl tilbage). Tre faser kan ikke lade under ca. 4,1 kW (3 × 6 A).
+Rækkefølgen for en bils faser: bilens egen indstilling (1 eller 3); på Auto det, laderens egne starter har vist tre
+gange ens (regel 32); ellers én fase for en bil, der lader under 4 kW (det lærte eller målte, ellers det indstillede;
+ikke det, en lader eller en grænse holdt den nede på); ellers stedets. Aldrig flere end laderens. Vagten regner en bil,
+den holder nede, på bilens faser (10 A på én fase er 2,3 kW, ikke 6,9). Gælder med og uden Insight. Uden en grænse på
+forsyningen, og for en bil på 4 kW eller mere, er intet ændret; facit er uændret.
+
+- Test: `tests/test_phases_power.py::test_a_car_under_4_kw_on_auto_is_one_phase_and_the_guard_counts_its_16_a_on_one`
+- Test: `tests/test_phases_power.py::test_the_cars_own_setting_and_three_starts_go_first_and_a_car_of_4_kw_or_more_is_the_places`
+- Test: `tests/test_phases_power.py::test_a_car_of_11_kw_is_the_places_three_phases`
+
 ## Vagten
 
 Efter hver planlægning ser `guard_plans.PlanGuard` efter, at bilens plan og ugeplanen er enige (regel 1-3). Er de
