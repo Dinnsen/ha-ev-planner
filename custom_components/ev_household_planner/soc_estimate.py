@@ -28,6 +28,10 @@ EST_LEAST_KWH = 0.1
 # What is kept of the charger's count (s), and the most a delay is believed to be (s).
 LOG_KEEP_S = 12 * 3600.0
 MOST_LAG_S = 6 * 3600.0
+# Only a level that comes this late (s: as learned, else its integration's) is estimated; one sooner is as good as
+# live (a car that reports each per cent within minutes). VW Group's EU Data Act always.
+LATE_S = 600.0
+LATE_PLATFORMS = ("cupra_eu_data_act",)
 # The delays learned from the charges: the newest this many, their middle one used.
 LAGS_KEPT = 5
 # A reading's own time, as integrations write it in its attributes.
@@ -128,6 +132,8 @@ class SocEstimate:
                 reached = self.when(start_kwh + (level - start) * capacity / (100 * efficiency))
                 if reached is not None and 0 <= arrived - reached <= MOST_LAG_S:
                     self.lags = [*self.lags, arrived - reached][-LAGS_KEPT:]
+                # Only the first rise of a charge: later ones carry the efficiency's error with them.
+                self.anchor = None
         if moment is None:
             moment = arrived - (self.lag if self.lag is not None else table_lag)
             still = self.at(moment) >= self.kwh - 1e-6  # nothing given since: the level as it is
@@ -146,13 +152,25 @@ class SocEstimate:
             # Nothing given since its moment: the level stands; the next charge rises from it.
             self.anchor = None
 
+    def late(self, table_lag: float, platform: str | None = None) -> bool:
+        """The level comes late enough to be estimated: as learned, else as its integration has it."""
+        lag = self.lag if self.lag is not None else table_lag
+        return lag >= LATE_S or platform in LATE_PLATFORMS
+
     def estimate(
-        self, now: float, capacity: float, efficiency: float, table_lag: float, limit: float | None = None
+        self,
+        now: float,
+        capacity: float,
+        efficiency: float,
+        table_lag: float,
+        limit: float | None = None,
+        *,
+        late: bool = True,
     ) -> float | None:
         """The level now, or None when the reading is as good as live (or there is nothing to count by); never over
         the car's own limit (it stops there)."""
         self.value = None
-        if self.ref is None or not self.counting or capacity <= 0:
+        if self.ref is None or not self.counting or capacity <= 0 or not late:
             return None
         level, moment, kwh = self.ref
         given = self.kwh - kwh

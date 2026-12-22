@@ -3185,7 +3185,14 @@ class Household(DataUpdateCoordinator[None]):
         before = guess.value
         t = now.timestamp()
         guess.add(t, given, since=t - seconds)
-        after = guess.estimate(t, vehicle.capacity, CHARGE_EFFICIENCY, self._soc_lag(vehicle), vehicle.target_from_car)
+        after = guess.estimate(
+            t,
+            vehicle.capacity,
+            CHARGE_EFFICIENCY,
+            self._soc_lag(vehicle),
+            vehicle.target_from_car,
+            late=self._soc_late(vehicle),
+        )
         if (before is None) != (after is None) or (
             before is not None and after is not None and int(before) != int(after)
         ):
@@ -3211,7 +3218,18 @@ class Household(DataUpdateCoordinator[None]):
             CHARGE_EFFICIENCY,
         )
         guess.estimate(
-            now.timestamp(), vehicle.capacity, CHARGE_EFFICIENCY, self._soc_lag(vehicle), vehicle.target_from_car
+            now.timestamp(),
+            vehicle.capacity,
+            CHARGE_EFFICIENCY,
+            self._soc_lag(vehicle),
+            vehicle.target_from_car,
+            late=self._soc_late(vehicle),
+        )
+
+    def _soc_late(self, vehicle: Vehicle) -> bool:
+        """The car's level comes late enough to be estimated (10 minutes or more, as learned or by its integration)."""
+        return bool(vehicle.soc_entity) and vehicle.soc_guess.late(
+            self._soc_lag(vehicle), entity_platform(self.hass, vehicle.soc_entity)
         )
 
     def _metered_kwh(self, vehicle: Vehicle, now: datetime) -> float | None:
