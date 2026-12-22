@@ -2,6 +2,19 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
+## [2.5.2b33] - 2026-12-22
+
+### Fixed
+- **A car that charges at under 4 kW is on one phase** (PLANREGLER rule 38, GitHub #55): a 3.6 kW plug-in hybrid on Auto at a charger whose meter never moves could not learn its phases and was counted on the place's three. The guard counts a car it holds down on the car's own phases (10 A on one phase is 2.3 kW, not 6.9).
+- **A battery update from 100 % to 99 % after the ready-by time, while the car warms from the charger, sends no stop** (#55): a test now guards it, with the charger's meter or only the car's, with and without the week plan.
+- **The car's and the charger's real limits are planned with** (rule 39, GitHub #59): a learned power is capped by the charger; a charger's power by the most its current setting allows; a new optional field "Bilens maks. ladestrøm (sensor)" (also a sensor that can only be read, e.g. Volvo's charging limit) caps the plan, the joint plan and the guard; the learned speed is planned in proportion to what the car can be given now.
+
+### Added
+- **The level estimated between late readings** (rule 40, GitHub #52): a car whose level comes late (VW Group's EU Data Act) is estimated from what the charger gave since, shown as "ca." and used to stop at the target; a new reading puts it right. Needs an energy or power sensor on the charger; Test opsætning says so.
+- **The new car recognition knows the supply guard's currents as EV Planner's own**: the guard's 0 A is no charger that gives nothing, and a pause it holds on the same current is sent again instead of taken for someone else's start (also in the shadow).
+- **Test opsætning: "Ny bil-genkendelse: N dage, X af Y rigtige"** while it runs alongside, counted once a day.
+- **Test opsætning: a sensor later than its delay, two sensors of a car or charger that contradict each other, and a car charging at home without a zone.**
+
 ## [2.5.2b32] - 2026-12-20
 
 ### Fixed

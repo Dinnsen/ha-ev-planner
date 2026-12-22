@@ -99,6 +99,12 @@ This file is for the next Claude session. Reply to the user in Danish. Do not sp
 - **Next:** nothing pending. (artifact idea 3), when the user says go. – see the plan in the chat of 24/11 (in NEXT.md).
   The car page on its own clock (idea 3 in Forside's style in
   the artifact "Bilen på sit ur" (the user chose 3), waiting for go-ahead to build).
+- **2.5.2b33 (resten som én beta, 21/12):** regel 38 (bil under 4 kW = én fase: `Vehicle.own_power`, `SupplyControl.car_phases`;
+  `held_kw` på bilens faser), regressionstest for #55's 100→99 % (`tests/test_departure.py`), regel 39 (#59:
+  `Household.power_cap`/`nominal_power`/`car_current_limit`, `CONF_CAR_CURRENT_LIMIT`, `Learned.speed_at`,
+  `Vehicle.speed_ratio`, `ChargeMeter.limited`), vagten → ny genkendelse (`Recognition.guard`, `_async_set(own=)`),
+  Test opsætning `recognition_progress`, `lag_exceeded`/`contradiction`/`no_zone` (`Recognition._observe*`, gemt under
+  `seen`/`lags`), regel 40 (#52: `soc_estimate.py`, `Household._guess_soc`/`_soc_came`, `soc_no_meter`, "ca." i panelet).
 - **2.5.2b32 (bil-genkendelse, β2-β5 som én beta, D15/D16):** regel 33 (stop der afslutter ladningen: `catalog.stop_kind`,
   `STOP_ENDS` ocpp/monta/zaptec, `PAUSE_BUDGETS`; `Household.zero_amp_entity`/`ends_current_entity`, `_pause_sources`,
   `_over_budget`, `_async_give_back_car`; `Vehicle.refrained`). Test opsætning `selftest.check_sensors` (fund fra planens
