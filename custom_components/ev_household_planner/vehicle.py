@@ -136,6 +136,7 @@ from .learning import (
 )
 from .planner import estimated_speed
 from .rules import Decision, Rules, VehiclePlan, low_price_step, low_price_steps, next_deadline, parse_hhmm
+from .soc_estimate import SocEstimate
 
 # Share of the energy from the wall that reaches the battery when charging on AC:
 # for the estimate before a car has shown its real speed.
@@ -513,6 +514,8 @@ class Vehicle:
     limit_back: dict[str, Any] | None = None
     # How the car has been seen to charge on the place's three phase meters (GitHub #49): {phases, phase, count}.
     phases_seen: dict[str, Any] | None = None
+    # The level estimated between late readings, from what the charger gave (GitHub #52, 2.5.2b33; rule 40).
+    soc_guess: SocEstimate = field(default_factory=SocEstimate)
 
     def __post_init__(self) -> None:
         imported = self.config.get("imported_settings")
@@ -794,8 +797,11 @@ class Vehicle:
 
     @property
     def current_soc(self) -> float | None:
-        """The charge level to plan from: the car's sensor, or the manual value."""
+        """The charge level to plan from: the car's sensor (estimated from what the charger gave since, while the
+        reading is late: rule 40), or the manual value."""
         if self.has_soc_sensor:
+            if self.soc is not None and self.soc_guess.value is not None:
+                return max(self.soc, self.soc_guess.value)
             return self.soc
         return to_float(self.settings.get(SET_MANUAL_SOC))
 
@@ -1436,6 +1442,7 @@ class Vehicle:
             "warned_for": self.warned_for,
             "limit_back": self.limit_back,
             "phases_seen": self.phases_seen,
+            "soc_guess": self.soc_guess.to_dict(),
         }
 
     def load(self, data: Mapping[str, Any] | None) -> None:
@@ -1511,6 +1518,7 @@ class Vehicle:
         self.limit_back = dict(back) if isinstance(back, Mapping) else None
         seen = data.get("phases_seen")
         self.phases_seen = dict(seen) if isinstance(seen, Mapping) else None
+        self.soc_guess = SocEstimate.from_dict(data.get("soc_guess"))
         if self.learned.check_basis(self.basis):
             # The capacity or power was changed: what was measured with the old one goes too.
             self.meter = ChargeMeter()

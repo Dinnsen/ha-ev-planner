@@ -33,6 +33,7 @@ from homeassistant.util import dt as dt_util
 from .catalog import (
     STOP_ENDS_KIND,
     charging_map,
+    entity_lag,
     entity_platform,
     inverted_switch,
     is_fault,
@@ -251,11 +252,12 @@ from .rules import (
     trip_deadline,
 )
 from .selftest import SelfTest
+from .soc_estimate import reading_time as soc_reading_time
 from .solar_control import SolarControl
 from .stromligning import forecast_sibling
 from .supply import HouseForecast, kw
 from .supply_control import PHASES_BY, SupplyControl
-from .vehicle import Vehicle, elapsed, to_float
+from .vehicle import CHARGE_EFFICIENCY, Vehicle, elapsed, to_float
 
 # The week's target is there within this (%): no start for less (2.5.0b89).
 STEER_CLOSE = 1.0
@@ -2168,6 +2170,9 @@ class Household(DataUpdateCoordinator[None]):
             vehicle.unplugged_at = now
         if entity_id == vehicle.soc_entity and vehicle.soc is not None:
             self._count_soc(vehicle, old_soc, vehicle.soc, now)
+            self._soc_came(vehicle, now)
+        if vehicle.connected is False and was_connected is True:
+            vehicle.soc_guess.unplugged()
         if vehicle.connected is False and was_connected is True and vehicle.finish_measurement(unplugged=True):
             self.async_save()
         if vehicle.connected_car is False and entity_id == vehicle.connected_entity:
@@ -3143,6 +3148,58 @@ class Household(DataUpdateCoordinator[None]):
         if vehicle.session is not None and (charger := self.chargers.get(vehicle.charger_id or "")) is not None:
             vehicle.session.charger = charger.name
         self._count_energy(vehicle, now, seconds, reading, metered)
+        self._guess_soc(vehicle, now, seconds, reading, metered)
+
+    def _guess_soc(
+        self, vehicle: Vehicle, now: datetime, seconds: float, reading: float | None, metered: float | None
+    ) -> None:
+        """What the charger gave this minute, for the level between late readings (rule 40, GitHub #52): its meter,
+        else its power, else the car's power. The plan is made again when the estimate passes a whole per cent."""
+        if not vehicle.has_soc_sensor or seconds <= 0:
+            return
+        if vehicle.preheat_climate or vehicle.decision.reason == REASON_PREHEAT:
+            return  # the warmth takes it, not the battery (rules 26 and 30)
+        charger = self.chargers.get(vehicle.charger_id or "")
+        given: float | None = metered
+        if given is None and charger is not None and self.pairing.occupant(charger) in (None, vehicle.vehicle_id):
+            power = self.charger_power(charger)
+            given = power * seconds / 3600 if power is not None and power >= MIN_POWER_KW else None
+        if given is None and reading is not None and reading >= MIN_POWER_KW:
+            given = reading * seconds / 3600
+        if given is None:
+            return
+        guess = vehicle.soc_guess
+        before = guess.value
+        t = now.timestamp()
+        guess.add(t, given, since=t - seconds)
+        after = guess.estimate(t, vehicle.capacity, CHARGE_EFFICIENCY, self._soc_lag(vehicle), vehicle.target_from_car)
+        if (before is None) != (after is None) or (
+            before is not None and after is not None and int(before) != int(after)
+        ):
+            self.schedule_recalculate()
+
+    def _soc_lag(self, vehicle: Vehicle) -> float:
+        """The car's level sensor's delay as its integration has it (s)."""
+        return entity_lag(self.hass, vehicle.soc_entity)[0] if vehicle.soc_entity else 0.0
+
+    def _soc_came(self, vehicle: Vehicle, now: datetime) -> None:
+        """A new level from the car: the estimate starts from it (at the moment it refers to; rule 40)."""
+        if vehicle.soc is None or not vehicle.soc_entity:
+            return
+        state = self.hass.states.get(vehicle.soc_entity)
+        moment = soc_reading_time(state, now)
+        guess = vehicle.soc_guess
+        guess.reading(
+            vehicle.soc,
+            now.timestamp(),
+            moment.timestamp() if moment is not None else None,
+            self._soc_lag(vehicle),
+            vehicle.capacity,
+            CHARGE_EFFICIENCY,
+        )
+        guess.estimate(
+            now.timestamp(), vehicle.capacity, CHARGE_EFFICIENCY, self._soc_lag(vehicle), vehicle.target_from_car
+        )
 
     def _metered_kwh(self, vehicle: Vehicle, now: datetime) -> float | None:
         """The energy the car's charger's meter counted since the last minute (None without one).
