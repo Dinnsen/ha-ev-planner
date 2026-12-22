@@ -351,6 +351,10 @@ def check_fuse(household: Household, now: datetime) -> list[Check]:
 # which car is where, and what is recommended. A car's sensors slower than this, without a refresh, is said.
 CAR_SLOW_S = 300.0
 CHARGER_LATE_S = 90.0
+# A car's level that comes this late (s, its integration's or as learned) is estimated between readings from what its
+# charger gives (rule 40, GitHub #52, 2.5.2b33): that needs an energy or power sensor. VW Group's EU Data Act always.
+SOC_LATE_S = 600.0
+SOC_LATE_PLATFORMS = ("cupra_eu_data_act",)
 # Integrations whose location entity follows a person's phone, not the car.
 PHONE_PLATFORMS = frozenset({"mobile_app", "life360", "icloud", "owntracks", "gpslogger"})
 
@@ -383,6 +387,16 @@ def check_sensors(household: Household, now: datetime) -> list[Check]:
                 out.append(check("car_slow", INFO, name, minutes=round(lag / 60)))
         if plug and not vehicle.power_entity:
             out.append(check("car_no_power", INFO, name, car=vehicle.vehicle_id))
+        if vehicle.soc_entity:
+            learned = vehicle.soc_guess.lag or 0.0
+            late = (
+                max(entity_lag(hass, vehicle.soc_entity)[0], learned) >= SOC_LATE_S
+                or entity_platform(hass, vehicle.soc_entity) in SOC_LATE_PLATFORMS
+            )
+            charger = household.chargers.get(vehicle.charger_id or "")
+            counted = vehicle.power_entity or (charger is not None and (charger.energy_entity or charger.power_entity))
+            if late and not counted:
+                out.append(check("soc_no_meter", INFO, name, car=vehicle.vehicle_id))
     for charger in household.chargers.values():
         name = charger.name
         switch = charger.switch_entity

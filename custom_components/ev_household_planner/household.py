@@ -3169,6 +3169,19 @@ class Household(DataUpdateCoordinator[None]):
         if given is None:
             return
         guess = vehicle.soc_guess
+        if guess.ref is None and vehicle.soc is not None and vehicle.soc_entity:
+            # The level the charge rises from: the last reading, from when it came.
+            state = self.hass.states.get(vehicle.soc_entity)
+            came = state.last_updated if state is not None else now
+            moment = soc_reading_time(state, came)
+            guess.reading(
+                vehicle.soc,
+                came.timestamp(),
+                moment.timestamp() if moment is not None else None,
+                self._soc_lag(vehicle),
+                vehicle.capacity,
+                CHARGE_EFFICIENCY,
+            )
         before = guess.value
         t = now.timestamp()
         guess.add(t, given, since=t - seconds)

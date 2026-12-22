@@ -110,9 +110,19 @@ class SocEstimate:
     def reading(
         self, level: float, arrived: float, moment: float | None, table_lag: float, capacity: float, efficiency: float
     ) -> None:
-        """A new level. Its moment: its own, else when it came less the learned (else the integration's) delay. A
-        level that rose since a charge began from one that stood still teaches the delay."""
-        if self.anchor is not None and capacity > 0 and moment is None:
+        """A new level, and the moment it refers to: its own time when it has one; else when it came less the learned
+        (else the integration's) delay, but no later than when what the charger gave would have brought the level
+        there (an old reading that comes again moves nothing back). A reading after the charger stopped, from after
+        the last of it, is the level as it is. A level that rose since a charge began from one that stood still
+        teaches the delay."""
+        prev = self.ref
+        charging = (
+            bool(self.log)
+            and arrived - self.log[-1][0] <= 180
+            and len(self.log) > 1
+            and (self.log[-1][1] > self.log[-2][1])
+        )
+        if self.anchor is not None and capacity > 0 and moment is None and charging:
             start, start_kwh = self.anchor
             if level > start:
                 reached = self.when(start_kwh + (level - start) * capacity / (100 * efficiency))
@@ -120,6 +130,16 @@ class SocEstimate:
                     self.lags = [*self.lags, arrived - reached][-LAGS_KEPT:]
         if moment is None:
             moment = arrived - (self.lag if self.lag is not None else table_lag)
+            still = self.at(moment) >= self.kwh - 1e-6  # nothing given since: the level as it is
+            if prev is not None and capacity > 0 and not still:
+                if level <= prev[0]:
+                    implied = prev[1]
+                else:
+                    reached = self.when(prev[2] + (level - prev[0]) * capacity / (100 * efficiency))
+                    implied = reached if reached is not None else moment
+                moment = max(prev[1], min(moment, implied))
+                if level < prev[0]:
+                    level = prev[0]
         self.ref = (level, moment, self.at(moment))
         self.arrived = arrived
         if self.kwh - self.ref[2] < 1e-6:

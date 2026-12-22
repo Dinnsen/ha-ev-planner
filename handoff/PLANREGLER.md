@@ -779,6 +779,24 @@ ved sin egen lader er intet ændret; intet lært slettes; facit er uændret.
 - Test: `tests/test_limits.py::test_a_charge_held_down_by_a_limit_teaches_its_speed_at_that_power_and_no_power`
 - Test: `tests/test_limits.py::test_without_limits_the_power_and_speed_are_as_before`
 
+## Regel 40 – SoC skønnes mellem sene målinger
+
+Brugeren 20/12 og 21/12 (2.5.2b33, GitHub #52, osos): en VW ID.4 læst via VW Groups EU Data Act har en SoC, der kun kan
+læses og er 15 minutter til flere timer gammel. Bilen ladede langt over målet, før en måling viste det. Mens bilen lader,
+tæller EV Planner det, laderen giver (laderens energimåler, ellers dens effekt, ellers bilens effekt). En måling hører
+til et øjeblik før den kom: dens egen tid, når den har én; ellers da den kom minus sensorens forsinkelse (lært af
+ladningerne, ellers integrationens), og aldrig senere end der, hvor det givne ville have bragt SoC derop (en gammel
+måling, der kommer igen, flytter intet tilbage). Når målingen er ældre end sin forsinkelse (og mindst 5 minutter), er
+SoC målingen plus det, laderen har givet siden, × virkningsgraden / batteriets størrelse, aldrig over bilens egen
+grænse. Det vises som "ca." og bruges til at stoppe ved målet; en ny måling retter det. Varme fra laderen (regel 26 og
+30) tælles ikke. Uden en energi- eller effektsensor siger Test opsætning det (`soc_no_meter`). Gælder med og uden
+Insight. En bil, hvis SoC kommer i tide, eller uden noget at tælle med, er som før; facit er uændret.
+
+- Test: `tests/test_soc_estimate.py::test_a_charge_whose_level_comes_an_hour_late_stops_at_the_target`
+- Test: `tests/test_soc_estimate.py::test_without_the_estimate_it_charged_far_past_the_target`
+- Test: `tests/test_soc_estimate.py::test_a_reading_with_its_own_time_and_an_old_reading_that_comes_again`
+- Test: `tests/test_soc_estimate.py::test_the_selftest_says_a_late_level_needs_a_meter_on_the_charger`
+
 ## Vagten
 
 Efter hver planlægning ser `guard_plans.PlanGuard` efter, at bilens plan og ugeplanen er enige (regel 1-3). Er de

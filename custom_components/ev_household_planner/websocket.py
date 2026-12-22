@@ -529,6 +529,11 @@ def vehicle_state(household: Household, vehicle: Vehicle) -> dict[str, Any]:
         "mode": vehicle.mode,
         "soc": _r(vehicle.current_soc, 1),
         "soc_source": "sensor" if vehicle.has_soc_sensor else "manual",
+        # The level is estimated from what the charger gave since a late reading (rule 40): shown as "ca.".
+        "soc_estimated": vehicle.has_soc_sensor
+        and vehicle.soc_guess.value is not None
+        and vehicle.soc is not None
+        and vehicle.soc_guess.value > vehicle.soc,
         "target": _r(vehicle.target, 1),
         "target_editable": target_entity is None or target_entity.split(".", 1)[0] in ("number", "input_number"),
         # The steps the car's own limit takes (a Skoda: 50-100 % in tens), for the slider.

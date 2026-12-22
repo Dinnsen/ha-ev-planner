@@ -1192,6 +1192,9 @@ const TEXT = {
     st_recognition_ready: "Ny bil-genkendelse har ramt rigtigt i {right} af {total} tilfælde – anbefales slået til",
     st_h_recognition_ready: "Ny bil-genkendelse har kørt ved siden af i mindst 14 dage. Hver gang den ville have afgjort noget andet end i dag, så EV Planner efter, hvem der fik ret. Den tog aldrig fejl, hvor i dag ramte rigtigt. Den slår sig aldrig selv til.",
     st_recognition_on: "Slå til",
+    st_soc_no_meter: "{name}: SoC kommer sent, og laderen har ingen energi- eller effektsensor",
+    st_h_soc_no_meter: "Mellem bilens sene målinger skønner EV Planner SoC ud fra det, laderen har givet, og stopper ved målet. Det kræver en energi- eller effektsensor på laderen (eller bilen). Vælg den i laderens opsætning.",
+    soc_about: "ca.",
     st_recognition_progress: "Ny bil-genkendelse: {days} dage, {right} af {total} rigtige",
     st_h_recognition_progress: "Ny bil-genkendelse kører ved siden af uden at styre. Hver gang den ville have afgjort noget andet end i dag, ser EV Planner bagefter, hvem der fik ret. Efter 14 dage uden fejl, hvor i dag ramte rigtigt, anbefales den slået til. Tallene tælles én gang om dagen.",
     place_other: "Vi lader også her på et ladepunkt, EV Planner ikke ser",
@@ -2436,6 +2439,9 @@ const TEXT = {
     st_recognition_ready: "The new car recognition was right in {right} of {total} cases – recommended on",
     st_h_recognition_ready: "The new car recognition has run alongside for at least 14 days. Each time it would have decided differently from today, EV Planner checked afterwards who was right. It was never wrong where today was right. It never turns itself on.",
     st_recognition_on: "Turn on",
+    st_soc_no_meter: "{name}: the level comes late, and the charger has no energy or power sensor",
+    st_h_soc_no_meter: "Between the car's late readings EV Planner estimates the level from what the charger gave, and stops at the target. That needs an energy or power sensor on the charger (or the car). Choose it in the charger's setup.",
+    soc_about: "approx.",
     st_recognition_progress: "New car recognition: {days} days, {right} of {total} right",
     st_h_recognition_progress: "The new car recognition runs alongside without steering. Each time it would have decided differently from today, EV Planner checks afterwards who was right. After 14 days without a mistake where today was right, it is recommended on. The numbers are counted once a day.",
     place_other: "We also charge here on a charge point EV Planner does not see",
@@ -8844,7 +8850,7 @@ class EvPlannerPanel extends HTMLElement {
       const c = this._nextCharge(v);
       const note = c ? `${this._whenSpan(c)}${isNum(c.cost) ? ` · ${this._money(c.cost, 0)}` : ""}` : this._carSubline(v);
       return `<button class="tn-car${cars.length > 1 && i === 1 ? " r" : ""}" data-act="open-car" data-id="${esc(v.id)}" data-f="tn-${esc(v.id)}" style="--car:${this._carColor(i)}" aria-label="${esc(this._t("tn_open", { car: v.name }))}">
-        <span class="tn-name"><b>${esc(v.name)}</b>${CHEVRON}</span>${isNum(v.soc) ? `<span class="tn-gauge-row">${this._gaugeSvg(v, { plan: c ? (c.soc ?? v.target) : null, live: v.control === "charge" })}<b class="tn-soc">${Math.round(Number(v.soc))}<small class="tn-pct">%</small></b></span>` : `<b class="tn-soc">–</b>`}<small class="${c ? "on" : ""}">${esc(note)}</small></button>`;
+        <span class="tn-name"><b>${esc(v.name)}</b>${CHEVRON}</span>${isNum(v.soc) ? `<span class="tn-gauge-row">${this._gaugeSvg(v, { plan: c ? (c.soc ?? v.target) : null, live: v.control === "charge" })}<b class="tn-soc">${esc(this._socAbout(v))}${Math.round(Number(v.soc))}<small class="tn-pct">%</small></b></span>` : `<b class="tn-soc">–</b>`}<small class="${c ? "on" : ""}">${esc(note)}</small></button>`;
     }).join("");
     const s = this._state.settings || {};
     const one = this._chargers.filter((c) => (c.site ?? "home") === "home").length === 1;
@@ -9121,9 +9127,14 @@ class EvPlannerPanel extends HTMLElement {
       </g>`;
   }
 
+  /* "ca. " before a level estimated between late readings (rule 40, GitHub #52; 2.5.2b33). */
+  _socAbout(v) {
+    return v?.soc_estimated ? `${this._t("soc_about")} ` : "";
+  }
+
   _liquidCenterHtml(v) {
     const target = isNum(v.target) ? Number(v.target) : null;
-    return `<strong class="big">${Math.round(Number(v.soc))}<small>%</small></strong>${target !== null ? `<span class="goal">${esc(this._t("liq_goal", { pct: this._pct(target) }))}</span>` : ""}`;
+    return `<strong class="big">${esc(this._socAbout(v))}${Math.round(Number(v.soc))}<small>%</small></strong>${target !== null ? `<span class="goal">${esc(this._t("liq_goal", { pct: this._pct(target) }))}</span>` : ""}`;
   }
 
   /* Beside the clock: when the car is ready, what it gets, and the charge (the clock's centre has the battery). */
@@ -10691,7 +10702,7 @@ class EvPlannerPanel extends HTMLElement {
         const plan = Math.round(Number(v.wanted_target ?? v.target) || 80);
         const presets = [[this._t("q_plan"), plan], ["80 %", 80], ["100 %", 100]].filter(([, pct], i, all) => all.findIndex(([, p]) => p === pct) === i);
         return `<div class="q-car" data-id="${esc(v.id)}">
-          <div class="q-head"><b>${esc(v.name)}</b><span>${isNum(v.soc) ? this._pct(v.soc) : "–"}</span><em>${esc(now ? this._t("q_charging", { pct: this._pct(v.target) }) : this._t("q_to", { pct: this._pct(to) }))}</em></div>
+          <div class="q-head"><b>${esc(v.name)}</b><span>${isNum(v.soc) ? esc(this._socAbout(v) + this._pct(v.soc)) : "–"}</span><em>${esc(now ? this._t("q_charging", { pct: this._pct(v.target) }) : this._t("q_to", { pct: this._pct(to) }))}</em></div>
           <div class="q-bar" style="--soc:${soc}%;--to:${to}%"><i class="q-soc"></i><i class="q-add"></i>
             <input type="range" min="10" max="100" step="5" value="${to}" data-q="to" data-id="${esc(v.id)}" aria-label="${esc(`${v.name}: ${this._t("q_to", { pct: this._pct(to) })}`)}"></div>
           <div class="q-presets">${presets.map(([label, pct]) => `<button data-q="preset" data-id="${esc(v.id)}" data-pct="${pct}" class="${pct === to ? "on" : ""}">${esc(label)}</button>`).join("")}</div>
@@ -17590,14 +17601,14 @@ Object.assign(EvPlannerPanel.prototype, {
     const items = cars.map((v, i) => {
       if (!here.includes(v)) {
         const side = cars.length > 1 ? (i % 2 === 1 ? " r" : "") : " c";
-        return `<span class="x-tl-car out${side}"><b class="x-tl-name">${esc(v.name)}</b><b class="x-num x-disp x-tl-soc">${isNum(v.soc) ? this._pct(v.soc) : "–"}</b><small class="x-num away">${esc(this._carPlace(v) || this._t("x_front_away"))}</small></span>`;
+        return `<span class="x-tl-car out${side}"><b class="x-tl-name">${esc(v.name)}</b><b class="x-num x-disp x-tl-soc">${isNum(v.soc) ? esc(this._socAbout(v) + this._pct(v.soc)) : "–"}</b><small class="x-num away">${esc(this._carPlace(v) || this._t("x_front_away"))}</small></span>`;
       }
       const c = this._nextCharge(v);
       const soon = c && ZD(c.start).getTime() < now + 24 * 3600e3;
       const night = c && (ZD(c.start).getHours() >= 18 || ZD(c.start).getHours() < 6);
       const note = c ? (soon ? this._t("x_charges", { when: this._whenSpan(c) }) : this._t(night ? "x_waits" : "x_waits_day", { day: this._xDayShort(c.start) })) : this._t("x_enough");
       const side = cars.length > 1 ? (i % 2 === 1 ? " r" : "") : " c";
-      return `<span class="x-tl-car${side}"><b class="x-tl-name">${esc(v.name)}</b><b class="x-num x-disp x-tl-soc">${isNum(v.soc) ? this._pct(v.soc) : "–"}</b><small class="x-num ${soon ? "on" : ""}">${esc(note)}</small></span>`;
+      return `<span class="x-tl-car${side}"><b class="x-tl-name">${esc(v.name)}</b><b class="x-num x-disp x-tl-soc">${isNum(v.soc) ? esc(this._socAbout(v) + this._pct(v.soc)) : "–"}</b><small class="x-num ${soon ? "on" : ""}">${esc(note)}</small></span>`;
     }).join("");
     return `<button class="x-card x-hero-card x-tonight-link" data-act="x-tab" data-tab="cars" aria-label="${esc(this._t("x_to_cars"))}">
       <span class="x-head"><h2>${esc(this._t("x_cars_tonight"))}</h2><span class="x-go">${esc(this._t("tab_cars"))}${xi(XD.chev, { w: 14, sw: 2.4 })}</span></span>
@@ -18088,13 +18099,13 @@ Object.assign(EvPlannerPanel.prototype, {
       if (out) {
         return `<button class="x-tn-car out${shown.length > 1 && i % 2 === 1 ? " r" : ""}" data-act="open-car" data-id="${esc(v.id)}" data-f="tn-${esc(v.id)}" style="--car:${this._carColor(ci)}" aria-label="${esc(this._t("tn_open", { car: v.name }))}">
         <span class="x-tn-name"><b>${esc(v.name)}</b>${xi(XD.chev, { w: 16, sw: 2.4 })}</span>
-        ${isNum(v.soc) ? `<span class="tn-gauge-row">${this._gaugeSvg(v, { out: true })}<b class="x-num x-disp x-tn-soc">${Math.round(Number(v.soc))}<small class="tn-pct">%</small></b></span>` : `<b class="x-num x-disp x-tn-soc">–</b>`}
+        ${isNum(v.soc) ? `<span class="tn-gauge-row">${this._gaugeSvg(v, { out: true })}<b class="x-num x-disp x-tn-soc">${esc(this._socAbout(v))}${Math.round(Number(v.soc))}<small class="tn-pct">%</small></b></span>` : `<b class="x-num x-disp x-tn-soc">–</b>`}
         <small class="x-num away">${esc(this._carPlace(v) || this._t("x_front_away"))}</small>
         <small class="x-tag">${tagHtml}</small></button>`;
       }
       return `<button class="x-tn-car${shown.length > 1 && i % 2 === 1 ? " r" : ""}" data-act="open-car" data-id="${esc(v.id)}" data-f="tn-${esc(v.id)}" style="--car:${this._carColor(ci)}" aria-label="${esc(this._t("tn_open", { car: v.name }))}">
         <span class="x-tn-name"><b>${esc(v.name)}</b>${xi(XD.chev, { w: 16, sw: 2.4 })}</span>
-        ${isNum(v.soc) ? `<span class="tn-gauge-row">${this._gaugeSvg(v, { plan: soon ? (c.soc ?? v.target) : null, live: v.control === "charge" })}<b class="x-num x-disp x-tn-soc">${Math.round(Number(v.soc))}<small class="tn-pct">%</small></b></span>` : `<b class="x-num x-disp x-tn-soc">–</b>`}
+        ${isNum(v.soc) ? `<span class="tn-gauge-row">${this._gaugeSvg(v, { plan: soon ? (c.soc ?? v.target) : null, live: v.control === "charge" })}<b class="x-num x-disp x-tn-soc">${esc(this._socAbout(v))}${Math.round(Number(v.soc))}<small class="tn-pct">%</small></b></span>` : `<b class="x-num x-disp x-tn-soc">–</b>`}
         <small class="x-num ${down ? "warn" : soon ? "on" : ""}">${esc(note)}</small>
         <small class="x-tag${auto ? " auto" : ""}">${tagHtml}</small></button>`;
     }).join("");
