@@ -786,7 +786,9 @@ læses og er 15 minutter til flere timer gammel. Bilen ladede langt over målet,
 tæller EV Planner det, laderen giver (laderens energimåler, ellers dens effekt, ellers bilens effekt). En måling hører
 til et øjeblik før den kom: dens egen tid, når den har én; ellers da den kom minus sensorens forsinkelse (lært af
 ladningerne, ellers integrationens), og aldrig senere end der, hvor det givne ville have bragt SoC derop (en gammel
-måling, der kommer igen, flytter intet tilbage). Når målingen er ældre end sin forsinkelse (og mindst 5 minutter), er
+måling, der kommer igen, flytter intet tilbage). Kun en SoC, der kommer 10 minutter eller mere forsinket (lært af
+den første stigning i en ladning, ellers integrationens; VW Groups EU Data Act altid), skønnes; en bil, der melder hver
+procent inden for få minutter, er som før. Når målingen er ældre end sin forsinkelse (og mindst 5 minutter), er
 SoC målingen plus det, laderen har givet siden, × virkningsgraden / batteriets størrelse, aldrig over bilens egen
 grænse. Det vises som "ca." og bruges til at stoppe ved målet; en ny måling retter det. Varme fra laderen (regel 26 og
 30) tælles ikke. Uden en energi- eller effektsensor siger Test opsætning det (`soc_no_meter`). Gælder med og uden
