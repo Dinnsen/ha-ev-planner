@@ -129,6 +129,11 @@ CHARGER_AUTO: Final = "auto"
 OCCUPANT_GUEST: Final = "guest"
 # An answer to "which car?" that is no car: let this one charge, until it is unplugged (2.5.2b28).
 OCCUPANT_ALLOWED: Final = "allowed"
+# The "Connected car" sensor of a charger (2.5.2b34), besides a car's name and "guest".
+CONNECTED_NONE: Final = "none"
+CONNECTED_UNKNOWN: Final = "unknown_car"
+# The car's status: plugged in at a charger EV Planner does not know.
+CONNECTED_OTHER: Final = "other"
 
 # Finding the car at a charger.
 # A car that said "plugged in" this long before the charger got its car was not the one.

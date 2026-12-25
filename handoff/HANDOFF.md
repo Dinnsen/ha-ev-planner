@@ -99,6 +99,11 @@ This file is for the next Claude session. Reply to the user in Danish. Do not sp
 - **Next:** nothing pending. (artifact idea 3), when the user says go. – see the plan in the chat of 24/11 (in NEXT.md).
   The car page on its own clock (idea 3 in Forside's style in
   the artifact "Bilen på sit ur" (the user chose 3), waiting for go-ahead to build).
+- **2.5.2b34 (Tilsluttet bil, 25/12, Frank):** `sensor.<lader>_connected_car` (`ConnectedCarSensor`, ENUM: bilens navn,
+  `guest`, `unknown_car`, `none`, ukendt) og `charger`/`charger_id` på bilens status (`other` ved en lader EV Planner
+  ikke kender). Begge læser `Household.connected_car`/`car_charger` = `pairing.occupant` (samme svar som planerne, også
+  med ny genkendelse). Kun visning. Test: `tests/test_connected_car.py`, sidst i `tests/test_pairing.py`; simulatoren
+  tjekker hvert minut, at sensor og status siger det samme som planerne (`sim/runner._shown_wrong`).
 - **2.5.2b33 (resten som én beta, 21/12):** regel 38 (bil under 4 kW = én fase: `Vehicle.own_power`, `SupplyControl.car_phases`;
   `held_kw` på bilens faser), regressionstest for #55's 100→99 % (`tests/test_departure.py`), regel 39 (#59:
   `Household.power_cap`/`nominal_power`/`car_current_limit`, `CONF_CAR_CURRENT_LIMIT`, `Learned.speed_at`,

@@ -33,6 +33,7 @@ from custom_components.ev_household_planner.vehicle import Vehicle
 from custom_components.ev_household_planner.websocket import panel_state
 
 from .conftest import NIGHT, NotifyCalls, SwitchCalls, entry_with, move, set_prices, settle, vehicle_sub
+from .test_connected_car import agrees
 
 ELROQ = "elroq_id"
 EPIQ = "epiq_id"
@@ -959,3 +960,86 @@ async def test_a_charger_held_for_a_car_nobody_knows_stays_held_over_a_restart(
     household = home.runtime_data
     assert household.chargers[GARAGE].hold_sent
     assert hass.states.get("switch.garage").state == "off"
+
+
+# ----------------------------------------------------------------------
+# Which car is at which charger, shown (2.5.2b34)
+
+GARAGE_CAR = "sensor.garage_connected_car"
+CARPORT_CAR = "sensor.carport_connected_car"
+CABIN_CAR = "sensor.skur_connected_car"
+
+
+async def test_the_charger_says_which_car_it_has_and_the_car_which_charger(
+    hass: HomeAssistant, home: MockConfigEntry, freezer: FrozenDateTimeFactory, presses: list[str]
+) -> None:
+    household = home.runtime_data
+    # No car: the chargers with a plug sensor say so, the one without one does not know.
+    assert hass.states.get(GARAGE_CAR).state == "none"
+    assert hass.states.get(CARPORT_CAR).state == "none"
+    assert hass.states.get(CABIN_CAR).state == "unknown"
+    assert hass.states.get("sensor.elroq_status").attributes["charger"] is None
+    assert set(hass.states.get(CARPORT_CAR).attributes["options"]) == {"none", "guest", "unknown_car", "Elroq", "Epiq"}
+    agrees(hass, household)
+
+    _set_car(hass, "elroq", place="home", cable=True)
+    hass.states.async_set("binary_sensor.carport_car", "on")
+    await settle(hass, freezer)
+    carport = hass.states.get(CARPORT_CAR)
+    assert carport.state == "Elroq"
+    assert carport.attributes["vehicle_id"] == ELROQ
+    assert carport.attributes["found_by"] is not None
+    assert carport.attributes["since"] is not None
+    assert carport.attributes["car_connected"] is True
+    status = hass.states.get("sensor.elroq_status")
+    assert status.attributes["charger"] == "Carport" and status.attributes["charger_id"] == CARPORT
+    assert hass.states.get("sensor.epiq_status").attributes["charger"] is None
+    assert hass.states.get(GARAGE_CAR).state == "none"
+    agrees(hass, household)
+
+    hass.states.async_set("binary_sensor.carport_car", "off")
+    await settle(hass, freezer)
+    assert hass.states.get(CARPORT_CAR).state == "none"
+    assert hass.states.get("sensor.elroq_status").attributes["charger"] is None
+    agrees(hass, household)
+
+
+async def test_a_car_nobody_knows_and_then_a_guest(
+    hass: HomeAssistant, home: MockConfigEntry, freezer: FrozenDateTimeFactory, hass_ws_client: Any
+) -> None:
+    household = home.runtime_data
+    # Both cars are away: the charger's car is none of them.
+    hass.states.async_set("binary_sensor.carport_car", "on")
+    await settle(hass, freezer)
+    carport = hass.states.get(CARPORT_CAR)
+    assert carport.state == "unknown_car"
+    assert carport.attributes["vehicle_id"] is None and carport.attributes["found_by"] is None
+    agrees(hass, household)
+
+    client = await hass_ws_client(hass)
+    await client.send_json(
+        {"id": 1, "type": "ev_household_planner/charger_occupant", "charger_id": CARPORT, "occupant": "guest"}
+    )
+    assert (await client.receive_json())["success"]
+    await settle(hass, freezer)
+    assert hass.states.get(CARPORT_CAR).state == "guest"
+    assert all(hass.states.get(f"sensor.{n}_status").attributes["charger"] is None for n in ("elroq", "epiq"))
+    agrees(hass, household)
+
+
+async def test_two_cars_at_two_chargers(
+    hass: HomeAssistant, home: MockConfigEntry, freezer: FrozenDateTimeFactory
+) -> None:
+    household = home.runtime_data
+    _set_car(hass, "elroq", place="home", cable=True, charging=True)
+    _set_car(hass, "epiq", place="home", cable=True)
+    await settle(hass, freezer)
+    hass.states.async_set("sensor.garage_power", "7.2", {"unit_of_measurement": "kW"})
+    hass.states.async_set("binary_sensor.garage_car", "on")
+    hass.states.async_set("binary_sensor.carport_car", "on")
+    await settle(hass, freezer)
+    assert hass.states.get(GARAGE_CAR).state == "Elroq"
+    assert hass.states.get(CARPORT_CAR).state == "Epiq"
+    assert hass.states.get("sensor.elroq_status").attributes["charger"] == "Garage"
+    assert hass.states.get("sensor.epiq_status").attributes["charger"] == "Carport"
+    agrees(hass, household)

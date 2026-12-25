@@ -768,6 +768,17 @@
           "not_enough_prices": "Venter på priser",
           "no_window": "Intet ladevindue",
           "ceiling_too_low": "Alle priser er over prisloftet"
+        },
+        "state_attributes": {
+          "charger": {
+            "name": "Lader",
+            "state": {
+              "other": "Anden lader"
+            }
+          },
+          "charger_id": {
+            "name": "Lader-id"
+          }
         }
       },
       "charger_control": {
@@ -780,6 +791,28 @@
         "state_attributes": {
           "holder": {
             "name": "Bruges af"
+          }
+        }
+      },
+      "connected_car": {
+        "name": "Tilsluttet bil",
+        "state": {
+          "none": "Ingen",
+          "guest": "Gæst",
+          "unknown_car": "Ukendt bil"
+        },
+        "state_attributes": {
+          "vehicle_id": {
+            "name": "Bil"
+          },
+          "found_by": {
+            "name": "Fundet ved"
+          },
+          "since": {
+            "name": "Sat i"
+          },
+          "car_connected": {
+            "name": "Bil tilsluttet"
           }
         }
       },

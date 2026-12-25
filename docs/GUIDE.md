@@ -336,7 +336,7 @@ Per car (e.g. `tesla`):
 | --- | --- |
 | `select.tesla_mode` | Smart, Charge now, Pause, Off. |
 | `select.tesla_trip` | The trip, as the dropdown under *Charging* on the car's page: `none` (the week plan), one of the household's departures (`morning`, `midday`, `afternoon`, `evening`, `tomorrow_afternoon`, `weekend`, `holiday`, or your own by its name). Choosing one does what choosing it in the panel does. The holiday needs its day home: set it with the `set_trip` action and a `date`. |
-| `sensor.tesla_status` | Planned, charging, waiting for prices, not plugged in, charged … Attributes: reason, deadline, calendar trip, ceiling, limited, control error. |
+| `sensor.tesla_status` | Planned, charging, waiting for prices, not plugged in, charged … Attributes: reason, deadline, calendar trip, ceiling, limited, control error, and `charger`/`charger_id`: the charger the car is in (`other` at a charger EV Planner does not know; empty when it is in none; from 2.5.2b34). |
 | `sensor.tesla_charger_control` | `charge`, `pause` or `released`, for automations (see the blueprint). |
 | `binary_sensor.tesla_charge_now` | With `charging_schedule` and `raw_two_days` like EV Smart Charging, so ApexCharts cards keep working. |
 | `sensor.tesla_plan_start`, `_plan_end`, `_ready_by`, `_plan_cost`, `_savings`, `_energy_needed`, `_charging_time`, `_planned_level`, `_summary` | The plan. |
@@ -346,7 +346,7 @@ Per car (e.g. `tesla`):
 | `switch.tesla_ready_by`, `_price_ceiling`, `_charge_at_low_price`, `_charge_at_low_battery`, `_keep_charger_on`, `_finish_in_one_period`, … | Rules and notifications. |
 | `time.tesla_ready_by`, `_earliest_start`, `_reminder_time` | Times. |
 
-Per charger: `sensor.<charger>_charger_control` (what the charger should do, and for whom). The guest car: the EV Guest entities under the device *Guest car* (`sensor.guest_car_status`, `button.guest_car_make_plan`, …).
+Per charger: `sensor.<charger>_charger_control` (what the charger should do, and for whom) and, from 2.5.2b34, `sensor.<charger>_connected_car`: the car in it by its name, `guest`, `unknown_car` (a car EV Planner cannot tell), `none`, or unknown when the charger cannot say whether it has a car (attributes `vehicle_id`, `found_by`, `since`, `car_connected`). It is what the plans use, only shown. The guest car: the EV Guest entities under the device *Guest car* (`sensor.guest_car_status`, `button.guest_car_make_plan`, …).
 
 ## Actions
 

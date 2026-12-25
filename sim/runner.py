@@ -313,6 +313,8 @@ async def _run_one(
         run.publish(moment)
         await _tick(hass, freezer, moment)
         await _tick(hass, freezer, moment + timedelta(seconds=3))
+        if (wrong := _shown_wrong(hass, household)) and not any(v.startswith("shown:") for v in result.violations):
+            result.violations.append(f"shown: {wrong} at {night.local(moment):%H:%M}")
 
         # A cloud that was down is back: a quarter of an hour later the car does what EV Planner has decided.
         wanted = getattr(getattr(household.vehicles[VEHICLE], "decision", None), "control", None)
@@ -379,6 +381,27 @@ async def _run_one(
         )
     result.counted = round(sum(float(entry.get("energy") or 0) for entry in entries), 3)
     return result
+
+
+def _shown_wrong(hass: HomeAssistant, household: Any) -> str | None:
+    """The charger's "Connected car" and the car's status say who is where as the plans have it (2.5.2b34)."""
+    if not hasattr(household, "connected_car"):
+        return None  # an older version, for comparison
+    charger = household.chargers[CHARGER]
+    who = household.pairing.occupant(charger)
+    sensor = hass.states.get("sensor.charger_connected_car")
+    status = hass.states.get("sensor.car_status")
+    if sensor is None or status is None:
+        return "no sensor"
+    vehicle = household.vehicles.get(who or "")
+    if vehicle is not None and sensor.state != vehicle.name:
+        return f"the charger shows {sensor.state}, the plans have {vehicle.name}"
+    if vehicle is None and sensor.state == household.vehicles[VEHICLE].name:
+        return "the charger shows the car, the plans do not"
+    at = status.attributes.get("charger_id")
+    if (at == CHARGER) != (who == VEHICLE):
+        return f"the car's status says {at}, the charger has {who}"
+    return None
 
 
 def _parse(value: Any) -> datetime | None:

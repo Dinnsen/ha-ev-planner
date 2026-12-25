@@ -95,6 +95,9 @@ from .const import (
     CONF_SWITCH_ON,
     CONF_TARGET_ENTITY,
     CONF_UNPLUGGED_STATES,
+    CONNECTED_NONE,
+    CONNECTED_OTHER,
+    CONNECTED_UNKNOWN,
     CONTROL_BACKOFF,
     CONTROL_CAR,
     CONTROL_CHARGE,
@@ -5691,6 +5694,34 @@ class Household(DataUpdateCoordinator[None]):
 
     def format_money(self, value: float) -> str:
         return self._money(value)
+
+    def connected_car(self, charger: Charger) -> str | None:
+        """Who is at the charger, for its "Connected car" sensor (2.5.2b34): only shown, nothing steers by it.
+
+        The same answer the plans use (the pairing, or the new recognition when it is on): the car's id,
+        ``guest``, ``unknown_car`` when the charger has a car nobody knows, ``none`` when it has none, and
+        None when the charger does not say.
+        """
+        who = self.pairing.occupant(charger)
+        if who == OCCUPANT_GUEST or who in self.vehicles:
+            return who
+        if who is not None or charger.connected is True:
+            return CONNECTED_UNKNOWN  # "let this one charge" (a car not of the household), or nobody knows which
+        if charger.connected is False:
+            return CONNECTED_NONE
+        return None
+
+    def car_charger(self, vehicle: Vehicle) -> tuple[str | None, str | None]:
+        """At which of the household's chargers the car is, for its status (2.5.2b34): (charger id, name).
+
+        ``other`` when the car is plugged in at a charger EV Planner does not know; (None, None) when at none.
+        """
+        for charger in self.chargers.values():
+            if self.pairing.occupant(charger) == vehicle.vehicle_id:
+                return charger.charger_id, charger.name
+        if vehicle.elsewhere:
+            return None, CONNECTED_OTHER
+        return None, None
 
     def charger_control(self, charger_id: str) -> tuple[str, str | None]:
         """What a charger should do now, and for whom (``guest`` or the car's name)."""

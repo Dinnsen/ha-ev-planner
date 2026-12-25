@@ -768,6 +768,17 @@
           "not_enough_prices": "Waiting for prices",
           "no_window": "No charging window",
           "ceiling_too_low": "Every price is over the ceiling"
+        },
+        "state_attributes": {
+          "charger": {
+            "name": "Charger",
+            "state": {
+              "other": "Other charger"
+            }
+          },
+          "charger_id": {
+            "name": "Charger ID"
+          }
         }
       },
       "charger_control": {
@@ -780,6 +791,28 @@
         "state_attributes": {
           "holder": {
             "name": "Used by"
+          }
+        }
+      },
+      "connected_car": {
+        "name": "Connected car",
+        "state": {
+          "none": "None",
+          "guest": "Guest",
+          "unknown_car": "Unknown car"
+        },
+        "state_attributes": {
+          "vehicle_id": {
+            "name": "Car"
+          },
+          "found_by": {
+            "name": "Found by"
+          },
+          "since": {
+            "name": "Plugged in"
+          },
+          "car_connected": {
+            "name": "Car connected"
           }
         }
       },

@@ -15,7 +15,14 @@ from homeassistant.helpers.typing import StateType
 from homeassistant.util import dt as dt_util
 
 from .api import fuel_kind
-from .const import CONTROL_OPTIONS, GUEST_STATUS_OPTIONS, VEHICLE_STATUS_OPTIONS
+from .const import (
+    CONNECTED_NONE,
+    CONNECTED_UNKNOWN,
+    CONTROL_OPTIONS,
+    GUEST_STATUS_OPTIONS,
+    OCCUPANT_GUEST,
+    VEHICLE_STATUS_OPTIONS,
+)
 from .entity import ChargerEntity, GuestEntity, VehicleEntity
 from .guest import GuestSession, serialize_segments
 from .household import EVPlannerConfigEntry, Household
@@ -269,7 +276,10 @@ async def async_setup_entry(
             config_subentry_id=vehicle_id,
         )
     for charger_id in household.chargers:
-        async_add_entities([ChargerControlSensor(household, charger_id)], config_subentry_id=charger_id)
+        async_add_entities(
+            [ChargerControlSensor(household, charger_id), ConnectedCarSensor(household, charger_id)],
+            config_subentry_id=charger_id,
+        )
     has_meter = any(charger.energy_entity for charger in household.chargers.values())
     async_add_entities(
         GuestSensor(household, description) for description in GUEST_SENSORS if has_meter or not description.needs_meter
@@ -329,6 +339,7 @@ class VehicleSensor(VehicleEntity, SensorEntity):
                 **self.coordinator.charging_figures(vehicle),
                 "control": vehicle.control,
                 "control_error": vehicle.control_error,
+                **dict(zip(("charger_id", "charger"), self.coordinator.car_charger(vehicle), strict=True)),
             }
         if key == "charger_control":
             return {"reason": vehicle.decision.reason, "car_connected": vehicle.connected}
@@ -439,3 +450,39 @@ class ChargerControlSensor(ChargerEntity, SensorEntity):
     def extra_state_attributes(self) -> dict[str, Any]:
         _control, holder = self.coordinator.charger_control(self.charger_id)
         return {"holder": holder, "car_connected": self.charger.connected}
+
+
+class ConnectedCarSensor(ChargerEntity, SensorEntity):
+    """Which car is at the charger (2.5.2b34): the car's name, a guest, a car nobody knows, or none.
+
+    Only shown: it is the answer the plans already use, and nothing is steered by it.
+    """
+
+    _attr_device_class = SensorDeviceClass.ENUM
+    _fixed = (CONNECTED_NONE, OCCUPANT_GUEST, CONNECTED_UNKNOWN)
+
+    def __init__(self, household: Household, charger_id: str) -> None:
+        super().__init__(household, charger_id, "connected_car")
+
+    @property
+    def options(self) -> list[str]:
+        names = sorted({vehicle.name for vehicle in self.coordinator.vehicles.values()} - set(self._fixed))
+        return [*self._fixed, *names]
+
+    @property
+    def native_value(self) -> str | None:
+        who = self.coordinator.connected_car(self.charger)
+        vehicle = self.coordinator.vehicles.get(who or "")
+        return vehicle.name if vehicle is not None else who
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        charger = self.charger
+        who = self.coordinator.connected_car(charger)
+        car = who in self.coordinator.vehicles
+        return {
+            "vehicle_id": who if car else None,
+            "found_by": charger.found_by if car else None,
+            "since": charger.plugged_at.isoformat() if charger.plugged_at else None,
+            "car_connected": charger.connected,
+        }

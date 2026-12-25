@@ -2,6 +2,13 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
+## [2.5.2b34] - 2026-12-25
+
+### Added
+- **"Connected car" per charger** (`sensor.<charger>_connected_car`, Frank): which car is in the charger – its name, a guest, an unknown car or none – also when EV Planner does not steer the charger. Attributes: the car's id, how it was found, when it was plugged in, and whether the charger sees a car.
+- **The charger on the car's status**: `charger` and `charger_id` on `sensor.<car>_status` say which charger the car is in, or "Other charger" at a charger EV Planner does not know.
+- Both read what the plans already use (also the new car recognition, when on): nothing is steered by them, and no plan changes.
+
 ## [2.5.2b33] - 2026-12-22
 
 ### Fixed
