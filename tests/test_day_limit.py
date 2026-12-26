@@ -204,3 +204,50 @@ async def test_lowered_in_the_cars_app_without_own_steps_is_not_raised_again(
     await move(hass, freezer, deadline + timedelta(minutes=3))
     assert sent == [90, 100]
     assert tesla.settings.get("trip_limit_from") == 70
+
+
+async def test_no_ready_by_time_any_more_puts_it_back_once_the_departure_has_passed(
+    hass: HomeAssistant, now: datetime, freezer: FrozenDateTimeFactory, switches: SwitchCalls
+) -> None:
+    sent: list[float] = []
+    entry = await _tesla(hass, now, freezer, sent)
+    household = entry.runtime_data
+    tesla = household.vehicles[TESLA]
+    deadline = tesla.deadline
+    assert deadline is not None
+    await household.async_set_vehicle(TESLA, {"day_targets": _days(deadline, 90.0)})
+    await settle(hass, freezer)
+    assert sent == [90]
+    # Every ready-by time removed: kept while the departure it was raised for is ahead, put back once it has passed.
+    await household.async_set_vehicle(TESLA, {"schedule": dict.fromkeys(WEEKDAYS, "none"), "ready_by": None})
+    await settle(hass, freezer)
+    assert tesla.deadline is None
+    assert sent == [90]
+    await move(hass, freezer, deadline + timedelta(minutes=3))
+    await move(hass, freezer, deadline + timedelta(minutes=4))
+    assert sent == [90, 80]
+    assert tesla.settings.get("trip_limit_from") is None
+
+
+async def test_after_a_trip_lowered_in_the_app_the_next_days_target_raises_from_the_apps_value(
+    hass: HomeAssistant, now: datetime, freezer: FrozenDateTimeFactory, switches: SwitchCalls
+) -> None:
+    sent: list[float] = []
+    entry = await _tesla(hass, now, freezer, sent)
+    household = entry.runtime_data
+    tesla = household.vehicles[TESLA]
+    await household.async_set_trip(TESLA, "morning", target=100)
+    await settle(hass, freezer)
+    assert sent == [100]
+    hass.states.async_set(LIMIT, "90", {"min": 50, "max": 100, "step": 10})
+    await settle(hass, freezer)
+    await move(hass, freezer, dt_util.now() + timedelta(minutes=12))
+    assert sent == [100], "the app's 90 counts for the trip"
+    # The trip is cleared, and the next departure's own target is 100: raised again, from the app's 90.
+    deadline = tesla.deadline
+    assert deadline is not None
+    await household.async_set_trip(TESLA, None)
+    await household.async_set_vehicle(TESLA, {"day_targets": _days(deadline, 100.0)})
+    await settle(hass, freezer)
+    assert sent == [100, 100]
+    assert tesla.settings.get("trip_limit_from") == 90

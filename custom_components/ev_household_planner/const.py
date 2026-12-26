@@ -370,7 +370,7 @@ SET_DAY_OFF: Final = "day_off"
 SET_NOW_TARGET: Final = "now_target"
 # The car's own limit before a trip's higher target raised it (2.5.0b65): put back when the trip is over.
 SET_TRIP_LIMIT_FROM: Final = "trip_limit_from"
-# The departure a day's own target raised the car's limit for (2.5.2b37).
+# What raised the car's limit, and for which departure: {"by": trip|day|low_price, "at": iso} (2.5.2b37).
 SET_DAY_LIMIT_FOR: Final = "day_limit_for"
 # Warmth from the grid while the car preconditions at home (PLANREGLER.md, rule 26; 2.5.2b28): the charger is on while
 # the climate runs; a car that would charge has its own limit set to its level for it (and back after), or may charge

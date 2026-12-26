@@ -5557,7 +5557,7 @@ class Household(DataUpdateCoordinator[None]):
         vehicle.step_raised = for_step and before is not None
         sent = vehicle.limit_sent
         # Changed in the car's app since EV Planner raised it (the car showed what was sent, and now shows something
-        # else): the newest counts (rule 22; 2.5.2b37). It is not raised again, nor set back over, for that departure.
+        # else): the newest counts (rule 22; 2.5.2b37). It is not raised again, nor set back over, for that raise.
         in_app = (
             before is not None
             and sent is not None
@@ -5565,24 +5565,39 @@ class Household(DataUpdateCoordinator[None]):
             and limit is not None
             and abs(limit - sent) > 0.5
         )
-        day_for = vehicle.settings.get(SET_DAY_LIMIT_FOR)
-        if wanted is None and before is not None and isinstance(day_for, str) and vehicle.deadline is None:
-            # Raised for a day's target, and the ready-by time is not known for a moment (just after a restart, a
-            # sensor away): kept, not put back and raised again (2.5.2b37).
+        source = "low_price" if for_step else "day" if by_day else "trip" if wanted is not None else None
+        # The departure the raise is for: the trip's (or calendar's), the day's; a step has none.
+        trip_at = trip.get("at") if trip is not None and source == "trip" else None
+        target_at = (
+            trip_at if isinstance(trip_at, datetime) else vehicle.deadline if source in ("trip", "day") else None
+        )
+        raised = vehicle.settings.get(SET_DAY_LIMIT_FOR)
+        # (A raise from before 2.5.2b37 has no record: taken to be the one it would be now.)
+        raised_by = raised.get("by") if isinstance(raised, Mapping) else source
+        raised_at = dt_util.parse_datetime(str(raised.get("at"))) if isinstance(raised, Mapping) else None
+        ahead = raised_at is not None and now < raised_at
+        if wanted is None and before is not None and raised_by == "day" and vehicle.deadline is None and ahead:
+            # Raised for a day's target whose departure is still ahead, and the ready-by time is not known for a
+            # moment (just after a restart, a sensor away): kept, not put back and raised again (2.5.2b37).
             return
         try:
             if in_app:
-                over = wanted is None or (
-                    isinstance(day_for, str)
-                    and vehicle.deadline is not None
-                    and day_for != vehicle.deadline.isoformat()
+                over = (
+                    wanted is None
+                    or source != raised_by
+                    or (raised_at is not None and target_at is not None and target_at != raised_at)
+                    or (raised_at is not None and target_at is None and not ahead)
                 )
                 if over:
-                    vehicle.settings[SET_TRIP_LIMIT_FROM] = None  # that departure is over: the app's value stays
+                    # That raise is over: the app's value stays, and the next raise starts from it.
+                    vehicle.settings[SET_TRIP_LIMIT_FROM] = None
                     vehicle.settings[SET_DAY_LIMIT_FOR] = None
                     vehicle.step_raised = False
                     self.async_save()
-                return
+                    in_app = False
+                    before = None
+                else:
+                    return
             if wanted is not None and limit is not None and self.car_target_value(vehicle, wanted) > limit + 0.5:
                 sent = vehicle.limit_sent
                 if (
@@ -5594,9 +5609,10 @@ class Household(DataUpdateCoordinator[None]):
                     return  # sent a moment ago, on its way to the car
                 if before is None:
                     vehicle.settings[SET_TRIP_LIMIT_FROM] = limit
-                vehicle.settings[SET_DAY_LIMIT_FOR] = (
-                    vehicle.deadline.isoformat() if by_day and vehicle.deadline is not None else None
-                )
+                vehicle.settings[SET_DAY_LIMIT_FOR] = {
+                    "by": source,
+                    "at": target_at.isoformat() if target_at is not None else None,
+                }
                 vehicle.step_raised = for_step
                 await self._async_set_car_target(vehicle, wanted)
                 self.events.add(
