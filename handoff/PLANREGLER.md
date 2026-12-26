@@ -287,6 +287,7 @@ for den afgang, og intet sættes tilbage over den. En genstart, mens grænsen er
 - Test: `tests/test_day_limit.py::test_lowered_in_the_cars_app_without_own_steps_is_not_raised_again`
 - Test: `tests/test_day_limit.py::test_no_ready_by_time_any_more_puts_it_back_once_the_departure_has_passed`
 - Test: `tests/test_day_limit.py::test_after_a_trip_lowered_in_the_app_the_next_days_target_raises_from_the_apps_value`
+- Test: `tests/test_day_limit.py::test_on_the_second_raised_day_a_change_in_the_app_counts_as_well`
 
 ## Regel 12 – Før Insight kender bilens dage, er kun det sat krav
 

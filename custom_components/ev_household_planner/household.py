@@ -5598,6 +5598,18 @@ class Household(DataUpdateCoordinator[None]):
                     before = None
                 else:
                     return
+            if (
+                before is not None
+                and wanted is not None
+                and limit is not None
+                and before + 0.5 < self.car_target_value(vehicle, wanted) <= limit + 0.5
+            ):
+                # Still raised, now for this departure (the next day above as well, or another source): the record
+                # follows, so a change in the app is told from it (the independent review of 2.5.2b37).
+                record = {"by": source, "at": target_at.isoformat() if target_at is not None else None}
+                if record != raised:
+                    vehicle.settings[SET_DAY_LIMIT_FOR] = record
+                    self.async_save()
             if wanted is not None and limit is not None and self.car_target_value(vehicle, wanted) > limit + 0.5:
                 sent = vehicle.limit_sent
                 if (
