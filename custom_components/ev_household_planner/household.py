@@ -4080,7 +4080,22 @@ class Household(DataUpdateCoordinator[None]):
         a car that may be there the model decides (after a restart it pauses again by itself)."""
         if charger.connected is False:
             return True
-        return not any(vehicle.connected is True for vehicle in self.vehicles.values())
+        if self.guest.charger_id == charger.charger_id:
+            return False  # a guest may be there: its own session decides
+        site = self.pairing.site_of(charger)
+        for vehicle in self.vehicles.values():
+            if vehicle.connected is not True:
+                continue
+            fixed = vehicle.fixed_charger
+            if fixed is not None and fixed != charger.charger_id:
+                continue  # set to another charger
+            place = self.pairing.place_site(vehicle)
+            if fixed is None and vehicle.charger_id not in (None, charger.charger_id):
+                continue  # found at another charger
+            if fixed is None and place is not None and place is not site:
+                continue  # at another place
+            return False
+        return True
 
     def hold_live(self, charger: Charger) -> bool:
         """The charger is held at 0 A for a pause that still stands (2.5.2b35): the model's own pause when the new
