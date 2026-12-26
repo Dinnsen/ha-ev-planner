@@ -654,6 +654,15 @@ bil-genkendelse". En lader, hvis kontakt pauser, er uændret; facit er uændret.
 - Test: `tests/test_control.py::test_what_ev_planner_changed_is_given_back_when_the_car_leaves`
 - Test: `tests/test_control.py::test_a_car_paused_by_its_own_limit_gets_it_back_when_it_leaves`
 
+En pause med 0 A står, til EV Planner selv giver strømmen tilbage (brugeren 26/12; 2.5.2b35, Frank EVP-UXAM): intet
+andet i EV Planner sætter en lader, der holdes på 0 A, op imens – heller ikke forsyningens hvile (en lader uden bil
+sættes til fuld strøm), som satte en Zaptec ved en sikringsgrænse tilbage til 16 A hvert 5. sekund i otte timer. 0 A
+sendes én gang og sendes ikke igen, mens laderen viser 0 A (kun en Easee-grænse, der udløber, fornyes). Ingen test må
+få en entitet sendt frem og tilbage (`tests/conftest.py::command_guard`).
+
+- Test: `tests/test_pause_stands.py::test_a_pause_at_0_a_stands_and_the_current_comes_back_once`
+- Test: `tests/test_pause_stands.py::test_a_charger_with_no_car_still_rests_at_its_full_current`
+
 ## Regel 34 – Hvilken bil og hvor afgøres af sensorerne, uden spørgsmål
 
 Brugeren 16/12 og 20/12 (D12, D15, D16; 2.5.2b32): "Ny bil-genkendelse (beta)" (Steder, fra som standard for alle).

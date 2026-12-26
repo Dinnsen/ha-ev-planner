@@ -37,6 +37,8 @@ from .catalog import (
     word_of,
 )
 from .const import (
+    CHARGER_AUTO,
+    CONF_CHARGER,
     CONF_CONNECTED_ENTITY,
     CONF_COUNTRY,
     CONF_CURRENT_ENTITY,
@@ -508,6 +510,26 @@ def _name(household: Household, entity_id: str) -> str:
     return entity_id
 
 
+def check_fixed_charger(household: Household, vehicle: Vehicle, now: datetime) -> list[Finding]:
+    """The car is set to one charger and was plugged in at another at the same place (2.5.2b35, Frank EVP-UXAM).
+
+    EV Planner then steered the empty charger and left the car's own alone. "Find selv" lets it find the charger
+    each time, as with two chargers it should."""
+    seen = vehicle.wrong_charger
+    fixed = household.chargers.get(vehicle.fixed_charger or "")
+    other = household.chargers.get(seen[0]) if seen else None
+    if seen is None or fixed is None or other is None:
+        return []
+    return [
+        finding(
+            "fixed_charger",
+            vehicle.vehicle_id,
+            {"car": vehicle.name, "charger": fixed.name, "other": other.name},
+            {"kind": "car_setup", "changes": {CONF_CHARGER: CHARGER_AUTO}},
+        )
+    ]
+
+
 CAR_CHECKS: tuple[Callable[[Household, Vehicle, datetime], list[Finding]], ...] = (
     check_limit,
     check_window,
@@ -515,6 +537,7 @@ CAR_CHECKS: tuple[Callable[[Household, Vehicle, datetime], list[Finding]], ...] 
     check_capacity,
     check_car_plug_states,
     check_car_plug,
+    check_fixed_charger,
 )
 HOUSE_CHECKS: tuple[Callable[[Household, datetime], list[Finding]], ...] = (
     check_prices,

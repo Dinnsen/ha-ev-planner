@@ -99,6 +99,12 @@ This file is for the next Claude session. Reply to the user in Danish. Do not sp
 - **Next:** nothing pending. (artifact idea 3), when the user says go. – see the plan in the chat of 24/11 (in NEXT.md).
   The car page on its own clock (idea 3 in Forside's style in
   the artifact "Bilen på sit ur" (the user chose 3), waiting for go-ahead to build).
+- **2.5.2b35 (Frank EVP-UXAM, 26/12):** forsyningens hvile (`SupplyControl._async_rest`) satte en lader, der holdes
+  på 0 A for en pause (Zaptec/OCPP ved sikringsgrænse), op til 16 A igen og igen → `_held_knobs()` springer dem over;
+  en holdt lader er heller aldrig "stray"; `async_hold` sender ikke 0 A igen, mens laderen viser 0 A (kun Easee fornyes).
+  Regel 33 har fået tillæg. Nyt: `Household._note_wrong_charger` + `checks.check_fixed_charger` ("Find selv").
+  Vagt i alle tests: `tests/conftest.py::command_guard` fejler ved frem-og-tilbage på én entitet;
+  `tests/test_command_matrix.py` (5 håndtag × 3 forsyninger × bilens kontakt × genkendelse); simulatoren `_fight`.
 - **2.5.2b34 (Tilsluttet bil, 25/12, Frank):** `sensor.<lader>_connected_car` (`ConnectedCarSensor`, ENUM: bilens navn,
   `guest`, `unknown_car`, `none`, ukendt) og `charger`/`charger_id` på bilens status (`other` ved en lader EV Planner
   ikke kender). Begge læser `Household.connected_car`/`car_charger` = `pairing.occupant` (samme svar som planerne, også

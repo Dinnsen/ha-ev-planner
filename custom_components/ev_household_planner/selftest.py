@@ -32,6 +32,7 @@ from .checks import (
     check_charger_plug,
     check_charger_plug_states,
     check_charger_status,
+    check_fixed_charger,
 )
 from .const import (
     CONF_CONNECTED_ENTITY,
@@ -239,6 +240,19 @@ def check_chargers(household: Household, now: datetime) -> list[Check]:
         # A car with no plug sensor whose device has one (the Mercedes' AC coupler): "Brug …" sets it.
         for item in check_car_plug(household, vehicle, now):
             out.append(check("car_plug", WARN, vehicle.name, better=item["vars"].get("better"), finding=item["id"]))
+        # Plugged in at another charger than the one it is set to (2.5.2b35): "Find selv" sets it, as on Forside.
+        for item in check_fixed_charger(household, vehicle, now):
+            values = item["vars"]
+            out.append(
+                check(
+                    "fixed_charger",
+                    WARN,
+                    vehicle.name,
+                    charger=values.get("charger"),
+                    other=values.get("other"),
+                    finding=item["id"],
+                )
+            )
     # A meter that stood still while a car charged (2.5.1b7, support #7): the charge was counted by the power.
     for charger in household.chargers.values():
         still = charger.meter_still_at

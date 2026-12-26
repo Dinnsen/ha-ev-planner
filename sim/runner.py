@@ -18,6 +18,7 @@ from unittest.mock import patch
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.config_entries import ConfigSubentryDataWithId
 from homeassistant.core import HomeAssistant
+from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed
 
 from .model import MINUTE, Night, Result, cheapest_cost, feasible_by
@@ -247,12 +248,15 @@ async def run_night(hass: HomeAssistant, freezer: FrozenDateTimeFactory, night: 
         for index in range(night.nights):
             this = night.shifted(index) if index else night
             run.start_night(this)
+            began = dt_util.now()
             result = await _run_one(hass, freezer, household, run, this)
             # Nights before the last of a series, or a single night with a car to learn.
             result.learning = this.learns and index < max(night.nights - 1, 1)
             if night.nights > 1:
                 result.name = f"{night.name} #{index + 1}"
             _check(result, this, run, result.moved)
+            if (fight := _fight(household, began)) is not None:
+                result.violations.append(f"fight: {fight}")
             results.append(result)
         await hass.config_entries.async_unload(entry.entry_id)
         await hass.async_block_till_done()
@@ -381,6 +385,32 @@ async def _run_one(
         )
     result.counted = round(sum(float(entry.get("energy") or 0) for entry in entries), 3)
     return result
+
+
+FIGHT_CHANGES = 12  # changes to one entity within an hour: two parts of EV Planner fighting over it (2.5.2b35)
+
+
+def _fight(household: Any, since: datetime | None = None) -> str | None:
+    """No charger's current or switch is changed back and forth: FIGHT_CHANGES or more changes within an hour."""
+    sent: dict[str, list[tuple[datetime, str]]] = {}
+    for event in household.events.since(since):
+        if event.get("kind") == "current":
+            value = str(round(float(event.get("amps") or 0)))
+        elif event.get("kind") == "command" and "on" in event:
+            value = str(bool(event["on"]))
+        else:
+            continue
+        at = _parse(event.get("at"))
+        if at is not None and event.get("entity"):
+            sent.setdefault(str(event["entity"]), []).append((at, value))
+    for entity, seq in sent.items():
+        changes = [seq[i][0] for i in range(1, len(seq)) if seq[i][1] != seq[i - 1][1]]
+        for i in range(len(changes)):
+            if i + FIGHT_CHANGES - 1 < len(changes) and changes[i + FIGHT_CHANGES - 1] - changes[i] <= timedelta(
+                hours=1
+            ):
+                return f"{entity} changed {FIGHT_CHANGES} times within an hour from {changes[i]:%H:%M}"
+    return None
 
 
 def _shown_wrong(hass: HomeAssistant, household: Any) -> str | None:

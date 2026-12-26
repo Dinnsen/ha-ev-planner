@@ -664,6 +664,7 @@ class SupplyControl:
         for charger in self.household.chargers.values():
             if (
                 charger.charger_id in held
+                or charger.held  # held at 0 A for a pause: what it still draws is the car winding down
                 or charger is guest
                 or self.household.pairing.site_of(charger) is not self.site
             ):
@@ -1500,6 +1501,11 @@ class SupplyControl:
         last = self._sent.get(entity)
         if last is not None and last[0] < 0.5 and elapsed(now, last[1]) < EASEE_RENEW:
             return True
+        if self._easee_device(entity) is None and (shown := self.setting(entity, now)) is not None and shown < 0.5:
+            # At 0 A already: only an Easee limit runs out and is renewed (2.5.2b35: not sent again every 15 minutes).
+            if last is None or last[0] >= 0.5:
+                self._sent[entity] = (0.0, now)
+            return True
         return await self._async_set(entity, 0.0, now, "pause", name, None, own=own)
 
     def resume_amps(self, vehicle: Vehicle, entity: str, before: float | None, now: datetime) -> float | None:
@@ -1666,6 +1672,7 @@ class SupplyControl:
         while Home Assistant is away charges at all the charger gives, not at what it was left at. Not one the
         guard has stopped for a while: that starts again at what there is room for."""
         active = {channel.entity for channel in channels if channel.entity}
+        held = self._held_knobs()
         waiting = {vehicle.charger_id for vehicle in self.cars() if vehicle.vehicle_id in self._paused}
         guest = self.household.guest
         if guest.house_hold is not None and now < guest.house_hold and guest.charger is not None:
@@ -1676,6 +1683,8 @@ class SupplyControl:
             if vehicle is not None and (vehicle.vehicle_id in self._paused or vehicle.charger_id in waiting):
                 continue
             entity = self.knob(raw)
+            if entity in held:
+                continue  # a pause at 0 A stands until EV Planner gives the current back itself (PLANREGLER regel 33)
             if entity in active or self._easee_device(entity) is not None or self.hass.states.get(entity) is None:
                 continue  # an Easee limit runs out by itself
             power = self.household.charger_power(charger) if charger is not None else None
@@ -1691,6 +1700,23 @@ class SupplyControl:
                 continue  # sent already: the charger has not caught up
             name = charger.name if charger is not None else vehicle.name if vehicle is not None else None
             await self._async_set(entity, full, now, "rest", name, None)
+
+    def _held_knobs(self) -> set[str]:
+        """What sets the chargers held at 0 A for a pause at this place (2.5.2b35, Frank EVP-UXAM): nothing else
+        sets them until the pause is over; the supply's rest put them back at 16 A every few seconds."""
+        out: set[str] = set()
+        for charger in self.household.chargers.values():
+            if not charger.held or self.household.pairing.site_of(charger) is not self.site:
+                continue
+            household = self.household
+            for entity in (
+                household.zero_amp_entity(charger),
+                household.pause_current_entity(charger),
+                household.ends_current_entity(charger),
+            ):
+                if entity:
+                    out.add(self.knob(entity))
+        return out
 
     def _behind(self, channel: Channel) -> bool:
         """The car would not be ready in time at what it gets now: it is short in the plan."""

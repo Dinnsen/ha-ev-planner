@@ -4,12 +4,13 @@ from __future__ import annotations
 
 from collections.abc import AsyncGenerator, Generator, Sequence
 from datetime import datetime, timedelta
+import os
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.config_entries import ConfigEntryState, ConfigSubentryDataWithId
-from homeassistant.core import HomeAssistant, ServiceCall
+from homeassistant.core import HomeAssistant, ServiceCall, ServiceRegistry
 from homeassistant.util import dt as dt_util
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed
@@ -54,6 +55,79 @@ def mock_panel() -> Generator[tuple[AsyncMock, MagicMock]]:
         patch("custom_components.ev_household_planner.async_unregister_panel") as unregister,
     ):
         yield register, unregister
+
+
+# ----------------------------------------------------------------------
+# No two parts of EV Planner may fight over one entity (2.5.2b35, Frank EVP-UXAM): a charger's current set 0 A and 16 A
+# in turn, every few seconds, for hours. Every test records what EV Planner sends; one that flips the same entity back
+# and forth fails.
+
+FIGHT_WINDOW = timedelta(minutes=10)
+FIGHT_FLIPS = 6  # three round trips in ten minutes
+
+
+def _command_target(domain: str, service: str, data: dict[str, Any]) -> tuple[str, str] | None:
+    """(entity or device, the value it is set to) for a command that sets a charger or a car; None for others."""
+    target = data.get("entity_id") or data.get("device_id")
+    if isinstance(target, list):
+        target = target[0] if len(target) == 1 else None
+    if not target:
+        return None
+    if service in ("turn_on", "turn_off") and domain in ("switch", "input_boolean", "homeassistant"):
+        return str(target), service
+    for key in ("value", "current", "option"):
+        if key in data:
+            return str(target), str(round(float(data[key]))) if isinstance(data[key], int | float) else str(data[key])
+    return None
+
+
+def fights(calls: list[tuple[datetime, str, str]]) -> list[str]:
+    """Each entity set back and forth ``FIGHT_FLIPS`` times or more within ``FIGHT_WINDOW``."""
+    by: dict[str, list[tuple[datetime, str]]] = {}
+    for at, target, value in calls:
+        by.setdefault(target, []).append((at, value))
+    out: list[str] = []
+    for target, seq in by.items():
+        changes = [seq[i][0] for i in range(1, len(seq)) if seq[i][1] != seq[i - 1][1]]
+        for i in range(len(changes)):
+            j = i
+            while j < len(changes) and changes[j] - changes[i] <= FIGHT_WINDOW:
+                j += 1
+            if j - i >= FIGHT_FLIPS:
+                values = [v for _a, v in seq[:8]]
+                out.append(f"{target}: {j - i} changes within {FIGHT_WINDOW} ({values} …)")
+                break
+    return out
+
+
+@pytest.fixture(autouse=True)
+def command_guard(request: pytest.FixtureRequest, hass: HomeAssistant) -> Generator[list[tuple[datetime, str, str]]]:
+    """Record every command to a switch, number or charger action; fail the test on a fight over one entity."""
+    calls: list[tuple[datetime, str, str]] = []
+    original = ServiceRegistry.async_call
+
+    async def recorded(
+        registry: ServiceRegistry,
+        domain: str,
+        service: str,
+        service_data: dict[str, Any] | None = None,
+        *args: Any,
+        **kwargs: Any,
+    ) -> Any:
+        found = _command_target(domain, service, dict(service_data or {}))
+        if found is not None:
+            calls.append((dt_util.now(), *found))
+        return await original(registry, domain, service, service_data, *args, **kwargs)
+
+    with patch.object(ServiceRegistry, "async_call", recorded):
+        yield calls
+    if request.node.get_closest_marker("fights_allowed") is None and (found := fights(calls)):
+        report = os.environ.get("FIGHT_REPORT")
+        if report:
+            with open(report, "a", encoding="utf-8") as out:
+                out.write(f"{request.node.nodeid}\t{found}\n")
+        else:
+            pytest.fail("Fight over one entity: " + "; ".join(found))
 
 
 @pytest.fixture

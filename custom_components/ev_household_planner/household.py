@@ -282,6 +282,8 @@ DRAWS_KW = 0.5
 # A charger's meter that has not moved for this long while the car charges is not waited for (2.5.1b7).
 METER_STILL = timedelta(minutes=5)
 ENFORCE_AFTER_PLUG_IN = timedelta(minutes=3)
+# A car's report and another charger's within this of each other: the car is at that charger (2.5.2b35).
+WRONG_CHARGER_WINDOW = timedelta(minutes=15)
 # The "plugged in" message waits this long for the car and the charger to find each other and the plan,
 # and is given up after the second.
 PLUG_NOTE_AFTER = timedelta(seconds=60)
@@ -2115,6 +2117,8 @@ class Household(DataUpdateCoordinator[None]):
                 by="charger" if vehicle.plugged_by_charger else "car",
                 soc=vehicle.current_soc,
             )
+            vehicle.wrong_charger = None
+            self._note_wrong_charger(now)
         elif vehicle.connected is False:
             vehicle.connected_since = None
             # Unplugged: whatever paused it has let go of it, and a charger switched off for it is handed back.
@@ -2335,6 +2339,7 @@ class Household(DataUpdateCoordinator[None]):
             if charger.connected is True and was is False:
                 charger.plugged_at = dt_util.now()
                 self.events.add(charger.plugged_at, "charger_plugged_in", charger=charger.name)
+                self._note_wrong_charger(charger.plugged_at)
                 # Many chargers start as soon as a car is plugged in: the car there gets what its plan
                 # says, though that was sent before (a pause sent while no car was there is forgotten).
                 for vehicle in self.vehicles.values():
@@ -5694,6 +5699,35 @@ class Household(DataUpdateCoordinator[None]):
 
     def format_money(self, value: float) -> str:
         return self._money(value)
+
+    def _note_wrong_charger(self, now: datetime) -> None:
+        """A car with a charger chosen for it, plugged in at another charger at the same place (2.5.2b35, Frank
+        EVP-UXAM: a second charger came, and both cars were still set to the first). Only on clear evidence: the
+        chosen charger says it has no car, and exactly one other charger there got a car within WRONG_CHARGER_WINDOW
+        of the car's own report. Nothing is steered by it: "Test opsætning" and Forside offer "Find selv"."""
+        for vehicle in self.vehicles.values():
+            fixed = self.chargers.get(vehicle.fixed_charger or "")
+            since = vehicle.connected_since
+            if fixed is None or vehicle.connected is not True or since is None or fixed.connected is not False:
+                continue
+            site = self.pairing.site_of(fixed)
+            others = [
+                charger
+                for charger in self.chargers.values()
+                if charger is not fixed
+                and self.pairing.site_of(charger) is site
+                and charger.connected is True
+                and charger.plugged_at is not None
+                and abs(charger.plugged_at - since) <= WRONG_CHARGER_WINDOW
+                and charger.occupant in (None, vehicle.vehicle_id)
+            ]
+            if len(others) != 1:
+                continue
+            other = others[0]
+            if vehicle.wrong_charger is None or vehicle.wrong_charger[0] != other.charger_id:
+                vehicle.wrong_charger = (other.charger_id, now)
+                self.events.add(now, "wrong_charger", vehicle=vehicle.name, charger=fixed.name, at=other.name)
+                self.async_update_listeners()
 
     def connected_car(self, charger: Charger) -> str | None:
         """Who is at the charger, for its "Connected car" sensor (2.5.2b34): only shown, nothing steers by it.
