@@ -8,6 +8,7 @@ the joint plan took that as "charging now with a little left" and let it finish 
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -154,4 +155,22 @@ async def test_a_car_in_its_own_period_still_finishes_first(
     hass.states.async_set(SKODA_CHARGING, "on")
     await move(hass, freezer, own["start"] + timedelta(minutes=5))
     shared = supply.shared_car(skoda, dt_util.now())
+    assert shared is not None and shared.finishing
+
+
+async def test_in_the_slot_the_joint_plan_gave_it_the_cars_own_report_still_counts(
+    hass: HomeAssistant, now: datetime, freezer: FrozenDateTimeFactory, switches: SwitchCalls
+) -> None:
+    """The sensor branch of rule 29: in its joint-plan slot, its decision a moment not "charge", the car charging."""
+    entry = await _home(hass, now, freezer)
+    household = entry.runtime_data
+    skoda = household.vehicles[SKODA]
+    hass.states.async_set(SKODA_CABLE, "on")
+    await settle(hass, freezer)
+    assert skoda.plan is not None and skoda.plan.segments
+    await move(hass, freezer, skoda.plan.segments[0]["start"] + timedelta(minutes=5))
+    hass.states.async_set(SKODA_CHARGING, "on")
+    await hass.async_block_till_done()
+    skoda.decision = replace(skoda.decision, control="pause")
+    shared = household.supply.shared_car(skoda, dt_util.now())
     assert shared is not None and shared.finishing

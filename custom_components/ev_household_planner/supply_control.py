@@ -990,7 +990,9 @@ class SupplyControl:
         # short while). A split plan stops for a cheaper hour, as chosen.
         # What the car says counts only once its own period has begun (2.5.2b36, Frank EVP-V9YY): a charger that started
         # it on plug-in, hours before its period, does not make it "charging now" (PLANREGLER regel 29).
-        begun = own is not None and own["start"] <= now
+        begun = (own is not None and own["start"] <= now) or any(
+            seg["start"] <= now < seg["end"] for seg in laid_over.segments
+        )  # its own period has begun, or it is in the slot the joint plan gave it
         finishing = one_go and (vehicle.decision.control == CONTROL_CHARGE or (vehicle.charging is True and begun))
         return SharedCar(
             vehicle.vehicle_id,
