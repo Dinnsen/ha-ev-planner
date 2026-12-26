@@ -2,6 +2,11 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
+## [2.5.2b36] - 2026-12-26
+
+### Fixed
+- **A car the charger started on plug-in waits for its own period** (Frank, EVP-V9YY): behind a fuse limit with two cars in one stretch, a car the charger started as it was plugged in – its cloud still saying "charging" after EV Planner paused it – was taken as "charging now with a little left" (rule 29) and finished at once at an evening price instead of its period at night. A car's own report now counts only once its own period has begun; one EV Planner lets charge, and one in its period with its sensor behind, finish first as before.
+
 ## [2.5.2b35] - 2026-12-26
 
 ### Fixed

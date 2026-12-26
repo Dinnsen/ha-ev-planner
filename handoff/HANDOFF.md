@@ -99,6 +99,10 @@ This file is for the next Claude session. Reply to the user in Danish. Do not sp
 - **Next:** nothing pending. (artifact idea 3), when the user says go. – see the plan in the chat of 24/11 (in NEXT.md).
   The car page on its own clock (idea 3 in Forside's style in
   the artifact "Bilen på sit ur" (the user chose 3), waiting for go-ahead to build).
+- **2.5.2b36 (Frank EVP-V9YY, 26/12):** `SupplyControl.shared_car`: `finishing` (regel 29) tæller bilens egen
+  "lader" kun, når dens egen periode er begyndt (`begun`). Laderen startede Epiq ved tilslutning kl. 18.28, og den
+  fælles plan lod den lade færdig til aftenpris. Test: `tests/test_finish_begun.py`. Bemærk: den fælles plan
+  (`replan`) ændrer bilens segmenter uden en "plan"-linje på tidslinjen.
 - **2.5.2b35 (Frank EVP-UXAM, 26/12):** forsyningens hvile (`SupplyControl._async_rest`) satte en lader, der holdes
   på 0 A for en pause (Zaptec/OCPP ved sikringsgrænse), op til 16 A igen og igen → `_held_knobs()` springer dem over,
   men kun mens pausen står (`Household.hold_live`); en forældreløs hold gives tilbage (`_async_recognition_renew`,

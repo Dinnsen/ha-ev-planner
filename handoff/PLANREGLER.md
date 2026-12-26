@@ -558,6 +558,15 @@ valgt. Uden en grænse, og for én bil, er intet ændret; facit er uændret.
 
 - Test: `tests/test_supply.py::test_a_car_charging_now_with_a_little_left_finishes_before_the_other_takes_its_turn`
 
+"Lader nu" (brugeren 26/12; 2.5.2b36, Frank EVP-V9YY): En bil tæller kun som "lader nu", når EV Planner har sagt lad,
+eller når bilens egen periode er begyndt. En bil, laderen selv startede ved tilslutning før perioden (og hvis sensor
+siger "lader" et par minutter efter pausen), lader ikke færdig: Franks Epiq blev sat i kl. 18.28 og ladede færdig til
+1,02 kr. i stedet for sin periode kl. 23.45 til 0,44 kr. Bilen i sin periode med sensoren bagud lader færdig som før.
+Gælder med og uden Insight.
+
+- Test: `tests/test_finish_begun.py::test_a_car_the_charger_started_on_plug_in_waits_for_its_own_period`
+- Test: `tests/test_finish_begun.py::test_a_car_in_its_own_period_still_finishes_first`
+
 ## Regel 30 – Bilen ved målet omkring afgangen
 
 Brugeren 20/12 (2.5.2b29, GitHub #55): En 8 kWh-bil stod på 100 % fra natten med laderen holdt tændt. Kl. 06.00 gik
