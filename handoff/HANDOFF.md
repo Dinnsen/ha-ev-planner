@@ -100,9 +100,11 @@ This file is for the next Claude session. Reply to the user in Danish. Do not sp
   The car page on its own clock (idea 3 in Forside's style in
   the artifact "Bilen på sit ur" (the user chose 3), waiting for go-ahead to build).
 - **2.5.2b35 (Frank EVP-UXAM, 26/12):** forsyningens hvile (`SupplyControl._async_rest`) satte en lader, der holdes
-  på 0 A for en pause (Zaptec/OCPP ved sikringsgrænse), op til 16 A igen og igen → `_held_knobs()` springer dem over;
-  en holdt lader er heller aldrig "stray"; `async_hold` sender ikke 0 A igen, mens laderen viser 0 A (kun Easee fornyes).
-  Regel 33 har fået tillæg. Nyt: `Household._note_wrong_charger` + `checks.check_fixed_charger` ("Find selv").
+  på 0 A for en pause (Zaptec/OCPP ved sikringsgrænse), op til 16 A igen og igen → `_held_knobs()` springer dem over,
+  men kun mens pausen står (`Household.hold_live`); en forældreløs hold gives tilbage (`_async_recognition_renew`,
+  `_hold_orphaned`) – fundet af den uafhængige gennemgang. En holdt lader med pause er aldrig "stray".
+  Regel 33 har fået tillæg. Nyt: `Household._note_wrong_charger`/`wrong_charger_now` + `checks.check_fixed_charger` ("Find selv"; vist først efter
+  10 min, kun mens det stadig passer, ikke når en anden af husstandens biler har den anden lader).
   Vagt i alle tests: `tests/conftest.py::command_guard` fejler ved frem-og-tilbage på én entitet;
   `tests/test_command_matrix.py` (5 håndtag × 3 forsyninger × bilens kontakt × genkendelse); simulatoren `_fight`.
 - **2.5.2b34 (Tilsluttet bil, 25/12, Frank):** `sensor.<lader>_connected_car` (`ConnectedCarSensor`, ENUM: bilens navn,

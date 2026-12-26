@@ -515,10 +515,9 @@ def check_fixed_charger(household: Household, vehicle: Vehicle, now: datetime) -
 
     EV Planner then steered the empty charger and left the car's own alone. "Find selv" lets it find the charger
     each time, as with two chargers it should."""
-    seen = vehicle.wrong_charger
+    other = household.wrong_charger_now(vehicle, now)
     fixed = household.chargers.get(vehicle.fixed_charger or "")
-    other = household.chargers.get(seen[0]) if seen else None
-    if seen is None or fixed is None or other is None:
+    if other is None or fixed is None:
         return []
     return [
         finding(

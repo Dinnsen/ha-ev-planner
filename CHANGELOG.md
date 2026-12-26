@@ -5,10 +5,10 @@ All notable changes to EV Planner. The version is the one in `custom_components/
 ## [2.5.2b35] - 2026-12-26
 
 ### Fixed
-- **A pause at 0 A stands** (Frank, EVP-UXAM): a charger whose stop ends the session (Zaptec, OCPP) is paused at 0 A. At a place with a fuse limit, the supply's rest put it back at 16 A because it drew nothing, and the pause set it to 0 A again – every few seconds, for hours. Nothing in EV Planner now turns up a charger held at 0 A until EV Planner gives the current back itself, and 0 A is not sent again while the charger shows it.
+- **A pause at 0 A stands** (Frank, EVP-UXAM): a charger whose stop ends the session (Zaptec, OCPP) is paused at 0 A. At a place with a fuse limit, the supply's rest put it back at 16 A because it drew nothing, and the pause set it to 0 A again – every few seconds, for hours. Nothing in EV Planner now turns up a charger held at 0 A while its pause stands; a hold no pause stands behind any more (the car left while Home Assistant was away, or giving the current back failed) gets its current back, tried again each minute.
 
 ### Added
-- **"Plugged in at another charger"**: a car set to one charger that is plugged in at another at the same place (the charger it is set to says it has no car, the other got a car within 15 minutes of the car) is shown on Forside and in "Test opsætning", with "Find selv" as the one-tap fix. Nothing is steered differently until it is tapped.
+- **"Plugged in at another charger"**: a car set to one charger that is plugged in at another at the same place (the charger it is set to says it has no car, the other got a car within 15 minutes of the car, no other car of the household is there, and this has stood for 10 minutes) is shown on Forside and in "Test opsætning", with "Find selv" as the one-tap fix. Nothing is steered differently until it is tapped.
 - Every test now fails when EV Planner sends one entity back and forth, and a new test runs a night with every kind of charger lever (switch, Zaptec, OCPP, Easee, current only) with and without a fuse limit and the guard, with and without the car's own switch and the new recognition. The simulator checks every night for a fight as well.
 
 ## [2.5.2b34] - 2026-12-25

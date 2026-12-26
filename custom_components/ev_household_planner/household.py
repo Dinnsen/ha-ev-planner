@@ -284,6 +284,8 @@ METER_STILL = timedelta(minutes=5)
 ENFORCE_AFTER_PLUG_IN = timedelta(minutes=3)
 # A car's report and another charger's within this of each other: the car is at that charger (2.5.2b35).
 WRONG_CHARGER_WINDOW = timedelta(minutes=15)
+# ... and shown only once it has stood this long: a charger that reports late has caught up by then.
+WRONG_CHARGER_SETTLE = timedelta(minutes=10)
 # The "plugged in" message waits this long for the car and the charger to find each other and the plan,
 # and is given up after the second.
 PLUG_NOTE_AFTER = timedelta(seconds=60)
@@ -2121,6 +2123,7 @@ class Household(DataUpdateCoordinator[None]):
             self._note_wrong_charger(now)
         elif vehicle.connected is False:
             vehicle.connected_since = None
+            vehicle.wrong_charger = None
             # Unplugged: whatever paused it has let go of it, and a charger switched off for it is handed back.
             self._let_go(vehicle)
             if vehicle.paused_by == CONTROL_CAR and self._lever_keeps(vehicle):
@@ -2339,6 +2342,9 @@ class Household(DataUpdateCoordinator[None]):
             if charger.connected is True and was is False:
                 charger.plugged_at = dt_util.now()
                 self.events.add(charger.plugged_at, "charger_plugged_in", charger=charger.name)
+                for vehicle in self.vehicles.values():
+                    if vehicle.fixed_charger == charger_id:
+                        vehicle.wrong_charger = None  # its own charger has a car after all
                 self._note_wrong_charger(charger.plugged_at)
                 # Many chargers start as soon as a car is plugged in: the car there gets what its plan
                 # says, though that was sent before (a pause sent while no car was there is forgotten).
@@ -4050,14 +4056,48 @@ class Household(DataUpdateCoordinator[None]):
                         car.paused_by = CONTROL_CHARGER if off else None
 
     async def _async_recognition_renew(self, now: datetime) -> None:
-        """A charger the model holds at 0 A: renewed before Easee's time limit lets go of it."""
+        """A charger the model holds at 0 A: renewed before Easee's time limit lets go of it. One held that the model
+        no longer pauses (its pause was not kept over a restart, or giving the current back failed) gets it back,
+        tried again each round (2.5.2b35: the supply's rest no longer does it for a held charger)."""
         model = self.recognition.model
         for charger in self.chargers.values():
-            zero = self.zero_amp_entity(charger)
+            zero = (
+                self.zero_amp_entity(charger) or self.pause_current_entity(charger) or self.ends_current_entity(charger)
+            )
             if not charger.held or zero is None or model is None:
                 continue
+            supply = self.supplies[self.pairing.site_of(charger).site_id]
             if model.sent.get((charger.charger_id, "pause")) == "off":
-                await self.supplies[self.pairing.site_of(charger).site_id].async_hold(zero, now, charger.name, own=True)
+                await supply.async_hold(zero, now, charger.name, own=True)
+            elif self._hold_orphaned(charger) and await supply.async_release(
+                charger, zero, charger.held_before, now, own=True
+            ):
+                charger.held, charger.held_before = False, None
+                self.async_save()
+
+    def _hold_orphaned(self, charger: Charger) -> bool:
+        """A held charger the model does not pause, with no car of the household that may be in it: given back. With
+        a car that may be there the model decides (after a restart it pauses again by itself)."""
+        if charger.connected is False:
+            return True
+        return not any(vehicle.connected is True for vehicle in self.vehicles.values())
+
+    def hold_live(self, charger: Charger) -> bool:
+        """The charger is held at 0 A for a pause that still stands (2.5.2b35): the model's own pause when the new
+        recognition steers; else a car of the household at it, paused by its current, plugged in and not let go."""
+        if not charger.held:
+            return False
+        if self.recognition.steers:
+            model = self.recognition.model
+            return model is not None and model.sent.get((charger.charger_id, "pause")) == "off"
+        return any(
+            vehicle.charger_id == charger.charger_id
+            and vehicle.paused_by == PAUSED_BY_CURRENT
+            and vehicle.connected is not False
+            and vehicle.decision.control in (CONTROL_PAUSE, CONTROL_CHARGE)
+            and self.pauses_by_current(vehicle) is not None
+            for vehicle in self.vehicles.values()
+        )
 
     def hold_on(self, charger: Charger) -> bool:
         """The charger holds a car EV Planner does not know: the option is on, and it can (a switch, a plug sensor)."""
@@ -5720,14 +5760,35 @@ class Household(DataUpdateCoordinator[None]):
                 and charger.plugged_at is not None
                 and abs(charger.plugged_at - since) <= WRONG_CHARGER_WINDOW
                 and charger.occupant in (None, vehicle.vehicle_id)
+                and not self._other_car_at(charger, vehicle)
             ]
             if len(others) != 1:
                 continue
             other = others[0]
             if vehicle.wrong_charger is None or vehicle.wrong_charger[0] != other.charger_id:
                 vehicle.wrong_charger = (other.charger_id, now)
-                self.events.add(now, "wrong_charger", vehicle=vehicle.name, charger=fixed.name, at=other.name)
+                self.events.add(now, "wrong_charger", vehicle=vehicle.name, charger=fixed.name, other=other.name)
                 self.async_update_listeners()
+
+    def _other_car_at(self, charger: Charger, vehicle: Vehicle) -> bool:
+        """Another car of the household that is plugged in has this charger (chosen for it, or found there)."""
+        return any(
+            other is not vehicle and other.connected is True and other.charger_id == charger.charger_id
+            for other in self.vehicles.values()
+        )
+
+    def wrong_charger_now(self, vehicle: Vehicle, now: datetime) -> Charger | None:
+        """The other charger the car is plugged in at, while that still holds (2.5.2b35): the car plugged in, the
+        charger it is set to with no car and the other with one, for WRONG_CHARGER_SETTLE (a late charger has caught
+        up by then), and no other car of the household there."""
+        seen = vehicle.wrong_charger
+        fixed = self.chargers.get(vehicle.fixed_charger or "")
+        other = self.chargers.get(seen[0]) if seen else None
+        if seen is None or fixed is None or other is None or now - seen[1] < WRONG_CHARGER_SETTLE:
+            return None
+        if vehicle.connected is not True or fixed.connected is not False or other.connected is not True:
+            return None
+        return None if self._other_car_at(other, vehicle) else other
 
     def connected_car(self, charger: Charger) -> str | None:
         """Who is at the charger, for its "Connected car" sensor (2.5.2b34): only shown, nothing steers by it.

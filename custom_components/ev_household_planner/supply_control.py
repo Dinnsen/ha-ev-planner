@@ -664,7 +664,7 @@ class SupplyControl:
         for charger in self.household.chargers.values():
             if (
                 charger.charger_id in held
-                or charger.held  # held at 0 A for a pause: what it still draws is the car winding down
+                or self.household.hold_live(charger)  # held at 0 A for a pause: what it draws is the car winding down
                 or charger is guest
                 or self.household.pairing.site_of(charger) is not self.site
             ):
@@ -1501,11 +1501,6 @@ class SupplyControl:
         last = self._sent.get(entity)
         if last is not None and last[0] < 0.5 and elapsed(now, last[1]) < EASEE_RENEW:
             return True
-        if self._easee_device(entity) is None and (shown := self.setting(entity, now)) is not None and shown < 0.5:
-            # At 0 A already: only an Easee limit runs out and is renewed (2.5.2b35: not sent again every 15 minutes).
-            if last is None or last[0] >= 0.5:
-                self._sent[entity] = (0.0, now)
-            return True
         return await self._async_set(entity, 0.0, now, "pause", name, None, own=own)
 
     def resume_amps(self, vehicle: Vehicle, entity: str, before: float | None, now: datetime) -> float | None:
@@ -1706,8 +1701,8 @@ class SupplyControl:
         sets them until the pause is over; the supply's rest put them back at 16 A every few seconds."""
         out: set[str] = set()
         for charger in self.household.chargers.values():
-            if not charger.held or self.household.pairing.site_of(charger) is not self.site:
-                continue
+            if not self.household.hold_live(charger) or self.household.pairing.site_of(charger) is not self.site:
+                continue  # a hold no pause stands behind any more: the rest is its safety net, as before
             household = self.household
             for entity in (
                 household.zero_amp_entity(charger),

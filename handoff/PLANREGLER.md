@@ -656,12 +656,15 @@ bil-genkendelse". En lader, hvis kontakt pauser, er uændret; facit er uændret.
 
 En pause med 0 A står, til EV Planner selv giver strømmen tilbage (brugeren 26/12; 2.5.2b35, Frank EVP-UXAM): intet
 andet i EV Planner sætter en lader, der holdes på 0 A, op imens – heller ikke forsyningens hvile (en lader uden bil
-sættes til fuld strøm), som satte en Zaptec ved en sikringsgrænse tilbage til 16 A hvert 5. sekund i otte timer. 0 A
-sendes én gang og sendes ikke igen, mens laderen viser 0 A (kun en Easee-grænse, der udløber, fornyes). Ingen test må
-få en entitet sendt frem og tilbage (`tests/conftest.py::command_guard`).
+sættes til fuld strøm), som satte en Zaptec ved en sikringsgrænse tilbage til 16 A hvert 5. sekund i otte timer. En
+holdt lader, som ingen pause står bag længere (bilen kørte, mens Home Assistant var væk, eller det mislykkedes at give
+strømmen tilbage), får strømmen tilbage og prøves igen hvert minut. Ingen test må få en entitet sendt frem og tilbage
+(`tests/conftest.py::command_guard`).
 
 - Test: `tests/test_pause_stands.py::test_a_pause_at_0_a_stands_and_the_current_comes_back_once`
 - Test: `tests/test_pause_stands.py::test_a_charger_with_no_car_still_rests_at_its_full_current`
+- Test: `tests/test_pause_stands.py::test_the_car_leaving_while_home_assistant_is_away_gives_the_current_back`
+- Test: `tests/test_pause_stands.py::test_giving_the_current_back_is_tried_again_when_it_failed`
 
 ## Regel 34 – Hvilken bil og hvor afgøres af sensorerne, uden spørgsmål
 
