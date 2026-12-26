@@ -150,3 +150,57 @@ async def test_a_level_insight_works_out_itself_keeps_the_cars_limit_as_its_ceil
     await household.async_set_vehicle(TESLA, {"day_fixed": [day]})
     await household._async_trip_limit(tesla, dt_util.now())
     assert sent == [90]
+
+
+async def test_a_restart_while_raised_writes_nothing(
+    hass: HomeAssistant, now: datetime, freezer: FrozenDateTimeFactory, switches: SwitchCalls
+) -> None:
+    """The independent review of 2.5.2b37: just after a restart the ready-by time is not read yet; the raise is kept,
+    not put back and raised again (two writes to the car's cloud each restart)."""
+    sent: list[float] = []
+    entry = await _tesla(hass, now, freezer, sent)
+    household = entry.runtime_data
+    tesla = household.vehicles[TESLA]
+    deadline = tesla.deadline
+    assert deadline is not None
+    await household.async_set_vehicle(TESLA, {"day_targets": _days(deadline, 90.0)})
+    await settle(hass, freezer)
+    assert sent == [90]
+    await household._store.async_save(household._data_to_store())
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    await settle(hass, freezer)
+    await move(hass, freezer, dt_util.now() + timedelta(minutes=5))
+    assert sent == [90]
+    await move(hass, freezer, deadline + timedelta(minutes=3))
+    assert sent == [90, 80], "put back after the departure, as before"
+
+
+async def test_lowered_in_the_cars_app_without_own_steps_is_not_raised_again(
+    hass: HomeAssistant, now: datetime, freezer: FrozenDateTimeFactory, switches: SwitchCalls
+) -> None:
+    """The newest counts without EV Planner's own steps as well: not raised again for that departure, and after it
+    the app's value stays; the next day's target above it raises it again."""
+    sent: list[float] = []
+    entry = await _tesla(hass, now, freezer, sent)
+    household = entry.runtime_data
+    tesla = household.vehicles[TESLA]
+    deadline = tesla.deadline
+    assert deadline is not None
+    days = dict.fromkeys(WEEKDAYS, 80.0)
+    first = dt_util.as_local(deadline)
+    days[WEEKDAYS[first.weekday()]] = 90.0
+    days[WEEKDAYS[(first + timedelta(days=1)).weekday()]] = 100.0
+    await household.async_set_vehicle(TESLA, {"day_targets": days})
+    await settle(hass, freezer)
+    assert sent == [90]
+    hass.states.async_set(LIMIT, "70", {"min": 50, "max": 100, "step": 10})
+    await settle(hass, freezer)
+    await move(hass, freezer, dt_util.now() + timedelta(minutes=15))
+    assert sent == [90] and hass.states.get(LIMIT).state == "70"
+    # The departure passes: the app's 70 stays (nothing set back over it), and the next day's 100 raises it.
+    await move(hass, freezer, deadline + timedelta(minutes=3))
+    assert sent == [90, 100]
+    assert tesla.settings.get("trip_limit_from") == 70

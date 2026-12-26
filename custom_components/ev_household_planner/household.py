@@ -166,6 +166,7 @@ from .const import (
     SET_CLIMATE_TEMP,
     SET_DAY_CLIMATE,
     SET_DAY_FIXED,
+    SET_DAY_LIMIT_FOR,
     SET_DAY_ONCE,
     SET_DAY_TARGETS,
     SET_EVENING,
@@ -5554,7 +5555,34 @@ class Household(DataUpdateCoordinator[None]):
         before = to_float(vehicle.settings.get(SET_TRIP_LIMIT_FROM))
         limit = vehicle.target_from_car
         vehicle.step_raised = for_step and before is not None
+        sent = vehicle.limit_sent
+        # Changed in the car's app since EV Planner raised it (the car showed what was sent, and now shows something
+        # else): the newest counts (rule 22; 2.5.2b37). It is not raised again, nor set back over, for that departure.
+        in_app = (
+            before is not None
+            and sent is not None
+            and vehicle.limit_sent_at is None
+            and limit is not None
+            and abs(limit - sent) > 0.5
+        )
+        day_for = vehicle.settings.get(SET_DAY_LIMIT_FOR)
+        if wanted is None and before is not None and isinstance(day_for, str) and vehicle.deadline is None:
+            # Raised for a day's target, and the ready-by time is not known for a moment (just after a restart, a
+            # sensor away): kept, not put back and raised again (2.5.2b37).
+            return
         try:
+            if in_app:
+                over = wanted is None or (
+                    isinstance(day_for, str)
+                    and vehicle.deadline is not None
+                    and day_for != vehicle.deadline.isoformat()
+                )
+                if over:
+                    vehicle.settings[SET_TRIP_LIMIT_FROM] = None  # that departure is over: the app's value stays
+                    vehicle.settings[SET_DAY_LIMIT_FOR] = None
+                    vehicle.step_raised = False
+                    self.async_save()
+                return
             if wanted is not None and limit is not None and self.car_target_value(vehicle, wanted) > limit + 0.5:
                 sent = vehicle.limit_sent
                 if (
@@ -5566,6 +5594,9 @@ class Household(DataUpdateCoordinator[None]):
                     return  # sent a moment ago, on its way to the car
                 if before is None:
                     vehicle.settings[SET_TRIP_LIMIT_FROM] = limit
+                vehicle.settings[SET_DAY_LIMIT_FOR] = (
+                    vehicle.deadline.isoformat() if by_day and vehicle.deadline is not None else None
+                )
                 vehicle.step_raised = for_step
                 await self._async_set_car_target(vehicle, wanted)
                 self.events.add(
@@ -5579,15 +5610,9 @@ class Household(DataUpdateCoordinator[None]):
                 self.async_save()
             elif before is not None and (wanted is None or self.car_target_value(vehicle, wanted) <= before + 0.5):
                 vehicle.settings[SET_TRIP_LIMIT_FROM] = None
+                vehicle.settings[SET_DAY_LIMIT_FOR] = None
                 vehicle.step_raised = False
-                # Changed in the car's app since EV Planner raised it: the newest counts (rule 22; 2.5.2b37), nothing
-                # is set back over it.
-                sent = vehicle.limit_sent
-                # (Only once the car has shown what EV Planner sent: a car still catching up is no change in its app.)
-                in_app = (
-                    sent is not None and vehicle.limit_sent_at is None and limit is not None and abs(limit - sent) > 0.5
-                )
-                if not in_app and (limit is None or abs(limit - before) > 0.5):
+                if limit is None or abs(limit - before) > 0.5:
                     await self._async_set_car_target(vehicle, before)
                     self.events.add(now, "car_limit", vehicle=vehicle.name, limit=before, by="trip_over")
                 self.async_save()

@@ -276,12 +276,15 @@ Dagens eget mål hæver også bilens grænse (brugeren 26/12; 2.5.2b37, Frank EV
 for afgangens dag i ugeplanen (søndag 90 % med bilens grænse på 80 %), hæver bilens grænse som en tur, og grænsen
 sættes tilbage efter afgangen (står næste dag også over, bliver den stående). Ikke et niveau, Insight selv regner sig
 frem til (en Auto-dag, når Insight styrer): der er bilens grænse stadig loft; en Fast-dag er husstandens egen. Kun hvor
-EV Planner kan sætte grænsen. Ændres grænsen i bilens app imens, gælder den nyeste (regel 22), og intet sættes over den.
+EV Planner kan sætte grænsen. Ændres grænsen i bilens app imens, gælder den nyeste (regel 22): den hæves ikke igen
+for den afgang, og intet sættes tilbage over den. En genstart, mens grænsen er hævet, skriver intet.
 
 - Test: `tests/test_day_limit.py::test_a_day_target_above_the_cars_limit_raises_it_and_puts_it_back_after_the_departure`
 - Test: `tests/test_day_limit.py::test_two_days_in_a_row_keep_it_raised`
 - Test: `tests/test_day_limit.py::test_lowered_in_the_cars_app_while_raised_the_newest_counts`
 - Test: `tests/test_day_limit.py::test_a_level_insight_works_out_itself_keeps_the_cars_limit_as_its_ceiling`
+- Test: `tests/test_day_limit.py::test_a_restart_while_raised_writes_nothing`
+- Test: `tests/test_day_limit.py::test_lowered_in_the_cars_app_without_own_steps_is_not_raised_again`
 
 ## Regel 12 – Før Insight kender bilens dage, er kun det sat krav
 
