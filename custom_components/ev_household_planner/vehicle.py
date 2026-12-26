@@ -885,6 +885,14 @@ class Vehicle:
         return min(100.0, week)
 
     @property
+    def trip_target_free(self) -> bool:
+        """The next ready-by time has no trip's or calendar's own target: the departure's day's own counts."""
+        if self.calendar_target is not None:
+            return False
+        trip = self.trip
+        return trip is None or self.deadline != trip["at"] or to_float(trip.get("target")) is None
+
+    @property
     def own_target(self) -> bool:
         """A trip's or a calendar's own target for this stay: the week plan does not change it."""
         return self.calendar_target is not None or (self.trip is not None and self.deadline == self.trip["at"])

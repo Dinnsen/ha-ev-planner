@@ -272,6 +272,17 @@ egen ladegrænse til en tur og til et trin i "Lad ved lav pris", mens trinnet la
 - Test: `tests/test_car_side.py::test_a_calendar_trips_target_above_the_cars_limit_raises_it_when_insight_steers`
 - Test: `tests/test_car_side.py::test_a_low_price_step_above_the_cars_limit_raises_it_while_it_charges`
 
+Dagens eget mål hæver også bilens grænse (brugeren 26/12; 2.5.2b37, Frank EVP-S34N): et mål, husstanden selv har sat
+for afgangens dag i ugeplanen (søndag 90 % med bilens grænse på 80 %), hæver bilens grænse som en tur, og grænsen
+sættes tilbage efter afgangen (står næste dag også over, bliver den stående). Ikke et niveau, Insight selv regner sig
+frem til (en Auto-dag, når Insight styrer): der er bilens grænse stadig loft; en Fast-dag er husstandens egen. Kun hvor
+EV Planner kan sætte grænsen. Ændres grænsen i bilens app imens, gælder den nyeste (regel 22), og intet sættes over den.
+
+- Test: `tests/test_day_limit.py::test_a_day_target_above_the_cars_limit_raises_it_and_puts_it_back_after_the_departure`
+- Test: `tests/test_day_limit.py::test_two_days_in_a_row_keep_it_raised`
+- Test: `tests/test_day_limit.py::test_lowered_in_the_cars_app_while_raised_the_newest_counts`
+- Test: `tests/test_day_limit.py::test_a_level_insight_works_out_itself_keeps_the_cars_limit_as_its_ceiling`
+
 ## Regel 12 – Før Insight kender bilens dage, er kun det sat krav
 
 Indtil bilens kørselsmønster er modent (28 dage), er kun minimum og Fast krav. Den hårde dag og reserven bruges først,

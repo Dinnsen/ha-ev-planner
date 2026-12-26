@@ -56,6 +56,7 @@ TEXTS: dict[str, dict[str, str]] = {
         "stop": "{name} stop",
         "failed": "fejl: {error}",
         "limit_trip": "{car} grænse {before}→{limit} (tur)",
+        "limit_day": "{car} grænse {before}→{limit} (dagens mål)",
         "limit_back": "{car} grænse tilbage til {limit} (tur slut)",
         "limit_set": "{car} grænse → {limit}",
         "limit_error": "{car} grænse kunne ikke sættes: {error}",
@@ -135,6 +136,7 @@ TEXTS: dict[str, dict[str, str]] = {
         "stop": "{name} stop",
         "failed": "error: {error}",
         "limit_trip": "{car} limit {before}→{limit} (trip)",
+        "limit_day": "{car} limit {before}→{limit} (the day's target)",
         "limit_back": "{car} limit back to {limit} (trip over)",
         "limit_set": "{car} limit → {limit}",
         "limit_error": "{car} limit could not be set: {error}",
@@ -419,6 +421,10 @@ def line(
     if kind == "car_limit":
         if item.get("error"):
             return t["limit_error"].format(car=car, error=clean(item["error"]))
+        if item.get("by") == "day" and _num(item.get("before")) is not None:
+            return t["limit_day"].format(
+                car=car, before=_pct(item["before"]).replace(" %", ""), limit=_pct(item.get("limit"))
+            )
         if item.get("by") == "trip":
             if _num(item.get("before")) is not None:
                 return t["limit_trip"].format(

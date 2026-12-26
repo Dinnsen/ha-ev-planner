@@ -2,6 +2,11 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
+## [2.5.2b37] - 2026-12-26
+
+### Fixed
+- **A day's own target above the car's limit raises the limit** (Frank, EVP-S34N): Sunday at 90 % in the week plan with the car's own limit at 80 % – the plan bought hours for 90 %, but the car stopped at 80 %. EV Planner now raises the car's limit for that departure, as for a trip, and puts it back after it (it stays when the next day is above as well). Not for a level Insight works out itself; only where EV Planner can set the limit. A limit changed in the car's app meanwhile is the newest and is not set back over.
+
 ## [2.5.2b36] - 2026-12-26
 
 ### Fixed

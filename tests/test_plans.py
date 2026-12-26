@@ -85,8 +85,9 @@ async def test_a_target_for_a_weekday(
     assert tesla.target == 100
     state = vehicle_state(household, tesla)
     assert state["day_target"] == 100
-    # The car's own limit is lower: the panel can say so.
-    assert state["car_limit"] == 80
+    # The car's own limit was lower: it is raised for the day's own target (rule 11; 2.5.2b37), and put back after.
+    assert state["car_limit"] == 100
+    assert tesla.settings.get("trip_limit_from") == 80
     assert tesla.plan is not None and tesla.plan.end_soc == 100
 
 

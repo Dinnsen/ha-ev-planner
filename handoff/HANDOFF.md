@@ -99,6 +99,9 @@ This file is for the next Claude session. Reply to the user in Danish. Do not sp
 - **Next:** nothing pending. (artifact idea 3), when the user says go. – see the plan in the chat of 24/11 (in NEXT.md).
   The car page on its own clock (idea 3 in Forside's style in
   the artifact "Bilen på sit ur" (the user chose 3), waiting for go-ahead to build).
+- **2.5.2b37 (Frank EVP-S34N, 26/12):** `Household._async_trip_limit` hæver også bilens grænse til dagens eget mål
+  (`Vehicle.trip_target_free` + `day_target`, ikke Insights Auto-niveau), event `car_limit` by="day"; sætter ikke
+  tilbage over en ændring i bilens app (`limit_sent` bekræftet og forskellig). Test: `tests/test_day_limit.py`.
 - **2.5.2b36 (Frank EVP-V9YY, 26/12):** `SupplyControl.shared_car`: `finishing` (regel 29) tæller bilens egen
   "lader" kun, når dens egen periode er begyndt (`begun`). Laderen startede Epiq ved tilslutning kl. 18.28, og den
   fælles plan lod den lade færdig til aftenpris. Test: `tests/test_finish_begun.py`. Bemærk: den fælles plan

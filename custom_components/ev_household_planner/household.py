@@ -5535,6 +5535,17 @@ class Household(DataUpdateCoordinator[None]):
             # A calendar's trip is a trip in the week plan, planned over the car's limit: the limit is raised for it
             # too (PLANREGLER.md, rule 11; 2.5.0b105). Put back when it is over, as for a trip.
             wanted = vehicle.calendar_target
+        by_day = False
+        # The household's own target for the departure's day (2.5.2b37, Frank: Sunday 90 % in the week plan, the car's
+        # limit 80 %; the car stopped at 80): raised as for a trip, and put back after the departure. Not a level
+        # Insight works out itself (an Auto day when it steers): the car's limit stays its ceiling (rule 11).
+        if (
+            wanted is None
+            and vehicle.trip_target_free
+            and (day := vehicle.day_target) is not None
+            and (not self.insight.steers(vehicle) or vehicle.day_fixed)
+        ):
+            wanted, by_day = day, True
         # A low-price step over the limit raises it the same way, and it is put back when the step is over: the limit
         # before is kept as for a trip, and is the car's own limit (its target) meanwhile (vehicle.car_limit).
         for_step = step is not None and (wanted is None or step > wanted)
@@ -5563,13 +5574,20 @@ class Household(DataUpdateCoordinator[None]):
                     vehicle=vehicle.name,
                     limit=vehicle.target_from_car,
                     before=limit,
-                    by="low_price" if for_step else "trip",
+                    by="low_price" if for_step else "day" if by_day else "trip",
                 )
                 self.async_save()
             elif before is not None and (wanted is None or self.car_target_value(vehicle, wanted) <= before + 0.5):
                 vehicle.settings[SET_TRIP_LIMIT_FROM] = None
                 vehicle.step_raised = False
-                if limit is None or abs(limit - before) > 0.5:
+                # Changed in the car's app since EV Planner raised it: the newest counts (rule 22; 2.5.2b37), nothing
+                # is set back over it.
+                sent = vehicle.limit_sent
+                # (Only once the car has shown what EV Planner sent: a car still catching up is no change in its app.)
+                in_app = (
+                    sent is not None and vehicle.limit_sent_at is None and limit is not None and abs(limit - sent) > 0.5
+                )
+                if not in_app and (limit is None or abs(limit - before) > 0.5):
                     await self._async_set_car_target(vehicle, before)
                     self.events.add(now, "car_limit", vehicle=vehicle.name, limit=before, by="trip_over")
                 self.async_save()
