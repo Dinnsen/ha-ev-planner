@@ -13,13 +13,18 @@ from collections import Counter
 from datetime import UTC, datetime
 import html
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
 import sys
+import tempfile
+from typing import Any
 
 ROOT = Path(__file__).resolve().parent.parent
 TEMPLATE = ROOT / "scripts" / "site" / "template.html"
+DATA = ROOT / "scripts" / "site" / "data"  # nights recorded on older versions (the twins, before each fix)
+NIGHTS = ("frank-26-december", "frank-both-charge-now", "frank-sunday-90")
 OUT = ROOT / "docs" / "index.html"
 CODE = ROOT / "custom_components" / "ev_household_planner"
 REPO = "https://github.com/Dinnsen/ha-ev-planner"
@@ -251,6 +256,124 @@ def number(value: int) -> str:
     return both(f"{value:,}".replace(",", "."), f"{value:,}")
 
 
+def twin_nights() -> dict[str, dict[str, Any]]:
+    """The twins' nights on this version, recorded by the simulator (sim/test_twins.py, TWIN_TRACE_DIR)."""
+    with tempfile.TemporaryDirectory() as out:
+        subprocess.run(
+            [sys.executable, "-m", "pytest", "sim/test_twins.py", "-q", "-p", "no:cacheprovider",
+             "-k", " or ".join(f"test_twin[{name}]" for name in NIGHTS)],
+            cwd=ROOT, env=os.environ | {"TWIN_TRACE_DIR": out}, capture_output=True, timeout=900, check=False,
+        )  # fmt: skip
+        found = {p.stem: json.loads(p.read_text()) for p in Path(out).glob("*.json")}
+    if missing := [name for name in NIGHTS if name not in found]:
+        raise SystemExit(f"The simulator recorded no night for {missing}: run it in the test environment")
+    return found
+
+
+def old_night(name: str) -> dict[str, Any]:
+    path = next(DATA.glob(f"*-{name}.json"))
+    return json.loads(path.read_text())
+
+
+def every(series: list[float], n: int) -> list[float]:
+    return series[::n]
+
+
+def events(night: dict[str, Any], n: int) -> list[dict[str, Any]]:
+    """What happened in the night, for the page's captions (each at its point in the night, ``n`` steps a point)."""
+    start = datetime.fromisoformat(night["start"])
+    names = {name: key for key, name in night["chargers"].items()}
+    cars = {car["name"]: key for key, car in night["cars"].items()}
+    out: list[dict[str, Any]] = []
+    for key in night["cars"]:
+        plugged = night["plugged"][key]
+        if 1 in plugged:
+            out.append({"i": plugged.index(1) // n, "kind": "plug", "car": key})
+    for line in night["log"]:
+        match = re.match(r"(\d+)/(\d+) (\d+):(\d+):(\d+) (.+?): (?:limit )?([\d.]+) -> ([\d.]+) (A|%)", line)
+        if not match:
+            continue
+        day, month, hour, minute, second, who, before, after, unit = match.groups()
+        moment = start.replace(month=int(month), day=int(day), hour=int(hour), minute=int(minute), second=int(second))
+        i = max(0, int((moment - start).total_seconds() // night["step"])) // n
+        if unit == "A" and who in names:
+            out.append({"i": i, "kind": "amps", "charger": names[who], "from": float(before), "to": float(after)})
+        elif unit == "%" and who in cars:
+            out.append({"i": i, "kind": "limit", "car": cars[who], "from": float(before), "to": float(after)})
+    # The charger answers a moment before the car's cable sensor: what it does then belongs after the plug-in.
+    plugs = {e["car"]: e["i"] for e in out if e["kind"] == "plug"}
+    for e in out:
+        car = next((k for k, c in night["cars"].items() if c["charger"] == e.get("charger")), None)
+        if e["kind"] == "amps" and car in plugs and 0 <= plugs[car] - e["i"] <= 2:
+            e["i"] = plugs[car]
+    out.sort(key=lambda e: (e["i"], e["kind"] != "plug"))
+    # A start sent as two commands in one step (0 -> 16 -> 10 A) is shown as one: what the car got.
+    merged: list[dict[str, Any]] = []
+    for e in out:
+        last = merged[-1] if merged else None
+        if (
+            last
+            and e["kind"] == "amps"
+            and last["kind"] == "amps"
+            and last["charger"] == e["charger"]
+            and last["i"] == e["i"]
+        ):
+            last["to"] = e["to"]
+            last["twice"] = True
+            continue
+        merged.append(e)
+    return merged
+
+
+def page_data() -> dict[str, Any]:
+    now = twin_nights()
+    hero = now["frank-26-december"]
+    n = 2  # a point a minute
+    fight_old, fight_new = old_night("frank-26-december"), hero
+    idle_old, idle_new = old_night("frank-both-charge-now"), now["frank-both-charge-now"]
+    sun_old, sun_new = old_night("frank-sunday-90"), now["frank-sunday-90"]
+
+    def window(night: dict[str, Any], key: str, minutes: int) -> list[float]:
+        """The first ``minutes`` after the car was plugged in, every step."""
+        car = next(k for k, c in night["cars"].items() if c["charger"] == key)
+        first = night["plugged"][car].index(1)
+        return night["set"][key][first : first + minutes * 60 // night["step"]]
+
+    return {
+        "hero": {
+            "start": hero["start"],
+            "minutes": n * hero["step"] // 60,
+            "fuse": hero["fuse"],
+            "chargers": hero["chargers"],
+            "cars": hero["cars"],
+            "price": every(hero["price"], n),
+            "house": every(hero["house"], n),
+            "set": {k: every(v, n) for k, v in hero["set"].items()},
+            "draw": {k: every(v, n) for k, v in hero["draw"].items()},
+            "soc": {k: every(v, n) for k, v in hero["soc"].items()},
+            "plugged": {k: every(v, n) for k, v in hero["plugged"].items()},
+            "events": events(hero, n),
+        },
+        "fight": {
+            "old": {"version": fight_old["version"], "commands": sum(fight_old["commands"].values()),
+                    "garage": window(fight_old, "garage", 40)},
+            "new": {"commands": sum(fight_new["commands"].values()), "garage": window(fight_new, "garage", 40)},
+            "step": hero["step"],
+        },
+        "idle": {
+            "old": {"version": idle_old["version"], "elroq": max(idle_old["draw"]["elroq"]),
+"draw": every(idle_old["draw"]["elroq"], 4),
+                    "epiq": every(idle_old["draw"]["epiq"], 4)},
+            "new": {"elroq": max(idle_new["draw"]["elroq"]), "draw": every(idle_new["draw"]["elroq"], 4), "epiq": every(idle_new["draw"]["epiq"], 4)},
+        },
+        "sunday": {
+            "old": {"version": sun_old["version"], "soc": every(sun_old["soc"]["elroq"], 4),
+                    "end": sun_old["soc_end"]["elroq"]},
+            "new": {"soc": every(sun_new["soc"]["elroq"], 4), "end": sun_new["soc_end"]["elroq"]},
+        },
+    }  # fmt: skip
+
+
 def build() -> str:
     manifest = json.loads((CODE / "manifest.json").read_text())
     the_rules = rules()
@@ -324,6 +447,8 @@ def build() -> str:
         "rules_count": str(len(the_rules)),
         "rule_tests": str(rule_tests),
         "tests": number(len(tests)),
+        "tests_n": str(len(tests)),
+        "py_n": str(lines("*.py")),
         "test_files": str(len(files)),
         "frontend_tests": str(frontend),
         "sim_runs": str(sum(sim_count.values())),
@@ -337,7 +462,13 @@ def build() -> str:
         "rules_html": "\n".join(rows),
         "tests_html": "\n".join(bars),
         "sim_html": sim_rows,
-    }
+        "sim_kinds": json.dumps([[*kinds[k], sim_count[k]] for k in kinds if sim_count.get(k)], ensure_ascii=False),
+        "rules_json": json.dumps(
+            [{"n": n, "title": t, "da": RULES.get(n, (t, t))[0], "en": RULES.get(n, (t, t))[1], "tests": c}
+             for n, t, c in the_rules], ensure_ascii=False,
+        ).replace("</", "<\\/"),
+        "data_json": json.dumps(page_data(), separators=(",", ":")).replace("</", "<\\/"),
+    }  # fmt: skip
     page = TEMPLATE.read_text(encoding="utf-8")
     for key, value in values.items():
         page = page.replace("{{" + key + "}}", value)

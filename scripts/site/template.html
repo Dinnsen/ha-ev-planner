@@ -4,84 +4,223 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Sådan virker EV Planner · How EV Planner works</title>
-<meta name="description" content="EV Planner for Home Assistant: how it plans, controls and guards the charging, and what every change goes through.">
+<meta name="description" content="EV Planner for Home Assistant: a night of charging, minute by minute, and what every change goes through.">
 <style>
-:root{--bg:#f7f8fa;--card:#fff;--ink:#16202a;--muted:#5b6774;--line:#e3e7ec;--accent:#00b894;--accent2:#0a7d66;--soft:#e6f7f2;--warn:#f0a500;--code:#eef1f4}
-@media (prefers-color-scheme:dark){:root{--bg:#0f1418;--card:#171e24;--ink:#e8edf1;--muted:#9aa7b3;--line:#26313a;--accent:#2fd4ae;--accent2:#7fe6cd;--soft:#13302a;--code:#1f2830}}
+:root{--bg:#f6f7f9;--card:#fff;--ink:#14202b;--muted:#5d6975;--line:#e2e6eb;--accent:#00b894;--accent2:#08866c;--soft:#e4f6f0;--code:#eef1f4;
+--elroq:#00c2a0;--epiq:#4f8cff;--house:#9aa6b2;--fuse:#ff5a5f;--bad:#e0483e;
+--night1:#081521;--night2:#0f2a3d;--nink:#e7f0f6;--nmuted:#8fa6b6;--nline:#1f3a4e}
+@media (prefers-color-scheme:dark){:root{--bg:#0d1217;--card:#151c23;--ink:#e6ecf1;--muted:#97a4b0;--line:#25303a;--accent:#2fd4ae;--accent2:#6fe3c7;--soft:#12302a;--code:#1d262e;--house:#6f7d8a}}
 *{box-sizing:border-box}
 html{scroll-behavior:smooth}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:hidden}
 .lang-da .en,.lang-en .da{display:none!important}
 a{color:var(--accent2)}
 code{background:var(--code);padding:.1em .35em;border-radius:4px;font-size:.88em}
-header.top{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
-.top .in{max-width:1080px;margin:auto;display:flex;align-items:center;gap:18px;padding:10px 20px}
-.top b{font-size:15px}
-.top nav{display:flex;gap:14px;flex:1;overflow-x:auto;font-size:14px;white-space:nowrap}
-.top nav a{color:var(--muted);text-decoration:none}
-.top nav a:hover{color:var(--ink)}
-.langs button{border:1px solid var(--line);background:var(--card);color:var(--ink);padding:3px 9px;border-radius:6px;cursor:pointer;font-size:13px}
+header.top{position:fixed;inset:0 0 auto 0;z-index:20;transition:background .3s,border-color .3s,color .3s;border-bottom:1px solid transparent;color:var(--nink)}
+header.top.solid{background:color-mix(in srgb,var(--bg) 90%,transparent);backdrop-filter:blur(10px);border-color:var(--line);color:var(--ink)}
+.top .in{max-width:1160px;margin:auto;display:flex;align-items:center;gap:18px;padding:10px 20px}
+.top b{font-size:15px;white-space:nowrap}
+.top nav{display:flex;gap:16px;flex:1;overflow-x:auto;font-size:14px;white-space:nowrap;scrollbar-width:none}
+.top nav a{color:inherit;opacity:.72;text-decoration:none}
+.top nav a:hover{opacity:1}
+.langs{white-space:nowrap}
+.langs button{border:1px solid color-mix(in srgb,currentColor 30%,transparent);background:transparent;color:inherit;padding:3px 9px;border-radius:6px;cursor:pointer;font-size:13px}
 .langs button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:#fff}
-main{max-width:1080px;margin:auto;padding:0 20px 80px}
-section{padding-top:56px}
-h1{font-size:clamp(30px,5vw,46px);line-height:1.1;margin:48px 0 12px;letter-spacing:-.02em}
-h2{font-size:28px;margin:0 0 8px;letter-spacing:-.01em}
+.wrap{max-width:1160px;margin:auto;padding:0 20px}
+section{padding:88px 0 0}
+h1{font-size:clamp(34px,6vw,62px);line-height:1.04;margin:0 0 14px;letter-spacing:-.03em}
+h2{font-size:clamp(26px,3.4vw,36px);margin:0 0 10px;letter-spacing:-.02em;line-height:1.15}
 h3{font-size:18px;margin:0 0 6px}
-.lead{font-size:19px;color:var(--muted);max-width:760px}
-.sub{color:var(--muted);max-width:780px;margin:0 0 22px}
-.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:30px 0 0}
-.stat{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
-.stat .v{font-size:30px;font-weight:700;color:var(--accent2);line-height:1.1}
-.stat .l{font-size:13px;color:var(--muted)}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px 20px}
-.card p{margin:.4em 0}
-.card ul{margin:.4em 0;padding-left:1.2em}
-.tag{display:inline-block;font-size:12px;font-weight:600;color:var(--accent2);background:var(--soft);border-radius:20px;padding:2px 10px;margin-bottom:8px}
-.flow{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;overflow-x:auto}
-.flow svg{display:block;min-width:820px;width:100%;height:auto}
-.flow text{font:13px system-ui,sans-serif;fill:var(--ink)}
-.flow .small{font-size:11.5px;fill:var(--muted)}
-.flow .box{fill:var(--card);stroke:var(--line);stroke-width:1.5}
-.flow .hot{fill:var(--soft);stroke:var(--accent);stroke-width:1.5}
-.flow .arrow{stroke:var(--muted);stroke-width:1.5;fill:none;marker-end:url(#a)}
-.flow .back{stroke:var(--accent);stroke-dasharray:4 4}
-ol.rules{list-style:none;padding:0;margin:0;columns:2 460px;column-gap:14px}
-ol.rules li{break-inside:avoid;display:flex;gap:12px;align-items:flex-start;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:0 0 10px}
-ol.rules b{font-size:14.5px}
-ol.rules p{margin:2px 0 0;font-size:14px;color:var(--muted)}
-.rn{flex:none;min-width:34px;height:34px;border-radius:8px;background:var(--soft);color:var(--accent2);font-weight:700;display:grid;place-items:center;font-size:14px}
-.rt{flex:none;margin-left:auto;font-size:12px;color:var(--muted);border:1px solid var(--line);border-radius:20px;padding:1px 8px}
-.rt::before{content:"✓ "}
-.bars{display:grid;gap:8px}
-.bar{display:grid;grid-template-columns:minmax(170px,260px) 1fr 52px;gap:10px;align-items:center;font-size:14px}
+.kicker{display:inline-block;font-size:12.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--accent2);margin-bottom:10px}
+.hero .kicker{color:var(--accent)}
+.sub{color:var(--muted);max-width:780px;margin:0 0 28px;font-size:17px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px 22px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:16px}
+.reveal{opacity:0;transform:translateY(26px);transition:opacity .7s ease,transform .7s ease}
+.reveal.in{opacity:1;transform:none}
+.muted{color:var(--muted)}
+
+/* ---------- hero: one night ---------- */
+.hero{background:radial-gradient(1200px 600px at 70% -10%,#16455f 0%,transparent 60%),linear-gradient(180deg,var(--night1),var(--night2));color:var(--nink);padding:110px 0 46px;position:relative;overflow:hidden}
+.hero .stars{position:absolute;inset:0;pointer-events:none;opacity:.55}
+.hero .lead{font-size:clamp(17px,2vw,21px);color:var(--nmuted);max-width:780px;margin:0 0 30px}
+.hero .lead b{color:var(--nink)}
+.player{display:grid;grid-template-columns:1fr 300px;gap:18px;align-items:start}
+@media (max-width:920px){.player{grid-template-columns:1fr}}
+.stage{background:rgba(255,255,255,.035);border:1px solid var(--nline);border-radius:18px;padding:14px 14px 8px}
+#night{display:block;width:100%;height:auto}
+#night text{font:12px system-ui,sans-serif;fill:var(--nmuted)}
+#night .big{font-size:13px;fill:var(--nink);font-weight:700}
+#night.narrow text{font-size:15px}#night.narrow .big{font-size:16px}
+.controls{display:flex;align-items:center;gap:12px;padding:8px 4px 4px}
+.controls button{width:40px;height:40px;border-radius:50%;border:0;background:var(--accent);color:#04241c;font-size:15px;cursor:pointer;flex:none;display:grid;place-items:center;box-shadow:0 0 0 0 rgba(47,212,174,.6)}
+.controls button.hint{animation:ring 1.6s infinite}
+@keyframes ring{70%{box-shadow:0 0 0 14px rgba(47,212,174,0)}100%{box-shadow:0 0 0 0 rgba(47,212,174,0)}}
+.controls input[type=range]{flex:1;accent-color:var(--accent);min-width:60px}
+.controls .clock{font:700 21px ui-monospace,SFMono-Regular,Menlo,monospace;min-width:66px;text-align:right;color:var(--nink)}
+.controls select{background:transparent;color:var(--nink);border:1px solid var(--nline);border-radius:6px;padding:3px 4px}
+.side{display:flex;flex-direction:column;gap:12px}
+.carc{background:rgba(255,255,255,.04);border:1px solid var(--nline);border-radius:16px;padding:14px 16px;display:grid;grid-template-columns:54px 1fr;gap:14px;align-items:center;transition:border-color .3s,box-shadow .3s}
+.carc.live{border-color:color-mix(in srgb,var(--c) 70%,transparent);box-shadow:0 0 0 1px color-mix(in srgb,var(--c) 40%,transparent),0 0 28px -6px var(--c)}
+.batt{width:54px;height:92px;border:2px solid var(--nmuted);border-radius:9px;position:relative;overflow:hidden;margin-top:6px}
+.batt i{position:absolute;left:0;right:0;bottom:0;background:linear-gradient(0deg,var(--c),color-mix(in srgb,var(--c) 55%,white));transition:height .25s linear}
+.batt i.flow{background-image:repeating-linear-gradient(0deg,rgba(255,255,255,.0) 0 9px,rgba(255,255,255,.28) 9px 12px),linear-gradient(0deg,var(--c),color-mix(in srgb,var(--c) 55%,white));background-size:100% 24px,100% 100%;animation:up .8s linear infinite}
+@keyframes up{to{background-position:0 -24px,0 0}}
+.batt .pct{position:absolute;inset:0;display:grid;place-items:center;font-weight:800;font-size:15px;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.7)}
+.carc .nm{font-weight:700;font-size:15px}
+.carc .amp{font:800 30px/1.1 ui-monospace,SFMono-Regular,Menlo,monospace}
+.carc .amp small{font-size:14px;font-weight:600;color:var(--nmuted)}
+.carc .st{font-size:13px;color:var(--nmuted);min-height:1.3em}
+.caption{background:rgba(0,0,0,.22);border:1px solid var(--nline);border-radius:14px;padding:12px 14px;height:214px;display:flex;flex-direction:column;gap:7px;overflow:hidden}
+.caption .ev{font-size:13px;line-height:1.45;color:var(--nmuted);opacity:.75}
+.caption .ev:first-child{color:var(--nink);font-size:14.5px;opacity:1;animation:pop .45s ease}
+.caption .ev b{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--accent);margin-right:6px}
+@keyframes pop{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:12.5px;color:var(--nmuted);padding:2px 6px 0}
+.legend > span::before{content:"";display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;background:var(--c);vertical-align:-1px}
+.note{font-size:12.5px;color:var(--nmuted);margin-top:14px;max-width:900px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-top:28px}
+.stat{background:rgba(255,255,255,.04);border:1px solid var(--nline);border-radius:14px;padding:14px 16px}
+.stat .v{font:800 32px/1.1 system-ui,sans-serif;color:var(--accent);font-variant-numeric:tabular-nums}
+.stat .l{font-size:13px;color:var(--nmuted)}
+
+/* ---------- one minute ---------- */
+.flowwrap{display:grid;grid-template-columns:1.4fr 1fr;gap:18px;align-items:stretch}
+@media (max-width:920px){.flowwrap{grid-template-columns:1fr}}
+#flowsvg{width:100%;height:auto;display:block}
+#flowsvg .node rect{fill:var(--card);stroke:var(--line);stroke-width:1.6;transition:fill .35s,stroke .35s}
+#flowsvg .node text{font:600 14px system-ui,sans-serif;fill:var(--ink)}
+#flowsvg .node .ic{font-size:21px}
+#flowsvg .node.on rect{fill:var(--soft);stroke:var(--accent);stroke-width:2.6}
+#flowsvg .node.on{filter:drop-shadow(0 0 10px color-mix(in srgb,var(--accent) 50%,transparent))}
+#flowsvg .wire{fill:none;stroke:var(--line);stroke-width:3;transition:stroke .4s}
+#flowsvg .wire.on{stroke:var(--accent)}
+.explain{display:flex;flex-direction:column;gap:12px}
+.explain .num{font:800 56px/1 system-ui;color:var(--accent);opacity:.3}
+.explain h3{font-size:22px}
+.explain .ex{background:var(--code);border-radius:10px;padding:10px 12px;font-size:14px}
+.explain .ex b{color:var(--accent2)}
+.explain .body{animation:pop .45s ease}
+.dots{display:flex;gap:6px;margin-top:auto}
+.dots button{width:28px;height:6px;border-radius:3px;border:0;background:var(--line);cursor:pointer;padding:0}
+.dots button.on{background:var(--accent)}
+
+/* ---------- guard playground ---------- */
+.play{display:grid;grid-template-columns:1fr 1.25fr;gap:18px}
+@media (max-width:920px){.play{grid-template-columns:1fr}}
+.toggles{display:flex;flex-direction:column;gap:10px}
+.tog{display:flex;align-items:center;gap:12px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:11px 14px;cursor:pointer;user-select:none;transition:border-color .2s}
+.tog.on{border-color:var(--accent)}
+.tog.fixed{cursor:default;opacity:.8}
+.tog .sw{width:42px;height:24px;border-radius:12px;background:var(--line);position:relative;flex:none;transition:background .2s}
+.tog .sw::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;transition:transform .2s;box-shadow:0 1px 3px rgba(0,0,0,.3)}
+.tog.on .sw{background:var(--accent)}
+.tog.on .sw::after{transform:translateX(18px)}
+.tog .t{flex:1}
+.tog .a{font:600 13px ui-monospace,monospace;color:var(--muted)}
+.meter{display:grid;grid-template-columns:120px 1fr;gap:18px;align-items:center}
+.col{height:340px;width:120px;border:2px solid var(--line);border-radius:14px;position:relative;display:flex;flex-direction:column-reverse;overflow:hidden;background:var(--card)}
+.col .seg{transition:height .6s cubic-bezier(.3,.7,.2,1);display:grid;place-items:center;font:700 12px system-ui;color:#fff;overflow:hidden;white-space:nowrap;flex:none}
+.col .fuse{position:absolute;left:0;right:0;border-top:3px dashed var(--fuse);z-index:2}
+.col .fuse span{position:absolute;right:4px;top:-21px;font:800 12px system-ui;color:var(--fuse)}
+.col.bump{animation:bump .5s}
+@keyframes bump{30%{transform:scale(1.04)}}
+.chargers2{display:grid;gap:10px}
+.ch{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:grid;grid-template-columns:1fr auto;align-items:center;gap:2px 8px}
+.ch .amps{font:800 30px ui-monospace,monospace;transition:color .3s}
+.ch .why{grid-column:1/-1;font-size:13px;color:var(--muted)}
+.ch.paused .amps{color:var(--muted)}
+.verdict{margin-top:14px;font-size:15px;background:var(--soft);border-radius:12px;padding:12px 14px}
+
+/* ---------- rules ---------- */
+.ruleswall{display:grid;grid-template-columns:repeat(auto-fill,minmax(60px,1fr));gap:8px}
+.tile{aspect-ratio:1;border-radius:12px;background:var(--bg);border:1px solid var(--line);color:var(--ink);display:grid;place-items:center;font:800 17px system-ui;cursor:pointer;position:relative;transition:transform .25s,background .3s,border-color .3s,opacity .4s;opacity:0;transform:scale(.6)}
+.tile.in{opacity:1;transform:none}
+.tile:hover{transform:translateY(-3px)}
+.tile.sel{background:var(--accent);color:#fff;border-color:var(--accent)}
+.tile i{position:absolute;right:6px;bottom:3px;font:700 10px system-ui;font-style:normal;color:var(--accent2)}
+.tile.sel i{color:#fff}
+.tile.checked::after{content:"✓";position:absolute;top:3px;right:6px;font-size:11px;color:var(--accent2);animation:pop .4s}
+.tile.sel.checked::after{color:#fff}
+.ruledetail{margin-top:18px;display:grid;grid-template-columns:auto 1fr;gap:20px;align-items:center;min-height:110px}
+.ruledetail .big{font:800 64px/1 system-ui;color:var(--accent);min-width:80px;text-align:center}
+.ruledetail .tests{display:inline-block;margin-top:8px;font-size:13px;font-weight:700;color:var(--accent2);background:var(--soft);border-radius:20px;padding:2px 10px}
+.ruledetail > div:last-child{animation:pop .35s ease}
+
+/* ---------- tests ---------- */
+.bars{display:grid;gap:9px}
+.bar{display:grid;grid-template-columns:minmax(150px,280px) 1fr 52px;gap:10px;align-items:center;font-size:14px}
 .bt{background:var(--code);border-radius:6px;height:12px;overflow:hidden}
-.bt i{display:block;height:100%;background:var(--accent);border-radius:6px}
-.bv{text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
-.steps{counter-reset:s;list-style:none;padding:0;margin:0;position:relative}
-.steps li{position:relative;padding:0 0 22px 58px}
-.steps li::before{counter-increment:s;content:counter(s);position:absolute;left:0;top:0;width:38px;height:38px;border-radius:50%;background:var(--accent);color:#fff;font-weight:700;display:grid;place-items:center}
-.steps li::after{content:"";position:absolute;left:18px;top:40px;bottom:2px;width:2px;background:var(--line)}
-.steps li:last-child::after{display:none}
-.steps h3{padding-top:7px}
-.steps p{margin:.2em 0;color:var(--muted);max-width:800px}
-.stop{display:inline-block;font-size:12px;font-weight:600;color:#7a4b00;background:#fff1cc;border-radius:20px;padding:1px 9px;margin-left:6px;vertical-align:2px}
-@media (prefers-color-scheme:dark){.stop{color:#ffd27a;background:#3a2c0c}}
-table{width:100%;border-collapse:collapse;font-size:14px}
-th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
-th{color:var(--muted);font-weight:600}
-td.n{text-align:right;font-variant-numeric:tabular-nums}
-@media (max-width:640px){td.n{text-align:left}th,td{padding:8px 6px}}
-.bad{color:#d0453a;font-weight:600}.good{color:var(--accent2);font-weight:600}
-footer{max-width:1080px;margin:auto;padding:24px 20px 50px;color:var(--muted);font-size:13px;border-top:1px solid var(--line)}
+.bt i{display:block;height:100%;background:linear-gradient(90deg,var(--accent2),var(--accent));border-radius:6px;transform-origin:left;transform:scaleX(0);transition:transform 1.4s cubic-bezier(.3,.7,.2,1)}
+.in .bt i{transform:scaleX(1)}
+.bv{text-align:right;font-variant-numeric:tabular-nums;font-weight:700}
+.lanes{display:grid;gap:14px}
+.lane{display:grid;grid-template-columns:110px 1fr 160px;gap:14px;align-items:center}
+@media (max-width:700px){.lane{grid-template-columns:1fr}}
+.lane svg{width:100%;height:70px;background:var(--code);border-radius:10px;display:block}
+.lane .cnt{font:800 22px ui-monospace,monospace}
+.stamp{display:inline-block;font-weight:800;font-size:13px;letter-spacing:.04em;padding:3px 10px;border-radius:6px;border:2px solid;transform:rotate(-4deg) scale(0);transition:transform .35s cubic-bezier(.3,1.6,.5,1)}
+.stamp.show{transform:rotate(-4deg) scale(1)}
+.stamp.bad{color:var(--bad);border-color:var(--bad)}
+.stamp.good{color:var(--accent2);border-color:var(--accent2)}
+
+/* ---------- simulator ---------- */
+.simgrid{display:flex;flex-wrap:wrap;gap:6px}
+.simgrid i{width:20px;height:20px;border-radius:5px;background:var(--code);transition:background .3s,transform .3s}
+.simgrid i.done{background:var(--c);animation:blip .35s}
+@keyframes blip{50%{transform:scale(1.35)}}
+.simlegend{display:flex;flex-wrap:wrap;gap:16px;margin-top:16px;font-size:14px}
+.simlegend span::before{content:"";display:inline-block;width:12px;height:12px;border-radius:4px;background:var(--c);margin-right:7px;vertical-align:-1px}
+.world{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-top:16px}
+.world .card{padding:14px 16px}
+.world .ic{font-size:28px;display:inline-block;animation:bob 3s ease-in-out infinite}
+.world .card:nth-child(2) .ic{animation-delay:.5s}.world .card:nth-child(3) .ic{animation-delay:1s}.world .card:nth-child(4) .ic{animation-delay:1.5s}
+@keyframes bob{50%{transform:translateY(-5px)}}
+
+/* ---------- twins ---------- */
+.homes{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:16px;margin-bottom:16px}
+.home{display:flex;gap:14px;align-items:flex-start}
+.home .pic{font-size:30px;line-height:1;white-space:nowrap}
+.twin{display:flex;flex-direction:column;gap:10px}
+.twin svg{width:100%;height:120px;background:var(--code);border-radius:10px;display:block}
+.twin .ba{display:flex;align-items:baseline;gap:10px;font-variant-numeric:tabular-nums;flex-wrap:wrap}
+.twin .ba .o{font:800 24px system-ui;color:var(--bad);text-decoration:line-through;text-decoration-thickness:2px}
+.twin .ba .n{font:800 36px system-ui;color:var(--accent2)}
+.twin .ba .arr{color:var(--muted);font-size:22px}
+.twin .k{font-size:12.5px;color:var(--muted);margin-top:6px}
+.draw{stroke-dasharray:var(--len,3000);stroke-dashoffset:var(--len,3000);transition:stroke-dashoffset 2.6s ease}
+.in .draw{stroke-dashoffset:0}
+
+/* ---------- pipeline ---------- */
+.pipe{position:relative;list-style:none;margin:0;padding:0}
+.pipe li{position:relative;padding:0 0 26px 68px;opacity:.4;transition:opacity .4s}
+.pipe li.done,.pipe li.now,.pipe li.found{opacity:1}
+.pipe li .dot{position:absolute;left:0;top:0;width:46px;height:46px;border-radius:50%;background:var(--card);border:2px solid var(--line);display:grid;place-items:center;font-weight:800;transition:all .35s;z-index:1}
+.pipe li.done .dot{background:var(--accent);border-color:var(--accent);color:#fff}
+.pipe li.now .dot{border-color:var(--accent);color:var(--accent2);box-shadow:0 0 0 7px color-mix(in srgb,var(--accent) 22%,transparent);transform:scale(1.08)}
+.pipe li.found .dot{background:var(--bad);border-color:var(--bad);color:#fff;box-shadow:0 0 0 7px color-mix(in srgb,var(--bad) 25%,transparent)}
+.pipe li::after{content:"";position:absolute;left:22px;top:48px;bottom:2px;width:2px;background:var(--line);transition:background .4s}
+.pipe li.done::after{background:var(--accent)}
+.pipe li:last-child::after{display:none}
+.pipe h3{padding-top:10px}
+.pipe p{margin:.2em 0;color:var(--muted);max-width:800px}
+.pipe .tag2{display:inline-block;font-size:12px;font-weight:700;border-radius:20px;padding:1px 9px;margin-left:8px;vertical-align:2px}
+.pipe .gate{color:#7a4b00;background:#fff1cc}
+.pipe .fb{color:#fff;background:var(--bad);opacity:0;transition:opacity .3s}
+.pipe li.found .fb{opacity:1}
+@media (prefers-color-scheme:dark){.pipe .gate{color:#ffd27a;background:#3a2c0c}}
+.replay{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:20px;padding:6px 14px;cursor:pointer;font-size:14px}
+footer{max-width:1160px;margin:90px auto 0;padding:24px 20px 50px;color:var(--muted);font-size:13px;border-top:1px solid var(--line)}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.reveal,.tile{opacity:1;transform:none}}
 </style>
 </head>
 <body class="lang-da">
-<header class="top"><div class="in">
-  <b>EV Planner</b>
+<header class="top" id="top"><div class="in">
+  <b>⚡ EV Planner</b>
   <nav>
-    <a href="#flow"><span class="da">Flowet</span><span class="en">The flow</span></a>
-    <a href="#parts"><span class="da">Delene</span><span class="en">The parts</span></a>
+    <a href="#hero"><span class="da">En nat</span><span class="en">A night</span></a>
+    <a href="#flow"><span class="da">Ét minut</span><span class="en">One minute</span></a>
+    <a href="#guard"><span class="da">Vagten</span><span class="en">The guard</span></a>
     <a href="#rules"><span class="da">Reglerne</span><span class="en">The rules</span></a>
     <a href="#tests"><span class="da">Testene</span><span class="en">The tests</span></a>
     <a href="#sim"><span class="da">Simulatoren</span><span class="en">The simulator</span></a>
@@ -90,250 +229,638 @@ footer{max-width:1080px;margin:auto;padding:24px 20px 50px;color:var(--muted);fo
   </nav>
   <div class="langs"><button data-l="da" aria-pressed="true">DA</button> <button data-l="en" aria-pressed="false">EN</button></div>
 </div></header>
-<main>
 
-<section style="padding-top:0">
-<h1><span class="da">Sådan virker EV Planner</span><span class="en">How EV Planner works</span></h1>
-<p class="lead"><span class="da">EV Planner lader husstandens elbiler, når strømmen er billigst, og bliver under sikringen, mens det sker. Det lyder enkelt. Denne side viser, hvad der skal til: hvert minut, i hvert hjem, med biler og ladere, der alle opfører sig forskelligt.</span><span class="en">EV Planner charges the household's electric cars when power is cheapest, and stays under the fuse while it does. It sounds simple. This page shows what it takes: every minute, in every home, with cars and chargers that all behave differently.</span></p>
-<div class="stats">
-  <div class="stat"><div class="v">{{rules_count}}</div><div class="l"><span class="da">planregler, hver med sin test</span><span class="en">planning rules, each with its test</span></div></div>
-  <div class="stat"><div class="v">{{tests}}</div><div class="l"><span class="da">automatiske tests</span><span class="en">automated tests</span></div></div>
-  <div class="stat"><div class="v">{{frontend_tests}}</div><div class="l"><span class="da">tests af appen i en rigtig browser</span><span class="en">tests of the app in a real browser</span></div></div>
-  <div class="stat"><div class="v">{{sim_runs}}</div><div class="l"><span class="da">simulerede nætter og dage, minut for minut</span><span class="en">simulated nights and days, minute by minute</span></div></div>
-  <div class="stat"><div class="v">{{releases}}</div><div class="l"><span class="da">udgivne versioner</span><span class="en">released versions</span></div></div>
-  <div class="stat"><div class="v">{{py_lines}}</div><div class="l"><span class="da">linjer Python i {{modules}} moduler</span><span class="en">lines of Python in {{modules}} modules</span></div></div>
+<!-- ============ A NIGHT ============ -->
+<div class="hero" id="hero">
+<svg class="stars" id="stars" width="100%" height="100%" aria-hidden="true"></svg>
+<div class="wrap" style="position:relative">
+  <span class="kicker"><span class="da">EV Planner til Home Assistant</span><span class="en">EV Planner for Home Assistant</span></span>
+  <h1><span class="da">Sådan virker EV Planner</span><span class="en">How EV Planner works</span></h1>
+  <p class="lead"><span class="da">Det lyder enkelt: lad bilerne, når strømmen er billigst, og bliv under sikringen. Herunder er <b>en rigtig nat</b> fra en testers hjem: to elbiler, to ladere og én 25 A-sikring, kørt minut for minut i simulatoren på den nyeste version.</span><span class="en">It sounds simple: charge the cars when power is cheapest, and stay under the fuse. Below is <b>a real night</b> from a tester's home: two electric cars, two chargers and one 25 A fuse, run minute by minute in the simulator on the latest version.</span></p>
+  <div class="player">
+    <div class="stage">
+      <svg id="night" viewBox="0 0 900 410" role="img" aria-label="A night of charging"></svg>
+      <div class="legend">
+        <span style="--c:var(--elroq)" id="lg-a"></span><span style="--c:var(--epiq)" id="lg-b"></span>
+        <span style="--c:var(--house)"><span class="da">Huset</span><span class="en">The house</span></span>
+        <span style="--c:var(--fuse)"><span class="da">Sikringen</span><span class="en">The fuse</span></span>
+        <span style="--c:linear-gradient(90deg,#1fbf75,#f0c419,#e8553e)"><span class="da">Prisen</span><span class="en">The price</span></span>
+      </div>
+      <div class="controls">
+        <button id="play" class="hint" aria-label="play">▶</button>
+        <input type="range" id="scrub" min="0" max="100" value="0" aria-label="time">
+        <select id="speed" aria-label="speed"><option value="0.5">½×</option><option value="1" selected>1×</option><option value="3">3×</option></select>
+        <span class="clock" id="clock">17:47</span>
+      </div>
+    </div>
+    <div class="side">
+      <div class="carc" id="car-a" style="--c:var(--elroq)"><div class="batt"><i></i><span class="pct"></span></div><div><div class="nm"></div><div class="amp"></div><div class="st"></div></div></div>
+      <div class="carc" id="car-b" style="--c:var(--epiq)"><div class="batt"><i></i><span class="pct"></span></div><div><div class="nm"></div><div class="amp"></div><div class="st"></div></div></div>
+      <div class="caption" id="caption" aria-live="polite"></div>
+    </div>
+  </div>
+  <p class="note"><span class="da">Bilerne: en Škoda Elroq og en Epiq, hvis sky melder flere minutter for sent; Epiq stopper selv ved 80 % (bilens batteripleje). Laderne: to Zaptec Go 2, der skal pauses med 0 A, fordi et stop afslutter ladningen. Søndagens mål er 90 %, og bilerne skal lade, når prisen er under 0,42 kr.</span><span class="en">The cars: a Škoda Elroq and an Epiq whose cloud reports minutes late; the Epiq stops at 80 % by itself (the car's battery care). The chargers: two Zaptec Go 2 that must be paused at 0 A, because a stop ends the session. Sunday's target is 90 %, and the cars should charge when the price is under 0.42 kr.</span></p>
+  <div class="stats">
+    <div class="stat"><div class="v" data-count="{{rules_count}}">0</div><div class="l"><span class="da">planregler, hver med sin test</span><span class="en">planning rules, each with its test</span></div></div>
+    <div class="stat"><div class="v" data-count="{{tests_n}}">0</div><div class="l"><span class="da">automatiske tests</span><span class="en">automated tests</span></div></div>
+    <div class="stat"><div class="v" data-count="{{frontend_tests}}">0</div><div class="l"><span class="da">tests af appen i en browser</span><span class="en">tests of the app in a browser</span></div></div>
+    <div class="stat"><div class="v" data-count="{{sim_runs}}">0</div><div class="l"><span class="da">simulerede nætter og dage</span><span class="en">simulated nights and days</span></div></div>
+    <div class="stat"><div class="v" data-count="{{releases}}">0</div><div class="l"><span class="da">udgivne versioner</span><span class="en">released versions</span></div></div>
+    <div class="stat"><div class="v" data-count="{{py_n}}">0</div><div class="l"><span class="da">linjer Python i {{modules}} moduler</span><span class="en">lines of Python in {{modules}} modules</span></div></div>
+  </div>
 </div>
-</section>
+</div>
 
+<main class="wrap">
+
+<!-- ============ ONE MINUTE ============ -->
 <section id="flow">
-<h2><span class="da">Fra måling til ladekabel</span><span class="en">From reading to charging cable</span></h2>
-<p class="sub"><span class="da">EV Planner har ingen egen hardware. Alt, det ved, kommer fra Home Assistant: prisen, bilernes niveau og stik, laderens strøm og husets måler. Alt, det gør, sker gennem de samme entiteter: en kontakt, en strømstyrke eller bilens egen ladegrænse. Hver pil herunder kører igen og igen, hele døgnet.</span><span class="en">EV Planner has no hardware of its own. All it knows comes from Home Assistant: the price, the cars' level and plug, the charger's current and the house's meter. All it does goes through the same entities: a switch, a current or the car's own charge limit. Each arrow below runs again and again, around the clock.</span></p>
-<div class="flow">
-<svg viewBox="0 0 1000 446" role="img" aria-label="EV Planner data flow">
-<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor" style="fill:var(--muted)"/></marker></defs>
-<!-- inputs -->
-<rect class="box" x="10" y="20" width="180" height="380" rx="12"/>
-<text x="26" y="48" style="font-weight:700"><tspan class="da">Det, den læser</tspan><tspan class="en">What it reads</tspan></text>
-<text x="26" y="80"><tspan class="da">⚡ Elpris og prognose</tspan><tspan class="en">⚡ Price and forecast</tspan></text>
-<text x="26" y="110"><tspan class="da">🔋 Bilens niveau, grænse</tspan><tspan class="en">🔋 Car's level, limit</tspan></text>
-<text x="26" y="140"><tspan class="da">🔌 Stik og "lader nu"</tspan><tspan class="en">🔌 Plug and "charging"</tspan></text>
-<text x="26" y="170"><tspan class="da">🔧 Laderens strøm, effekt</tspan><tspan class="en">🔧 Charger's current</tspan></text>
-<text x="26" y="200"><tspan class="da">🏠 Husets måler</tspan><tspan class="en">🏠 The house's meter</tspan></text>
-<text x="26" y="230"><tspan class="da">☀️ Sol og husbatteri</tspan><tspan class="en">☀️ Sun and home battery</tspan></text>
-<text x="26" y="260"><tspan class="da">🌡️ Vejr og varmepumpe</tspan><tspan class="en">🌡️ Weather, heat pump</tspan></text>
-<text x="26" y="290"><tspan class="da">📅 Kalender og ture</tspan><tspan class="en">📅 Calendar and trips</tspan></text>
-<text x="26" y="320"><tspan class="da">📍 Hvor bilen er</tspan><tspan class="en">📍 Where the car is</tspan></text>
-<text x="26" y="350"><tspan class="da">👤 Dine valg i appen</tspan><tspan class="en">👤 Your choices in the app</tspan></text>
-<!-- stages -->
-<rect class="box" x="240" y="20" width="200" height="110" rx="12"/>
-<text x="256" y="48" style="font-weight:700"><tspan class="da">1 · Genkendelse</tspan><tspan class="en">1 · Recognition</tspan></text>
-<text class="small" x="256" y="72"><tspan class="da">Hvilken bil står i hvilken</tspan><tspan class="en">Which car is in which</tspan></text>
-<text class="small" x="256" y="90"><tspan class="da">lader? Hjemme eller ude?</tspan><tspan class="en">charger? Home or away?</tspan></text>
-<text class="small" x="256" y="108"><tspan class="da">Ukendt er ukendt.</tspan><tspan class="en">Unknown is unknown.</tspan></text>
-<rect class="box" x="240" y="155" width="200" height="110" rx="12"/>
-<text x="256" y="183" style="font-weight:700"><tspan class="da">2 · Planlægning</tspan><tspan class="en">2 · Planning</tspan></text>
-<text class="small" x="256" y="207"><tspan class="da">Bilens plan i kvarterer,</tspan><tspan class="en">The car's plan in quarters,</tspan></text>
-<text class="small" x="256" y="225"><tspan class="da">ugeplanen (Insight) og den</tspan><tspan class="en">the week plan (Insight), the</tspan></text>
-<text class="small" x="256" y="243"><tspan class="da">fælles plan for sikringen</tspan><tspan class="en">joint plan for the fuse</tspan></text>
-<rect class="hot" x="240" y="290" width="200" height="110" rx="12"/>
-<text x="256" y="318" style="font-weight:700"><tspan class="da">3 · Beslutning</tspan><tspan class="en">3 · Decision</tspan></text>
-<text class="small" x="256" y="342"><tspan class="da">Hvert minut, pr. bil:</tspan><tspan class="en">Every minute, per car:</tspan></text>
-<text class="small" x="256" y="360"><tspan class="da">lad · pause · slip</tspan><tspan class="en">charge · pause · release</tspan></text>
-<text class="small" x="256" y="378"><tspan class="da">og hvorfor (tidslinjen)</tspan><tspan class="en">and why (the timeline)</tspan></text>
-<rect class="box" x="490" y="20" width="230" height="160" rx="12"/>
-<text x="506" y="48" style="font-weight:700"><tspan class="da">4 · Vagten over sikringen</tspan><tspan class="en">4 · The guard over the fuse</tspan></text>
-<text class="small" x="506" y="72"><tspan class="da">Ved hver måling: er der plads?</tspan><tspan class="en">On each reading: is there room?</tspan></text>
-<text class="small" x="506" y="90"><tspan class="da">Skru ned før en anden starter,</tspan><tspan class="en">Turn down before another starts,</tspan></text>
-<text class="small" x="506" y="108"><tspan class="da">aldrig under 6 A, vent før op,</tspan><tspan class="en">never under 6 A, wait before up,</tspan></text>
-<text class="small" x="506" y="126"><tspan class="da">en bil, der intet trækker,</tspan><tspan class="en">a car that draws nothing</tspan></text>
-<text class="small" x="506" y="144"><tspan class="da">giver sin del fra sig.</tspan><tspan class="en">gives up its share.</tspan></text>
-<rect class="box" x="490" y="205" width="230" height="195" rx="12"/>
-<text x="506" y="233" style="font-weight:700"><tspan class="da">5 · Håndtagene</tspan><tspan class="en">5 · The levers</tspan></text>
-<text class="small" x="506" y="257"><tspan class="da">Laderens kontakt eller strøm,</tspan><tspan class="en">The charger's switch or current,</tspan></text>
-<text class="small" x="506" y="275"><tspan class="da">bilens egen kontakt og grænse.</tspan><tspan class="en">the car's own switch and limit.</tspan></text>
-<text class="small" x="506" y="293"><tspan class="da">Pause med 0 A, hvor et stop</tspan><tspan class="en">Pause at 0 A where a stop</tspan></text>
-<text class="small" x="506" y="311"><tspan class="da">ville afslutte ladningen.</tspan><tspan class="en">would end the session.</tspan></text>
-<text class="small" x="506" y="329"><tspan class="da">Hver lader har sin egen måde</tspan><tspan class="en">Each charger has its own way</tspan></text>
-<text class="small" x="506" y="347"><tspan class="da">(Easee, Zaptec, OCPP, go-e,</tspan><tspan class="en">(Easee, Zaptec, OCPP, go-e,</tspan></text>
-<text class="small" x="506" y="365"><tspan class="da">Monta, V2C, Tesla, …)</tspan><tspan class="en">Monta, V2C, Tesla, …)</tspan></text>
-<rect class="box" x="770" y="20" width="220" height="190" rx="12"/>
-<text x="786" y="48" style="font-weight:700"><tspan class="da">6 · Kvittering</tspan><tspan class="en">6 · Verifying</tspan></text>
-<text class="small" x="786" y="72"><tspan class="da">Skete det? Laderen, bilen</tspan><tspan class="en">Did it happen? The charger,</tspan></text>
-<text class="small" x="786" y="90"><tspan class="da">og måleren skal sige det</tspan><tspan class="en">the car and the meter must</tspan></text>
-<text class="small" x="786" y="108"><tspan class="da">samme. Ellers: prøv igen,</tspan><tspan class="en">agree. Otherwise: try again,</tspan></text>
-<text class="small" x="786" y="126"><tspan class="da">med længere og længere</tspan><tspan class="en">waiting longer and longer,</tspan></text>
-<text class="small" x="786" y="144"><tspan class="da">ventetid, og sig det.</tspan><tspan class="en">and say so.</tspan></text>
-<rect class="box" x="770" y="235" width="220" height="165" rx="12"/>
-<text x="786" y="263" style="font-weight:700"><tspan class="da">7 · Det, du ser</tspan><tspan class="en">7 · What you see</tspan></text>
-<text class="small" x="786" y="287"><tspan class="da">Appen og sensorer i HA,</tspan><tspan class="en">The app and sensors in HA,</tspan></text>
-<text class="small" x="786" y="305"><tspan class="da">beskeder, kort med ét tryk</tspan><tspan class="en">messages, one-tap fix cards,</tspan></text>
-<text class="small" x="786" y="323"><tspan class="da">for at rette, og en tidslinje</tspan><tspan class="en">and a timeline of the last</tspan></text>
-<text class="small" x="786" y="341"><tspan class="da">over de sidste 48 timer</tspan><tspan class="en">48 hours in the support</tspan></text>
-<text class="small" x="786" y="359"><tspan class="da">i supportpakken.</tspan><tspan class="en">package.</tspan></text>
-<!-- arrows -->
-<path class="arrow" d="M190 75 H238"/>
-<path class="arrow" d="M190 210 H238"/>
-<path class="arrow" d="M340 130 V153"/>
-<path class="arrow" d="M340 265 V288"/>
-<path class="arrow" d="M440 345 H465 V100 H488"/>
-<path class="arrow" d="M605 180 V203"/>
-<path class="arrow" d="M720 300 H745 V115 H768"/>
-<path class="arrow" d="M880 210 V233"/>
-<path class="arrow back" d="M880 400 V412 H340 V402"/>
-<text class="small" x="520" y="436"><tspan class="da">… og forfra, hvert minut og ved hver ændring</tspan><tspan class="en">… and again, every minute and on each change</tspan></text>
-</svg>
+<span class="kicker reveal"><span class="da">Hvert minut, for hver bil</span><span class="en">Every minute, for every car</span></span>
+<h2 class="reveal"><span class="da">Ét minut i EV Planner</span><span class="en">One minute in EV Planner</span></h2>
+<p class="sub reveal"><span class="da">EV Planner har ingen egen hardware. Alt det ved, kommer fra Home Assistant, og alt det gør, sker gennem de samme entiteter. Denne runde kører hvert minut, og igen, så snart noget ændrer sig. Eksemplerne er fra kl. 23:59 i natten ovenfor. Tryk på et trin.</span><span class="en">EV Planner has no hardware of its own. All it knows comes from Home Assistant, and all it does goes through the same entities. This round runs every minute, and again as soon as something changes. The examples are from 23:59 in the night above. Tap a step.</span></p>
+<div class="flowwrap reveal">
+  <div class="card" style="padding:10px"><svg id="flowsvg" viewBox="0 0 640 470" role="img" aria-label="The decision loop"></svg></div>
+  <div class="card explain" id="explain"></div>
 </div>
 </section>
 
-<section id="parts">
-<h2><span class="da">Delene, en for en</span><span class="en">The parts, one by one</span></h2>
-<p class="sub"><span class="da">Hver del er sit eget modul med sine egne tests. Det er her, kompleksiteten bor: hver bil og hver lader er forskellig, og en fejl i ét led ses først to led længere fremme.</span><span class="en">Each part is a module of its own with its own tests. This is where the complexity lives: every car and charger is different, and a fault in one link only shows two links further on.</span></p>
-<div class="grid">
-<div class="card"><span class="tag">identify.py · pairing.py</span>
-<h3><span class="da">Genkendelse</span><span class="en">Recognition</span></h3>
-<p class="da">Med to biler og to ladere skal EV Planner vide, hvilken bil der står hvor, ud fra sensorer, der kommer forsinket, siger "ukendt" eller modsiger hinanden. Stikket, "lader nu", laderens effekt og bilens sted vejes sammen. I tvivl rører EV Planner ingenting og siger hvorfor.</p>
-<p class="en">With two cars and two chargers, EV Planner must know which car is where, from sensors that arrive late, say "unknown" or contradict each other. The plug, "charging", the charger's power and the car's place are weighed together. In doubt, EV Planner touches nothing and says why.</p></div>
-<div class="card"><span class="tag">planner.py · rules.py · vehicle.py</span>
-<h3><span class="da">Bilens plan</span><span class="en">The car's plan</span></h3>
-<p class="da">Priserne kommer i kvarterer. Planen finder de billigste kvarterer, der når målet før afgang, med bilens rigtige ladehastighed (lært af dens egne ladninger), dens egen ladegrænse, minimum, lav pris i trin, ture, dagsmål og "én gang i ét stræk".</p>
-<p class="en">Prices come in quarters. The plan finds the cheapest quarters that reach the target before departure, with the car's real charging speed (learned from its own charges), its own limit, minimum, low-price steps, trips, day targets and "in one go".</p></div>
-<div class="card"><span class="tag">insight.py · weekplan.py</span>
-<h3><span class="da">Insight og ugeplanen</span><span class="en">Insight and the week plan</span></h3>
-<p class="da">Insight lærer bilernes uge: hvornår de kører, hvor langt, hvad det koster. Ugeplanen fordeler de næste syv døgns timer mellem bilerne, krav før ønsker, og retter prisprognosen. Når den styrer, er den den eneste plan.</p>
-<p class="en">Insight learns the cars' week: when they drive, how far, what it costs. The week plan shares the next seven days' hours between the cars, needs before wishes, and corrects the price forecast. When it steers, it is the only plan.</p></div>
-<div class="card"><span class="tag">supply.py · supply_control.py</span>
-<h3><span class="da">Fælles forsyning og vagten</span><span class="en">Shared supply and the guard</span></h3>
-<p class="da">Flere biler bag én sikring planlægges sammen: "efter behov" (deles) eller "i kø" (efter hinanden). Vagten læser husets måler og skruer ned på sekunder, venter før den skruer op, sætter strømmen før en bil starter, og lader en bil, der intet trækker, give sin del til den anden.</p>
-<p class="en">Several cars behind one fuse are planned together: "by need" (shared) or "in a queue" (one after the other). The guard reads the house's meter and turns down within seconds, waits before turning up, sets the current before a car starts, and lets a car that draws nothing give its share to the other.</p></div>
-<div class="card"><span class="tag">household.py · catalog.py</span>
-<h3><span class="da">Styring og kvittering</span><span class="en">Control and verifying</span></h3>
-<p class="da">Hver lader har sin egen måde at starte, pause og stoppe på, og nogle tæller hver kommando. EV Planner kender over 20 fabrikater, sender kun det nødvendige, kontrollerer at det skete, og prøver igen med længere ventetid, hvis ikke.</p>
-<p class="en">Each charger has its own way to start, pause and stop, and some count every command. EV Planner knows over 20 makes, sends only what is needed, checks it happened, and tries again with longer waits if not.</p></div>
-<div class="card"><span class="tag">checks.py · selftest.py · timeline.py</span>
-<h3><span class="da">Tjek, hjælp og tidslinje</span><span class="en">Checks, help and timeline</span></h3>
-<p class="da">Opsætninger, man ved går galt, findes af sig selv og rettes med ét tryk. "Test opsætning" svarer på ti sekunder. Supportpakken er anonymiseret og har en tidslinje over de sidste 48 timer, så en fejl kan findes uden gæt.</p>
-<p class="en">Setups known to go wrong are found by themselves and fixed with one tap. "Test setup" answers in ten seconds. The support package is anonymised and has a timeline of the last 48 hours, so a fault can be found without guessing.</p></div>
+<!-- ============ THE GUARD ============ -->
+<section id="guard">
+<span class="kicker reveal"><span class="da">Prøv selv</span><span class="en">Try it yourself</span></span>
+<h2 class="reveal"><span class="da">Vagten over sikringen</span><span class="en">The guard over the fuse</span></h2>
+<p class="sub reveal"><span class="da">Når to biler deler én sikring, læser vagten husets måler ved hver måling. Tænd for husets apparater, og se hvordan pladsen deles: huset først, aldrig under 6 A, en pause er 0 A, og en bil, der intet trækker, giver sin del til den anden.</span><span class="en">When two cars share one fuse, the guard reads the house's meter on every reading. Turn on the house's appliances and see how the room is shared: the house first, never under 6 A, a pause is 0 A, and a car that draws nothing gives its share to the other.</span></p>
+<div class="play reveal">
+  <div class="toggles" id="toggles"></div>
+  <div class="card">
+    <div class="meter">
+      <div class="col" id="col"><div class="fuse" id="fuseline"><span>25 A</span></div></div>
+      <div class="chargers2" id="chs"></div>
+    </div>
+    <div class="verdict" id="verdict"></div>
+    <p style="font-size:12.5px;color:var(--muted);margin:12px 0 0"><span class="da">Forenklet billede. Den rigtige vagt regner hver fase for sig, skruer ned på sekunder, venter før den skruer op igen, og sætter strømmen, før en bil starter.</span><span class="en">A simplified picture. The real guard counts each phase on its own, turns down within seconds, waits before turning up again, and sets the current before a car starts.</span></p>
+  </div>
 </div>
 </section>
 
+<!-- ============ RULES ============ -->
 <section id="rules">
-<h2><span class="da">Planreglerne</span><span class="en">The planning rules</span></h2>
-<p class="sub"><span class="da">Reglerne er husstandens løfter, skrevet i <a href="{{repo}}/blob/main/handoff/PLANREGLER.md">handoff/PLANREGLER.md</a>. Ingen regel ændres uden at spørge først, heller ikke for at få en test til at bestå. Hver regel har mindst én test, og en test, der forsvinder, får byggeriet til at fejle. Tallet til højre er, hvor mange tests der holder øje med reglen ({{rule_tests}} i alt).</span><span class="en">The rules are the household's promises, written in <a href="{{repo}}/blob/main/handoff/PLANREGLER.md">handoff/PLANREGLER.md</a> (in Danish). No rule is changed without asking first, not even to make a test pass. Each rule has at least one test, and a test that disappears fails the build. The number on the right is how many tests watch the rule ({{rule_tests}} in all).</span></p>
-<ol class="rules">
-{{rules_html}}
-</ol>
+<span class="kicker reveal"><span class="da">Husstandens løfter</span><span class="en">The household's promises</span></span>
+<h2 class="reveal"><span class="da">{{rules_count}} planregler, {{rule_tests}} tests der holder øje</span><span class="en">{{rules_count}} planning rules, {{rule_tests}} tests watching</span></h2>
+<p class="sub reveal"><span class="da">Reglerne står i <a href="{{repo}}/blob/main/handoff/PLANREGLER.md">PLANREGLER.md</a>. Ingen regel ændres uden at spørge først, heller ikke for at få en test til at bestå, og forsvinder en regels test, fejler byggeriet. Tallet i hjørnet er antal tests. Tryk på en regel.</span><span class="en">The rules are in <a href="{{repo}}/blob/main/handoff/PLANREGLER.md">PLANREGLER.md</a> (in Danish). No rule is changed without asking first, not even to make a test pass, and if a rule's test disappears, the build fails. The number in the corner is its tests. Tap a rule.</span></p>
+<div class="card reveal">
+  <div class="ruleswall" id="wall"></div>
+  <div class="ruledetail" id="ruledetail"></div>
+</div>
 </section>
 
+<!-- ============ TESTS ============ -->
 <section id="tests">
-<h2><span class="da">Testene</span><span class="en">The tests</span></h2>
-<p class="sub"><span class="da">{{tests}} tests i {{test_files}} filer starter en rigtig Home Assistant, sætter husstanden op og spoler tiden frem. De skal alle bestå, og mindst 95 % af koden skal køres, før noget udgives.</span><span class="en">{{tests}} tests in {{test_files}} files start a real Home Assistant, set the household up and move the clock forward. They must all pass, and at least 95 % of the code must run, before anything is released.</span></p>
-<div class="card bars" style="margin-bottom:14px">
+<span class="kicker reveal"><span class="da">Før noget udgives</span><span class="en">Before anything is released</span></span>
+<h2 class="reveal"><span class="da">{{tests}} tests i en rigtig Home Assistant</span><span class="en">{{tests}} tests in a real Home Assistant</span></h2>
+<p class="sub reveal"><span class="da">Hver test starter Home Assistant, sætter en husstand op og spoler tiden frem. Alle skal bestå, mindst 95 % af koden skal køres, og typerne kontrolleres strengt.</span><span class="en">Each test starts Home Assistant, sets a household up and moves the clock forward. All must pass, at least 95 % of the code must run, and the types are strictly checked.</span></p>
+<div class="card bars reveal" style="margin-bottom:16px">
 {{tests_html}}
 </div>
-<div class="grid">
-<div class="card"><span class="tag"><span class="da">Facit</span><span class="en">Reference</span></span>
-<h3><span class="da">Uden Insight ændres intet</span><span class="en">Without Insight nothing changes</span></h3>
-<p class="da">{{golden}} faste husstande uden Insight har et frosset facit for, hvad planen skal være. Ændres én time i én plan, fejler testen. Det er koden, der er forkert, ikke facit.</p>
-<p class="en">{{golden}} fixed households without Insight have a frozen reference for what the plan must be. If one hour in one plan changes, the test fails. It is the code that is wrong, not the reference.</p></div>
-<div class="card"><span class="tag"><span class="da">Vagt over alle tests</span><span class="en">A guard over every test</span></span>
-<h3><span class="da">Ingen frem og tilbage</span><span class="en">No back and forth</span></h3>
-<p class="da">Under hver eneste test tælles kommandoerne. Sættes samme lader eller bil frem og tilbage seks gange på ti minutter, fejler testen, også selv om den ellers bestod. Det fanger kampe, som ingen test ledte efter.</p>
-<p class="en">During every single test the commands are counted. If the same charger or car is set back and forth six times in ten minutes, the test fails, even if it otherwise passed. It catches fights no test looked for.</p></div>
-<div class="card"><span class="tag"><span class="da">Alle kombinationer</span><span class="en">Every combination</span></span>
-<h3><span class="da">Kommando-matricen</span><span class="en">The command matrix</span></h3>
-<p class="da">{{matrix}} kørsler: hver måde at styre på (kontakt, strøm, Easee, Zaptec, OCPP) gange hver forsyning (fri, grænse, vagt) gange bilens egen kontakt og genkendelsen. Hver skal holde en pause, starte, og ikke kæmpe.</p>
-<p class="en">{{matrix}} runs: each way of control (switch, current, Easee, Zaptec, OCPP) times each supply (free, limit, guard) times the car's own switch and the recognition. Each must hold a pause, start, and not fight.</p></div>
-<div class="card"><span class="tag"><span class="da">Opgradering</span><span class="en">Upgrade</span></span>
-<h3><span class="da">Ingen indstillinger tabes</span><span class="en">No settings are lost</span></h3>
-<p class="da">En husstand laves af den sidst udgivne version og startes på den nye. Hver indstilling og plan skal være der bagefter.</p>
-<p class="en">A household is made by the last released version and started on the new one. Every setting and plan must be there afterwards.</p></div>
-<div class="card"><span class="tag"><span class="da">Appen</span><span class="en">The app</span></span>
-<h3><span class="da">{{frontend_tests}} tests i en browser</span><span class="en">{{frontend_tests}} tests in a browser</span></h3>
-<p class="da">Appens {{js_lines}} linjer JavaScript testes i en rigtig browser: hver side, hver tilstand, tekster på dansk og engelsk, sikkerhed og billeder af det, der fejlede.</p>
-<p class="en">The app's {{js_lines}} lines of JavaScript are tested in a real browser: every page, every mode, texts in Danish and English, security, and pictures of what failed.</p></div>
-<div class="card"><span class="tag"><span class="da">Typer og stil</span><span class="en">Types and style</span></span>
-<h3><span class="da">Streng typekontrol</span><span class="en">Strict typing</span></h3>
-<p class="da">Hele integrationen typekontrolleres strengt (mypy) og stilkontrolleres (ruff), og Home Assistants egne krav (hassfest, HACS) skal være opfyldt.</p>
-<p class="en">The whole integration is strictly type-checked (mypy) and style-checked (ruff), and Home Assistant's own requirements (hassfest, HACS) must be met.</p></div>
+<div class="card reveal" id="fightcard">
+  <h3><span class="da">Kommando-vagten, under hver eneste test</span><span class="en">The command guard, under every single test</span></h3>
+  <p class="muted" style="margin:.2em 0 16px"><span class="da">Sættes den samme lader frem og tilbage seks gange på ti minutter, fejler testen, også selv om den ellers bestod. Her er de første 40 minutter efter Elroq blev sat i, på en gammel version og på den nyeste:</span><span class="en">If the same charger is set back and forth six times in ten minutes, the test fails, even if it otherwise passed. Here are the first 40 minutes after the Elroq was plugged in, on an old version and on the latest:</span></p>
+  <div class="lanes">
+    <div class="lane"><b id="fold-v"></b><svg id="fold" viewBox="0 0 600 70" preserveAspectRatio="none"></svg><div><div class="cnt" id="fold-c">0</div><span class="stamp bad" id="fold-s"><span class="da">TESTEN FEJLER</span><span class="en">TEST FAILS</span></span></div></div>
+    <div class="lane"><b>{{version}}</b><svg id="fnew" viewBox="0 0 600 70" preserveAspectRatio="none"></svg><div><div class="cnt" id="fnew-c">0</div><span class="stamp good" id="fnew-s"><span class="da">BESTÅET</span><span class="en">PASSED</span></span></div></div>
+  </div>
+</div>
+<div class="grid reveal" style="margin-top:16px">
+  <div class="card"><h3>🧊 <span class="da">Facit uden Insight</span><span class="en">The reference without Insight</span></h3><p class="da muted">{{golden}} faste husstande har en frossen plan. Ændres én time i én plan, fejler testen. Det er koden, der er forkert, ikke facit.</p><p class="en muted">{{golden}} fixed households have a frozen plan. If one hour in one plan changes, the test fails. It is the code that is wrong, not the reference.</p></div>
+  <div class="card"><h3>🧮 <span class="da">{{matrix}} kombinationer</span><span class="en">{{matrix}} combinations</span></h3><p class="da muted">Fem måder at styre på (kontakt, strøm, Easee, Zaptec, OCPP) gange tre forsyninger gange bilens kontakt og genkendelsen. Hver skal holde en pause, starte og ikke kæmpe.</p><p class="en muted">Five ways to control (switch, current, Easee, Zaptec, OCPP) times three supplies times the car's switch and recognition. Each must hold a pause, start and not fight.</p></div>
+  <div class="card"><h3>⬆️ <span class="da">Opgradering</span><span class="en">Upgrade</span></h3><p class="da muted">En husstand laves af den sidst udgivne version og startes på den nye. Hver indstilling og plan skal være der bagefter.</p><p class="en muted">A household is made by the last released version and started on the new one. Every setting and plan must be there afterwards.</p></div>
+  <div class="card"><h3>🖥️ <span class="da">Appen i en browser</span><span class="en">The app in a browser</span></h3><p class="da muted">{{frontend_tests}} tests af appens {{js_lines}} linjer JavaScript i en rigtig browser, på dansk og engelsk.</p><p class="en muted">{{frontend_tests}} tests of the app's {{js_lines}} lines of JavaScript in a real browser, in Danish and English.</p></div>
 </div>
 </section>
 
+<!-- ============ SIMULATOR ============ -->
 <section id="sim">
-<h2><span class="da">Simulatoren</span><span class="en">The simulator</span></h2>
-<p class="sub"><span class="da">Tests prøver én ting ad gangen. Simulatoren lever hele nætter igennem: en verden, der svarer EV Planner hvert minut, med biler hvis sky melder sent, ladere der er forsinkede, et hus der trækker strøm, en måler der falder ud, og priser der skifter. {{sim_runs}} nætter og dage køres for hver version, og den samme simulering køres med en gammel version til sammenligning.</span><span class="en">Tests try one thing at a time. The simulator lives through whole nights: a world that answers EV Planner every minute, with cars whose cloud reports late, chargers that lag, a house that draws power, a meter that drops out and prices that change. {{sim_runs}} nights and days run for each version, and the same simulation runs with an old version for comparison.</span></p>
-<div class="card bars" style="margin-bottom:14px">
-{{sim_html}}
-</div>
-<div class="grid">
-<div class="card"><h3><span class="da">Hvad en nat måler</span><span class="en">What a night measures</span></h3>
-<ul class="da"><li>Nåede bilen målet til tiden?</li><li>Hvad kostede det i forhold til planen?</li><li>Minutter over sikringen, og hvor længe i træk</li><li>Ændringer af strømmen pr. time, og frem og tilbage</li><li>Ændringer, mens ingen bil lader</li><li>En ændring i appen, som EV Planner straks gjorde om</li><li>Om appen viste noget andet end det, der skete</li></ul>
-<ul class="en"><li>Did the car reach its target in time?</li><li>What did it cost against the plan?</li><li>Minutes over the fuse, and how long in a row</li><li>Current changes per hour, and back and forth</li><li>Changes while no car charges</li><li>A change in the app that EV Planner undid at once</li><li>Whether the app showed something other than what happened</li></ul></div>
-<div class="card"><h3><span class="da">Hvad verden kan finde på</span><span class="en">What the world can do</span></h3>
-<ul class="da"><li>Bilens niveau kommer kun hvert femte minut</li><li>"Lader nu" siges flere minutter for sent</li><li>Easees sky er et minut om at sætte strømmen</li><li>Zaptec må kun skrue op hvert kvarter</li><li>Måleren falder ud eller fryser</li><li>Bilen stopper selv ved 80 % (batteripleje)</li><li>Sommertid, vintertid, priser der mangler</li></ul>
-<ul class="en"><li>The car's level only comes every five minutes</li><li>"Charging" is reported minutes late</li><li>Easee's cloud takes a minute to set the current</li><li>Zaptec may only turn up every quarter of an hour</li><li>The meter drops out or freezes</li><li>The car stops at 80 % by itself (battery care)</li><li>Summer time, winter time, missing prices</li></ul></div>
+<span class="kicker reveal"><span class="da">Hele nætter, ikke enkelte øjeblikke</span><span class="en">Whole nights, not single moments</span></span>
+<h2 class="reveal"><span class="da">Simulatoren</span><span class="en">The simulator</span></h2>
+<p class="sub reveal"><span class="da">Tests prøver én ting ad gangen. Simulatoren lever {{sim_runs}} hele nætter og dage igennem, hver gang, med en verden der svarer EV Planner hvert minut og opfører sig, som rigtige biler og ladere gør: for sent, for lidt eller slet ikke. Hver firkant er en nat.</span><span class="en">Tests try one thing at a time. The simulator lives through {{sim_runs}} whole nights and days, every time, with a world that answers EV Planner every minute and behaves as real cars and chargers do: late, too little, or not at all. Each square is a night.</span></p>
+<div class="card reveal"><div class="simgrid" id="simgrid"></div><div class="simlegend" id="simlegend"></div></div>
+<div class="world reveal">
+  <div class="card"><div class="ic">🐢</div><br><b><span class="da">Sene skyer</span><span class="en">Late clouds</span></b><p class="da muted" style="margin:.3em 0 0">Bilens niveau kommer hvert 5.–10. minut, "lader nu" flere minutter for sent.</p><p class="en muted" style="margin:.3em 0 0">The car's level comes every 5–10 minutes, "charging" minutes late.</p></div>
+  <div class="card"><div class="ic">🔌</div><br><b><span class="da">Ladere med nykker</span><span class="en">Quirky chargers</span></b><p class="da muted" style="margin:.3em 0 0">Easee er et minut om det, Zaptec må kun skrue op hvert kvarter og tæller stop.</p><p class="en muted" style="margin:.3em 0 0">Easee takes a minute, Zaptec may only turn up every quarter and counts stops.</p></div>
+  <div class="card"><div class="ic">📉</div><br><b><span class="da">Målere der lyver</span><span class="en">Meters that lie</span></b><p class="da muted" style="margin:.3em 0 0">Måleren falder ud, fryser eller viser en lader, der lige er skruet ned.</p><p class="en muted" style="margin:.3em 0 0">The meter drops out, freezes or shows a charger that was just turned down.</p></div>
+  <div class="card"><div class="ic">🕑</div><br><b><span class="da">Tid og priser</span><span class="en">Time and prices</span></b><p class="da muted" style="margin:.3em 0 0">Sommertid, vintertid, priser der mangler, sol og husbatteri.</p><p class="en muted" style="margin:.3em 0 0">Summer time, winter time, missing prices, sun and home batteries.</p></div>
 </div>
 </section>
 
+<!-- ============ TWINS ============ -->
 <section id="twins">
-<h2><span class="da">Tvillingerne</span><span class="en">The twins</span></h2>
-<p class="sub"><span class="da">En tvilling er en rigtig husstand bygget op i simulatoren ud fra dens egen supportpakke: dens biler, ladere, sikring, måler, hus og indstillinger, og det, der gik galt for netop den. Hver ny version køres gennem tvillingerne, før den når husstanden selv. {{twins}} tvillingenætter køres nu.</span><span class="en">A twin is a real household built in the simulator from its own support package: its cars, chargers, fuse, meter, house and settings, and what went wrong for exactly that household. Every new version runs through the twins before it reaches the household itself. {{twins}} twin nights run now.</span></p>
-<div class="grid" style="margin-bottom:14px">
-<div class="card"><span class="tag"><span class="da">Testerens hjem</span><span class="en">The tester's home</span></span>
-<h3><span class="da">To Škodaer, to Zaptec, 25 A</span><span class="en">Two Škodas, two Zaptecs, 25 A</span></h3>
-<p class="da">En Elroq og en Epiq, hvis sky melder flere minutter for sent, og hvor Epiq selv stopper ved 80 %. To Zaptec Go 2, der pauser med 0 A og tæller hver kommando. 25 A med måler og vagt, fælles forsyning efter behov, ugeplan med 90 % om søndagen og lav pris.</p>
-<p class="en">An Elroq and an Epiq whose cloud reports minutes late, and where the Epiq stops at 80 % by itself. Two Zaptec Go 2 that pause at 0 A and count every command. 25 A with a meter and the guard, shared by need, a week plan with 90 % on Sundays and a low price.</p></div>
-<div class="card"><span class="tag"><span class="da">Udviklerens hjem</span><span class="en">The developer's home</span></span>
-<h3><span class="da">Tesla og Mercedes på én lader</span><span class="en">Tesla and Mercedes on one charger</span></h3>
-<p class="da">En lader, der hverken kan sætte strømmen eller sige, om en bil er sat i: EV Planner kan kun tænde og slukke den. En Mercedes, hvis sky melder hvert tiende minut.</p>
-<p class="en">A charger that can neither set its current nor say whether a car is plugged in: EV Planner can only switch it on and off. A Mercedes whose cloud reports every ten minutes.</p></div>
+<span class="kicker reveal"><span class="da">Rigtige hjem i simulatoren</span><span class="en">Real homes in the simulator</span></span>
+<h2 class="reveal"><span class="da">Tvillingerne</span><span class="en">The twins</span></h2>
+<p class="sub reveal"><span class="da">En tvilling er en rigtig husstand bygget op ud fra dens egen supportpakke: biler, ladere, sikring, måler, hus, indstillinger, og det der gik galt for netop den. Hver ny version køres gennem tvillingerne, før den når husstanden. Her er de samme nætter på versionen med fejlen og på den nyeste:</span><span class="en">A twin is a real household built from its own support package: cars, chargers, fuse, meter, house, settings, and what went wrong for exactly that household. Every new version runs through the twins before it reaches the household. Here are the same nights on the version with the fault and on the latest:</span></p>
+<div class="homes reveal">
+  <div class="card home"><div class="pic">🚙🚙</div><div><b><span class="da">Testerens hjem</span><span class="en">The tester's home</span></b><div class="muted" style="font-size:14.5px"><span class="da">To Škodaer, to Zaptec Go 2, 25 A med måler og vagt, ugeplan og lav pris.</span><span class="en">Two Škodas, two Zaptec Go 2, 25 A with meter and guard, week plan and low price.</span></div></div></div>
+  <div class="card home"><div class="pic">🚗🚘</div><div><b><span class="da">Udviklerens hjem</span><span class="en">The developer's home</span></b><div class="muted" style="font-size:14.5px"><span class="da">Tesla og Mercedes på én lader, der kun kan tændes og slukkes og ikke ved, om en bil er sat i.</span><span class="en">Tesla and Mercedes on one charger that can only be switched on and off and cannot tell whether a car is in it.</span></div></div></div>
 </div>
-<div class="card">
-<h3><span class="da">Beviset: de samme nætter på ældre versioner</span><span class="en">The proof: the same nights on older versions</span></h3>
-<p class="da" style="color:var(--muted)">Tvillingerne fandt hver af de fejl, testeren meldte i julen, på den version, hvor fejlen var, og består på versionen med rettelsen:</p>
-<p class="en" style="color:var(--muted)">The twins found each of the faults the tester reported over Christmas, on the version where the fault was, and pass on the version with the fix:</p>
-<table>
-<tr><th><span class="da">Fejlen</span><span class="en">The fault</span></th><th><span class="da">Før</span><span class="en">Before</span></th><th><span class="da">Efter</span><span class="en">After</span></th></tr>
-<tr><td><span class="da">Strømmen sat frem og tilbage mellem 0 og 16 A bag sikringen (Zaptec meldte "for mange stop")</span><span class="en">The current set back and forth between 0 and 16 A behind the fuse (Zaptec said "too many stops")</span></td><td class="n bad"><span class="da">2.109 kommandoer på én nat (2.5.2b33)</span><span class="en">2,109 commands in one night (2.5.2b33)</span></td><td class="n good"><span class="da">7 (2.5.2b38)</span><span class="en">7 (2.5.2b38)</span></td></tr>
-<tr><td><span class="da">Elroq ladede med 10 A, mens Epiq, der stod stille ved 80 %, holdt på sin halvdel</span><span class="en">The Elroq charged at 10 A while the Epiq, standing still at 80 %, kept its half</span></td><td class="n bad"><span class="da">10 A, Epiq startet 15 gange (2.5.2b36)</span><span class="en">10 A, Epiq started 15 times (2.5.2b36)</span></td><td class="n good">15 A, <span class="da">7 starter</span><span class="en">7 starts</span></td></tr>
-<tr><td><span class="da">Søndagens 90 % over bilens egen grænse på 80 %</span><span class="en">Sunday's 90 % above the car's own limit of 80 %</span></td><td class="n bad"><span class="da">Stoppede ved 80 % (2.5.2b36)</span><span class="en">Stopped at 80 % (2.5.2b36)</span></td><td class="n good"><span class="da">90 %, grænsen sat tilbage til 80</span><span class="en">90 %, limit put back to 80</span></td></tr>
-</table>
-<p class="da" style="color:var(--muted);margin-bottom:0">Tvillingerne har allerede fundet noget nyt: når to biler starter samtidig, startes den første ved 16 A og skrues ned i samme minut. Det står som en kendt fejl i testene, til en rettelse er godkendt.</p>
-<p class="en" style="color:var(--muted);margin-bottom:0">The twins have already found something new: when two cars start at once, the first is started at 16 A and turned down in the same minute. It stands as a known fault in the tests until a fix is approved.</p>
-</div>
+<div class="grid" id="twincards"></div>
+<p class="note reveal" style="color:var(--muted)"><span class="da">Tvillingerne har allerede fundet noget nyt: når to biler starter samtidig, startes den første ved 16 A og skrues ned til sin andel i samme minut. Det står som en kendt fejl i testene, til en rettelse er godkendt.</span><span class="en">The twins have already found something new: when two cars start at once, the first is started at 16 A and turned down to its share in the same minute. It stands as a known fault in the tests until a fix is approved.</span></p>
 </section>
 
+<!-- ============ EVERY CHANGE ============ -->
 <section id="change">
-<h2><span class="da">Hver gang noget ændres</span><span class="en">Every time something changes</span></h2>
-<p class="sub"><span class="da">En rettelse på én linje går samme vej som en ny funktion. Ingen trin springes over, og et trin, der fejler, sender ændringen tilbage. Det er derfor, en lille rettelse kan tage en dag.</span><span class="en">A one-line fix goes the same way as a new feature. No step is skipped, and a step that fails sends the change back. That is why a small fix can take a day.</span></p>
-<ol class="steps">
-<li><h3><span class="da">En melding</span><span class="en">A report</span></h3><p class="da">Et issue på GitHub eller en supportpakke sendt fra appen ("Få hjælp"). Pakken er anonymiseret og har tidslinjen, hændelserne og indstillingerne.</p><p class="en">An issue on GitHub or a support package sent from the app ("Get help"). The package is anonymised and has the timeline, the events and the settings.</p></li>
-<li><h3><span class="da">Find årsagen, ikke symptomet</span><span class="en">Find the cause, not the symptom</span></h3><p class="da">Tidslinjen og hændelserne læses minut for minut, til det er klart, hvorfor det skete. Det, brugeren skriver, efterprøves: det, man ser, er ikke altid det, der skete.</p><p class="en">The timeline and events are read minute by minute until it is clear why it happened. What the user writes is checked: what one sees is not always what happened.</p></li>
-<li><h3><span class="da">En plan til godkendelse</span><span class="en">A plan for approval</span></h3><p class="da">Hvad der ændres, hvilke regler det rører, hvad det kan ødelægge, og hvordan det testes. Ingen kode før planen er godkendt.</p><p class="en">What changes, which rules it touches, what it might break, and how it is tested. No code before the plan is approved.</p><span class="stop"><span class="da">godkendes af udvikleren</span><span class="en">approved by the developer</span></span></li>
-<li><h3><span class="da">Først en test, der fejler</span><span class="en">First a test that fails</span></h3><p class="da">Fejlen bygges op som en test, der fejler på den gamle kode. Så rettes koden, til testen består. En ny regel skrives ind i PLANREGLER.md med sin test ud for.</p><p class="en">The fault is built as a test that fails on the old code. Then the code is fixed until the test passes. A new rule is written into PLANREGLER.md with its test beside it.</p></li>
-<li><h3><span class="da">Alle tests, facit og vagten</span><span class="en">All tests, the reference and the guard</span></h3><p class="da">Alle {{tests}} tests, facit uden Insight, kommando-vagten under hver test, de {{matrix}} kørsler i matricen, streng typekontrol og stil.</p><p class="en">All {{tests}} tests, the reference without Insight, the command guard under every test, the {{matrix}} runs of the matrix, strict typing and style.</p></li>
-<li><h3><span class="da">Simulatoren og tvillingerne</span><span class="en">The simulator and the twins</span></h3><p class="da">{{sim_runs}} nætter og dage, også tvillingerne af de rigtige husstande. En nat over sikringen, en kamp, et mål der ikke nås eller en ladning ved aftenpris fejler.</p><p class="en">{{sim_runs}} nights and days, the twins of the real households included. A night over the fuse, a fight, a missed target or a charge at an evening price fails.</p></li>
-<li><h3><span class="da">En uafhængig gennemgang</span><span class="en">An independent review</span></h3><p class="da">En separat gennemgang, der ikke har set koden blive skrevet, læser ændringen og prøver at bryde den: genstart midt i en ladning, sensorer der lyver, to biler på én gang. Hvert fund får en test og en rettelse, og gennemgangen køres igen, til den intet finder.</p><p class="en">A separate review that did not see the code being written reads the change and tries to break it: a restart mid-charge, lying sensors, two cars at once. Each finding gets a test and a fix, and the review runs again until it finds nothing.</p></li>
-<li><h3><span class="da">Syv kontroller på GitHub</span><span class="en">Seven checks on GitHub</span></h3><p class="da">Tests med dækning, opgradering fra sidste version, simulatoren, appen i en browser, stil, Home Assistants hassfest og HACS' validering. Alle syv skal være grønne.</p><p class="en">Tests with coverage, upgrade from the last version, the simulator, the app in a browser, style, Home Assistant's hassfest and HACS' validation. All seven must be green.</p></li>
-<li><h3><span class="da">En beta udgives</span><span class="en">A beta is released</span></h3><p class="da">Først når kontrollerne er grønne, bygges og udgives versionen af sig selv, som beta: kun dem, der har valgt betaer, får den.</p><p class="en">Only when the checks are green is the version built and released by itself, as a beta: only those who chose betas get it.</p></li>
-<li><h3><span class="da">I udviklerens eget hjem</span><span class="en">In the developer's own home</span></h3><p class="da">Betaen installeres, Home Assistant genstartes, og loggen gennemgås for fejl, før nogen andre bedes prøve den.</p><p class="en">The beta is installed, Home Assistant restarts, and the log is checked for errors before anyone else is asked to try it.</p></li>
-<li><h3><span class="da">Testeren prøver den</span><span class="en">The tester tries it</span></h3><p class="da">Testeren får en kort besked: hvad er nyt, og hvordan man ser, om det virker. Næste supportpakke viser, om det gjorde, og så begynder det forfra.</p><p class="en">The tester gets a short message: what is new, and how to see whether it works. The next support package shows whether it did, and then it starts over.</p></li>
+<span class="kicker reveal"><span class="da">Også en rettelse på én linje</span><span class="en">Even a one-line fix</span></span>
+<h2 class="reveal"><span class="da">Hver gang noget ændres</span><span class="en">Every time something changes</span></h2>
+<p class="sub reveal"><span class="da">Følg en ændring gennem alle trin. Et trin, der fejler, sender den tilbage, og her finder gennemgangen en fejl første gang. Det er derfor, en lille rettelse kan tage en dag.</span><span class="en">Follow a change through every step. A step that fails sends it back, and here the review finds a fault the first time. That is why a small fix can take a day.</span></p>
+<p class="reveal"><button class="replay" id="replay">↻ <span class="da">Afspil igen</span><span class="en">Play again</span></button></p>
+<ol class="pipe" id="pipe">
+<li><span class="dot">1</span><h3><span class="da">En melding</span><span class="en">A report</span></h3><p class="da">Et issue på GitHub eller en supportpakke fra appen: anonymiseret, med tidslinje, hændelser og indstillinger.</p><p class="en">An issue on GitHub or a support package from the app: anonymised, with timeline, events and settings.</p></li>
+<li><span class="dot">2</span><h3><span class="da">Find årsagen, ikke symptomet</span><span class="en">Find the cause, not the symptom</span></h3><p class="da">Tidslinjen læses minut for minut. Det, brugeren skriver, efterprøves: det man ser, er ikke altid det, der skete.</p><p class="en">The timeline is read minute by minute. What the user writes is checked: what one sees is not always what happened.</p></li>
+<li><span class="dot">3</span><h3><span class="da">En plan til godkendelse</span><span class="en">A plan for approval</span><span class="tag2 gate"><span class="da">godkendes af udvikleren</span><span class="en">approved by the developer</span></span></h3><p class="da">Hvad ændres, hvilke regler rører det, hvad kan det ødelægge, hvordan testes det. Ingen kode før planen er godkendt.</p><p class="en">What changes, which rules it touches, what it might break, how it is tested. No code before the plan is approved.</p></li>
+<li><span class="dot">4</span><h3><span class="da">Først en test, der fejler</span><span class="en">First a test that fails</span></h3><p class="da">Fejlen bygges op som en test, der fejler på den gamle kode. Så rettes koden, til den består. En ny regel skrives ind med sin test.</p><p class="en">The fault is built as a test that fails on the old code. Then the code is fixed until it passes. A new rule is written in with its test.</p></li>
+<li><span class="dot">5</span><h3><span class="da">Alle tests, facit og vagten</span><span class="en">All tests, the reference and the guard</span></h3><p class="da">{{tests}} tests, facit uden Insight, kommando-vagten, {{matrix}} kombinationer, streng typekontrol og stil.</p><p class="en">{{tests}} tests, the reference without Insight, the command guard, {{matrix}} combinations, strict typing and style.</p></li>
+<li><span class="dot">6</span><h3><span class="da">Simulatoren og tvillingerne</span><span class="en">The simulator and the twins</span></h3><p class="da">{{sim_runs}} nætter og dage. En nat over sikringen, en kamp, et mål der ikke nås eller en ladning ved aftenpris fejler.</p><p class="en">{{sim_runs}} nights and days. A night over the fuse, a fight, a missed target or a charge at an evening price fails.</p></li>
+<li><span class="dot">7</span><h3><span class="da">En uafhængig gennemgang</span><span class="en">An independent review</span><span class="tag2 fb"><span class="da">fund: tilbage til trin 4</span><span class="en">finding: back to step 4</span></span></h3><p class="da">En separat gennemgang, der ikke har set koden blive skrevet, prøver at bryde ændringen: genstart midt i en ladning, sensorer der lyver, to biler på én gang. Hvert fund får en test og en rettelse, og gennemgangen køres igen.</p><p class="en">A separate review that did not see the code being written tries to break the change: a restart mid-charge, lying sensors, two cars at once. Each finding gets a test and a fix, and the review runs again.</p></li>
+<li><span class="dot">8</span><h3><span class="da">Syv kontroller på GitHub</span><span class="en">Seven checks on GitHub</span></h3><p class="da">Tests med dækning, opgradering, simulatoren, appen i en browser, stil, hassfest og HACS. Alle syv skal være grønne.</p><p class="en">Tests with coverage, upgrade, the simulator, the app in a browser, style, hassfest and HACS. All seven must be green.</p></li>
+<li><span class="dot">9</span><h3><span class="da">En beta udgives</span><span class="en">A beta is released</span></h3><p class="da">Først når kontrollerne er grønne, bygges og udgives versionen af sig selv, som beta.</p><p class="en">Only when the checks are green is the version built and released by itself, as a beta.</p></li>
+<li><span class="dot">10</span><h3><span class="da">I udviklerens eget hjem</span><span class="en">In the developer's own home</span></h3><p class="da">Betaen installeres, Home Assistant genstartes, og loggen gennemgås, før andre bedes prøve den.</p><p class="en">The beta is installed, Home Assistant restarts, and the log is checked before others are asked to try it.</p></li>
+<li><span class="dot">11</span><h3><span class="da">Testeren prøver den</span><span class="en">The tester tries it</span></h3><p class="da">En kort besked: hvad er nyt, og hvordan man ser, at det virker. Næste supportpakke viser, om det gjorde.</p><p class="en">A short message: what is new, and how to see that it works. The next support package shows whether it did.</p></li>
 </ol>
 </section>
-
 </main>
+
 <footer>
-<span class="da">Tallene på siden er fra version {{version}}, bygget {{built}} af <code>scripts/build_site.py</code>. </span><span class="en">The numbers on this page are from version {{version}}, built {{built}} by <code>scripts/build_site.py</code>. </span>
+<span class="da">Tallene og nætterne på siden er fra version {{version}}, bygget {{built}} af <code>scripts/build_site.py</code>. </span><span class="en">The numbers and nights on this page are from version {{version}}, built {{built}} by <code>scripts/build_site.py</code>. </span>
 <a href="{{repo}}">GitHub</a> · <a href="{{repo}}/blob/main/docs/GUIDE.md"><span class="da">Guiden</span><span class="en">The guide</span></a> · <a href="{{repo}}/blob/main/handoff/PLANREGLER.md"><span class="da">Planreglerne</span><span class="en">The rules</span></a> · <a href="{{repo}}/releases"><span class="da">Udgivelser</span><span class="en">Releases</span></a>
 </footer>
+
+<script id="data" type="application/json">{{data_json}}</script>
+<script id="rulesdata" type="application/json">{{rules_json}}</script>
+<script id="simdata" type="application/json">{{sim_kinds}}</script>
 <script>
-(function(){
-  var saved=null;try{saved=localStorage.getItem("evp-lang")}catch(e){}
-  var lang=saved||((navigator.language||"").toLowerCase().indexOf("da")===0?"da":"en");
-  function set(l){document.body.className="lang-"+l;document.documentElement.lang=l;
-    document.querySelectorAll(".langs button").forEach(function(b){b.setAttribute("aria-pressed",b.dataset.l===l)});
-    try{localStorage.setItem("evp-lang",l)}catch(e){}}
-  document.querySelectorAll(".langs button").forEach(function(b){b.onclick=function(){set(b.dataset.l)}});
-  set(lang);
+(function () {
+"use strict";
+const D = JSON.parse(document.getElementById("data").textContent);
+const RULES = JSON.parse(document.getElementById("rulesdata").textContent);
+const SIMK = JSON.parse(document.getElementById("simdata").textContent);
+const VERSION = "{{version}}";
+const REDUCED = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const NS = "http://www.w3.org/2000/svg";
+let LANG = "da";
+const listeners = [];
+const $ = (s, r) => (r || document).querySelector(s);
+const el = (tag, attrs, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; };
+const num = (v, d) => (d ? v.toFixed(d) : String(Math.round(v))).replace(".", LANG === "da" ? "," : ".");
+const big = v => Math.round(v).toLocaleString(LANG === "da" ? "da-DK" : "en-US");
+const tr = (da, en) => (LANG === "da" ? da : en);
+function onVisible(node, fn, margin) {
+  if (!("IntersectionObserver" in window)) { fn(); return; }
+  const io = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) { io.disconnect(); fn(); } }, { rootMargin: margin || "0px 0px -15% 0px" });
+  io.observe(node);
+}
+
+/* ---------- language ---------- */
+function setLang(l) {
+  LANG = l; document.body.className = "lang-" + l; document.documentElement.lang = l;
+  document.querySelectorAll(".langs button").forEach(b => b.setAttribute("aria-pressed", b.dataset.l === l));
+  try { localStorage.setItem("evp-lang", l); } catch (e) {}
+  listeners.forEach(f => f());
+}
+document.querySelectorAll(".langs button").forEach(b => { b.onclick = () => setLang(b.dataset.l); });
+
+/* ---------- header, reveals, counters ---------- */
+const top = $("#top");
+const solid = () => top.classList.toggle("solid", scrollY > $("#hero").offsetHeight - 90);
+addEventListener("scroll", solid, { passive: true }); solid();
+document.querySelectorAll(".reveal").forEach(n => onVisible(n, () => n.classList.add("in")));
+document.querySelectorAll("[data-count]").forEach(n => {
+  const to = +n.dataset.count;
+  n._v = 0;
+  const show = v => { n.textContent = big(v); };
+  listeners.push(() => show(n._v));
+  onVisible(n, () => {
+    if (REDUCED) { n._v = to; show(to); return; }
+    const s = performance.now(), dur = 1800;
+    const step = t => { const k = Math.min(1, (t - s) / dur); n._v = to * (1 - Math.pow(1 - k, 3)); show(n._v); if (k < 1) requestAnimationFrame(step); };
+    requestAnimationFrame(step);
+  }, "0px");
+});
+
+/* ---------- stars ---------- */
+(function () {
+  const s = $("#stars");
+  for (let i = 0; i < 80; i++) {
+    const c = el("circle", { cx: Math.random() * 100 + "%", cy: Math.random() * 50 + "%", r: (Math.random() * 1.2 + 0.3).toFixed(2), fill: "#fff", opacity: (Math.random() * 0.7 + 0.2).toFixed(2) }, s);
+    if (!REDUCED) el("animate", { attributeName: "opacity", values: "0.15;0.9;0.15", dur: (Math.random() * 4 + 3).toFixed(1) + "s", repeatCount: "indefinite", begin: (Math.random() * 3).toFixed(1) + "s" }, c);
+  }
+})();
+
+/* ================= the night ================= */
+const H = D.hero;
+const CAR = Object.keys(H.cars);
+const CH = k => H.cars[k].charger;
+const N = H.price.length;
+const T0 = new Date(H.start).getTime();
+const fmt = new Intl.DateTimeFormat("da-DK", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Copenhagen", hourCycle: "h23" });
+const clockAt = i => fmt.format(new Date(T0 + i * H.minutes * 60000)).replace(".", ":");
+const night = $("#night");
+const NARROW = night.getBoundingClientRect().width < 560;
+const VBW = NARROW ? 520 : 900;
+night.setAttribute("viewBox", `0 0 ${VBW} 410`);
+night.classList.toggle("narrow", NARROW);
+const X0 = NARROW ? 40 : 48, X1 = VBW - 14, PY0 = 26, PY1 = 60, AY0 = 92, AY1 = 372, AMAX = 30;
+const xi = i => X0 + (i / (N - 1)) * (X1 - X0);
+const ya = a => AY1 - (a / AMAX) * (AY1 - AY0);
+const pmin = Math.min(...H.price), pmax = Math.max(...H.price);
+function priceColor(p) {
+  const k = (p - pmin) / Math.max(0.01, pmax - pmin);
+  const s = [[31, 191, 117], [240, 196, 25], [232, 85, 62]];
+  const a = k < 0.5 ? s[0] : s[1], b = k < 0.5 ? s[1] : s[2], f = k < 0.5 ? k * 2 : (k - 0.5) * 2;
+  return "rgb(" + a.map((v, j) => Math.round(v + (b[j] - v) * f)).join(",") + ")";
+}
+const defs = el("defs", {}, night);
+const clipRect = el("rect", { x: X0, y: 0, width: 0, height: 410 }, el("clipPath", { id: "upto" }, defs));
+const grad = (id, color) => { const g = el("linearGradient", { id, x1: 0, y1: 0, x2: 0, y2: 1 }, defs); el("stop", { offset: 0, "stop-color": color, "stop-opacity": 0.95 }, g); el("stop", { offset: 1, "stop-color": color, "stop-opacity": 0.4 }, g); };
+grad("gA", "#00c2a0"); grad("gB", "#4f8cff"); grad("gH", "#9aa6b2");
+for (let a = 0; a <= AMAX; a += 5) {
+  el("line", { x1: X0, x2: X1, y1: ya(a), y2: ya(a), stroke: "#1f3a4e" }, night);
+  el("text", { x: X0 - 8, y: ya(a) + 4, "text-anchor": "end" }, night).textContent = a + " A";
+}
+for (let i = 0; i < N; i++) {
+  const c = clockAt(i);
+  if (c.endsWith(":00") && +c.slice(0, 2) % (NARROW ? 4 : 2) === 0) {
+    el("line", { x1: xi(i), x2: xi(i), y1: PY0, y2: AY1, stroke: "#1f3a4e", "stroke-dasharray": "2 4" }, night);
+    el("text", { x: xi(i), y: AY1 + 20, "text-anchor": "middle" }, night).textContent = c;
+  }
+}
+const strip = (g, op) => { let s = 0; for (let i = 1; i <= N; i++) if (i === N || H.price[i] !== H.price[s]) { el("rect", { x: xi(s), y: PY0, width: Math.max(1, xi(i - 1) - xi(s) + (X1 - X0) / N), height: PY1 - PY0, fill: priceColor(H.price[s]), opacity: op }, g); s = i; } };
+strip(el("g", {}, night), 0.2);
+const lit = el("g", { "clip-path": "url(#upto)" }, night);
+strip(lit, 1);
+el("text", { x: X0, y: PY0 - 9 }, night).textContent = "kr/kWh";
+const priceLabel = el("text", { x: X1, y: PY0 - 9, "text-anchor": "end", class: "big" }, night);
+const area = (lo, hi) => { let d = ""; for (let i = 0; i < N; i++) d += (i ? "L" : "M") + xi(i).toFixed(1) + "," + ya(hi[i]).toFixed(1); for (let i = N - 1; i >= 0; i--) d += "L" + xi(i).toFixed(1) + "," + ya(lo[i]).toFixed(1); return d + "Z"; };
+const zero = H.house.map(() => 0);
+const hA = H.house.map((h, i) => h + H.draw[CAR[0]][i]);
+const hB = hA.map((v, i) => v + (CAR[1] ? H.draw[CAR[1]][i] : 0));
+el("path", { d: area(zero, H.house), fill: "url(#gH)" }, lit);
+el("path", { d: area(H.house, hA), fill: "url(#gA)" }, lit);
+if (CAR[1]) el("path", { d: area(hA, hB), fill: "url(#gB)" }, lit);
+el("line", { x1: X0, x2: X1, y1: ya(H.fuse), y2: ya(H.fuse), stroke: "#ff5a5f", "stroke-width": 2, "stroke-dasharray": "7 5" }, night);
+const fuseLabel = el("text", { x: X1, y: ya(H.fuse) - 7, "text-anchor": "end", style: "fill:#ff8a8d;font-weight:700" }, night);
+H.events.forEach(e => { if (e.kind !== "limit") el("circle", { cx: xi(e.i), cy: AY1 + 5, r: 3, fill: e.kind === "plug" ? "#8fa6b6" : "#2fd4ae" }, night); });
+const head = el("g", {}, night);
+el("line", { x1: 0, x2: 0, y1: PY0 - 4, y2: AY1, stroke: "#fff", "stroke-width": 1.5, opacity: 0.85 }, head);
+const dotA = el("circle", { r: 5, fill: "#00c2a0", stroke: "#fff", "stroke-width": 1.5 }, head);
+const dotB = el("circle", { r: 5, fill: "#4f8cff", stroke: "#fff", "stroke-width": 1.5 }, head);
+const totalLabel = el("text", { x: 8, y: 0, class: "big" }, head);
+
+const cards = [$("#car-a"), $("#car-b")];
+const name = k => H.cars[k].name;
+const chName = k => H.chargers[k];
+const socAt = (k, i) => H.soc[k][Math.min(N - 1, Math.max(0, i))];
+const plugI = {}; CAR.forEach(k => { plugI[k] = H.plugged[k].indexOf(1); });
+const carOf = ch => CAR.find(k => CH(k) === ch);
+function say(e) {
+  const p = num(H.price[e.i], 2);
+  if (e.kind === "plug") return tr(`${name(e.car)} sættes i ${chName(CH(e.car))} med ${num(socAt(e.car, e.i))} %.`, `The ${name(e.car)} is plugged in at ${chName(CH(e.car))} at ${num(socAt(e.car, e.i))} %.`);
+  if (e.kind === "limit") return e.to > e.from
+    ? tr(`Søndagens mål er ${e.to} %, over ${name(e.car)}s egen grænse: den hæves fra ${e.from} til ${e.to} %.`, `Sunday's target is ${e.to} %, above the ${name(e.car)}'s own limit: it is raised from ${e.from} to ${e.to} %.`)
+    : tr(`Afgang: ${name(e.car)}s grænse sættes tilbage til ${e.to} %.`, `Departure: the ${name(e.car)}'s limit is put back to ${e.to} %.`);
+  const k = carOf(e.charger), c = name(k), ch = chName(e.charger);
+  if (e.to < 0.5 && e.from >= 0.5) {
+    if (Math.abs(e.i - plugI[k]) <= 5) return tr(`Prisen er ${p} kr, og der kommer billigere timer: ${ch} sættes på pause med 0 A. En Zaptec må ikke stoppes, for et stop afslutter ladningen.`, `The price is ${p} kr and cheaper hours are coming: ${ch} is paused at 0 A. A Zaptec must not be stopped, as a stop ends the session.`);
+    return tr(`${c} er færdig ved ${num(socAt(k, e.i))} %: ${ch} sættes til 0 A.`, `The ${c} is done at ${num(socAt(k, e.i))} %: ${ch} is set to 0 A.`);
+  }
+  if (e.from < 0.5) { const q = num(H.price[Math.min(N - 1, e.i + 1)], 2); return tr(`Prisen er ${q} kr: ${ch} starter ${c} med ${e.to} A.`, `The price is ${q} kr: ${ch} starts the ${c} at ${e.to} A.`); }
+  if (e.to < e.from) {
+    if (H.draw[k][e.i] < 0.5) return tr(`${c} trækker intet, den står ved ${num(socAt(k, e.i))} %: ${ch} skrues ned til ${e.to} A og giver sin plads fra sig.`, `The ${c} draws nothing at ${num(socAt(k, e.i))} %: ${ch} is turned down to ${e.to} A and gives up its room.`);
+    return tr(`${ch} skrues ned til ${e.to} A, så begge biler kan være under sikringen.`, `${ch} is turned down to ${e.to} A so both cars fit under the fuse.`);
+  }
+  return tr(`${c} får pladsen: ${ch} op til ${e.to} A.`, `The ${c} gets the room: ${ch} up to ${e.to} A.`);
+}
+function sayGroup(list) {
+  const out = [], used = new Set();
+  const same = f => { const m = list.filter(f); return m.length > 1 && m.every(e => e.to === m[0].to) ? m : null; };
+  const up = same(e => e.kind === "limit" && e.to > e.from);
+  if (up) { up.forEach(e => used.add(e)); out.push(tr(`Søndagens mål er ${up[0].to} %, over bilernes egen grænse på ${up[0].from} %: begge hæves til ${up[0].to} %.`, `Sunday's target is ${up[0].to} %, above the cars' own limit of ${up[0].from} %: both are raised to ${up[0].to} %.`)); }
+  const down = same(e => e.kind === "limit" && e.to < e.from);
+  if (down) { down.forEach(e => used.add(e)); out.push(tr(`Afgang: begge bilers grænse sættes tilbage til ${down[0].to} %.`, `Departure: both cars' limit is put back to ${down[0].to} %.`)); }
+  const go = same(e => e.kind === "amps" && e.from < 0.5 && e.to >= 0.5);
+  if (go) { go.forEach(e => used.add(e)); const q = num(H.price[Math.min(N - 1, go[0].i + 1)], 2); out.push(tr(`Prisen falder til ${q} kr: begge biler starter med ${go[0].to} A hver, så de kan dele sikringen.`, `The price drops to ${q} kr: both cars start at ${go[0].to} A each, so they can share the fuse.`)); }
+  list.forEach(e => { if (!used.has(e)) out.push(say(e)); });
+  return out.join(" ");
+}
+const groups = [];
+H.events.forEach(e => { const g = groups[groups.length - 1]; if (g && g.i === e.i) g.list.push(e); else groups.push({ i: e.i, list: [e] }); });
+const caption = $("#caption");
+let shown = -2;
+function renderCaption(i, force) {
+  let g = -1; for (let j = 0; j < groups.length; j++) if (groups[j].i <= i) g = j;
+  if (g === shown && !force) return;
+  shown = g; caption.innerHTML = "";
+  if (g < 0) { const d = document.createElement("div"); d.className = "ev"; d.textContent = tr("Aften. Bilerne er på vej hjem.", "Evening. The cars are on their way home."); caption.appendChild(d); return; }
+  for (let j = g; j >= Math.max(0, g - 2); j--) {
+    const d = document.createElement("div"); d.className = "ev";
+    d.innerHTML = "<b>" + clockAt(groups[j].i) + "</b>" + sayGroup(groups[j].list);
+    caption.appendChild(d);
+  }
+}
+let pos = 0, playing = false, last = 0, hold = 0;
+const scrub = $("#scrub"); scrub.max = N - 1;
+function render(i) {
+  i = Math.max(0, Math.min(N - 1, i)); const ii = Math.floor(i);
+  clipRect.setAttribute("width", Math.max(0, xi(i) - X0 + 1));
+  head.setAttribute("transform", `translate(${xi(i).toFixed(1)},0)`);
+  dotA.setAttribute("cy", ya(hA[ii])); dotB.setAttribute("cy", ya(hB[ii])); dotB.style.display = CAR[1] ? "" : "none";
+  totalLabel.setAttribute("y", ya(hB[ii]) - 10); totalLabel.textContent = num(hB[ii]) + " A";
+  totalLabel.setAttribute("x", xi(i) > X1 - 70 ? -52 : 8);
+  priceLabel.textContent = num(H.price[ii], 2) + " kr";
+  fuseLabel.textContent = tr("Sikring ", "Fuse ") + H.fuse + " A";
+  $("#clock").textContent = clockAt(ii);
+  scrub.value = ii;
+  CAR.forEach((k, j) => {
+    const c = cards[j]; if (!c) return;
+    const soc = socAt(k, ii), drawA = H.draw[k][ii], set = H.set[CH(k)][ii], pl = H.plugged[k][ii];
+    $(".nm", c).textContent = name(k) + " · " + chName(CH(k));
+    const fill = $(".batt i", c); fill.style.height = soc + "%"; fill.classList.toggle("flow", drawA > 0.5);
+    $(".pct", c).textContent = num(soc) + "%";
+    $(".amp", c).innerHTML = num(drawA) + "<small> A</small>";
+    let st;
+    if (!pl) st = tr("Ikke sat i", "Not plugged in");
+    else if (drawA > 0.5) st = tr(`Lader · ${num(drawA * 0.69, 1)} kW`, `Charging · ${num(drawA * 0.69, 1)} kW`);
+    else if (set < 0.5) st = tr("Pause med 0 A", "Paused at 0 A");
+    else st = tr(`Fuld for i nat · holdes på ${num(set)} A`, `Full for tonight · held at ${num(set)} A`);
+    $(".st", c).textContent = st;
+    c.classList.toggle("live", drawA > 0.5);
+  });
+  if (!CAR[1]) cards[1].style.display = "none";
+  renderCaption(ii);
+  pos = i;
+}
+listeners.push(() => { $("#lg-a").textContent = name(CAR[0]); if (CAR[1]) $("#lg-b").textContent = name(CAR[1]); renderCaption(Math.floor(pos), true); render(pos); });
+const evAt = new Set(groups.map(g => g.i));
+function tick(t) {
+  if (!playing) return;
+  const dt = Math.min(0.1, (t - last) / 1000); last = t;
+  if (hold > 0) { hold -= dt; requestAnimationFrame(tick); return; }
+  const speed = +$("#speed").value;
+  let next = pos + dt * speed * 22;
+  for (let j = Math.floor(pos) + 1; j <= Math.floor(next); j++) if (evAt.has(j)) { next = j; hold = 2.2 / speed; break; }
+  if (next >= N - 1) { render(N - 1); setPlaying(false); return; }
+  render(next); requestAnimationFrame(tick);
+}
+function setPlaying(on) {
+  playing = on; $("#play").textContent = on ? "❚❚" : "▶"; $("#play").classList.remove("hint");
+  if (on) { if (pos >= N - 1) pos = 0; last = performance.now(); requestAnimationFrame(tick); }
+}
+$("#play").onclick = () => setPlaying(!playing);
+scrub.oninput = () => { setPlaying(false); render(+scrub.value); };
+render(0);
+onVisible(night, () => { if (REDUCED) render(N - 1); else setTimeout(() => { if (!playing && pos === 0) setPlaying(true); }, 900); }, "0px");
+
+/* ================= one minute ================= */
+const FLOW = [
+  { ic: "📡", s: ["Læs", "Read"], hd: ["Læs alt", "Read everything"], tx: ["Pris og prognose, bilernes niveau, grænse, stik og \"lader nu\", laderens strøm og effekt, husets måler, sol, vejr og kalender. Hver sensor kan komme for sent eller sige \"ukendt\".", "Price and forecast, the cars' level, limit, plug and \"charging\", the charger's current and power, the house's meter, sun, weather and calendar. Any sensor can be late or say \"unknown\"."], ex: ["Prisen falder fra 0,44 til 0,41 kr", "The price drops from 0.44 to 0.41 kr"] },
+  { ic: "🔎", s: ["Genkend", "Recognise"], hd: ["Hvilken bil, hvilken lader?", "Which car, which charger?"], tx: ["Med to biler og to ladere skal EV Planner vide, hvem der står hvor. Stik, \"lader nu\", effekt og sted vejes sammen. Ukendt er ukendt: i tvivl rører EV Planner ingenting og siger hvorfor.", "With two cars and two chargers EV Planner must know who is where. Plug, \"charging\", power and place are weighed together. Unknown is unknown: in doubt EV Planner touches nothing and says why."], ex: ["Elroq står i Garagelader, Epiq i Gavllader", "The Elroq is at Garagelader, the Epiq at Gavllader"] },
+  { ic: "🗓️", s: ["Planlæg", "Plan"], hd: ["Planen, i kvarterer", "The plan, in quarters"], tx: ["De billigste kvarterer, der når målet før afgang, med bilens rigtige ladefart, dens egen grænse, lav pris i trin, ture og dagsmål. Ugeplanen fordeler syv døgn mellem bilerne, krav før ønsker. Flere biler bag én sikring planlægges sammen.", "The cheapest quarters that reach the target before departure, with the car's real charging speed, its own limit, low-price steps, trips and day targets. The week plan shares seven days between the cars, needs before wishes. Several cars behind one fuse are planned together."], ex: ["Under 0,42 kr skal begge lade. Søndag: 90 %", "Under 0.42 kr both should charge. Sunday: 90 %"] },
+  { ic: "⚖️", s: ["Beslut", "Decide"], hd: ["Lad, pause eller slip", "Charge, pause or release"], tx: ["For hver bil, hvert minut: skal den lade nu? En periode, der er begyndt, køres færdig. Hver beslutning skrives på tidslinjen med sin grund.", "For each car, every minute: should it charge now? A period that has begun runs to its end. Each decision goes on the timeline with its reason."], ex: ["Elroq → lad (lav pris) · Epiq → lad (lav pris)", "Elroq → charge (low price) · Epiq → charge (low price)"] },
+  { ic: "🛡️", s: ["Vagten", "Guard"], hd: ["Er der plads under sikringen?", "Is there room under the fuse?"], tx: ["Huset først. Så deles resten: efter behov eller i kø, aldrig under 6 A. Strømmen sættes, før en bil starter, og skrues ned på sekunder, når huset trækker mere.", "The house first. Then the rest is shared: by need or in a queue, never under 6 A. The current is set before a car starts, and turned down within seconds when the house draws more."], ex: ["25 A − huset 2,5 A − margin → 10 A til hver", "25 A − house 2.5 A − margin → 10 A each"] },
+  { ic: "🎛️", s: ["Styr", "Act"], hd: ["Træk i håndtagene", "Pull the levers"], tx: ["Laderens kontakt eller strøm, bilens egen kontakt eller grænse. Hver lader har sin måde: en Zaptec pauses med 0 A, en Easee kun hvert kvarter, en OCPP-lader må ikke stoppes. Kun det nødvendige sendes.", "The charger's switch or current, the car's own switch or limit. Each charger has its way: a Zaptec pauses at 0 A, an Easee only every quarter, an OCPP charger must not be stopped. Only what is needed is sent."], ex: ["Garagelader 0 → 10 A · Gavllader 0 → 10 A", "Garagelader 0 → 10 A · Gavllader 0 → 10 A"] },
+  { ic: "✅", s: ["Tjek", "Verify"], hd: ["Skete det?", "Did it happen?"], tx: ["Laderen, bilen og måleren skal sige det samme. Ellers prøves igen, med længere og længere ventetid, og det siges i appen. Et øjeblik efter begynder runden forfra.", "The charger, the car and the meter must agree. Otherwise it tries again, waiting longer and longer, and says so in the app. A moment later the round starts over."], ex: ["Begge trækker 10 A. Kl. 00:30 er Epiq fuld → Elroq får 15 A", "Both draw 10 A. At 00:30 the Epiq is full → the Elroq gets 15 A"] },
+];
+const fsvg = $("#flowsvg");
+const CX = 320, CY = 236, R = 178, M = FLOW.length;
+const ang = j => -Math.PI / 2 + j * 2 * Math.PI / M;
+const wires = FLOW.map((f, j) => {
+  const a = ang(j), b = ang(j + 1);
+  return el("path", { d: `M${CX + R * Math.cos(a)},${CY + R * Math.sin(a)} A${R},${R} 0 0 1 ${CX + R * Math.cos(b)},${CY + R * Math.sin(b)}`, class: "wire" }, fsvg);
+});
+el("circle", { cx: CX, cy: CY, r: 80, fill: "none", stroke: "var(--line)", "stroke-dasharray": "3 6" }, fsvg);
+const cTime = el("text", { x: CX, y: CY - 2, "text-anchor": "middle", style: "font:800 30px ui-monospace,monospace;fill:var(--accent2)" }, fsvg);
+const cSub = el("text", { x: CX, y: CY + 24, "text-anchor": "middle", style: "font:13px system-ui;fill:var(--muted)" }, fsvg);
+const pulse = el("circle", { r: 7, fill: "var(--accent)", cx: CX, cy: CY - R }, fsvg);
+const nodes = FLOW.map((f, j) => {
+  const x = CX + R * Math.cos(ang(j)), y = CY + R * Math.sin(ang(j));
+  const g = el("g", { class: "node", transform: `translate(${x.toFixed(1)},${y.toFixed(1)})`, style: "cursor:pointer" }, fsvg);
+  el("rect", { x: -58, y: -31, width: 116, height: 62, rx: 15 }, g);
+  el("text", { x: 0, y: -4, "text-anchor": "middle", class: "ic" }, g).textContent = f.ic;
+  const t = el("text", { x: 0, y: 20, "text-anchor": "middle" }, g);
+  g.onclick = () => { flowAuto = false; flowAt(j); };
+  return { g, t, f };
+});
+const exp = $("#explain");
+let flowI = 0, flowAuto = true, pulseA = ang(0), pulseTo = ang(0);
+function flowAt(j) {
+  const prev = flowI; flowI = j;
+  nodes.forEach((n, k) => { n.g.classList.toggle("on", k === j); n.t.textContent = tr(...n.f.s); });
+  wires.forEach((w, k) => w.classList.toggle("on", k < j));
+  const f = FLOW[j];
+  cTime.textContent = j < 6 ? "23:59:0" + j : "23:59:30";
+  cSub.textContent = tr(`trin ${j + 1} af ${M}`, `step ${j + 1} of ${M}`);
+  exp.innerHTML = `<div class="body"><div class="num">${String(j + 1).padStart(2, "0")}</div><h3>${f.ic} ${tr(...f.hd)}</h3><p class="muted" style="margin:.4em 0 .8em">${tr(...f.tx)}</p><div class="ex">${tr("Kl. 23:59 i natten ovenfor", "At 23:59 in the night above")}: <b>${tr(...f.ex)}</b></div></div><div class="dots">${FLOW.map((_, k) => `<button aria-label="${k + 1}" class="${k === j ? "on" : ""}" data-k="${k}"></button>`).join("")}</div>`;
+  exp.querySelectorAll(".dots button").forEach(b => { b.onclick = () => { flowAuto = false; flowAt(+b.dataset.k); }; });
+  pulseTo = ang(j); if (j < prev) pulseA = pulseTo - 0.0001 - (pulseA - pulseTo > 0 ? 0 : 0);
+}
+(function anim() {
+  if (pulseA < pulseTo) pulseA = Math.min(pulseTo, pulseA + 0.05); else if (pulseA > pulseTo + 0.001) pulseA = pulseTo;
+  pulse.setAttribute("cx", (CX + R * Math.cos(pulseA)).toFixed(1)); pulse.setAttribute("cy", (CY + R * Math.sin(pulseA)).toFixed(1));
+  requestAnimationFrame(anim);
+})();
+listeners.push(() => flowAt(flowI));
+onVisible(fsvg, () => { if (!REDUCED) setInterval(() => { if (flowAuto) flowAt((flowI + 1) % M); }, 4500); });
+
+/* ================= the guard ================= */
+const DEV = [
+  { k: "base", ic: "🏠", s: ["Huset i ro", "The house at rest"], a: 2.5, on: true, fixed: true },
+  { k: "heat", ic: "🌡️", s: ["Varmepumpe", "Heat pump"], a: 4, on: true },
+  { k: "wash", ic: "🫧", s: ["Vaskemaskine", "Washing machine"], a: 9, on: false },
+  { k: "oven", ic: "🍲", s: ["Ovn og kogeplader", "Oven and hob"], a: 11, on: false },
+  { k: "full", ic: "🔋", s: ["Epiq er fuld og trækker intet", "The Epiq is full and draws nothing"], a: 0, on: false, car: true },
+];
+const FUSE = 25, MARGIN = 1, TOP = 34;
+const togs = $("#toggles"), col = $("#col"), chs = $("#chs");
+const segColor = { base: "#8b98a5", heat: "#a07fd6", wash: "#e0a02b", oven: "#e8553e", elroq: "#00c2a0", epiq: "#4f8cff" };
+const segs = {};
+["base", "heat", "wash", "oven", "elroq", "epiq"].forEach(k => { const s = document.createElement("div"); s.className = "seg"; s.style.background = segColor[k]; s.style.height = "0"; col.appendChild(s); segs[k] = s; });
+$("#fuseline").style.bottom = (FUSE / TOP * 100) + "%";
+DEV.forEach(d => {
+  const t = document.createElement("div"); t.className = "tog" + (d.on ? " on" : "") + (d.fixed ? " fixed" : ""); t.setAttribute("role", "switch"); t.tabIndex = d.fixed ? -1 : 0;
+  t.innerHTML = `<span class="sw"></span><span class="t">${d.ic} <span class="lab"></span></span><span class="a">${d.a ? d.a + " A" : ""}</span>`;
+  const flip = () => { if (d.fixed) return; d.on = !d.on; t.classList.toggle("on", d.on); t.setAttribute("aria-checked", d.on); guard(true); };
+  t.onclick = flip; t.onkeydown = e => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); flip(); } };
+  d.node = t; togs.appendChild(t);
+});
+const chEls = {};
+["elroq", "epiq"].forEach(k => { const c = document.createElement("div"); c.className = "ch"; c.innerHTML = `<b style="color:${segColor[k]}">${k === "elroq" ? "Elroq" : "Epiq"}</b><span class="amps">0 A</span><span class="why"></span>`; chs.appendChild(c); chEls[k] = c; });
+function guard(bump) {
+  DEV.forEach(d => { $(".lab", d.node).textContent = tr(...d.s); });
+  const house = DEV.filter(d => d.on && !d.car).reduce((s, d) => s + d.a, 0);
+  const full = DEV.find(d => d.k === "full").on;
+  const room = FUSE - MARGIN - house;
+  const a = { elroq: 0, epiq: 0 }, why = {};
+  let verdict;
+  if (full) {
+    a.elroq = room >= 6 ? Math.min(16, Math.floor(room)) : 0;
+    why.epiq = tr("Fuld: holdes på 6 A og giver sin del fra sig", "Full: held at 6 A and gives up its share");
+    why.elroq = a.elroq ? (a.elroq === 16 ? tr("Fuld fart: hele pladsen", "Full speed: all the room") : tr("Får hele pladsen", "Gets all the room")) : tr("Pause med 0 A: ingen plads", "Paused at 0 A: no room");
+    verdict = tr(`Plads til bilerne: ${num(room)} A. Epiq trækker intet, så Elroq får ${a.elroq} A i stedet for at dele.`, `Room for the cars: ${num(room)} A. The Epiq draws nothing, so the Elroq gets ${a.elroq} A instead of sharing.`);
+  } else if (room >= 12) {
+    const each = Math.min(16, Math.floor(room / 2));
+    a.elroq = a.epiq = each;
+    why.elroq = why.epiq = each === 16 ? tr("Fuld fart: der er plads nok", "Full speed: there is room enough") : tr(`Deler efter behov: ${each} A hver`, `Shared by need: ${each} A each`);
+    verdict = tr(`Plads til bilerne: ${num(room)} A. Begge lader med ${each} A.`, `Room for the cars: ${num(room)} A. Both charge at ${each} A.`);
+  } else if (room >= 6) {
+    a.elroq = Math.min(16, Math.floor(room));
+    why.elroq = tr("Lader færdig først (tættest på målet)", "Finishes first (closest to its target)");
+    why.epiq = tr("Pause med 0 A: under 6 A kan en bil ikke lade", "Paused at 0 A: a car cannot charge under 6 A");
+    verdict = tr(`Kun ${num(room)} A til bilerne. To gange 6 A er for meget, så de lader efter hinanden.`, `Only ${num(room)} A for the cars. Twice 6 A is too much, so they take turns.`);
+  } else {
+    why.elroq = why.epiq = tr("Pause med 0 A: huset bruger pladsen", "Paused at 0 A: the house uses the room");
+    verdict = tr(`Huset bruger ${num(house)} A: ingen plads til bilerne lige nu. De starter igen, når huset falder.`, `The house uses ${num(house)} A: no room for the cars right now. They start again when the house goes down.`);
+  }
+  const h = v => (v / TOP * 100) + "%";
+  DEV.filter(d => !d.car).forEach(d => { segs[d.k].style.height = d.on ? h(d.a) : "0"; segs[d.k].textContent = d.on && d.a >= 3 ? d.a + " A" : ""; });
+  ["elroq", "epiq"].forEach(k => {
+    const shown = k === "epiq" && full ? 6 : a[k];
+    segs[k].style.height = h(a[k]); segs[k].textContent = a[k] >= 3 ? a[k] + " A" : "";
+    $(".amps", chEls[k]).textContent = shown + " A"; $(".why", chEls[k]).textContent = why[k];
+    chEls[k].classList.toggle("paused", !a[k]);
+  });
+  $("#verdict").textContent = verdict;
+  if (bump && !REDUCED) { col.classList.remove("bump"); void col.offsetWidth; col.classList.add("bump"); }
+}
+listeners.push(() => guard(false));
+
+/* ================= rules ================= */
+const wall = $("#wall"), det = $("#ruledetail");
+let selRule = 0;
+RULES.forEach((r, j) => {
+  const t = document.createElement("button"); t.className = "tile"; t.type = "button";
+  t.innerHTML = r.n + "<i>" + r.tests + "</i>"; t.title = r.title;
+  t.onclick = () => showRule(j); wall.appendChild(t); r.node = t;
+});
+function showRule(j) {
+  selRule = j; RULES.forEach((r, k) => r.node.classList.toggle("sel", k === j));
+  const r = RULES[j];
+  const tests = r.tests === 1 ? tr("test holder øje", "test watching") : tr("tests holder øje", "tests watching");
+  det.innerHTML = `<div class="big">${r.n}</div><div><b style="font-size:18px">${r.title}</b><p class="muted" style="margin:.3em 0 0">${LANG === "da" ? r.da : r.en}</p><span class="tests">✓ ${r.tests} ${tests}</span></div>`;
+}
+listeners.push(() => showRule(selRule));
+onVisible(wall, () => RULES.forEach((r, j) => setTimeout(() => { r.node.classList.add("in"); setTimeout(() => r.node.classList.add("checked"), 380); }, REDUCED ? 0 : j * 45)));
+
+/* ================= the command guard ================= */
+function lane(svgId, series, cntId, stampId, bad) {
+  const svg = $(svgId), n = series.length, X = i => i / (n - 1) * 600, Y = a => 62 - a / 16 * 50;
+  let d = "", py = null;
+  series.forEach((v, i) => { d += py === null ? `M${X(i)},${Y(v)}` : `L${X(i)},${py}L${X(i)},${Y(v)}`; py = Y(v); });
+  const p = el("path", { d, fill: "none", stroke: bad ? "#e0483e" : "#00b894", "stroke-width": 2 }, svg);
+  el("text", { x: 4, y: 13, style: "font:11px system-ui;fill:var(--muted)" }, svg).textContent = "16 A";
+  el("text", { x: 4, y: 66, style: "font:11px system-ui;fill:var(--muted)" }, svg).textContent = "0 A";
+  const len = p.getTotalLength(); p.style.strokeDasharray = len; p.style.strokeDashoffset = len;
+  let k = 0;
+  const count = () => {
+    const upto = Math.floor(k * (n - 1)); let c = 0, worst = 0;
+    for (let i = 1; i <= upto; i++) if (series[i] !== series[i - 1]) c++;
+    for (let i = 1; i <= upto; i++) { let w = 0; for (let j = Math.max(1, i - 19); j <= i; j++) if (series[j] !== series[j - 1]) w++; worst = Math.max(worst, w); }
+    $(cntId).textContent = c + tr(" skift", " changes");
+    return worst;
+  };
+  listeners.push(count);
+  return () => {
+    const s = performance.now(), dur = REDUCED ? 1 : 5500;
+    const step = t => {
+      k = Math.min(1, (t - s) / dur);
+      p.style.strokeDashoffset = len * (1 - k);
+      const worst = count();
+      if (bad && worst >= 6) $(stampId).classList.add("show");
+      if (k < 1) requestAnimationFrame(step); else if (!bad) $(stampId).classList.add("show");
+    };
+    requestAnimationFrame(step);
+  };
+}
+$("#fold-v").textContent = D.fight.old.version;
+const runOld = lane("#fold", D.fight.old.garage, "#fold-c", "#fold-s", true);
+const runNew = lane("#fnew", D.fight.new.garage, "#fnew-c", "#fnew-s", false);
+onVisible($("#fightcard"), () => { runOld(); runNew(); });
+
+/* ================= simulator ================= */
+const COLORS = ["#00b894", "#4f8cff", "#a07fd6", "#f0a500", "#4fc3f7", "#e8553e"];
+const sg = $("#simgrid"), sl = $("#simlegend"), cells = [];
+SIMK.forEach((k, j) => { for (let i = 0; i < k[2]; i++) { const c = document.createElement("i"); c.style.setProperty("--c", COLORS[j % COLORS.length]); c.title = k[0]; sg.appendChild(c); cells.push(c); } });
+listeners.push(() => { sl.innerHTML = SIMK.map((k, j) => `<span style="--c:${COLORS[j % COLORS.length]}">${LANG === "da" ? k[0] : k[1]} · ${k[2]}</span>`).join(""); });
+onVisible(sg, () => cells.forEach((c, i) => setTimeout(() => c.classList.add("done"), REDUCED ? 0 : 150 + i * 30)));
+
+/* ================= twins ================= */
+function mini(series, o) {
+  const w = 340, h = 120, n = Math.max(...series.map(s => s.data.length));
+  const min = o.min || 0, max = o.max, Y = v => h - 10 - (v - min) / (max - min) * (h - 22);
+  const svg = document.createElementNS(NS, "svg"); svg.setAttribute("viewBox", `0 0 ${w} ${h}`); svg.setAttribute("preserveAspectRatio", "none");
+  (o.lines || []).forEach(l => { el("line", { x1: 0, x2: w, y1: Y(l.v), y2: Y(l.v), stroke: l.c, "stroke-dasharray": "5 4", "stroke-width": 1.4 }, svg); el("text", { x: w - 6, y: Y(l.v) - 5, "text-anchor": "end", style: `font:11px system-ui;fill:${l.c}` }, svg).textContent = l.t; });
+  series.forEach(s => {
+    let d = "", py = null;
+    s.data.forEach((v, i) => { const x = (i / (n - 1) * w).toFixed(1), y = Y(v).toFixed(1); d += py === null ? `M${x},${y}` : s.step ? `L${x},${py}L${x},${y}` : `L${x},${y}`; py = y; });
+    el("path", { d, fill: "none", stroke: s.c, "stroke-width": s.w || 2.4, class: "draw", "stroke-linejoin": "round" }, svg);
+  });
+  return svg;
+}
+function twins() {
+  const box = $("#twincards"); box.innerHTML = "";
+  const T = [
+    { o: big(D.fight.old.commands), n: big(D.fight.new.commands), v: D.fight.old.version,
+      u: tr("kommandoer til laderne på én nat", "commands to the chargers in one night"),
+      h: tr("Strømmen frem og tilbage", "The current back and forth"),
+      p: tr("På den gamle version kæmpede pausen (0 A) mod vagten (16 A) hvert 30. sekund, hele aftenen. Zaptec meldte \"for mange stop\".", "On the old version the pause (0 A) fought the guard (16 A) every 30 seconds, all evening. Zaptec said \"too many stops\"."),
+      chart: () => mini([{ data: D.fight.old.garage, c: "#e0483e", step: true, w: 1.6 }, { data: D.fight.new.garage.map(v => v + 0.5), c: "#00b894", step: true }], { max: 17 }),
+      k: tr("De første 40 minutter efter Elroq blev sat i: rød gammel, grøn ny", "The first 40 minutes after the Elroq was plugged in: red old, green new") },
+    { o: num(D.idle.old.elroq) + " A", n: num(D.idle.new.elroq) + " A", v: D.idle.old.version,
+      u: tr("til Elroq, mens Epiq var fuld", "for the Elroq while the Epiq was full"),
+      h: tr("En fuld bil holdt på sin halvdel", "A full car kept its half"),
+      p: tr("Epiq stod stille ved 80 % (bilens batteripleje), men holdt stadig sin halve sikring. Nu giver en bil, der intet trækker, sin del til den anden.", "The Epiq stood still at 80 % (the car's battery care) but still kept half the fuse. Now a car that draws nothing gives its share to the other."),
+      chart: () => mini([{ data: D.idle.old.draw, c: "#e0483e" }, { data: D.idle.new.draw, c: "#00c2a0" }, { data: D.idle.new.epiq, c: "#4f8cff", w: 1.4 }], { max: 17, lines: [{ v: 16, c: "var(--muted)", t: "16 A" }] }),
+      k: tr("Elroqs strøm hele natten: rød gammel, grøn ny; blå er Epiq", "The Elroq's current all night: red old, green new; blue is the Epiq") },
+    { o: num(D.sunday.old.end) + " %", n: num(D.sunday.new.end) + " %", v: D.sunday.old.version,
+      u: tr("om søndagen, hvor målet er 90 %", "on Sunday, when the target is 90 %"),
+      h: tr("Dagsmålet over bilens grænse", "The day target above the car's limit"),
+      p: tr("Bilens egen grænse var 80 %, så den stoppede der. Nu hæves grænsen til dagens mål og sættes tilbage efter afgang.", "The car's own limit was 80 %, so it stopped there. Now the limit is raised to the day's target and put back after departure."),
+      chart: () => mini([{ data: D.sunday.old.soc, c: "#e0483e" }, { data: D.sunday.new.soc, c: "#00c2a0" }], { min: 55, max: 95, lines: [{ v: 90, c: "var(--accent2)", t: tr("mål 90 %", "target 90 %") }, { v: 80, c: "var(--muted)", t: tr("bilens grænse 80 %", "car's limit 80 %") }] }),
+      k: tr("Elroqs niveau hele natten: rød gammel, grøn ny", "The Elroq's level all night: red old, green new") },
+  ];
+  T.forEach(t => {
+    const c = document.createElement("div"); c.className = "card twin";
+    c.innerHTML = `<h3>${t.h}</h3><div class="ba"><span class="o">${t.o}</span><span class="arr">→</span><span class="n">${t.n}</span></div><div class="k" style="margin:0">${t.u}</div><p class="muted" style="margin:0;font-size:14.5px">${t.p}</p><div class="ch"></div><div class="k">${t.v} → ${VERSION}. ${t.k}.</div>`;
+    const holder = c.querySelector(".ch"); holder.className = ""; holder.appendChild(t.chart());
+    box.appendChild(c);
+    c.querySelectorAll("path.draw").forEach(p => p.style.setProperty("--len", Math.ceil(p.getTotalLength())));
+  });
+}
+listeners.push(twins);
+onVisible($("#twincards"), () => $("#twincards").classList.add("in"));
+
+/* ================= pipeline ================= */
+const steps = [...document.querySelectorAll("#pipe li")];
+let pipeTimer = null;
+function runPipe() {
+  clearTimeout(pipeTimer);
+  steps.forEach(s => s.classList.remove("done", "now", "found"));
+  if (REDUCED) { steps.forEach(s => s.classList.add("done")); return; }
+  const seq = [0, 1, 2, 3, 4, 5, 6, "F", 3, 4, 5, 6, 7, 8, 9, 10, "END"];
+  let j = 0;
+  const next = () => {
+    const s = seq[j++];
+    if (s === "END") { steps.forEach(x => { x.classList.remove("now"); x.classList.add("done"); }); return; }
+    if (s === "F") { steps[6].classList.remove("now"); steps[6].classList.add("found"); for (let k = 3; k < 6; k++) steps[k].classList.remove("done"); pipeTimer = setTimeout(next, 1700); return; }
+    steps.forEach(x => x.classList.remove("now"));
+    if (s === 3) steps[6].classList.remove("found");
+    for (let k = 0; k < s; k++) steps[k].classList.add("done");
+    steps[s].classList.add("now");
+    pipeTimer = setTimeout(next, 750);
+  };
+  next();
+}
+$("#replay").onclick = runPipe;
+onVisible($("#pipe"), runPipe, "0px 0px -30% 0px");
+
+/* ---------- start ---------- */
+let saved = null; try { saved = localStorage.getItem("evp-lang"); } catch (e) {}
+setLang(saved || ((navigator.language || "").toLowerCase().startsWith("da") ? "da" : "en"));
 })();
 </script>
 </body>

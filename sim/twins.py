@@ -104,6 +104,7 @@ class TwinRun:
     limit_at_end: dict[str, float]
     log: list[str]
     events: list[str] = field(default_factory=list)  # EV Planner's own decisions and commands, for a failure
+    trace: dict[str, Any] = field(default_factory=dict)  # the night, step by step, for the page (scripts/site)
 
 
 def _entry(twin: Twin, ids: dict[str, str]) -> MockConfigEntry:
@@ -198,6 +199,19 @@ async def run_twin(hass: HomeAssistant, freezer: FrozenDateTimeFactory, twin: Tw
     limit_writes: dict[str, list[float]] = {car.key: [] for car in twin.cars}
     log: list[str] = []
     clock = {"now": start}
+    trace: dict[str, Any] = {
+        "start": start.astimezone(ZONE).isoformat(),
+        "step": int(STEP.total_seconds()),
+        "fuse": twin.fuse,
+        "chargers": {c.key: c.name for c in twin.chargers},
+        "cars": {car.key: {"name": car.name, "charger": car.charger} for car in twin.cars},
+        "price": [],
+        "house": [],
+        "set": {c.key: [] for c in twin.chargers},
+        "draw": {car.key: [] for car in twin.cars},
+        "soc": {car.key: [] for car in twin.cars},
+        "plugged": {car.key: [] for car in twin.cars},
+    }
     over = 0
 
     def plugged(car: TwinCar, moment: datetime) -> bool:
@@ -344,6 +358,14 @@ async def run_twin(hass: HomeAssistant, freezer: FrozenDateTimeFactory, twin: Tw
             cost[k] += wall * price
             if local.hour >= 15 and local.hour < 21:
                 evening[k] += wall
+        trace["price"].append(round(price, 3))
+        trace["house"].append(round(twin.house(local), 1))
+        for c in twin.chargers:
+            trace["set"][c.key].append(round(amps[c.key] if switch_on[c.key] else 0.0, 1))
+        for car in twin.cars:
+            trace["draw"][car.key].append(round(drawn[car.key], 1))
+            trace["soc"][car.key].append(round(soc[car.key], 1))
+            trace["plugged"][car.key].append(1 if plugged(car, moment) else 0)
         if twin.fuse is not None and twin.house(local) + sum(drawn.values()) > twin.fuse + 0.5:
             over += 1
         moment += STEP
@@ -374,6 +396,7 @@ async def run_twin(hass: HomeAssistant, freezer: FrozenDateTimeFactory, twin: Tw
         limit_writes=limit_writes,
         limit_at_end=dict(limit),
         log=log,
+        trace=trace,
         events=[
             f"{e['at'][5:19]} {e['kind']} " + " ".join(f"{k}={v}" for k, v in e.items() if k not in ("at", "kind"))
             for e in household.events.since()

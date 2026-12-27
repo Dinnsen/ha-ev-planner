@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import json
 import os
+from pathlib import Path
 
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.core import HomeAssistant
@@ -16,6 +18,10 @@ TWINS = twins()
 @pytest.mark.parametrize("twin", TWINS, ids=[twin.name for twin in TWINS])
 async def test_twin(hass: HomeAssistant, freezer: FrozenDateTimeFactory, twin: Twin) -> None:
     run = await run_twin(hass, freezer, twin)
+    if out := os.environ.get("TWIN_TRACE_DIR"):  # the night for the page (scripts/build_site.py)
+        Path(out).mkdir(parents=True, exist_ok=True)
+        trace = run.trace | {"log": run.log, "commands": run.commands, "soc_end": run.soc}
+        (Path(out) / f"{twin.name}.json").write_text(json.dumps(trace, separators=(",", ":")), encoding="utf-8")
     broken: list[str] = []
     for car, ready in run.ready.items():
         if not ready:

@@ -109,6 +109,9 @@ This file is for the next Claude session. Reply to the user in Danish. Do not sp
   16 A og skrues ned i samme minut. Rettelsen venter på brugerens godkendelse. Siden "Sådan virker EV Planner":
   `scripts/build_site.py` + `scripts/site/template.html` -> `docs/index.html` (GitHub Pages fra main /docs,
   https://dinnsen.github.io/ha-ev-planner/); en ny regel kræver et resumé i `RULES` (`tests/test_site.py`).
+  Siden er animeret: natten (frank-26-december), "ét minut", vagten at lege med, reglerne, kommando-vagten,
+  simulatoren, tvillingerne før/efter og arbejdsgangen. Nætterne på den nyeste version optages af build_site.py
+  (`TWIN_TRACE_DIR`); nætterne før rettelserne (b33, b36) ligger i `scripts/site/data/`.
 - **2.5.2b38 (Frank EVP-ZLBS, 27/12):** `SupplyControl.idle` (IDLE_AFTER 10 min, 20 med kun bilens sensor):
   udelukket fra den fælles plan, kanalens want = low, sat til low én gang (`_async_idle`, why "idle"); `_async_adjust`
   regner en kanals want, ikke dens værdi, når want er lavere. `_async_verify`: efter problemet sendes der kun igen, når
