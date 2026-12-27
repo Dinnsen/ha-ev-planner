@@ -1356,6 +1356,16 @@ class SupplyControl:
             return
         if self._charges(vehicle):
             return  # it charges already: the guard and the raises have it
+        if self.idle(vehicle, now):
+            # Asked again while it draws nothing (2.5.2b38): the others keep their room; it starts at its least.
+            raw = self.current_entity(vehicle)
+            entity = self.knob(raw) if raw else None
+            if entity is not None and (self._easee_device(entity) is not None or self.hass.states.get(entity)):
+                low, _high = self.bounds(entity)
+                value = self.setting(entity, now)
+                if value is None or value > low + 0.5:
+                    await self._async_set(entity, low, now, "idle", vehicle.name, WHO_CAR)
+            return
         await self._async_unclamp(now, force=True)
         found = self._start_shares(vehicle, now)
         if found is None:

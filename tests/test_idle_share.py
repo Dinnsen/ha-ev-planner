@@ -136,3 +136,24 @@ async def test_plugged_in_again_it_starts_afresh(
     await household.async_set_vehicle(SKODA, {"mode": "charge_now"})
     await _minutes(hass, freezer, 1, skoda_draws=False)
     assert not supply.idle(household.vehicles[SKODA], dt_util.now()), "a fresh chance to start"
+
+
+async def test_asked_to_start_while_idle_leaves_the_others_alone(
+    hass: HomeAssistant, now: datetime, freezer: FrozenDateTimeFactory, switches: SwitchCalls
+) -> None:
+    """The review of 2.5.2b38: the start path shared the room again for a car that tops up now and then."""
+    entry = await _home(hass, now, freezer)
+    household = entry.runtime_data
+    supply = household.supply
+    hass.states.async_set(SKODA_CABLE, "on")
+    await settle(hass, freezer)
+    for vid in (TESLA, SKODA):
+        await household.async_set_vehicle(vid, {"mode": "charge_now"})
+    hass.states.async_set(CHARGING, "on")
+    await _minutes(hass, freezer, 50, skoda_draws=False)
+    skoda = household.vehicles[SKODA]
+    assert supply.idle(skoda, dt_util.now())
+    sent = len([e for e in household.events.since(now) if e["kind"] == "current"])
+    await supply.async_before_start(skoda, dt_util.now())
+    later = [e for e in household.events.since(now) if e["kind"] == "current"][sent:]
+    assert not [e for e in later if e["vehicle"] == "Tesla"], "the other car keeps its room"
