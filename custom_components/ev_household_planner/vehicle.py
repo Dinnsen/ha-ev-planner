@@ -479,6 +479,7 @@ class Vehicle:
     problem: bool = False
     # What the car's state was when a problem was reported (2.5.2b38): the command is sent again only when it changes.
     problem_seen: tuple[Any, ...] | None = None
+    problem_tries: int = 0  # more tries since, with nothing changed (PROBLEM_BACKOFF)
     verify_attempts: int = 0
 
     # When the plug sensor last said "unplugged" (None while plugged in or unknown).

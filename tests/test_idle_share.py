@@ -50,9 +50,12 @@ async def test_a_car_that_draws_nothing_gives_its_share_to_the_other_and_gets_it
     assert _amps(hass, "input_number.carport_current") == 16, "the other car gets the room (13 A without it)"
     idles = [e for e in household.events.since(now) if e["kind"] == "current" and e.get("why") == "idle"]
     assert len(idles) == 1
-    # The Skoda starts after all: no longer idle, at once, and the room is shared again.
+    # The Skoda starts after all: at its least current until it has drawn 10 minutes in one go (a car that tops up
+    # now and then is not given its share and cut again each time), then the room is shared again.
     hass.states.async_set(SKODA_CHARGING, "on")
     await _minutes(hass, freezer, 2, skoda_draws=True)
+    assert supply.idle(household.vehicles[SKODA], dt_util.now())
+    await _minutes(hass, freezer, 10, skoda_draws=True)
     assert not supply.idle(household.vehicles[SKODA], dt_util.now())
     await _minutes(hass, freezer, 40, skoda_draws=True)
     total = _amps(hass, "input_number.carport_current") + _amps(hass, "input_number.garage_current")
@@ -88,3 +91,48 @@ async def test_a_pause_at_0_a_shown_is_sent_again_only_once_an_hour(
         "carport_id" if "carport_id" in household.chargers else next(iter(household.chargers))
     ].held
     assert 1 <= len(pauses) <= 4, f"{len(pauses)} times 0 A in three hours"
+
+
+async def test_a_car_that_tops_up_now_and_then_is_left_alone(
+    hass: HomeAssistant, now: datetime, freezer: FrozenDateTimeFactory, switches: SwitchCalls
+) -> None:
+    """The review of 2.5.2b38: drawing 5 minutes in every 30 gave both chargers a command each time."""
+    entry = await _home(hass, now, freezer)
+    household = entry.runtime_data
+    hass.states.async_set(SKODA_CABLE, "on")
+    await settle(hass, freezer)
+    for vid in (TESLA, SKODA):
+        await household.async_set_vehicle(vid, {"mode": "charge_now"})
+    hass.states.async_set(CHARGING, "on")
+    await settle(hass, freezer)
+    await _minutes(hass, freezer, 50, skoda_draws=False)
+    sent = len([e for e in household.events.since(now) if e["kind"] == "current"])
+    for _cycle in range(6):
+        hass.states.async_set(SKODA_CHARGING, "on")
+        await _minutes(hass, freezer, 5, skoda_draws=True)
+        hass.states.async_set(SKODA_CHARGING, "off")
+        await _minutes(hass, freezer, 25, skoda_draws=False)
+    later = [e for e in household.events.since(now) if e["kind"] == "current"][sent:]
+    assert len(later) <= 2, [(e["vehicle"], e["amps"], e["why"]) for e in later]
+
+
+async def test_plugged_in_again_it_starts_afresh(
+    hass: HomeAssistant, now: datetime, freezer: FrozenDateTimeFactory, switches: SwitchCalls
+) -> None:
+    entry = await _home(hass, now, freezer)
+    household = entry.runtime_data
+    supply = household.supply
+    hass.states.async_set(SKODA_CABLE, "on")
+    await settle(hass, freezer)
+    for vid in (TESLA, SKODA):
+        await household.async_set_vehicle(vid, {"mode": "charge_now"})
+    hass.states.async_set(CHARGING, "on")
+    await _minutes(hass, freezer, 25, skoda_draws=False)
+    assert supply.idle(household.vehicles[SKODA], dt_util.now())
+    await household.async_set_vehicle(SKODA, {"mode": "smart"})
+    hass.states.async_set(SKODA_CABLE, "off")
+    await _minutes(hass, freezer, 2, skoda_draws=False)
+    hass.states.async_set(SKODA_CABLE, "on")
+    await household.async_set_vehicle(SKODA, {"mode": "charge_now"})
+    await _minutes(hass, freezer, 1, skoda_draws=False)
+    assert not supply.idle(household.vehicles[SKODA], dt_util.now()), "a fresh chance to start"

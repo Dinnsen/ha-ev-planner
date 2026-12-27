@@ -644,6 +644,8 @@ VERIFY_DELAY: Final = timedelta(minutes=6)
 VERIFY_BACKOFF: Final = (timedelta(minutes=6), timedelta(minutes=12))
 # While a problem is reported, it is checked (and the command sent once more) this often.
 PROBLEM_RECHECK: Final = timedelta(minutes=30)
+# ... and sent once more after each of these with nothing changed, then not until something changes (2.5.2b38).
+PROBLEM_BACKOFF: Final = (timedelta(minutes=30), timedelta(hours=1), timedelta(hours=2))
 # At most this many commands per car per hour, so a car that does not listen is not flooded.
 COMMANDS_PER_HOUR: Final = 12
 # A command to a car or charger is given up after this long (seconds): a cloud that hangs holds nothing else up.

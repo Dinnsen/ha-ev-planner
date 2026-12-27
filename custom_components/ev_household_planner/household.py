@@ -145,6 +145,7 @@ from .const import (
     PART_TYPES,
     PAUSED_BY_CURRENT,
     PLANNING_HORIZON,
+    PROBLEM_BACKOFF,
     PROBLEM_RECHECK,
     REASON_LOW_PRICE,
     REASON_NO_ROOM,
@@ -4263,6 +4264,7 @@ class Household(DataUpdateCoordinator[None]):
             want = charging
         if charging == want:
             vehicle.problem_seen = None
+            vehicle.problem_tries = 0
             if vehicle.problem:
                 vehicle.problem = False
                 await self.notifier.clear(tag_for("problem", vehicle_id), to=vehicle.notify_to)
@@ -4299,12 +4301,23 @@ class Household(DataUpdateCoordinator[None]):
             )
         elif seen != vehicle.problem_seen:
             # Still wrong, and something has changed (plugged in again, its level, target or limit, why it is to
-            # charge): one more try. Not again and again on its own (2.5.2b38, Frank: the Epiq, held at 80 % by the
-            # car itself, got "start" 24 times in a night); it is still looked at, and the problem ends when it does.
+            # charge): tried again, as at first.
             vehicle.problem_seen = seen
+            vehicle.problem_tries = 0
             await self._async_apply(vehicle, force=True)
+        elif vehicle.problem_tries < len(PROBLEM_BACKOFF):
+            # Still wrong with nothing changed (a car asleep, a command lost): a few more tries, further apart each
+            # time, then no more until something changes (2.5.2b38, Frank: the Epiq, held at 80 % by the car itself,
+            # got "start" 24 times in a night). It is still looked at, and the problem ends when it does.
+            await self._async_apply(vehicle, force=True)
+            vehicle.problem_tries += 1
+        wait = (
+            PROBLEM_BACKOFF[min(vehicle.problem_tries, len(PROBLEM_BACKOFF)) - 1]
+            if vehicle.problem_tries
+            else PROBLEM_RECHECK
+        )
         self._verify_timers[vehicle_id] = async_call_later(
-            self.hass, PROBLEM_RECHECK, partial(self._verify_soon, vehicle_id)
+            self.hass, max(wait, PROBLEM_RECHECK), partial(self._verify_soon, vehicle_id)
         )
         self.async_update_listeners()
 

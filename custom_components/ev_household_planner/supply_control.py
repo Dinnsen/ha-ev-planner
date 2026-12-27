@@ -109,6 +109,8 @@ GUARD_PAUSE = timedelta(minutes=5)
 # A car told to charge that has drawn nothing this long gives its share of the supply to the others until it draws
 # (2.5.2b38, Frank: the Epiq held at 80 % by the car itself kept half the fuse all night, the Elroq got 11 A).
 IDLE_AFTER = timedelta(minutes=10)
+# ... and gets it back once it has drawn this long in one go.
+IDLE_BACK = timedelta(minutes=10)
 # A charger held at 0 A that shows 0 A is sent 0 A again this seldom (an Easee every EASEE_RENEW: its limit runs out).
 HOLD_RENEW = timedelta(hours=1)
 # A charger that draws more than this (kW) charges a car.
@@ -209,8 +211,11 @@ class SupplyControl:
         self._cut_draw: dict[str, tuple[float, datetime]] = {}
         self._cuts: list[tuple[datetime, float]] = []
         self._paused: dict[str, datetime] = {}
-        # Since when each car told to charge has drawn nothing (see IDLE_AFTER).
+        # Since when each car told to charge has drawn nothing (see IDLE_AFTER); the cars idle now; since when an
+        # idle car has drawn again (IDLE_BACK).
         self._idle_from: dict[str, datetime] = {}
+        self._idle: set[str] = set()
+        self._draws_from: dict[str, datetime] = {}
         # The house's busiest phase without the chargers, the most in each minute, for the raises.
         self._house_peaks: dict[datetime, float] = {}
         self._unsub: CALLBACK_TYPE | None = None
@@ -358,21 +363,46 @@ class SupplyControl:
 
     def idle(self, vehicle: Vehicle, now: datetime) -> bool:
         """Told to charge, plugged in, and drawing nothing for IDLE_AFTER: by its charger's meter where there is
-        one, else by what the car says (not on a car whose state is unknown). It gives its share to the others
-        until it draws again, which ends this at once."""
-        kw = self._charger_kw(vehicle)
-        quiet = (
-            vehicle.decision.control == CONTROL_CHARGE
-            and vehicle.connected is True
-            and not self._charges(vehicle)
-            and (kw <= STRAY_KW if kw is not None else vehicle.charging is False)
-        )
-        if not quiet:
-            self._idle_from.pop(vehicle.vehicle_id, None)
+        one, else by what the car says (not on a car whose state is unknown; twice as long, its cloud can be
+        behind). It gives its share to the others until it has drawn for IDLE_BACK in one go: a car that tops up
+        now and then is not given its share and cut again each time (the independent review of 2.5.2b38)."""
+        vid = vehicle.vehicle_id
+        told = vehicle.decision.control == CONTROL_CHARGE and vehicle.connected is True
+        if not told:
+            self._idle_from.pop(vid, None)
+            self._draws_from.pop(vid, None)
+            self._idle.discard(vid)
             return False
-        since = self._idle_from.setdefault(vehicle.vehicle_id, now)
-        # By what the car says (its cloud can be minutes behind): twice as long.
-        return elapsed(now, since) >= (IDLE_AFTER if kw is not None else 2 * IDLE_AFTER)
+        kw = self._charger_kw(vehicle)
+        quiet = not self._charges(vehicle) and (kw <= STRAY_KW if kw is not None else vehicle.charging is False)
+        if vid in self._idle:
+            if quiet:
+                self._draws_from.pop(vid, None)
+                return True
+            since = self._draws_from.setdefault(vid, now)
+            if elapsed(now, since) < IDLE_BACK:
+                return True
+            self._idle.discard(vid)
+            self._draws_from.pop(vid, None)
+            self._idle_from.pop(vid, None)
+            return False
+        if not quiet:
+            self._idle_from.pop(vid, None)
+            return False
+        since = self._idle_from.setdefault(vid, now)
+        if elapsed(now, since) >= (IDLE_AFTER if kw is not None else 2 * IDLE_AFTER):
+            self._idle.add(vid)
+            return True
+        return False
+
+    def _forget_idle(self) -> None:
+        """A car that is no longer plugged in, or no longer told to charge, starts afresh."""
+        for vid in set(self._idle_from) | set(self._draws_from) | self._idle:
+            vehicle = self.household.vehicles.get(vid)
+            if vehicle is None or vehicle.connected is not True or vehicle.decision.control != CONTROL_CHARGE:
+                self._idle_from.pop(vid, None)
+                self._draws_from.pop(vid, None)
+                self._idle.discard(vid)
 
     def _charger_kw(self, vehicle: Vehicle) -> float | None:
         """What the car's charger measures, when the car is the one at it (None without a meter there)."""
@@ -1046,6 +1076,7 @@ class SupplyControl:
         if not self.active:
             self.plan = None
             return
+        self._forget_idle()
         cars = [car for vehicle in self.cars() if (car := self.shared_car(vehicle, now))]
         if not cars:
             self.plan = None
@@ -1600,6 +1631,7 @@ class SupplyControl:
         down at once when the plan wants less. The guard turns them down when the house needs more."""
         if not self.active:
             return
+        self._forget_idle()
         channels = self.channels(now)
         await self._async_idle(channels, now)
         if not self.guard:
