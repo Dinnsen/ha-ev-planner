@@ -201,11 +201,16 @@ async def test_charging_that_does_not_start_is_retried_then_reported(
     problem = [call for call in notify.calls if call.get("data", {}).get("tag") == f"evp_problem_{TESLA}"]
     assert problem and problem[0]["data"]["notification_icon"] == "mdi:ev-plug-type2"
     assert problem[0]["message"].startswith("Tesla should be charging")
-    # While it is reported, it is tried now and then; once it charges, the report goes.
+    # While it is reported, it is not sent again and again (2.5.2b38): only when something has changed, here its
+    # level; once it charges, the report goes.
     await move(hass, freezer, start + timedelta(minutes=56))
+    assert switches.calls == [("turn_on", CHARGE_SWITCH)] * 3
+    hass.states.async_set(SOC, "31", {"unit_of_measurement": "%"})
+    await move(hass, freezer, start + timedelta(minutes=57))
+    await move(hass, freezer, start + timedelta(minutes=86))
     assert switches.calls == [("turn_on", CHARGE_SWITCH)] * 4
     hass.states.async_set(CHARGING, "on")
-    await move(hass, freezer, start + timedelta(minutes=87))
+    await move(hass, freezer, start + timedelta(minutes=120))
     assert hass.states.get("binary_sensor.tesla_charging_problem").state == "off"
 
 

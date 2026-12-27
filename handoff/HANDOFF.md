@@ -99,6 +99,11 @@ This file is for the next Claude session. Reply to the user in Danish. Do not sp
 - **Next:** nothing pending. (artifact idea 3), when the user says go. – see the plan in the chat of 24/11 (in NEXT.md).
   The car page on its own clock (idea 3 in Forside's style in
   the artifact "Bilen på sit ur" (the user chose 3), waiting for go-ahead to build).
+- **2.5.2b38 (Frank EVP-ZLBS, 27/12):** `SupplyControl.idle` (IDLE_AFTER 10 min, 20 med kun bilens sensor):
+  udelukket fra den fælles plan, kanalens want = low, sat til low én gang (`_async_idle`, why "idle"); `_async_adjust`
+  regner en kanals want, ikke dens værdi, når want er lavere. `_async_verify`: efter problemet sendes der kun igen, når
+  `_problem_state` har ændret sig. `async_hold`: vist 0 A fornyes hver time (HOLD_RENEW), Easee hvert 15. min.
+  Test: `tests/test_idle_share.py`. Garageladerens "for mange stop" skyldtes ~2.500 skift 25.–26/12 (før b35).
 - **2.5.2b37 (Frank EVP-S34N, 26/12):** `Household._async_trip_limit` hæver også bilens grænse til dagens eget mål
   (`Vehicle.trip_target_free` + `day_target`, ikke Insights Auto-niveau), event `car_limit` by="day"; sætter ikke
   tilbage over en ændring i bilens app (`limit_sent` bekræftet og forskellig). Test: `tests/test_day_limit.py`.

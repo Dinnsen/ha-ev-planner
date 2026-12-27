@@ -106,6 +106,11 @@ GUARD_LIFTS = frozenset({"rest", "release"})
 ECHO = timedelta(minutes=2)
 # A car the guard had to stop waits at least this long, then until the meter shows room for it.
 GUARD_PAUSE = timedelta(minutes=5)
+# A car told to charge that has drawn nothing this long gives its share of the supply to the others until it draws
+# (2.5.2b38, Frank: the Epiq held at 80 % by the car itself kept half the fuse all night, the Elroq got 11 A).
+IDLE_AFTER = timedelta(minutes=10)
+# A charger held at 0 A that shows 0 A is sent 0 A again this seldom (an Easee every EASEE_RENEW: its limit runs out).
+HOLD_RENEW = timedelta(hours=1)
 # A charger that draws more than this (kW) charges a car.
 STRAY_KW = 1.0
 # A charger that draws less than it did a moment ago (stopped, paused, turned down): until the meter has reported
@@ -204,6 +209,8 @@ class SupplyControl:
         self._cut_draw: dict[str, tuple[float, datetime]] = {}
         self._cuts: list[tuple[datetime, float]] = []
         self._paused: dict[str, datetime] = {}
+        # Since when each car told to charge has drawn nothing (see IDLE_AFTER).
+        self._idle_from: dict[str, datetime] = {}
         # The house's busiest phase without the chargers, the most in each minute, for the raises.
         self._house_peaks: dict[datetime, float] = {}
         self._unsub: CALLBACK_TYPE | None = None
@@ -348,6 +355,24 @@ class SupplyControl:
             if reading is not None:
                 return reading
         return self.household.power_reading(vehicle)
+
+    def idle(self, vehicle: Vehicle, now: datetime) -> bool:
+        """Told to charge, plugged in, and drawing nothing for IDLE_AFTER: by its charger's meter where there is
+        one, else by what the car says (not on a car whose state is unknown). It gives its share to the others
+        until it draws again, which ends this at once."""
+        kw = self._charger_kw(vehicle)
+        quiet = (
+            vehicle.decision.control == CONTROL_CHARGE
+            and vehicle.connected is True
+            and not self._charges(vehicle)
+            and (kw <= STRAY_KW if kw is not None else vehicle.charging is False)
+        )
+        if not quiet:
+            self._idle_from.pop(vehicle.vehicle_id, None)
+            return False
+        since = self._idle_from.setdefault(vehicle.vehicle_id, now)
+        # By what the car says (its cloud can be minutes behind): twice as long.
+        return elapsed(now, since) >= (IDLE_AFTER if kw is not None else 2 * IDLE_AFTER)
 
     def _charger_kw(self, vehicle: Vehicle) -> float | None:
         """What the car's charger measures, when the car is the one at it (None without a meter there)."""
@@ -632,6 +657,8 @@ class SupplyControl:
                     want = high
                 planned = self.plan_amps(vehicle, now)
                 share = max(low, min(high, float(round(planned)))) if planned else None
+                if want is not None and self.idle(vehicle, now):
+                    want, share = low, None  # draws nothing: no room kept for it (2.5.2b38)
                 draw = measured if measured is not None else value
                 first = 0 if vehicle.settings.get(SET_PRIORITY) == PRIORITY_FIRST else 1
                 out.append(
@@ -907,6 +934,8 @@ class SupplyControl:
         soc = vehicle.current_soc
         if vehicle.connected is not True or vehicle.at_home is False or soc is None or vehicle.plan is None:
             return None
+        if self.idle(vehicle, now):
+            return None  # draws nothing though told to charge: its share goes to the others (2.5.2b38)
         power = self.household.vehicle_power(vehicle)
         speed = vehicle.charge_speed(power)[0]
         curve = vehicle.speeds(power)
@@ -1506,6 +1535,17 @@ class SupplyControl:
         last = self._sent.get(entity)
         if last is not None and last[0] < 0.5 and elapsed(now, last[1]) < EASEE_RENEW:
             return True
+        if (
+            last is not None
+            and last[0] < 0.5
+            and self._easee_device(entity) is None
+            and (shown := self.setting(entity, now)) is not None
+            and shown < 0.5
+            and elapsed(now, last[1]) < HOLD_RENEW
+        ):
+            # At 0 A, as shown: sent again only once an hour, in case the charger lost it without showing it (2.5.2b38,
+            # Frank: a Zaptec counts each command; only an Easee limit runs out and is renewed every 15 minutes).
+            return True
         return await self._async_set(entity, 0.0, now, "pause", name, None, own=own)
 
     def resume_amps(self, vehicle: Vehicle, entity: str, before: float | None, now: datetime) -> float | None:
@@ -1561,6 +1601,7 @@ class SupplyControl:
         if not self.active:
             return
         channels = self.channels(now)
+        await self._async_idle(channels, now)
         if not self.guard:
             for channel in channels:
                 if channel.entity is None or channel.who != WHO_CAR or channel.planned is None:
@@ -1576,6 +1617,24 @@ class SupplyControl:
         if reading > self.limit or self._over_since is not None:
             return  # the guard is on it
         await self._async_adjust(channels, now)
+
+    async def _async_idle(self, channels: list[Channel], now: datetime) -> None:
+        """A car told to charge that draws nothing (IDLE_AFTER) is set to its least current, once: its share goes
+        to the others, and should it start after all, it draws little until the room is shared again."""
+        for channel in channels:
+            vehicle = channel.vehicle
+            if (
+                channel.who != WHO_CAR
+                or channel.entity is None
+                or vehicle is None
+                or channel.want is None
+                or channel.want > channel.low + 0.5
+                or channel.value <= channel.low + 0.5
+                or not self.idle(vehicle, now)
+            ):
+                continue
+            await self._async_set(channel.entity, channel.low, now, "idle", channel.name, channel.who)
+            channel.value = channel.low
 
     async def _async_toward(self, channel: Channel, target: float, now: datetime) -> None:
         """Without a meter to go by: down at once, up as often as the charger allows."""
@@ -1633,6 +1692,9 @@ class SupplyControl:
                         channel.low,
                         channel.want
                         if channel.entity and windows.get(channel.entity) == window and channel.want
+                        # A car that draws nothing keeps no room (2.5.2b38): what it is to have, not what it is set to.
+                        else min(channel.value, channel.want)
+                        if channel.want is not None
                         else channel.value,
                     ),
                 )

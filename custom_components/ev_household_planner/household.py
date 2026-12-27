@@ -4262,6 +4262,7 @@ class Household(DataUpdateCoordinator[None]):
             # A full car does not draw power, and that is fine.
             want = charging
         if charging == want:
+            vehicle.problem_seen = None
             if vehicle.problem:
                 vehicle.problem = False
                 await self.notifier.clear(tag_for("problem", vehicle_id), to=vehicle.notify_to)
@@ -4276,8 +4277,10 @@ class Household(DataUpdateCoordinator[None]):
                 self.hass, VERIFY_BACKOFF[attempt], partial(self._verify_soon, vehicle_id)
             )
             return
+        seen = self._problem_state(vehicle)
         if not vehicle.problem:
             vehicle.problem = True
+            vehicle.problem_seen = seen
             key = "problem" if want else "problem_pause"
             if want and self._after_pause(vehicle):
                 key = "problem_resume_learned" if vehicle.learned.did_not_resume() else "problem_resume"
@@ -4294,13 +4297,30 @@ class Household(DataUpdateCoordinator[None]):
                 icon="mdi:ev-plug-type2",
                 color=COLOR_ERROR,
             )
-        else:
-            # Still wrong: one more try now and then, in case the car has woken up.
+        elif seen != vehicle.problem_seen:
+            # Still wrong, and something has changed (plugged in again, its level, target or limit, why it is to
+            # charge): one more try. Not again and again on its own (2.5.2b38, Frank: the Epiq, held at 80 % by the
+            # car itself, got "start" 24 times in a night); it is still looked at, and the problem ends when it does.
+            vehicle.problem_seen = seen
             await self._async_apply(vehicle, force=True)
         self._verify_timers[vehicle_id] = async_call_later(
             self.hass, PROBLEM_RECHECK, partial(self._verify_soon, vehicle_id)
         )
         self.async_update_listeners()
+
+    @staticmethod
+    def _problem_state(vehicle: Vehicle) -> tuple[Any, ...]:
+        """What, changed, is worth one more command to a car that does not do what it is told."""
+        soc = vehicle.current_soc
+        return (
+            vehicle.connected_since,
+            None if soc is None else round(soc),
+            vehicle.target,
+            vehicle.target_from_car,
+            vehicle.decision.control,
+            vehicle.decision.reason,
+            vehicle.mode,
+        )
 
     @staticmethod
     def _after_pause(vehicle: Vehicle) -> bool:

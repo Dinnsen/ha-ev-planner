@@ -477,6 +477,8 @@ class Vehicle:
     # The new car recognition cannot tell where the car is now and keeps its hands off it (2.5.2b32): why.
     hands_off: str | None = None
     problem: bool = False
+    # What the car's state was when a problem was reported (2.5.2b38): the command is sent again only when it changes.
+    problem_seen: tuple[Any, ...] | None = None
     verify_attempts: int = 0
 
     # When the plug sensor last said "unplugged" (None while plugged in or unknown).

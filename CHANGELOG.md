@@ -2,6 +2,13 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
+## [2.5.2b38] - 2026-12-27
+
+### Fixed
+- **A car that draws nothing gives its share of the fuse to the others** (Frank, EVP-ZLBS): two cars told to charge at midnight got 11 A each under a 25 A fuse; the Epiq, held at 80 % by the car itself, drew nothing all night, and the Elroq charged at 11 A (6–7 kW). A car told to charge that has drawn nothing for 10 minutes (20 by the car's own sensor) is set to its least current once, keeps no room, and gets its share back as soon as it draws.
+- **No "start" again and again to a car that does not charge**: three tries, then the problem is reported, and it is sent once more only when something has changed (plugged in again, its level, target, limit or mode). The Epiq got "start" 24 times in a night.
+- **A pause at 0 A is sent again once an hour, not every 15 minutes**, while the charger shows 0 A (a Zaptec counts each command; an Easee's limit still runs out and is renewed every 15 minutes).
+
 ## [2.5.2b37] - 2026-12-26
 
 ### Fixed

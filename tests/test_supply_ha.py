@@ -26,6 +26,7 @@ from custom_components.ev_household_planner.supply_control import (
 from .conftest import (
     CARPORT,
     CHARGE_SWITCH,
+    CHARGING,
     NIGHT,
     TESLA,
     SwitchCalls,
@@ -208,6 +209,7 @@ async def test_an_easee_charger_gets_its_current_through_easees_own_action(
     await move(hass, freezer, start + timedelta(minutes=1))
     assert not calls  # not through a number
     assert easee[-1].data == {"device_id": device.id, "current": round(amps), "time_to_live": EASEE_TTL_MINUTES}
+    hass.states.async_set(CHARGING, "on")  # the car charges (one that draws nothing gives its share away; 2.5.2b38)
     sent = len(easee)
     # The same current again before Easee lets it go, so the charger does not fall back by itself.
     if end - start >= timedelta(minutes=20):
