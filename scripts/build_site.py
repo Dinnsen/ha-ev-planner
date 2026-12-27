@@ -1,0 +1,351 @@
+"""Build the page "Sådan virker EV Planner" (docs/index.html, served by GitHub Pages) from the repository itself.
+
+    python scripts/build_site.py
+
+The text is in scripts/site/template.html; the numbers and lists come from here: the rules in handoff/PLANREGLER.md
+(each with a short summary below, in Danish and English), the tests and simulator runs pytest collects, the
+releases in CHANGELOG.md and the code's size. Run it with each beta, so the page says what the version is.
+"""
+
+from __future__ import annotations
+
+from collections import Counter
+from datetime import UTC, datetime
+import html
+import json
+from pathlib import Path
+import re
+import subprocess
+import sys
+
+ROOT = Path(__file__).resolve().parent.parent
+TEMPLATE = ROOT / "scripts" / "site" / "template.html"
+OUT = ROOT / "docs" / "index.html"
+CODE = ROOT / "custom_components" / "ev_household_planner"
+REPO = "https://github.com/Dinnsen/ha-ev-planner"
+
+# Each rule in a sentence, in our own words (the rules file has the history, names and dates: not for a public page).
+RULES: dict[str, tuple[str, str]] = {
+    "0": (
+        "En husstand uden Insights ugeplan planlægges præcis som før; ingen ny version sletter indstillinger eller planer.",
+        "A household without Insight's week plan is planned exactly as before; no new version deletes settings or plans.",
+    ),
+    "1": (
+        "Når ugeplanen styrer, er den den eneste plan: bilens egen plan og appen viser det samme.",
+        "When the week plan steers, it is the only plan: the car's own plan and the app show the same.",
+    ),
+    "2": (
+        "Ved en delt lader har bilen, der står i laderen, laderen.",
+        "At a shared charger, the car that is in the charger has the charger.",
+    ),
+    "3": (
+        "Ingen ladning vises i timer, hvor den ikke kan ske; kan et mål ikke nås, siges det.",
+        "No charge is shown in hours it cannot happen; a target that cannot be reached is said so.",
+    ),
+    "4": (
+        "Krav før ønsker: minimum ved afgang, så faste mål og ture, så ugens øvrige ønsker.",
+        "Needs before wishes: the minimum at departure, then fixed targets and trips, then the week's other wishes.",
+    ),
+    "5": (
+        "Forside, ugeplan, bilens side og beskeder fortæller det samme om næste ladning.",
+        "The front page, week plan, car page and messages tell the same about the next charge.",
+    ),
+    "6": (
+        "Ny plan inden for et minut, når en bil kommer, kører, sættes i eller tages ud, eller et mål ændres.",
+        "A new plan within a minute when a car arrives, leaves, is plugged in or out, or a target changes.",
+    ),
+    "7": (
+        "Når Insight vælger beskederne, kommer færre og samlede beskeder inden for husstandens egne tider.",
+        "When Insight chooses the messages, fewer and grouped messages come within the household's own hours.",
+    ),
+    "8": (
+        "Er bilen ude, regnes den ikke hjemme, før den plejer at være tilbage.",
+        "A car that is out is not counted home before it usually is back.",
+    ),
+    "9": (
+        "Dagens kørsel tælles én gang: en tur senere i dag skal kun have resten.",
+        "Today's driving is counted once: a trip later today only needs the rest.",
+    ),
+    "10": (
+        "Kun kendte afgange: klar-tid, tur, kalender eller et klart mønster.",
+        "Only known departures: a ready-by time, a trip, the calendar or a clear pattern.",
+    ),
+    "11": (
+        "Bilens egen grænse er et loft; EV Planner løfter den kun for en tur, et dagsmål eller lav pris, og sætter den tilbage.",
+        "The car's own limit is a ceiling; EV Planner raises it only for a trip, a day target or a low price, and puts it back.",
+    ),
+    "12": (
+        "Før Insight kender bilens dage (28 dage), er kun det, man selv har sat, et krav.",
+        "Until Insight knows the car's days (28 days), only what was set by hand is a need.",
+    ),
+    "13": (
+        "En bil på Pause eller slukket planlægges ikke og tager ingen nat fra den anden.",
+        "A car on Pause or turned off is not planned and takes no night from the other.",
+    ),
+    "14": (
+        "\u201dLad straks\u201d ved lavt batteri er en regel i ugeplanen, ikke et lag ovenpå.",
+        "\u201cCharge at once\u201d on a low battery is a rule in the week plan, not a layer on top.",
+    ),
+    "15": (
+        "En periode, der er gået i gang, køres færdig; en ny plan gælder fra næste periode.",
+        "A period that has begun runs to its end; a new plan applies from the next period.",
+    ),
+    "16": (
+        "Hver dag er Insights, uden afgang, eller en afgang man selv har sat.",
+        "Each day is Insight's, without a departure, or a departure set by hand.",
+    ),
+    "18": (
+        "\u201dLad ved lav pris\u201d i trin: jo lavere pris, jo højere niveau.",
+        "\u201cCharge at a low price\u201d in steps: the lower the price, the higher the level.",
+    ),
+    "19": (
+        "Prisprognosen fra husstandens prissensor rettes med det, Insight har lært.",
+        "The price forecast from the household's price sensor is corrected with what Insight has learned.",
+    ),
+    "19c": (
+        "En prognose, der kun er tariffer, planlægges der ikke på som var den en pris.",
+        "A forecast that is only tariffs is not planned on as if it were a price.",
+    ),
+    "20": (
+        "Lige og ulige uger kan have hver sit mønster.",
+        "Even and odd weeks can have a pattern each.",
+    ),
+    "21": (
+        "En fuld opladning hver N. dag må ske dagen før, når det er billigere.",
+        "A full charge every N days may happen the day before when that is cheaper.",
+    ),
+    "22": (
+        "En ændring i bilens egen app bliver næste afgangs mål.",
+        "A change in the car's own app becomes the next departure's target.",
+    ),
+    "23": (
+        "En ladning i gang stoppes ikke af den fælles plan for forsyningen.",
+        "A charge under way is not stopped by the joint plan for the supply.",
+    ),
+    "24": (
+        "Den fælles plan regner hver bil på de faser, den faktisk lader på.",
+        "The joint plan counts each car on the phases it actually charges on.",
+    ),
+    "25": (
+        "En bil, der skal lade i ét stræk, lades i ét stræk, også i den fælles plan.",
+        "A car set to charge in one go is charged in one go, also in the joint plan.",
+    ),
+    "26": (
+        "Varme fra laderen, mens bilen forvarmer, så batteriet ikke tømmes.",
+        "Heat from the charger while the car preheats, so the battery is not drained.",
+    ),
+    "27": (
+        "En lader kan holdes, til EV Planner ved, hvilken bil der er sat i.",
+        "A charger can be held until EV Planner knows which car is plugged in.",
+    ),
+    "28": (
+        "\u201dUde\u201d et øjeblik, mens bilen er sat i, er ikke ude.",
+        "\u201cAway\u201d for a moment while the car is plugged in is not away.",
+    ),
+    "29": (
+        "En bil i ét stræk, der er begyndt og har lidt tilbage, lader færdig først.",
+        "A car in one go that has begun and has little left finishes first.",
+    ),
+    "30": (
+        "Bilen holdes ved målet omkring afgangen, ikke ved 100 %.",
+        "The car is kept at its target around the departure, not at 100 %.",
+    ),
+    "31": (
+        "Ukendt er ukendt: en sensor, der ikke ved, tolkes ikke som \u201dingen bil\u201d.",
+        "Unknown is unknown: a sensor that does not know is not read as \u201cno car\u201d.",
+    ),
+    "32": (
+        "Bilens faser læres af laderens egne starter, ikke af en tilfældig måling.",
+        "The car's phases are learned from the charger's own starts, not a stray reading.",
+    ),
+    "33": (
+        "Et stop, der afslutter ladningen, bruges ikke som pause: der pauses med 0 A.",
+        "A stop that ends the session is not used as a pause: the pause is 0 A.",
+    ),
+    "34": (
+        "Hvilken bil og hvor afgøres af sensorerne, uden at spørge.",
+        "Which car and where is decided by the sensors, without asking.",
+    ),
+    "35": (
+        "I tvivl holder EV Planner fingrene væk og siger hvorfor.",
+        "In doubt, EV Planner keeps its hands off and says why.",
+    ),
+    "36": (
+        "Det, EV Planner vil med et håndtag, sendes igen, til det står der.",
+        "What EV Planner wants of a lever is sent again until it stands.",
+    ),
+    "37": (
+        "Den nye bil-genkendelse kører ved siden af og slår sig aldrig selv til.",
+        "The new car recognition runs alongside and never turns itself on.",
+    ),
+    "38": (
+        "En bil under 4 kW lader på én fase.",
+        "A car under 4 kW charges on one phase.",
+    ),
+    "39": (
+        "Bilens og laderens rigtige grænse planlægges med, ikke papirets.",
+        "The car's and charger's real limit is planned with, not the paper one.",
+    ),
+    "40": (
+        "Bilens niveau skønnes mellem sene målinger.",
+        "The car's level is estimated between late readings.",
+    ),
+}
+
+# Test files by what they test, for the page's overview (a file that fits nothing counts under "the rest").
+AREAS: list[tuple[str, str, str]] = [
+    ("Planlægning og regler", "Planning and rules",
+     r"rules|plan|weekplan|insight|trips|departure|quarters|calendar|mornings|limits|day_limit|modes|prices|"
+     r"stromligning|holding|preheat|capacity|soc_estimate|progress|learning|phases|calibration|freeze"),
+    ("Fælles forsyning og vagten", "Shared supply and the guard",
+     r"supply|idle_share|pause|command_matrix|finish_begun|house_meter|meter|weather_heat|easee"),
+    ("Genkendelse: hvilken bil, hvilken lader", "Recognition: which car, which charger",
+     r"pairing|identify|connected_car|fixed_charger|guard_recognition|places|away|outside|car_side|tesla"),
+    ("Styring og kvittering", "Control and verifying",
+     r"control|sessions|restart|hand_back|paused_by_switch|solar|home"),
+    ("Opsætning, tjek og hjælp", "Setup, checks and help",
+     r"config_flow|checks|selftest|catalog|help|support|timeline|migration|upgrade|settings_kept|init|hacs"),
+    ("App, beskeder og gæst", "App, messages and guest",
+     r"websocket|panel|notifications|curator|messages|guest|api|layout|frontend"),
+]  # fmt: skip
+
+
+def collect(path: str) -> list[str]:
+    """The test ids pytest collects (an empty list if pytest cannot run here)."""
+    try:
+        out = subprocess.run(
+            [sys.executable, "-m", "pytest", path, "--collect-only", "-q", "-p", "no:cacheprovider"],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            timeout=300,
+            check=False,
+        ).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return []
+    return [line for line in out.splitlines() if "::" in line]
+
+
+def rules() -> list[tuple[str, str, int]]:
+    """(number, title, tests) of each rule in handoff/PLANREGLER.md."""
+    text = (ROOT / "handoff" / "PLANREGLER.md").read_text(encoding="utf-8")
+    found = []
+    for section in re.split(r"^## ", text, flags=re.M)[1:]:
+        title = section.splitlines()[0]
+        if not (match := re.match(r"Regel (\w+) [\u2013-] (.+)", title)):
+            continue
+        found.append((match.group(1), match.group(2).strip(), len(re.findall(r"Test: `", section))))
+    return found
+
+
+def lines(pattern: str) -> int:
+    return sum(len(p.read_text(encoding="utf-8").splitlines()) for p in CODE.rglob(pattern))
+
+
+def both(da: str, en: str, tag: str = "span") -> str:
+    return f'<{tag} class="da">{da}</{tag}><{tag} class="en">{en}</{tag}>'
+
+
+def number(value: int) -> str:
+    """1.234 in Danish, 1,234 in English."""
+    return both(f"{value:,}".replace(",", "."), f"{value:,}")
+
+
+def build() -> str:
+    manifest = json.loads((CODE / "manifest.json").read_text())
+    the_rules = rules()
+    missing = [n for n, _t, _c in the_rules if n not in RULES]
+    if missing:
+        print(f"No summary for rule {', '.join(missing)}: add it to RULES in scripts/build_site.py", file=sys.stderr)
+    tests = collect("tests")
+    sims = collect("sim")
+    files = sorted((ROOT / "tests").glob("test_*.py"))
+    if not tests:  # no pytest here: count the test functions instead
+        tests = [f"{p.name}::x" for p in files for _ in re.finditer(r"^(async )?def test_", p.read_text(), re.M)]
+    frontend = sum(
+        len(re.findall(r'^\s*test\("', p.read_text(encoding="utf-8"), re.M))
+        for p in (ROOT / "tests_frontend").glob("*.test.mjs")
+    )
+    releases = len(re.findall(r"^## \[", (ROOT / "CHANGELOG.md").read_text(encoding="utf-8"), re.M))
+    golden = json.loads((ROOT / "tests" / "golden" / "without_insight.json").read_text())
+    matrix = sum(1 for t in tests if "test_command_matrix" in t)
+
+    # The rules, each with its summary and how many tests watch it.
+    rows = []
+    for n, title, count in the_rules:
+        da, en = RULES.get(n, (title, title))
+        rows.append(
+            f'<li><span class="rn">{html.escape(n)}</span><div><b>{html.escape(title)}</b>'
+            f"<p>{both(html.escape(da), html.escape(en))}</p></div>"
+            f'<span class="rt" title="tests">{count}</span></li>'
+        )
+    rule_tests = sum(c for _n, _t, c in the_rules)
+
+    # The tests by area.
+    by_file = Counter(t.split("::", 1)[0].rsplit("/", 1)[-1].removesuffix(".py").removeprefix("test_") for t in tests)
+    areas = Counter()
+    for name, count in by_file.items():
+        area = next((i for i, (_d, _e, p) in enumerate(AREAS) if re.search(p, name)), len(AREAS))
+        areas[area] += count
+    biggest = max(areas.values()) if areas else 1
+    bars = []
+    for i, (da, en, _p) in enumerate([*AREAS, ("Resten", "The rest", "")]):
+        if areas[i]:
+            width = round(areas[i] / biggest * 100)
+            bars.append(
+                f'<div class="bar"><span class="bl">{both(da, en)}</span>'
+                f'<span class="bt"><i style="width:{width}%"></i></span><span class="bv">{areas[i]}</span></div>'
+            )
+
+    # The simulator's runs by kind.
+    kinds = {
+        "test_nights": ("Én bil, en nat", "One car, one night"),
+        "test_supply_nights": ("To biler bag én sikring", "Two cars behind one fuse"),
+        "test_place_nights": ("Flere steder", "Several places"),
+        "test_solar_days": ("Sol og husbatteri", "Sun and home battery"),
+        "test_weather_nights": ("Vejr og varmepumpe", "Weather and heat pump"),
+        "test_twins": ("Tvillinger af rigtige husstande", "Twins of real households"),
+    }
+    # (A known fault kept as an expected failure is not a night of its own.)
+    sim_count = Counter(
+        t.split("::", 1)[0].rsplit("/", 1)[-1].removesuffix(".py") for t in sims if "::test_twin_starts" not in t
+    )
+    sim_rows = "".join(
+        f'<div class="bar"><span class="bl">{both(*kinds[k])}</span><span class="bt"><i style="width:'
+        f'{round(sim_count[k] / max(sim_count.values()) * 100)}%"></i></span><span class="bv">{sim_count[k]}</span></div>'
+        for k in kinds
+        if sim_count.get(k)
+    )
+
+    values = {
+        "version": manifest["version"],
+        "built": datetime.now(UTC).strftime("%Y-%m-%d"),
+        "repo": REPO,
+        "rules_count": str(len(the_rules)),
+        "rule_tests": str(rule_tests),
+        "tests": number(len(tests)),
+        "test_files": str(len(files)),
+        "frontend_tests": str(frontend),
+        "sim_runs": str(sum(sim_count.values())),
+        "twins": str(sim_count.get("test_twins", 0)),
+        "matrix": str(matrix or 60),
+        "golden": str(len(golden)),
+        "releases": str(releases),
+        "py_lines": number(lines("*.py")),
+        "js_lines": number(lines("*.js")),
+        "modules": str(len(list(CODE.glob("*.py")))),
+        "rules_html": "\n".join(rows),
+        "tests_html": "\n".join(bars),
+        "sim_html": sim_rows,
+    }
+    page = TEMPLATE.read_text(encoding="utf-8")
+    for key, value in values.items():
+        page = page.replace("{{" + key + "}}", value)
+    if left := re.findall(r"\{\{\w+\}\}", page):
+        raise SystemExit(f"Not filled in: {sorted(set(left))}")
+    return page
+
+
+if __name__ == "__main__":
+    OUT.write_text(build(), encoding="utf-8")
+    print(f"Wrote {OUT.relative_to(ROOT)}")

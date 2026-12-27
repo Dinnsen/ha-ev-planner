@@ -20,6 +20,7 @@
 <p align="center">
   <a href="https://my.home-assistant.io/redirect/marketplace_repository/?owner=Dinnsen&repository=ha-ev-planner&category=integration"><img alt="Installér fra Marketplace" src="https://img.shields.io/badge/Install%C3%A9r-fra%20Marketplace-41BDF5?style=for-the-badge&logo=homeassistant&logoColor=white"></a>
   <a href="docs/GUIDE.da.md"><img alt="Hele guiden" src="https://img.shields.io/badge/L%C3%A6s-hele%20guiden-00B894?style=for-the-badge"></a>
+  <a href="https://dinnsen.github.io/ha-ev-planner/"><img alt="Sådan virker det" src="https://img.shields.io/badge/Se-s%C3%A5dan%20virker%20det-16202A?style=for-the-badge"></a>
 </p>
 
 <p align="center">🇬🇧 <a href="README.md">Read in English</a></p>

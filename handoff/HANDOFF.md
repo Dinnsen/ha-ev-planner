@@ -13,7 +13,8 @@ This file is for the next Claude session. Reply to the user in Danish. Do not sp
 1. Run `ruff check .`.
 2. Run the frontend tests: `NODE_PATH=$(npm root -g) node --test tests_frontend/*.test.mjs` (about 160 s). Python tests only run in CI, because freezegun is missing locally.
 3. Bump `custom_components/ev_household_planner/manifest.json` to 2.5.0bNN.
-4. Add a `## [2.5.0bNN] - date` entry at the top of CHANGELOG.md.
+4. Add a `## [2.5.0bNN] - date` entry at the top of CHANGELOG.md. Run `pytest sim/test_twins.py` (the households'
+   twins must pass before a beta reaches them) and `python scripts/build_site.py` (the page's numbers).
 5. Create branch `bNN-name`, commit and push. Wait until CI is green on that SHA.
 6. `git checkout main && git merge --ff-only <branch> && git push`.
 7. The Release workflow publishes the release. Poll with `gh api repos/Dinnsen/ha-ev-planner/releases/tags/v2.5.0bNN -q '.assets|length'`. GraphQL (`gh release view`) is blocked.
@@ -99,6 +100,15 @@ This file is for the next Claude session. Reply to the user in Danish. Do not sp
 - **Next:** nothing pending. (artifact idea 3), when the user says go. – see the plan in the chat of 24/11 (in NEXT.md).
   The car page on its own clock (idea 3 in Forside's style in
   the artifact "Bilen på sit ur" (the user chose 3), waiting for go-ahead to build).
+- **Tvillinger og siden (27/12, ingen ny version):** `sim/twins.py` + `sim/test_twins.py`: Franks husstand (Elroq +
+  Epiq, 2× Zaptec Go 2 der pauser med 0 A, 25 A med måler og vagt, efter behov, vent 15, klar 06.00, 90 % søndag,
+  lav pris 0,42) og Christians (Tesla, EQB, én OK-lader uden strøm og stik). Verdenen svarer hvert 30. s og tæller
+  kommandoer, stop, starter, frem og tilbage, aftenladning, sikring, bilens grænse. Bekræftet: på 2.5.2b33 2.109
+  kommandoer på én nat; på 2.5.2b36 Elroq 10 A, Epiq startet 15 gange, søndagens 90 ikke hævet; alt består på b38.
+  Kendt fund (xfail strict, `test_twin_starts_at_its_share`): to biler, der starter samtidig: den første startes ved
+  16 A og skrues ned i samme minut. Rettelsen venter på brugerens godkendelse. Siden "Sådan virker EV Planner":
+  `scripts/build_site.py` + `scripts/site/template.html` -> `docs/index.html` (GitHub Pages fra main /docs,
+  https://dinnsen.github.io/ha-ev-planner/); en ny regel kræver et resumé i `RULES` (`tests/test_site.py`).
 - **2.5.2b38 (Frank EVP-ZLBS, 27/12):** `SupplyControl.idle` (IDLE_AFTER 10 min, 20 med kun bilens sensor):
   udelukket fra den fælles plan, kanalens want = low, sat til low én gang (`_async_idle`, why "idle"); `_async_adjust`
   regner en kanals want, ikke dens værdi, når want er lavere. `_async_verify`: efter problemet sendes der kun igen, når

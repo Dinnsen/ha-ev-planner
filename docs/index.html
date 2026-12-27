@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sådan virker EV Planner · How EV Planner works</title>
+<meta name="description" content="EV Planner for Home Assistant: how it plans, controls and guards the charging, and what every change goes through.">
+<style>
+:root{--bg:#f7f8fa;--card:#fff;--ink:#16202a;--muted:#5b6774;--line:#e3e7ec;--accent:#00b894;--accent2:#0a7d66;--soft:#e6f7f2;--warn:#f0a500;--code:#eef1f4}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1418;--card:#171e24;--ink:#e8edf1;--muted:#9aa7b3;--line:#26313a;--accent:#2fd4ae;--accent2:#7fe6cd;--soft:#13302a;--code:#1f2830}}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.lang-da .en,.lang-en .da{display:none!important}
+a{color:var(--accent2)}
+code{background:var(--code);padding:.1em .35em;border-radius:4px;font-size:.88em}
+header.top{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.top .in{max-width:1080px;margin:auto;display:flex;align-items:center;gap:18px;padding:10px 20px}
+.top b{font-size:15px}
+.top nav{display:flex;gap:14px;flex:1;overflow-x:auto;font-size:14px;white-space:nowrap}
+.top nav a{color:var(--muted);text-decoration:none}
+.top nav a:hover{color:var(--ink)}
+.langs button{border:1px solid var(--line);background:var(--card);color:var(--ink);padding:3px 9px;border-radius:6px;cursor:pointer;font-size:13px}
+.langs button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:#fff}
+main{max-width:1080px;margin:auto;padding:0 20px 80px}
+section{padding-top:56px}
+h1{font-size:clamp(30px,5vw,46px);line-height:1.1;margin:48px 0 12px;letter-spacing:-.02em}
+h2{font-size:28px;margin:0 0 8px;letter-spacing:-.01em}
+h3{font-size:18px;margin:0 0 6px}
+.lead{font-size:19px;color:var(--muted);max-width:760px}
+.sub{color:var(--muted);max-width:780px;margin:0 0 22px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:30px 0 0}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.stat .v{font-size:30px;font-weight:700;color:var(--accent2);line-height:1.1}
+.stat .l{font-size:13px;color:var(--muted)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px 20px}
+.card p{margin:.4em 0}
+.card ul{margin:.4em 0;padding-left:1.2em}
+.tag{display:inline-block;font-size:12px;font-weight:600;color:var(--accent2);background:var(--soft);border-radius:20px;padding:2px 10px;margin-bottom:8px}
+.flow{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;overflow-x:auto}
+.flow svg{display:block;min-width:820px;width:100%;height:auto}
+.flow text{font:13px system-ui,sans-serif;fill:var(--ink)}
+.flow .small{font-size:11.5px;fill:var(--muted)}
+.flow .box{fill:var(--card);stroke:var(--line);stroke-width:1.5}
+.flow .hot{fill:var(--soft);stroke:var(--accent);stroke-width:1.5}
+.flow .arrow{stroke:var(--muted);stroke-width:1.5;fill:none;marker-end:url(#a)}
+.flow .back{stroke:var(--accent);stroke-dasharray:4 4}
+ol.rules{list-style:none;padding:0;margin:0;columns:2 460px;column-gap:14px}
+ol.rules li{break-inside:avoid;display:flex;gap:12px;align-items:flex-start;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:0 0 10px}
+ol.rules b{font-size:14.5px}
+ol.rules p{margin:2px 0 0;font-size:14px;color:var(--muted)}
+.rn{flex:none;min-width:34px;height:34px;border-radius:8px;background:var(--soft);color:var(--accent2);font-weight:700;display:grid;place-items:center;font-size:14px}
+.rt{flex:none;margin-left:auto;font-size:12px;color:var(--muted);border:1px solid var(--line);border-radius:20px;padding:1px 8px}
+.rt::before{content:"✓ "}
+.bars{display:grid;gap:8px}
+.bar{display:grid;grid-template-columns:minmax(170px,260px) 1fr 52px;gap:10px;align-items:center;font-size:14px}
+.bt{background:var(--code);border-radius:6px;height:12px;overflow:hidden}
+.bt i{display:block;height:100%;background:var(--accent);border-radius:6px}
+.bv{text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
+.steps{counter-reset:s;list-style:none;padding:0;margin:0;position:relative}
+.steps li{position:relative;padding:0 0 22px 58px}
+.steps li::before{counter-increment:s;content:counter(s);position:absolute;left:0;top:0;width:38px;height:38px;border-radius:50%;background:var(--accent);color:#fff;font-weight:700;display:grid;place-items:center}
+.steps li::after{content:"";position:absolute;left:18px;top:40px;bottom:2px;width:2px;background:var(--line)}
+.steps li:last-child::after{display:none}
+.steps h3{padding-top:7px}
+.steps p{margin:.2em 0;color:var(--muted);max-width:800px}
+.stop{display:inline-block;font-size:12px;font-weight:600;color:#7a4b00;background:#fff1cc;border-radius:20px;padding:1px 9px;margin-left:6px;vertical-align:2px}
+@media (prefers-color-scheme:dark){.stop{color:#ffd27a;background:#3a2c0c}}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--muted);font-weight:600}
+td.n{text-align:right;font-variant-numeric:tabular-nums}
+@media (max-width:640px){td.n{text-align:left}th,td{padding:8px 6px}}
+.bad{color:#d0453a;font-weight:600}.good{color:var(--accent2);font-weight:600}
+footer{max-width:1080px;margin:auto;padding:24px 20px 50px;color:var(--muted);font-size:13px;border-top:1px solid var(--line)}
+</style>
+</head>
+<body class="lang-da">
+<header class="top"><div class="in">
+  <b>EV Planner</b>
+  <nav>
+    <a href="#flow"><span class="da">Flowet</span><span class="en">The flow</span></a>
+    <a href="#parts"><span class="da">Delene</span><span class="en">The parts</span></a>
+    <a href="#rules"><span class="da">Reglerne</span><span class="en">The rules</span></a>
+    <a href="#tests"><span class="da">Testene</span><span class="en">The tests</span></a>
+    <a href="#sim"><span class="da">Simulatoren</span><span class="en">The simulator</span></a>
+    <a href="#twins"><span class="da">Tvillingerne</span><span class="en">The twins</span></a>
+    <a href="#change"><span class="da">Hver ændring</span><span class="en">Every change</span></a>
+  </nav>
+  <div class="langs"><button data-l="da" aria-pressed="true">DA</button> <button data-l="en" aria-pressed="false">EN</button></div>
+</div></header>
+<main>
+
+<section style="padding-top:0">
+<h1><span class="da">Sådan virker EV Planner</span><span class="en">How EV Planner works</span></h1>
+<p class="lead"><span class="da">EV Planner lader husstandens elbiler, når strømmen er billigst, og bliver under sikringen, mens det sker. Det lyder enkelt. Denne side viser, hvad der skal til: hvert minut, i hvert hjem, med biler og ladere, der alle opfører sig forskelligt.</span><span class="en">EV Planner charges the household's electric cars when power is cheapest, and stays under the fuse while it does. It sounds simple. This page shows what it takes: every minute, in every home, with cars and chargers that all behave differently.</span></p>
+<div class="stats">
+  <div class="stat"><div class="v">41</div><div class="l"><span class="da">planregler, hver med sin test</span><span class="en">planning rules, each with its test</span></div></div>
+  <div class="stat"><div class="v"><span class="da">995</span><span class="en">995</span></div><div class="l"><span class="da">automatiske tests</span><span class="en">automated tests</span></div></div>
+  <div class="stat"><div class="v">163</div><div class="l"><span class="da">tests af appen i en rigtig browser</span><span class="en">tests of the app in a real browser</span></div></div>
+  <div class="stat"><div class="v">96</div><div class="l"><span class="da">simulerede nætter og dage, minut for minut</span><span class="en">simulated nights and days, minute by minute</span></div></div>
+  <div class="stat"><div class="v">220</div><div class="l"><span class="da">udgivne versioner</span><span class="en">released versions</span></div></div>
+  <div class="stat"><div class="v"><span class="da">36.556</span><span class="en">36,556</span></div><div class="l"><span class="da">linjer Python i 54 moduler</span><span class="en">lines of Python in 54 modules</span></div></div>
+</div>
+</section>
+
+<section id="flow">
+<h2><span class="da">Fra måling til ladekabel</span><span class="en">From reading to charging cable</span></h2>
+<p class="sub"><span class="da">EV Planner har ingen egen hardware. Alt, det ved, kommer fra Home Assistant: prisen, bilernes niveau og stik, laderens strøm og husets måler. Alt, det gør, sker gennem de samme entiteter: en kontakt, en strømstyrke eller bilens egen ladegrænse. Hver pil herunder kører igen og igen, hele døgnet.</span><span class="en">EV Planner has no hardware of its own. All it knows comes from Home Assistant: the price, the cars' level and plug, the charger's current and the house's meter. All it does goes through the same entities: a switch, a current or the car's own charge limit. Each arrow below runs again and again, around the clock.</span></p>
+<div class="flow">
+<svg viewBox="0 0 1000 446" role="img" aria-label="EV Planner data flow">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor" style="fill:var(--muted)"/></marker></defs>
+<!-- inputs -->
+<rect class="box" x="10" y="20" width="180" height="380" rx="12"/>
+<text x="26" y="48" style="font-weight:700"><tspan class="da">Det, den læser</tspan><tspan class="en">What it reads</tspan></text>
+<text x="26" y="80"><tspan class="da">⚡ Elpris og prognose</tspan><tspan class="en">⚡ Price and forecast</tspan></text>
+<text x="26" y="110"><tspan class="da">🔋 Bilens niveau, grænse</tspan><tspan class="en">🔋 Car's level, limit</tspan></text>
+<text x="26" y="140"><tspan class="da">🔌 Stik og "lader nu"</tspan><tspan class="en">🔌 Plug and "charging"</tspan></text>
+<text x="26" y="170"><tspan class="da">🔧 Laderens strøm, effekt</tspan><tspan class="en">🔧 Charger's current</tspan></text>
+<text x="26" y="200"><tspan class="da">🏠 Husets måler</tspan><tspan class="en">🏠 The house's meter</tspan></text>
+<text x="26" y="230"><tspan class="da">☀️ Sol og husbatteri</tspan><tspan class="en">☀️ Sun and home battery</tspan></text>
+<text x="26" y="260"><tspan class="da">🌡️ Vejr og varmepumpe</tspan><tspan class="en">🌡️ Weather, heat pump</tspan></text>
+<text x="26" y="290"><tspan class="da">📅 Kalender og ture</tspan><tspan class="en">📅 Calendar and trips</tspan></text>
+<text x="26" y="320"><tspan class="da">📍 Hvor bilen er</tspan><tspan class="en">📍 Where the car is</tspan></text>
+<text x="26" y="350"><tspan class="da">👤 Dine valg i appen</tspan><tspan class="en">👤 Your choices in the app</tspan></text>
+<!-- stages -->
+<rect class="box" x="240" y="20" width="200" height="110" rx="12"/>
+<text x="256" y="48" style="font-weight:700"><tspan class="da">1 · Genkendelse</tspan><tspan class="en">1 · Recognition</tspan></text>
+<text class="small" x="256" y="72"><tspan class="da">Hvilken bil står i hvilken</tspan><tspan class="en">Which car is in which</tspan></text>
+<text class="small" x="256" y="90"><tspan class="da">lader? Hjemme eller ude?</tspan><tspan class="en">charger? Home or away?</tspan></text>
+<text class="small" x="256" y="108"><tspan class="da">Ukendt er ukendt.</tspan><tspan class="en">Unknown is unknown.</tspan></text>
+<rect class="box" x="240" y="155" width="200" height="110" rx="12"/>
+<text x="256" y="183" style="font-weight:700"><tspan class="da">2 · Planlægning</tspan><tspan class="en">2 · Planning</tspan></text>
+<text class="small" x="256" y="207"><tspan class="da">Bilens plan i kvarterer,</tspan><tspan class="en">The car's plan in quarters,</tspan></text>
+<text class="small" x="256" y="225"><tspan class="da">ugeplanen (Insight) og den</tspan><tspan class="en">the week plan (Insight), the</tspan></text>
+<text class="small" x="256" y="243"><tspan class="da">fælles plan for sikringen</tspan><tspan class="en">joint plan for the fuse</tspan></text>
+<rect class="hot" x="240" y="290" width="200" height="110" rx="12"/>
+<text x="256" y="318" style="font-weight:700"><tspan class="da">3 · Beslutning</tspan><tspan class="en">3 · Decision</tspan></text>
+<text class="small" x="256" y="342"><tspan class="da">Hvert minut, pr. bil:</tspan><tspan class="en">Every minute, per car:</tspan></text>
+<text class="small" x="256" y="360"><tspan class="da">lad · pause · slip</tspan><tspan class="en">charge · pause · release</tspan></text>
+<text class="small" x="256" y="378"><tspan class="da">og hvorfor (tidslinjen)</tspan><tspan class="en">and why (the timeline)</tspan></text>
+<rect class="box" x="490" y="20" width="230" height="160" rx="12"/>
+<text x="506" y="48" style="font-weight:700"><tspan class="da">4 · Vagten over sikringen</tspan><tspan class="en">4 · The guard over the fuse</tspan></text>
+<text class="small" x="506" y="72"><tspan class="da">Ved hver måling: er der plads?</tspan><tspan class="en">On each reading: is there room?</tspan></text>
+<text class="small" x="506" y="90"><tspan class="da">Skru ned før en anden starter,</tspan><tspan class="en">Turn down before another starts,</tspan></text>
+<text class="small" x="506" y="108"><tspan class="da">aldrig under 6 A, vent før op,</tspan><tspan class="en">never under 6 A, wait before up,</tspan></text>
+<text class="small" x="506" y="126"><tspan class="da">en bil, der intet trækker,</tspan><tspan class="en">a car that draws nothing</tspan></text>
+<text class="small" x="506" y="144"><tspan class="da">giver sin del fra sig.</tspan><tspan class="en">gives up its share.</tspan></text>
+<rect class="box" x="490" y="205" width="230" height="195" rx="12"/>
+<text x="506" y="233" style="font-weight:700"><tspan class="da">5 · Håndtagene</tspan><tspan class="en">5 · The levers</tspan></text>
+<text class="small" x="506" y="257"><tspan class="da">Laderens kontakt eller strøm,</tspan><tspan class="en">The charger's switch or current,</tspan></text>
+<text class="small" x="506" y="275"><tspan class="da">bilens egen kontakt og grænse.</tspan><tspan class="en">the car's own switch and limit.</tspan></text>
+<text class="small" x="506" y="293"><tspan class="da">Pause med 0 A, hvor et stop</tspan><tspan class="en">Pause at 0 A where a stop</tspan></text>
+<text class="small" x="506" y="311"><tspan class="da">ville afslutte ladningen.</tspan><tspan class="en">would end the session.</tspan></text>
+<text class="small" x="506" y="329"><tspan class="da">Hver lader har sin egen måde</tspan><tspan class="en">Each charger has its own way</tspan></text>
+<text class="small" x="506" y="347"><tspan class="da">(Easee, Zaptec, OCPP, go-e,</tspan><tspan class="en">(Easee, Zaptec, OCPP, go-e,</tspan></text>
+<text class="small" x="506" y="365"><tspan class="da">Monta, V2C, Tesla, …)</tspan><tspan class="en">Monta, V2C, Tesla, …)</tspan></text>
+<rect class="box" x="770" y="20" width="220" height="190" rx="12"/>
+<text x="786" y="48" style="font-weight:700"><tspan class="da">6 · Kvittering</tspan><tspan class="en">6 · Verifying</tspan></text>
+<text class="small" x="786" y="72"><tspan class="da">Skete det? Laderen, bilen</tspan><tspan class="en">Did it happen? The charger,</tspan></text>
+<text class="small" x="786" y="90"><tspan class="da">og måleren skal sige det</tspan><tspan class="en">the car and the meter must</tspan></text>
+<text class="small" x="786" y="108"><tspan class="da">samme. Ellers: prøv igen,</tspan><tspan class="en">agree. Otherwise: try again,</tspan></text>
+<text class="small" x="786" y="126"><tspan class="da">med længere og længere</tspan><tspan class="en">waiting longer and longer,</tspan></text>
+<text class="small" x="786" y="144"><tspan class="da">ventetid, og sig det.</tspan><tspan class="en">and say so.</tspan></text>
+<rect class="box" x="770" y="235" width="220" height="165" rx="12"/>
+<text x="786" y="263" style="font-weight:700"><tspan class="da">7 · Det, du ser</tspan><tspan class="en">7 · What you see</tspan></text>
+<text class="small" x="786" y="287"><tspan class="da">Appen og sensorer i HA,</tspan><tspan class="en">The app and sensors in HA,</tspan></text>
+<text class="small" x="786" y="305"><tspan class="da">beskeder, kort med ét tryk</tspan><tspan class="en">messages, one-tap fix cards,</tspan></text>
+<text class="small" x="786" y="323"><tspan class="da">for at rette, og en tidslinje</tspan><tspan class="en">and a timeline of the last</tspan></text>
+<text class="small" x="786" y="341"><tspan class="da">over de sidste 48 timer</tspan><tspan class="en">48 hours in the support</tspan></text>
+<text class="small" x="786" y="359"><tspan class="da">i supportpakken.</tspan><tspan class="en">package.</tspan></text>
+<!-- arrows -->
+<path class="arrow" d="M190 75 H238"/>
+<path class="arrow" d="M190 210 H238"/>
+<path class="arrow" d="M340 130 V153"/>
+<path class="arrow" d="M340 265 V288"/>
+<path class="arrow" d="M440 345 H465 V100 H488"/>
+<path class="arrow" d="M605 180 V203"/>
+<path class="arrow" d="M720 300 H745 V115 H768"/>
+<path class="arrow" d="M880 210 V233"/>
+<path class="arrow back" d="M880 400 V412 H340 V402"/>
+<text class="small" x="520" y="436"><tspan class="da">… og forfra, hvert minut og ved hver ændring</tspan><tspan class="en">… and again, every minute and on each change</tspan></text>
+</svg>
+</div>
+</section>
+
+<section id="parts">
+<h2><span class="da">Delene, en for en</span><span class="en">The parts, one by one</span></h2>
+<p class="sub"><span class="da">Hver del er sit eget modul med sine egne tests. Det er her, kompleksiteten bor: hver bil og hver lader er forskellig, og en fejl i ét led ses først to led længere fremme.</span><span class="en">Each part is a module of its own with its own tests. This is where the complexity lives: every car and charger is different, and a fault in one link only shows two links further on.</span></p>
+<div class="grid">
+<div class="card"><span class="tag">identify.py · pairing.py</span>
+<h3><span class="da">Genkendelse</span><span class="en">Recognition</span></h3>
+<p class="da">Med to biler og to ladere skal EV Planner vide, hvilken bil der står hvor, ud fra sensorer, der kommer forsinket, siger "ukendt" eller modsiger hinanden. Stikket, "lader nu", laderens effekt og bilens sted vejes sammen. I tvivl rører EV Planner ingenting og siger hvorfor.</p>
+<p class="en">With two cars and two chargers, EV Planner must know which car is where, from sensors that arrive late, say "unknown" or contradict each other. The plug, "charging", the charger's power and the car's place are weighed together. In doubt, EV Planner touches nothing and says why.</p></div>
+<div class="card"><span class="tag">planner.py · rules.py · vehicle.py</span>
+<h3><span class="da">Bilens plan</span><span class="en">The car's plan</span></h3>
+<p class="da">Priserne kommer i kvarterer. Planen finder de billigste kvarterer, der når målet før afgang, med bilens rigtige ladehastighed (lært af dens egne ladninger), dens egen ladegrænse, minimum, lav pris i trin, ture, dagsmål og "én gang i ét stræk".</p>
+<p class="en">Prices come in quarters. The plan finds the cheapest quarters that reach the target before departure, with the car's real charging speed (learned from its own charges), its own limit, minimum, low-price steps, trips, day targets and "in one go".</p></div>
+<div class="card"><span class="tag">insight.py · weekplan.py</span>
+<h3><span class="da">Insight og ugeplanen</span><span class="en">Insight and the week plan</span></h3>
+<p class="da">Insight lærer bilernes uge: hvornår de kører, hvor langt, hvad det koster. Ugeplanen fordeler de næste syv døgns timer mellem bilerne, krav før ønsker, og retter prisprognosen. Når den styrer, er den den eneste plan.</p>
+<p class="en">Insight learns the cars' week: when they drive, how far, what it costs. The week plan shares the next seven days' hours between the cars, needs before wishes, and corrects the price forecast. When it steers, it is the only plan.</p></div>
+<div class="card"><span class="tag">supply.py · supply_control.py</span>
+<h3><span class="da">Fælles forsyning og vagten</span><span class="en">Shared supply and the guard</span></h3>
+<p class="da">Flere biler bag én sikring planlægges sammen: "efter behov" (deles) eller "i kø" (efter hinanden). Vagten læser husets måler og skruer ned på sekunder, venter før den skruer op, sætter strømmen før en bil starter, og lader en bil, der intet trækker, give sin del til den anden.</p>
+<p class="en">Several cars behind one fuse are planned together: "by need" (shared) or "in a queue" (one after the other). The guard reads the house's meter and turns down within seconds, waits before turning up, sets the current before a car starts, and lets a car that draws nothing give its share to the other.</p></div>
+<div class="card"><span class="tag">household.py · catalog.py</span>
+<h3><span class="da">Styring og kvittering</span><span class="en">Control and verifying</span></h3>
+<p class="da">Hver lader har sin egen måde at starte, pause og stoppe på, og nogle tæller hver kommando. EV Planner kender over 20 fabrikater, sender kun det nødvendige, kontrollerer at det skete, og prøver igen med længere ventetid, hvis ikke.</p>
+<p class="en">Each charger has its own way to start, pause and stop, and some count every command. EV Planner knows over 20 makes, sends only what is needed, checks it happened, and tries again with longer waits if not.</p></div>
+<div class="card"><span class="tag">checks.py · selftest.py · timeline.py</span>
+<h3><span class="da">Tjek, hjælp og tidslinje</span><span class="en">Checks, help and timeline</span></h3>
+<p class="da">Opsætninger, man ved går galt, findes af sig selv og rettes med ét tryk. "Test opsætning" svarer på ti sekunder. Supportpakken er anonymiseret og har en tidslinje over de sidste 48 timer, så en fejl kan findes uden gæt.</p>
+<p class="en">Setups known to go wrong are found by themselves and fixed with one tap. "Test setup" answers in ten seconds. The support package is anonymised and has a timeline of the last 48 hours, so a fault can be found without guessing.</p></div>
+</div>
+</section>
+
+<section id="rules">
+<h2><span class="da">Planreglerne</span><span class="en">The planning rules</span></h2>
+<p class="sub"><span class="da">Reglerne er husstandens løfter, skrevet i <a href="https://github.com/Dinnsen/ha-ev-planner/blob/main/handoff/PLANREGLER.md">handoff/PLANREGLER.md</a>. Ingen regel ændres uden at spørge først, heller ikke for at få en test til at bestå. Hver regel har mindst én test, og en test, der forsvinder, får byggeriet til at fejle. Tallet til højre er, hvor mange tests der holder øje med reglen (203 i alt).</span><span class="en">The rules are the household's promises, written in <a href="https://github.com/Dinnsen/ha-ev-planner/blob/main/handoff/PLANREGLER.md">handoff/PLANREGLER.md</a> (in Danish). No rule is changed without asking first, not even to make a test pass. Each rule has at least one test, and a test that disappears fails the build. The number on the right is how many tests watch the rule (203 in all).</span></p>
+<ol class="rules">
+<li><span class="rn">0</span><div><b>Uden Insight ændres intet, og intet slettes</b><p><span class="da">En husstand uden Insights ugeplan planlægges præcis som før; ingen ny version sletter indstillinger eller planer.</span><span class="en">A household without Insight&#x27;s week plan is planned exactly as before; no new version deletes settings or plans.</span></p></div><span class="rt" title="tests">15</span></li>
+<li><span class="rn">1</span><div><b>Én plan</b><p><span class="da">Når ugeplanen styrer, er den den eneste plan: bilens egen plan og appen viser det samme.</span><span class="en">When the week plan steers, it is the only plan: the car&#x27;s own plan and the app show the same.</span></p></div><span class="rt" title="tests">14</span></li>
+<li><span class="rn">2</span><div><b>Bilen i laderen har laderen</b><p><span class="da">Ved en delt lader har bilen, der står i laderen, laderen.</span><span class="en">At a shared charger, the car that is in the charger has the charger.</span></p></div><span class="rt" title="tests">8</span></li>
+<li><span class="rn">3</span><div><b>Ingen ladetid, der ikke kan ske</b><p><span class="da">Ingen ladning vises i timer, hvor den ikke kan ske; kan et mål ikke nås, siges det.</span><span class="en">No charge is shown in hours it cannot happen; a target that cannot be reached is said so.</span></p></div><span class="rt" title="tests">2</span></li>
+<li><span class="rn">4</span><div><b>Krav før ønsker</b><p><span class="da">Krav før ønsker: minimum ved afgang, så faste mål og ture, så ugens øvrige ønsker.</span><span class="en">Needs before wishes: the minimum at departure, then fixed targets and trips, then the week&#x27;s other wishes.</span></p></div><span class="rt" title="tests">4</span></li>
+<li><span class="rn">5</span><div><b>Samme tekst alle steder</b><p><span class="da">Forside, ugeplan, bilens side og beskeder fortæller det samme om næste ladning.</span><span class="en">The front page, week plan, car page and messages tell the same about the next charge.</span></p></div><span class="rt" title="tests">3</span></li>
+<li><span class="rn">6</span><div><b>Ny plan, når noget sker</b><p><span class="da">Ny plan inden for et minut, når en bil kommer, kører, sættes i eller tages ud, eller et mål ændres.</span><span class="en">A new plan within a minute when a car arrives, leaves, is plugged in or out, or a target changes.</span></p></div><span class="rt" title="tests">1</span></li>
+<li><span class="rn">7</span><div><b>Beskeder, når Insight vælger</b><p><span class="da">Når Insight vælger beskederne, kommer færre og samlede beskeder inden for husstandens egne tider.</span><span class="en">When Insight chooses the messages, fewer and grouped messages come within the household&#x27;s own hours.</span></p></div><span class="rt" title="tests">10</span></li>
+<li><span class="rn">8</span><div><b>Bilens placering går forud for mønsteret</b><p><span class="da">Er bilen ude, regnes den ikke hjemme, før den plejer at være tilbage.</span><span class="en">A car that is out is not counted home before it usually is back.</span></p></div><span class="rt" title="tests">2</span></li>
+<li><span class="rn">9</span><div><b>Dagens kørsel tælles én gang</b><p><span class="da">Dagens kørsel tælles én gang: en tur senere i dag skal kun have resten.</span><span class="en">Today&#x27;s driving is counted once: a trip later today only needs the rest.</span></p></div><span class="rt" title="tests">3</span></li>
+<li><span class="rn">10</span><div><b>Kun kendte afgange</b><p><span class="da">Kun kendte afgange: klar-tid, tur, kalender eller et klart mønster.</span><span class="en">Only known departures: a ready-by time, a trip, the calendar or a clear pattern.</span></p></div><span class="rt" title="tests">3</span></li>
+<li><span class="rn">11</span><div><b>Fast og bilens grænse er lofter, og ugeplanen regner som bilen</b><p><span class="da">Bilens egen grænse er et loft; EV Planner løfter den kun for en tur, et dagsmål eller lav pris, og sætter den tilbage.</span><span class="en">The car&#x27;s own limit is a ceiling; EV Planner raises it only for a trip, a day target or a low price, and puts it back.</span></p></div><span class="rt" title="tests">16</span></li>
+<li><span class="rn">12</span><div><b>Før Insight kender bilens dage, er kun det sat krav</b><p><span class="da">Før Insight kender bilens dage (28 dage), er kun det, man selv har sat, et krav.</span><span class="en">Until Insight knows the car&#x27;s days (28 days), only what was set by hand is a need.</span></p></div><span class="rt" title="tests">1</span></li>
+<li><span class="rn">13</span><div><b>En bil på Pause eller slukket planlægges ikke</b><p><span class="da">En bil på Pause eller slukket planlægges ikke og tager ingen nat fra den anden.</span><span class="en">A car on Pause or turned off is not planned and takes no night from the other.</span></p></div><span class="rt" title="tests">1</span></li>
+<li><span class="rn">14</span><div><b>&quot;Lad straks&quot; er en regel i ugeplanen</b><p><span class="da">”Lad straks” ved lavt batteri er en regel i ugeplanen, ikke et lag ovenpå.</span><span class="en">“Charge at once” on a low battery is a rule in the week plan, not a layer on top.</span></p></div><span class="rt" title="tests">1</span></li>
+<li><span class="rn">15</span><div><b>En periode i gang er låst</b><p><span class="da">En periode, der er gået i gang, køres færdig; en ny plan gælder fra næste periode.</span><span class="en">A period that has begun runs to its end; a new plan applies from the next period.</span></p></div><span class="rt" title="tests">2</span></li>
+<li><span class="rn">16</span><div><b>Dagen er Insights, uden afgang, eller en afgang man selv har sat</b><p><span class="da">Hver dag er Insights, uden afgang, eller en afgang man selv har sat.</span><span class="en">Each day is Insight&#x27;s, without a departure, or a departure set by hand.</span></p></div><span class="rt" title="tests">4</span></li>
+<li><span class="rn">18</span><div><b>Lad ved lav pris i trin</b><p><span class="da">”Lad ved lav pris” i trin: jo lavere pris, jo højere niveau.</span><span class="en">“Charge at a low price” in steps: the lower the price, the higher the level.</span></p></div><span class="rt" title="tests">9</span></li>
+<li><span class="rn">19</span><div><b>Insight retter prognosen</b><p><span class="da">Prisprognosen fra husstandens prissensor rettes med det, Insight har lært.</span><span class="en">The price forecast from the household&#x27;s price sensor is corrected with what Insight has learned.</span></p></div><span class="rt" title="tests">10</span></li>
+<li><span class="rn">19c</span><div><b>En prognose, der kun er tariffer</b><p><span class="da">En prognose, der kun er tariffer, planlægges der ikke på som var den en pris.</span><span class="en">A forecast that is only tariffs is not planned on as if it were a price.</span></p></div><span class="rt" title="tests">1</span></li>
+<li><span class="rn">20</span><div><b>Lige og ulige uger</b><p><span class="da">Lige og ulige uger kan have hver sit mønster.</span><span class="en">Even and odd weeks can have a pattern each.</span></p></div><span class="rt" title="tests">1</span></li>
+<li><span class="rn">21</span><div><b>Fuldladningen må ske dagen før</b><p><span class="da">En fuld opladning hver N. dag må ske dagen før, når det er billigere.</span><span class="en">A full charge every N days may happen the day before when that is cheaper.</span></p></div><span class="rt" title="tests">1</span></li>
+<li><span class="rn">22</span><div><b>En ændring i bilens app gælder næste afgang</b><p><span class="da">En ændring i bilens egen app bliver næste afgangs mål.</span><span class="en">A change in the car&#x27;s own app becomes the next departure&#x27;s target.</span></p></div><span class="rt" title="tests">2</span></li>
+<li><span class="rn">23</span><div><b>En ladning i gang stoppes ikke af den fælles plan</b><p><span class="da">En ladning i gang stoppes ikke af den fælles plan for forsyningen.</span><span class="en">A charge under way is not stopped by the joint plan for the supply.</span></p></div><span class="rt" title="tests">3</span></li>
+<li><span class="rn">24</span><div><b>Den fælles plan regner hver bil på de faser, den lader på</b><p><span class="da">Den fælles plan regner hver bil på de faser, den faktisk lader på.</span><span class="en">The joint plan counts each car on the phases it actually charges on.</span></p></div><span class="rt" title="tests">1</span></li>
+<li><span class="rn">25</span><div><b>En bil i ét stræk lades i ét stræk i den fælles plan</b><p><span class="da">En bil, der skal lade i ét stræk, lades i ét stræk, også i den fælles plan.</span><span class="en">A car set to charge in one go is charged in one go, also in the joint plan.</span></p></div><span class="rt" title="tests">2</span></li>
+<li><span class="rn">26</span><div><b>Varme fra laderen, mens bilen forvarmer</b><p><span class="da">Varme fra laderen, mens bilen forvarmer, så batteriet ikke tømmes.</span><span class="en">Heat from the charger while the car preheats, so the battery is not drained.</span></p></div><span class="rt" title="tests">5</span></li>
+<li><span class="rn">27</span><div><b>Hold laderen, til bilen er kendt</b><p><span class="da">En lader kan holdes, til EV Planner ved, hvilken bil der er sat i.</span><span class="en">A charger can be held until EV Planner knows which car is plugged in.</span></p></div><span class="rt" title="tests">5</span></li>
+<li><span class="rn">28</span><div><b>&quot;Ude&quot; et øjeblik, mens bilen er sat i, er ikke ude</b><p><span class="da">”Ude” et øjeblik, mens bilen er sat i, er ikke ude.</span><span class="en">“Away” for a moment while the car is plugged in is not away.</span></p></div><span class="rt" title="tests">3</span></li>
+<li><span class="rn">29</span><div><b>En bil i ét stræk, der lader nu, med lidt tilbage, lader færdig først</b><p><span class="da">En bil i ét stræk, der er begyndt og har lidt tilbage, lader færdig først.</span><span class="en">A car in one go that has begun and has little left finishes first.</span></p></div><span class="rt" title="tests">4</span></li>
+<li><span class="rn">30</span><div><b>Bilen ved målet omkring afgangen</b><p><span class="da">Bilen holdes ved målet omkring afgangen, ikke ved 100 %.</span><span class="en">The car is kept at its target around the departure, not at 100 %.</span></p></div><span class="rt" title="tests">4</span></li>
+<li><span class="rn">31</span><div><b>Ukendt er ukendt</b><p><span class="da">Ukendt er ukendt: en sensor, der ikke ved, tolkes ikke som ”ingen bil”.</span><span class="en">Unknown is unknown: a sensor that does not know is not read as “no car”.</span></p></div><span class="rt" title="tests">9</span></li>
+<li><span class="rn">32</span><div><b>Bilens faser læres af laderens egne starter</b><p><span class="da">Bilens faser læres af laderens egne starter, ikke af en tilfældig måling.</span><span class="en">The car&#x27;s phases are learned from the charger&#x27;s own starts, not a stray reading.</span></p></div><span class="rt" title="tests">7</span></li>
+<li><span class="rn">33</span><div><b>Et stop, der afslutter ladningen, er ingen pause</b><p><span class="da">Et stop, der afslutter ladningen, bruges ikke som pause: der pauses med 0 A.</span><span class="en">A stop that ends the session is not used as a pause: the pause is 0 A.</span></p></div><span class="rt" title="tests">10</span></li>
+<li><span class="rn">34</span><div><b>Hvilken bil og hvor afgøres af sensorerne, uden spørgsmål</b><p><span class="da">Hvilken bil og hvor afgøres af sensorerne, uden at spørge.</span><span class="en">Which car and where is decided by the sensors, without asking.</span></p></div><span class="rt" title="tests">10</span></li>
+<li><span class="rn">35</span><div><b>I tvivl holder EV Planner fingrene væk og siger hvorfor</b><p><span class="da">I tvivl holder EV Planner fingrene væk og siger hvorfor.</span><span class="en">In doubt, EV Planner keeps its hands off and says why.</span></p></div><span class="rt" title="tests">2</span></li>
+<li><span class="rn">36</span><div><b>Det, EV Planner vil med et håndtag, sendes igen</b><p><span class="da">Det, EV Planner vil med et håndtag, sendes igen, til det står der.</span><span class="en">What EV Planner wants of a lever is sent again until it stands.</span></p></div><span class="rt" title="tests">4</span></li>
+<li><span class="rn">37</span><div><b>Ny bil-genkendelse ser med og slår sig aldrig selv til</b><p><span class="da">Den nye bil-genkendelse kører ved siden af og slår sig aldrig selv til.</span><span class="en">The new car recognition runs alongside and never turns itself on.</span></p></div><span class="rt" title="tests">8</span></li>
+<li><span class="rn">38</span><div><b>En bil under 4 kW lader på én fase</b><p><span class="da">En bil under 4 kW lader på én fase.</span><span class="en">A car under 4 kW charges on one phase.</span></p></div><span class="rt" title="tests">3</span></li>
+<li><span class="rn">39</span><div><b>Bilens og laderens rigtige grænse planlægges med</b><p><span class="da">Bilens og laderens rigtige grænse planlægges med, ikke papirets.</span><span class="en">The car&#x27;s and charger&#x27;s real limit is planned with, not the paper one.</span></p></div><span class="rt" title="tests">5</span></li>
+<li><span class="rn">40</span><div><b>SoC skønnes mellem sene målinger</b><p><span class="da">Bilens niveau skønnes mellem sene målinger.</span><span class="en">The car&#x27;s level is estimated between late readings.</span></p></div><span class="rt" title="tests">4</span></li>
+</ol>
+</section>
+
+<section id="tests">
+<h2><span class="da">Testene</span><span class="en">The tests</span></h2>
+<p class="sub"><span class="da"><span class="da">995</span><span class="en">995</span> tests i 87 filer starter en rigtig Home Assistant, sætter husstanden op og spoler tiden frem. De skal alle bestå, og mindst 95 % af koden skal køres, før noget udgives.</span><span class="en"><span class="da">995</span><span class="en">995</span> tests in 87 files start a real Home Assistant, set the household up and move the clock forward. They must all pass, and at least 95 % of the code must run, before anything is released.</span></p>
+<div class="card bars" style="margin-bottom:14px">
+<div class="bar"><span class="bl"><span class="da">Planlægning og regler</span><span class="en">Planning and rules</span></span><span class="bt"><i style="width:100%"></i></span><span class="bv">385</span></div>
+<div class="bar"><span class="bl"><span class="da">Fælles forsyning og vagten</span><span class="en">Shared supply and the guard</span></span><span class="bt"><i style="width:37%"></i></span><span class="bv">144</span></div>
+<div class="bar"><span class="bl"><span class="da">Genkendelse: hvilken bil, hvilken lader</span><span class="en">Recognition: which car, which charger</span></span><span class="bt"><i style="width:32%"></i></span><span class="bv">123</span></div>
+<div class="bar"><span class="bl"><span class="da">Styring og kvittering</span><span class="en">Control and verifying</span></span><span class="bt"><i style="width:18%"></i></span><span class="bv">68</span></div>
+<div class="bar"><span class="bl"><span class="da">Opsætning, tjek og hjælp</span><span class="en">Setup, checks and help</span></span><span class="bt"><i style="width:24%"></i></span><span class="bv">94</span></div>
+<div class="bar"><span class="bl"><span class="da">App, beskeder og gæst</span><span class="en">App, messages and guest</span></span><span class="bt"><i style="width:31%"></i></span><span class="bv">121</span></div>
+<div class="bar"><span class="bl"><span class="da">Resten</span><span class="en">The rest</span></span><span class="bt"><i style="width:16%"></i></span><span class="bv">60</span></div>
+</div>
+<div class="grid">
+<div class="card"><span class="tag"><span class="da">Facit</span><span class="en">Reference</span></span>
+<h3><span class="da">Uden Insight ændres intet</span><span class="en">Without Insight nothing changes</span></h3>
+<p class="da">14 faste husstande uden Insight har et frosset facit for, hvad planen skal være. Ændres én time i én plan, fejler testen. Det er koden, der er forkert, ikke facit.</p>
+<p class="en">14 fixed households without Insight have a frozen reference for what the plan must be. If one hour in one plan changes, the test fails. It is the code that is wrong, not the reference.</p></div>
+<div class="card"><span class="tag"><span class="da">Vagt over alle tests</span><span class="en">A guard over every test</span></span>
+<h3><span class="da">Ingen frem og tilbage</span><span class="en">No back and forth</span></h3>
+<p class="da">Under hver eneste test tælles kommandoerne. Sættes samme lader eller bil frem og tilbage seks gange på ti minutter, fejler testen, også selv om den ellers bestod. Det fanger kampe, som ingen test ledte efter.</p>
+<p class="en">During every single test the commands are counted. If the same charger or car is set back and forth six times in ten minutes, the test fails, even if it otherwise passed. It catches fights no test looked for.</p></div>
+<div class="card"><span class="tag"><span class="da">Alle kombinationer</span><span class="en">Every combination</span></span>
+<h3><span class="da">Kommando-matricen</span><span class="en">The command matrix</span></h3>
+<p class="da">60 kørsler: hver måde at styre på (kontakt, strøm, Easee, Zaptec, OCPP) gange hver forsyning (fri, grænse, vagt) gange bilens egen kontakt og genkendelsen. Hver skal holde en pause, starte, og ikke kæmpe.</p>
+<p class="en">60 runs: each way of control (switch, current, Easee, Zaptec, OCPP) times each supply (free, limit, guard) times the car's own switch and the recognition. Each must hold a pause, start, and not fight.</p></div>
+<div class="card"><span class="tag"><span class="da">Opgradering</span><span class="en">Upgrade</span></span>
+<h3><span class="da">Ingen indstillinger tabes</span><span class="en">No settings are lost</span></h3>
+<p class="da">En husstand laves af den sidst udgivne version og startes på den nye. Hver indstilling og plan skal være der bagefter.</p>
+<p class="en">A household is made by the last released version and started on the new one. Every setting and plan must be there afterwards.</p></div>
+<div class="card"><span class="tag"><span class="da">Appen</span><span class="en">The app</span></span>
+<h3><span class="da">163 tests i en browser</span><span class="en">163 tests in a browser</span></h3>
+<p class="da">Appens <span class="da">32.009</span><span class="en">32,009</span> linjer JavaScript testes i en rigtig browser: hver side, hver tilstand, tekster på dansk og engelsk, sikkerhed og billeder af det, der fejlede.</p>
+<p class="en">The app's <span class="da">32.009</span><span class="en">32,009</span> lines of JavaScript are tested in a real browser: every page, every mode, texts in Danish and English, security, and pictures of what failed.</p></div>
+<div class="card"><span class="tag"><span class="da">Typer og stil</span><span class="en">Types and style</span></span>
+<h3><span class="da">Streng typekontrol</span><span class="en">Strict typing</span></h3>
+<p class="da">Hele integrationen typekontrolleres strengt (mypy) og stilkontrolleres (ruff), og Home Assistants egne krav (hassfest, HACS) skal være opfyldt.</p>
+<p class="en">The whole integration is strictly type-checked (mypy) and style-checked (ruff), and Home Assistant's own requirements (hassfest, HACS) must be met.</p></div>
+</div>
+</section>
+
+<section id="sim">
+<h2><span class="da">Simulatoren</span><span class="en">The simulator</span></h2>
+<p class="sub"><span class="da">Tests prøver én ting ad gangen. Simulatoren lever hele nætter igennem: en verden, der svarer EV Planner hvert minut, med biler hvis sky melder sent, ladere der er forsinkede, et hus der trækker strøm, en måler der falder ud, og priser der skifter. 96 nætter og dage køres for hver version, og den samme simulering køres med en gammel version til sammenligning.</span><span class="en">Tests try one thing at a time. The simulator lives through whole nights: a world that answers EV Planner every minute, with cars whose cloud reports late, chargers that lag, a house that draws power, a meter that drops out and prices that change. 96 nights and days run for each version, and the same simulation runs with an old version for comparison.</span></p>
+<div class="card bars" style="margin-bottom:14px">
+<div class="bar"><span class="bl"><span class="da">Én bil, en nat</span><span class="en">One car, one night</span></span><span class="bt"><i style="width:100%"></i></span><span class="bv">44</span></div><div class="bar"><span class="bl"><span class="da">To biler bag én sikring</span><span class="en">Two cars behind one fuse</span></span><span class="bt"><i style="width:59%"></i></span><span class="bv">26</span></div><div class="bar"><span class="bl"><span class="da">Flere steder</span><span class="en">Several places</span></span><span class="bt"><i style="width:16%"></i></span><span class="bv">7</span></div><div class="bar"><span class="bl"><span class="da">Sol og husbatteri</span><span class="en">Sun and home battery</span></span><span class="bt"><i style="width:16%"></i></span><span class="bv">7</span></div><div class="bar"><span class="bl"><span class="da">Vejr og varmepumpe</span><span class="en">Weather and heat pump</span></span><span class="bt"><i style="width:14%"></i></span><span class="bv">6</span></div><div class="bar"><span class="bl"><span class="da">Tvillinger af rigtige husstande</span><span class="en">Twins of real households</span></span><span class="bt"><i style="width:14%"></i></span><span class="bv">6</span></div>
+</div>
+<div class="grid">
+<div class="card"><h3><span class="da">Hvad en nat måler</span><span class="en">What a night measures</span></h3>
+<ul class="da"><li>Nåede bilen målet til tiden?</li><li>Hvad kostede det i forhold til planen?</li><li>Minutter over sikringen, og hvor længe i træk</li><li>Ændringer af strømmen pr. time, og frem og tilbage</li><li>Ændringer, mens ingen bil lader</li><li>En ændring i appen, som EV Planner straks gjorde om</li><li>Om appen viste noget andet end det, der skete</li></ul>
+<ul class="en"><li>Did the car reach its target in time?</li><li>What did it cost against the plan?</li><li>Minutes over the fuse, and how long in a row</li><li>Current changes per hour, and back and forth</li><li>Changes while no car charges</li><li>A change in the app that EV Planner undid at once</li><li>Whether the app showed something other than what happened</li></ul></div>
+<div class="card"><h3><span class="da">Hvad verden kan finde på</span><span class="en">What the world can do</span></h3>
+<ul class="da"><li>Bilens niveau kommer kun hvert femte minut</li><li>"Lader nu" siges flere minutter for sent</li><li>Easees sky er et minut om at sætte strømmen</li><li>Zaptec må kun skrue op hvert kvarter</li><li>Måleren falder ud eller fryser</li><li>Bilen stopper selv ved 80 % (batteripleje)</li><li>Sommertid, vintertid, priser der mangler</li></ul>
+<ul class="en"><li>The car's level only comes every five minutes</li><li>"Charging" is reported minutes late</li><li>Easee's cloud takes a minute to set the current</li><li>Zaptec may only turn up every quarter of an hour</li><li>The meter drops out or freezes</li><li>The car stops at 80 % by itself (battery care)</li><li>Summer time, winter time, missing prices</li></ul></div>
+</div>
+</section>
+
+<section id="twins">
+<h2><span class="da">Tvillingerne</span><span class="en">The twins</span></h2>
+<p class="sub"><span class="da">En tvilling er en rigtig husstand bygget op i simulatoren ud fra dens egen supportpakke: dens biler, ladere, sikring, måler, hus og indstillinger, og det, der gik galt for netop den. Hver ny version køres gennem tvillingerne, før den når husstanden selv. 6 tvillingenætter køres nu.</span><span class="en">A twin is a real household built in the simulator from its own support package: its cars, chargers, fuse, meter, house and settings, and what went wrong for exactly that household. Every new version runs through the twins before it reaches the household itself. 6 twin nights run now.</span></p>
+<div class="grid" style="margin-bottom:14px">
+<div class="card"><span class="tag"><span class="da">Testerens hjem</span><span class="en">The tester's home</span></span>
+<h3><span class="da">To Škodaer, to Zaptec, 25 A</span><span class="en">Two Škodas, two Zaptecs, 25 A</span></h3>
+<p class="da">En Elroq og en Epiq, hvis sky melder flere minutter for sent, og hvor Epiq selv stopper ved 80 %. To Zaptec Go 2, der pauser med 0 A og tæller hver kommando. 25 A med måler og vagt, fælles forsyning efter behov, ugeplan med 90 % om søndagen og lav pris.</p>
+<p class="en">An Elroq and an Epiq whose cloud reports minutes late, and where the Epiq stops at 80 % by itself. Two Zaptec Go 2 that pause at 0 A and count every command. 25 A with a meter and the guard, shared by need, a week plan with 90 % on Sundays and a low price.</p></div>
+<div class="card"><span class="tag"><span class="da">Udviklerens hjem</span><span class="en">The developer's home</span></span>
+<h3><span class="da">Tesla og Mercedes på én lader</span><span class="en">Tesla and Mercedes on one charger</span></h3>
+<p class="da">En lader, der hverken kan sætte strømmen eller sige, om en bil er sat i: EV Planner kan kun tænde og slukke den. En Mercedes, hvis sky melder hvert tiende minut.</p>
+<p class="en">A charger that can neither set its current nor say whether a car is plugged in: EV Planner can only switch it on and off. A Mercedes whose cloud reports every ten minutes.</p></div>
+</div>
+<div class="card">
+<h3><span class="da">Beviset: de samme nætter på ældre versioner</span><span class="en">The proof: the same nights on older versions</span></h3>
+<p class="da" style="color:var(--muted)">Tvillingerne fandt hver af de fejl, testeren meldte i julen, på den version, hvor fejlen var, og består på versionen med rettelsen:</p>
+<p class="en" style="color:var(--muted)">The twins found each of the faults the tester reported over Christmas, on the version where the fault was, and pass on the version with the fix:</p>
+<table>
+<tr><th><span class="da">Fejlen</span><span class="en">The fault</span></th><th><span class="da">Før</span><span class="en">Before</span></th><th><span class="da">Efter</span><span class="en">After</span></th></tr>
+<tr><td><span class="da">Strømmen sat frem og tilbage mellem 0 og 16 A bag sikringen (Zaptec meldte "for mange stop")</span><span class="en">The current set back and forth between 0 and 16 A behind the fuse (Zaptec said "too many stops")</span></td><td class="n bad"><span class="da">2.109 kommandoer på én nat (2.5.2b33)</span><span class="en">2,109 commands in one night (2.5.2b33)</span></td><td class="n good"><span class="da">7 (2.5.2b38)</span><span class="en">7 (2.5.2b38)</span></td></tr>
+<tr><td><span class="da">Elroq ladede med 10 A, mens Epiq, der stod stille ved 80 %, holdt på sin halvdel</span><span class="en">The Elroq charged at 10 A while the Epiq, standing still at 80 %, kept its half</span></td><td class="n bad"><span class="da">10 A, Epiq startet 15 gange (2.5.2b36)</span><span class="en">10 A, Epiq started 15 times (2.5.2b36)</span></td><td class="n good">15 A, <span class="da">7 starter</span><span class="en">7 starts</span></td></tr>
+<tr><td><span class="da">Søndagens 90 % over bilens egen grænse på 80 %</span><span class="en">Sunday's 90 % above the car's own limit of 80 %</span></td><td class="n bad"><span class="da">Stoppede ved 80 % (2.5.2b36)</span><span class="en">Stopped at 80 % (2.5.2b36)</span></td><td class="n good"><span class="da">90 %, grænsen sat tilbage til 80</span><span class="en">90 %, limit put back to 80</span></td></tr>
+</table>
+<p class="da" style="color:var(--muted);margin-bottom:0">Tvillingerne har allerede fundet noget nyt: når to biler starter samtidig, startes den første ved 16 A og skrues ned i samme minut. Det står som en kendt fejl i testene, til en rettelse er godkendt.</p>
+<p class="en" style="color:var(--muted);margin-bottom:0">The twins have already found something new: when two cars start at once, the first is started at 16 A and turned down in the same minute. It stands as a known fault in the tests until a fix is approved.</p>
+</div>
+</section>
+
+<section id="change">
+<h2><span class="da">Hver gang noget ændres</span><span class="en">Every time something changes</span></h2>
+<p class="sub"><span class="da">En rettelse på én linje går samme vej som en ny funktion. Ingen trin springes over, og et trin, der fejler, sender ændringen tilbage. Det er derfor, en lille rettelse kan tage en dag.</span><span class="en">A one-line fix goes the same way as a new feature. No step is skipped, and a step that fails sends the change back. That is why a small fix can take a day.</span></p>
+<ol class="steps">
+<li><h3><span class="da">En melding</span><span class="en">A report</span></h3><p class="da">Et issue på GitHub eller en supportpakke sendt fra appen ("Få hjælp"). Pakken er anonymiseret og har tidslinjen, hændelserne og indstillingerne.</p><p class="en">An issue on GitHub or a support package sent from the app ("Get help"). The package is anonymised and has the timeline, the events and the settings.</p></li>
+<li><h3><span class="da">Find årsagen, ikke symptomet</span><span class="en">Find the cause, not the symptom</span></h3><p class="da">Tidslinjen og hændelserne læses minut for minut, til det er klart, hvorfor det skete. Det, brugeren skriver, efterprøves: det, man ser, er ikke altid det, der skete.</p><p class="en">The timeline and events are read minute by minute until it is clear why it happened. What the user writes is checked: what one sees is not always what happened.</p></li>
+<li><h3><span class="da">En plan til godkendelse</span><span class="en">A plan for approval</span></h3><p class="da">Hvad der ændres, hvilke regler det rører, hvad det kan ødelægge, og hvordan det testes. Ingen kode før planen er godkendt.</p><p class="en">What changes, which rules it touches, what it might break, and how it is tested. No code before the plan is approved.</p><span class="stop"><span class="da">godkendes af udvikleren</span><span class="en">approved by the developer</span></span></li>
+<li><h3><span class="da">Først en test, der fejler</span><span class="en">First a test that fails</span></h3><p class="da">Fejlen bygges op som en test, der fejler på den gamle kode. Så rettes koden, til testen består. En ny regel skrives ind i PLANREGLER.md med sin test ud for.</p><p class="en">The fault is built as a test that fails on the old code. Then the code is fixed until the test passes. A new rule is written into PLANREGLER.md with its test beside it.</p></li>
+<li><h3><span class="da">Alle tests, facit og vagten</span><span class="en">All tests, the reference and the guard</span></h3><p class="da">Alle <span class="da">995</span><span class="en">995</span> tests, facit uden Insight, kommando-vagten under hver test, de 60 kørsler i matricen, streng typekontrol og stil.</p><p class="en">All <span class="da">995</span><span class="en">995</span> tests, the reference without Insight, the command guard under every test, the 60 runs of the matrix, strict typing and style.</p></li>
+<li><h3><span class="da">Simulatoren og tvillingerne</span><span class="en">The simulator and the twins</span></h3><p class="da">96 nætter og dage, også tvillingerne af de rigtige husstande. En nat over sikringen, en kamp, et mål der ikke nås eller en ladning ved aftenpris fejler.</p><p class="en">96 nights and days, the twins of the real households included. A night over the fuse, a fight, a missed target or a charge at an evening price fails.</p></li>
+<li><h3><span class="da">En uafhængig gennemgang</span><span class="en">An independent review</span></h3><p class="da">En separat gennemgang, der ikke har set koden blive skrevet, læser ændringen og prøver at bryde den: genstart midt i en ladning, sensorer der lyver, to biler på én gang. Hvert fund får en test og en rettelse, og gennemgangen køres igen, til den intet finder.</p><p class="en">A separate review that did not see the code being written reads the change and tries to break it: a restart mid-charge, lying sensors, two cars at once. Each finding gets a test and a fix, and the review runs again until it finds nothing.</p></li>
+<li><h3><span class="da">Syv kontroller på GitHub</span><span class="en">Seven checks on GitHub</span></h3><p class="da">Tests med dækning, opgradering fra sidste version, simulatoren, appen i en browser, stil, Home Assistants hassfest og HACS' validering. Alle syv skal være grønne.</p><p class="en">Tests with coverage, upgrade from the last version, the simulator, the app in a browser, style, Home Assistant's hassfest and HACS' validation. All seven must be green.</p></li>
+<li><h3><span class="da">En beta udgives</span><span class="en">A beta is released</span></h3><p class="da">Først når kontrollerne er grønne, bygges og udgives versionen af sig selv, som beta: kun dem, der har valgt betaer, får den.</p><p class="en">Only when the checks are green is the version built and released by itself, as a beta: only those who chose betas get it.</p></li>
+<li><h3><span class="da">I udviklerens eget hjem</span><span class="en">In the developer's own home</span></h3><p class="da">Betaen installeres, Home Assistant genstartes, og loggen gennemgås for fejl, før nogen andre bedes prøve den.</p><p class="en">The beta is installed, Home Assistant restarts, and the log is checked for errors before anyone else is asked to try it.</p></li>
+<li><h3><span class="da">Testeren prøver den</span><span class="en">The tester tries it</span></h3><p class="da">Testeren får en kort besked: hvad er nyt, og hvordan man ser, om det virker. Næste supportpakke viser, om det gjorde, og så begynder det forfra.</p><p class="en">The tester gets a short message: what is new, and how to see whether it works. The next support package shows whether it did, and then it starts over.</p></li>
+</ol>
+</section>
+
+</main>
+<footer>
+<span class="da">Tallene på siden er fra version 2.5.2b38, bygget 2026-12-27 af <code>scripts/build_site.py</code>. </span><span class="en">The numbers on this page are from version 2.5.2b38, built 2026-12-27 by <code>scripts/build_site.py</code>. </span>
+<a href="https://github.com/Dinnsen/ha-ev-planner">GitHub</a> · <a href="https://github.com/Dinnsen/ha-ev-planner/blob/main/docs/GUIDE.md"><span class="da">Guiden</span><span class="en">The guide</span></a> · <a href="https://github.com/Dinnsen/ha-ev-planner/blob/main/handoff/PLANREGLER.md"><span class="da">Planreglerne</span><span class="en">The rules</span></a> · <a href="https://github.com/Dinnsen/ha-ev-planner/releases"><span class="da">Udgivelser</span><span class="en">Releases</span></a>
+</footer>
+<script>
+(function(){
+  var saved=null;try{saved=localStorage.getItem("evp-lang")}catch(e){}
+  var lang=saved||((navigator.language||"").toLowerCase().indexOf("da")===0?"da":"en");
+  function set(l){document.body.className="lang-"+l;document.documentElement.lang=l;
+    document.querySelectorAll(".langs button").forEach(function(b){b.setAttribute("aria-pressed",b.dataset.l===l)});
+    try{localStorage.setItem("evp-lang",l)}catch(e){}}
+  document.querySelectorAll(".langs button").forEach(function(b){b.onclick=function(){set(b.dataset.l)}});
+  set(lang);
+})();
+</script>
+</body>
+</html>
