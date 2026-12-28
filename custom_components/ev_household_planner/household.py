@@ -4820,7 +4820,9 @@ class Household(DataUpdateCoordinator[None]):
             )
         else:
             text = self._text("reminder", name=vehicle.name, soc=self._num(soc, 0))
-        if cheapest is not None:
+        # The cheapest quarter only without a plan: with one it may lie outside the hours the plan charges in, and the
+        # two times read as a contradiction (2.5.2b43: "02.00-04.30" and "Billigste pris … 00.45-01.00").
+        if cheapest is not None and not (plan is not None and plan.segments):
             text = f"{text} " + self._text(
                 "reminder_cheapest",
                 price=self._money(cheapest.price),
@@ -6150,7 +6152,7 @@ TEXT_EN: dict[str, str] = {
     "live_charging": "Charging to {target} %",
     "reminder_title": "Plug in {name}",
     "reminder": "{name} is at {soc} % and not plugged in.",
-    "reminder_plan": "{name} is at {soc} % and not plugged in. The cheapest charge is {window}: about {energy} kWh for {cost}.",
+    "reminder_plan": "{name} is at {soc} % and not plugged in. Charges {window} in the cheapest hours, about {cost}.",
     "action_charge_now": "Charge now",
     "action_follow": "Follow the plan",
     "plug_when": "{source} \u2013 {day}{time}",
@@ -6231,7 +6233,7 @@ TEXT_DA: dict[str, str] = {
     "live_charging": "Lader til {target} %",
     "reminder_title": "Sæt {name} til",
     "reminder": "{name} er på {soc} % og ikke tilsluttet.",
-    "reminder_plan": "{name} er på {soc} % og ikke tilsluttet. Billigste ladning er {window}: ca. {energy} kWh for {cost}.",
+    "reminder_plan": "{name} er på {soc} % og ikke tilsluttet. Lader {window} i de billigste timer, ca. {cost}.",
     "action_charge_now": "Lad nu",
     "action_follow": "Følg planen",
     "plug_when": "{source} \u2013 {day}kl. {time}",

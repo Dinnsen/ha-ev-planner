@@ -90,14 +90,18 @@ async def test_plug_in_reminder(
     assert len(reminders) == 1
     assert "Tesla" in reminders[0]["title"]
     # The battery at the car's level (2.5.2b42), the glyph in the message's colour and not put in a group: an
-    # iPhone shows it as the message's icon (with "group" it showed Home Assistant's; Christian's iPhone, 28/12).
+    # iPhone shows it as the message's icon (with "group" it showed Home Assistant's; the owner's iPhone, 28/12).
     assert reminders[0]["data"]["notification_icon"].startswith("mdi:battery")
     assert reminders[0]["data"]["notification_icon_color"] == "#E9B949"
     assert "group" not in reminders[0]["data"] and "color" not in reminders[0]["data"]
     actions = [action["action"] for action in reminders[0]["data"]["actions"]]
     assert actions == [f"EV_PLANNER_CHARGE_NOW_{TESLA}", f"EV_PLANNER_FOLLOW_PLAN_{TESLA}"]
-    # With the cheapest price of the coming day (0.3 at 02:00).
-    assert "Cheapest price: 0.30 DKK/kWh" in reminders[0]["message"]
+    # When it charges, in the cheapest hours, and about what it costs; not the cheapest quarter apart, which may lie
+    # outside those hours and read as a contradiction (2.5.2b43).
+    assert reminders[0]["message"] == (
+        "Tesla is at 40 % and not plugged in. Charges tonight 01:15-04:00 in the cheapest hours, about 9.50 DKK."
+    )
+    assert "Cheapest price" not in reminders[0]["message"]
     # A plain notify action gets the text only.
     assert email.calls and "data" not in email.calls[0]
 

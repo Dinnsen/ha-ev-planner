@@ -2,6 +2,11 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
+## [2.5.2b43] - 2026-12-28
+
+### Fixed
+- **The plug-in reminder no longer contradicts itself**: with a plan it said "Billigste ladning er i nat 02.00-04.30 … Billigste pris: 0,29 kr./kWh (i nat 00.45-01.00)" – the cheapest single quarter lay outside the hours the plan charges in. It now says when the car charges and about what it costs: "Lader i nat 02.00-04.30 i de billigste timer, ca. 7,32 kr." The cheapest price is only given when there is no plan.
+
 ## [2.5.2b42] - 2026-12-28
 
 ### Changed
