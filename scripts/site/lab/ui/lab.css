@@ -398,13 +398,14 @@
 .lab-pill.is-ok { background: color-mix(in srgb, var(--lab-good) 14%, transparent); color: var(--lab-good); }
 .lab-pill.is-bad { background: color-mix(in srgb, var(--lab-bad) 14%, transparent); color: var(--lab-bad); }
 .lab-chip-when { font-size: 26px; font-weight: 800; letter-spacing: -.02em; line-height: 1.1; }
+.lab-chip-when.is-text { font-size: 21px; line-height: 1.25; }
 .lab-chip-nums { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 14px; color: var(--lab-muted); }
 .lab-chip-nums b { color: var(--lab-ink); font-weight: 750; }
 .lab-chip-why { margin: 2px 0 0; font-size: 13px; color: var(--lab-muted); line-height: 1.4; }
 .lab-chip.is-off { background: var(--lab-well); border-style: dashed; }
 .lab-chip.is-off::before { opacity: .35; }
 .lab-chip.is-off .lab-pill { background: var(--lab-bg); color: var(--lab-muted); border: 1px solid var(--lab-line); }
-.lab-chip.is-off .lab-chip-when { color: var(--lab-muted); font-size: 21px; }
+.lab-chip.is-off .lab-chip-when { color: var(--lab-muted); font-size: 21px; line-height: 1.25; }
 .lab-empty {
   display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 12px 16px; padding: 22px 18px; border-radius: 18px;
   border: 1.5px dashed var(--lab-line2); color: var(--lab-muted); font-size: 15px; text-align: center; grid-column: 1 / -1;
@@ -440,6 +441,7 @@
 .lab-wcell.is-tall small { color: var(--lab-n1); bottom: calc((100% - 6px) * var(--k) - 11px); }
 .lab-wplan footer { display: flex; align-items: baseline; justify-content: space-between; border-top: 1px solid var(--lab-line); padding-top: 8px; font-size: 13px; color: var(--lab-muted); }
 .lab-wplan footer b { font-size: 21px; color: var(--lab-ink); letter-spacing: -.01em; }
+.lab-wplan footer .lab-avg { font-size: 12.5px; color: var(--lab-muted); }
 .lab-diff {
   display: flex; align-items: baseline; justify-content: center; flex-wrap: wrap; gap: 4px 10px; padding: 12px 16px; border-radius: 16px; font-size: 15px; font-weight: 600;
   background: var(--lab-well);

@@ -1631,7 +1631,7 @@ class Lab {
         chip.append(
           h("div", { class: "lab-chip-top" }, h("span", { class: "lab-dot", "aria-hidden": "true" }), h("b", {}, c.name),
             h("span", { class: `lab-pill ${ready ? "is-ok" : "is-bad"}` }, `${ready ? "✓ " + this.t("ready") : this.t("notReady")} ${this.t("by")} ${this.clock(wall(`T${c.departure}`))}`)),
-          h("div", { class: "lab-chip-when" }, when),
+          h("div", { class: `lab-chip-when${plugged && tn.start ? "" : " is-text"}` }, when),
           h("div", { class: "lab-chip-nums" },
             h("span", {}, kwh, " kWh"),
             h("span", {}, cost, " kr"),
@@ -1692,7 +1692,7 @@ class Lab {
       const box = h("section", { class: `lab-wplan lab-wplan-${key}${chosen ? " is-chosen" : ""}`, "data-plan": key },
         h("header", {}, h("h4", {}, this.t(key)), chosen ? h("span", { class: "lab-chosen" }, this.t("inUse")) : null),
         grid,
-        h("footer", {}, h("span", {}, this.t("total")), total));
+        h("footer", {}, h("span", {}, this.t("total"), plan.avg_price ? h("small", { class: "lab-avg" }, ` · ${this.num(plan.avg_price, 2)} kr/kWh`) : null), total));
       const prev = this.prevWeek?.[key];
       if (prev !== undefined && !instant && !this.reduced) this.countUp(total, prev, plan.cost, 2, " kr");
       return box;
