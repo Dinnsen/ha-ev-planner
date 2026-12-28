@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="da">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EV Planner – app preview</title>
+<!-- The panel loads its display fonts from Google Fonts when this id is missing: here they are not fetched. -->
+<meta id="evp-x-fonts" name="evp-fonts" content="system">
+<style>
+  html, body { margin: 0; height: 100%; }
+  body { scrollbar-width: none; background: #070d1a; color: #eef4ff; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow: hidden auto; }
+  body::-webkit-scrollbar { display: none; }
+  ev-planner-panel { display: block; min-height: 100%; }
+  .wait { position: fixed; inset: 0; display: grid; place-items: center; font-size: 14px; color: #a3b1c9; }
+  .wait i { width: 34px; height: 34px; border-radius: 50%; border: 3px solid rgba(255,255,255,.15); border-top-color: #3ee6a8; animation: spin 1s linear infinite; display: block; margin: 0 auto 10px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .wait i { animation: none; } }
+</style>
+</head>
+<body>
+<div class="wait" id="wait" role="status"><div><i></i><span>EV Planner …</span></div></div>
+<script type="module" src="./app.js"></script>
+</body>
+</html>

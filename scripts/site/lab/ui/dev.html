@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="da">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EV Planner Lab – development page</title>
+<!-- Development and tests only: the Lab on its own, with the page's colours. Open with ?mock for the stand-in engine. -->
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--ink:#14202b;--muted:#5d6975;--line:#e2e6eb;--accent:#00b894;--accent2:#08866c;--soft:#e4f6f0;--code:#eef1f4;
+--elroq:#00c2a0;--epiq:#4f8cff;--house:#9aa6b2;--fuse:#ff5a5f;--bad:#e0483e;--night1:#081521;--night2:#0f2a3d;--nink:#e7f0f6;--nmuted:#8fa6b6;--nline:#1f3a4e}
+@media (prefers-color-scheme:dark){:root{--bg:#0d1217;--card:#151c23;--ink:#e6ecf1;--muted:#97a4b0;--line:#25303a;--accent:#2fd4ae;--accent2:#6fe3c7;--soft:#12302a;--code:#1d262e;--house:#6f7d8a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:hidden}
+.lang-da .en,.lang-en .da{display:none!important}
+.wrap{max-width:1160px;margin:auto;padding:24px 20px 80px}
+.bar{display:flex;align-items:center;gap:10px;margin-bottom:18px}
+.bar h2{margin:0;flex:1;font-size:clamp(24px,3.4vw,34px);letter-spacing:-.02em}
+.bar button{border:1px solid var(--line);background:transparent;color:inherit;padding:3px 9px;border-radius:6px;cursor:pointer}
+.bar button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:#fff}
+</style>
+<link rel="stylesheet" href="./lab.css">
+</head>
+<body class="lang-da">
+<main class="wrap">
+  <div class="bar"><h2><span class="da">Prøv din egen husstand</span><span class="en">Try your own household</span></h2>
+    <button data-l="da" aria-pressed="true">DA</button><button data-l="en" aria-pressed="false">EN</button></div>
+  <section id="lab"><div id="lab-root" data-app-base="/custom_components/ev_household_planner/frontend/"></div></section>
+</main>
+<script type="module">
+import { mountLab } from "./lab.js";
+const setLang = (l) => { document.body.className = "lang-" + l; document.documentElement.lang = l; document.querySelectorAll(".bar button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.l === l))); };
+document.querySelectorAll(".bar button").forEach((b) => (b.onclick = () => setLang(b.dataset.l)));
+if (new URLSearchParams(location.search).get("lang") === "en") setLang("en");
+const params = new URLSearchParams(location.search);
+const engine = params.has("mock") ? null : import("../engine/engine.js").then((m) => m.createEngine({ base: "../" }));
+window.lab = mountLab(document.getElementById("lab-root"), engine);
+</script>
+</body>
+</html>
