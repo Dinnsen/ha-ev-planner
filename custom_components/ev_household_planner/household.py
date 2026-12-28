@@ -4809,20 +4809,23 @@ class Household(DataUpdateCoordinator[None]):
         self.async_save()
         soc = vehicle.current_soc
         plan = vehicle.plan
-        if plan is not None and plan.segments:
+        planned = plan is not None and bool(plan.segments) and not plan.fallback
+        if planned and plan is not None:
+            # When it charges and about what it costs, as the plug-in message says it (2.5.2b43).
             text = self._text(
                 "reminder_plan",
                 name=vehicle.name,
                 soc=self._num(soc, 0),
                 window=self._plan_windows(plan),
-                energy=self._num(plan.energy, 0),
                 cost=self._money(plan.cost),
             )
         else:
             text = self._text("reminder", name=vehicle.name, soc=self._num(soc, 0))
+            if plan is not None and plan.fallback:
+                text = f"{text} " + self._text("plug_prices")  # no prices yet: no hours or kroner to give
         # The cheapest quarter only without a plan: with one it may lie outside the hours the plan charges in, and the
         # two times read as a contradiction (2.5.2b43: "02.00-04.30" and "Billigste pris … 00.45-01.00").
-        if cheapest is not None and not (plan is not None and plan.segments):
+        if cheapest is not None and not planned and not (plan is not None and plan.fallback):
             text = f"{text} " + self._text(
                 "reminder_cheapest",
                 price=self._money(cheapest.price),
@@ -6152,7 +6155,7 @@ TEXT_EN: dict[str, str] = {
     "live_charging": "Charging to {target} %",
     "reminder_title": "Plug in {name}",
     "reminder": "{name} is at {soc} % and not plugged in.",
-    "reminder_plan": "{name} is at {soc} % and not plugged in. Charges {window} in the cheapest hours, about {cost}.",
+    "reminder_plan": "{name} is at {soc} % and not plugged in. Charges {window}, about {cost}.",
     "action_charge_now": "Charge now",
     "action_follow": "Follow the plan",
     "plug_when": "{source} \u2013 {day}{time}",
@@ -6233,7 +6236,7 @@ TEXT_DA: dict[str, str] = {
     "live_charging": "Lader til {target} %",
     "reminder_title": "Sæt {name} til",
     "reminder": "{name} er på {soc} % og ikke tilsluttet.",
-    "reminder_plan": "{name} er på {soc} % og ikke tilsluttet. Lader {window} i de billigste timer, ca. {cost}.",
+    "reminder_plan": "{name} er på {soc} % og ikke tilsluttet. Lader {window}, ca. {cost}.",
     "action_charge_now": "Lad nu",
     "action_follow": "Følg planen",
     "plug_when": "{source} \u2013 {day}kl. {time}",

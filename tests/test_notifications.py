@@ -96,10 +96,10 @@ async def test_plug_in_reminder(
     assert "group" not in reminders[0]["data"] and "color" not in reminders[0]["data"]
     actions = [action["action"] for action in reminders[0]["data"]["actions"]]
     assert actions == [f"EV_PLANNER_CHARGE_NOW_{TESLA}", f"EV_PLANNER_FOLLOW_PLAN_{TESLA}"]
-    # When it charges, in the cheapest hours, and about what it costs; not the cheapest quarter apart, which may lie
+    # When it charges and about what it costs; not the cheapest quarter apart, which may lie
     # outside those hours and read as a contradiction (2.5.2b43).
     assert reminders[0]["message"] == (
-        "Tesla is at 40 % and not plugged in. Charges tonight 01:15-04:00 in the cheapest hours, about 9.50 DKK."
+        "Tesla is at 40 % and not plugged in. Charges tonight 01:15-04:00, about 9.50 DKK."
     )
     assert "Cheapest price" not in reminders[0]["message"]
     # A plain notify action gets the text only.
@@ -126,7 +126,10 @@ async def test_notifications_in_the_chosen_language(
     await settle(hass, freezer)
     await move(hass, freezer, dt_util.now() + timedelta(minutes=1))
     reminders = [call for call in notify.calls if call.get("data", {}).get("tag") == f"evp_reminder_{TESLA}"]
-    assert reminders and "Billigste pris: 0,30 kr./kWh" in reminders[0]["message"]
+    assert (
+        reminders
+        and reminders[0]["message"] == "Tesla er på 40 % og ikke tilsluttet. Lader i nat 01.15-04.00, ca. 9,50 kr."
+    )
     # The line widgets show follows the same language.
     assert household.runtime_data.status_text("unplugged") == "Ikke tilsluttet"
     await household.runtime_data.async_update_settings({"language": "en"})
