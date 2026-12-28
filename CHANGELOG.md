@@ -6,6 +6,7 @@ All notable changes to EV Planner. The version is the one in `custom_components/
 
 ### Fixed
 - **Two cars that start in the same minute each start at their share** (found by the twin of Frank's household): behind a fuse with the guard, two cars told to charge at midnight – the first was started at its full 16 A and turned down to 10 A a moment later, when the second started (a command too many for a Zaptec, which counts them, and a moment over the share). Each car's decision is now made before any is carried out, one at a time, so a car that starts leaves room for the others that start with it; with room for only one, the second waits as before.
+- **A car that can only be switched on and off no longer starts into room another car was just given**: told to charge in the same minute as a car whose current is set, it counts that car's room first, and the other way round – either way, with room for one the second waits (before, one order could go over the fuse until the guard stopped a car).
 
 ## [2.5.2b39] - 2026-12-28
 

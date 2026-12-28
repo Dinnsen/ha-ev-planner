@@ -1220,7 +1220,7 @@ class SupplyControl:
         """The guard stopped this car, or there is no room on the supply to start it: it waits for room."""
         until = self._paused.get(vehicle.vehicle_id)
         if until is not None:
-            free = self.free_for(vehicle, now)
+            free = self.free_to_start(vehicle, now)
             if not self.guard or (now >= until and (free is None or free >= self.start_need(vehicle))):
                 del self._paused[vehicle.vehicle_id]
                 self._stop_need.pop(vehicle.vehicle_id, None)
@@ -1257,7 +1257,7 @@ class SupplyControl:
                 continue
             until = self._paused.get(vehicle.vehicle_id)
             if until is not None:
-                free = self.free_for(vehicle, now)
+                free = self.free_to_start(vehicle, now)
                 ready = now >= until and (free is None or free >= self.start_need(vehicle))
             else:
                 ready = vehicle.vehicle_id in self._waiting and not self.no_room_to_start(vehicle, now)
@@ -1305,6 +1305,16 @@ class SupplyControl:
         held = self._held_amps if self._held_until is not None else 0.0
         return self.limit - loads[phase] - held - self.margin - drawn[phase]
 
+    def free_to_start(self, vehicle: Vehicle, now: datetime) -> float | None:
+        """What the meters show free for this car (``free_for``), less what the cars decided before it to start this
+        minute take: the least of one whose current is set, all of one that is only switched (the review of 2.5.2b40:
+        a car only switched started into the room a car with a current had been given a moment before)."""
+        free = self.free_for(vehicle, now)
+        if free is None:
+            return None
+        channels = [channel for channel in self.channels(now) if channel.vehicle is not vehicle]
+        return free - sum(channel.low for channel in self._coming(vehicle, channels, now))
+
     def no_room_to_start(self, vehicle: Vehicle, now: datetime) -> bool:
         """A car about to start for which the meter does not show room: the least a charger gives (6 A) for a car
         whose current is set, with the others at their share; all it draws for one that is only switched (and not
@@ -1319,7 +1329,7 @@ class SupplyControl:
             # into the peak the other car was stopped for, and the fuse was over until the guard stopped it too.
             if any(vid != vehicle.vehicle_id and now < until for vid, until in self._paused.items()):
                 return True
-            free = self.free_for(vehicle, now)
+            free = self.free_to_start(vehicle, now)
             return free is not None and free < self.start_need(vehicle)
         found = self._start_shares(vehicle, now)
         return found is not None and found[1][-1] <= 0
@@ -1371,7 +1381,11 @@ class SupplyControl:
             if decision.control != CONTROL_CHARGE:
                 continue
             raw = self.current_entity(other)
+            tier = 0 if other.settings.get(SET_PRIORITY) == PRIORITY_FIRST else 1
             if raw is None:
+                # Only switched: it starts at all it draws, so all of it is kept (the review of 2.5.2b40).
+                need = self.start_need(other)
+                out.append(Channel(None, WHO_CAR, other.name, other, None, 0.0, need, need, need, need, True, tier))
                 continue
             knob: str | None = self.knob(raw)
             if knob is not None and self._easee_device(knob) is None and self.hass.states.get(knob) is None:
@@ -1379,7 +1393,6 @@ class SupplyControl:
             full = float(round(self.full_amps(other, raw)))
             low, high = self.bounds(knob) if knob is not None else (6.0, full)
             high = max(low, min(high, full))
-            tier = 0 if other.settings.get(SET_PRIORITY) == PRIORITY_FIRST else 1
             setting = self.setting(knob, now) if knob is not None else None
             value = high if setting is None else setting
             out.append(Channel(knob, WHO_CAR, other.name, other, None, 0.0, value, low, high, high, True, tier))
