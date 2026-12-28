@@ -112,6 +112,15 @@ This file is for the next Claude session. Reply to the user in Danish. Do not sp
   Siden er animeret: natten (frank-26-december), "ét minut", vagten at lege med, reglerne, kommando-vagten,
   simulatoren, tvillingerne før/efter og arbejdsgangen. Nætterne på den nyeste version optages af build_site.py
   (`TWIN_TRACE_DIR`); nætterne før rettelserne (b33, b36) ligger i `scripts/site/data/`.
+- **2.5.2b40 (Frank-tvillingen frank-both-charge-now, 28/12):** `Household._async_evaluate` beslutter alle biler før
+  nogen udføres og fylder `household.coming` én bil ad gangen; `SupplyControl._coming` holder plads til de biler, der
+  starter samme minut (en med strøm ved sin andel, en der kun tændes ved hele sin strøm), og `free_to_start` trækker
+  dem fra for en bil, der kun tændes, og for en bil, vagten stoppede. Test: `tests/test_idle_share.py`
+  (`..._room_for_one_the_second_waits`), `tests/test_start_mixed.py`.
+- **2.5.2b39 (Frank, 28/12):** grænsen hæves i det ophold, der slutter med afgangen (`_async_trip_limit`, `stayed`,
+  `FOR_THIS_DEPARTURE`); ellers `Vehicle.limit_pending` (ingen advarsel i `check_limit`/panelet).
+  `connected_since` og `last_deadline` gemmes. Ugeplanen løfter en Hurtig dag til grænsens højeste trin
+  (`insight._week_car`). Test: `tests/test_day_limit.py`, regel 11.
 - **2.5.2b38 (Frank EVP-ZLBS, 27/12):** `SupplyControl.idle` (IDLE_AFTER 10 min, 20 med kun bilens sensor):
   udelukket fra den fælles plan, kanalens want = low, sat til low én gang (`_async_idle`, why "idle"); `_async_adjust`
   regner en kanals want, ikke dens værdi, når want er lavere. `_async_verify`: efter problemet sendes der kun igen, når
