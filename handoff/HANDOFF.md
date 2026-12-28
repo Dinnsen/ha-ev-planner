@@ -112,6 +112,10 @@ This file is for the next Claude session. Reply to the user in Danish. Do not sp
   Siden er animeret: natten (frank-26-december), "ét minut", vagten at lege med, reglerne, kommando-vagten,
   simulatoren, tvillingerne før/efter og arbejdsgangen. Nætterne på den nyeste version optages af build_site.py
   (`TWIN_TRACE_DIR`); nætterne før rettelserne (b33, b36) ligger i `scripts/site/data/`.
+- **2.5.2b42 (Christian, 28/12):** `Household.plug_needed` er det ene svar for påmindelse, aftenbesked, "I aften"
+  og Insights aftenbesked (regel 0 og 7, aftalt 28/12); `_guest_tonight`; `Notifier.send` dropper `FOR_TONIGHT` i
+  de stille timer. Ikoner: `notifications.icon_data` (iPhone: farvet glyf, ingen `group`; Android: som før, med
+  `group`), `battery_icon`. Test: `tests/test_notifications.py` (`..._tonight`, `..._each_phone_...`).
 - **2.5.2b41 (Anders #62, 28/12):** én "Sparet": `Vehicle.add_energy` lægger `(kwh - sol) * (snit - pris)` i
   `months[...]["saved"]`; gamle måneder får den fra historikken (`_seed_saved`, `mean_cost - cost`); sensoren er
   `vehicle.month_saved`. Panelet: `_savedOf(e)` bruges af kvitteringen og Insights 30 dage (`_xSaved30` -> `{saved,
