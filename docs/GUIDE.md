@@ -339,7 +339,7 @@ Per car (e.g. `tesla`):
 | `sensor.tesla_status` | Planned, charging, waiting for prices, not plugged in, charged … Attributes: reason, deadline, calendar trip, ceiling, limited, control error, and `charger`/`charger_id`: the charger the car is in (`other` at a charger EV Planner does not know; empty when it is in none; from 2.5.2b34). |
 | `sensor.tesla_charger_control` | `charge`, `pause` or `released`, for automations (see the blueprint). |
 | `binary_sensor.tesla_charge_now` | With `charging_schedule` and `raw_two_days` like EV Smart Charging, so ApexCharts cards keep working. |
-| `sensor.tesla_plan_start`, `_plan_end`, `_ready_by`, `_plan_cost`, `_energy_needed`, `_charging_time`, `_planned_level`, `_summary` | The plan. `sensor.tesla_savings`: saved this month against each day's mean price, as the History's receipt. |
+| `sensor.tesla_plan_start`, `_plan_end`, `_ready_by`, `_plan_cost`, `_energy_needed`, `_charging_time`, `_planned_level`, `_summary` | The plan. `sensor.tesla_saved_this_month` (`sensor.tesla_savings` in a setup from before 2.5.2b41): saved this month against each day's mean price, as the History's receipt. |
 | `sensor.tesla_energy_this_month`, `_cost_this_month` | Statistics. |
 | `binary_sensor.tesla_charging_problem` | On when the car should charge but does not. |
 | `number.tesla_target`, `_minimum_level`, `_price_ceiling`, `_low_price`, `_low_battery_level`, … | Settings. |
