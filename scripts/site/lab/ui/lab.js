@@ -546,7 +546,7 @@ class Lab {
     const variantOf = (it) => (isCar && !it.generic ? it.variant || (it.brand || it.model ? "" : "") : "");
     const subOf = (it) => {
       if (it.generic) return this.t(isCar ? "genericCarSub" : "genericChSub");
-      if (isCar) return `${this.num(it.capacity_kwh, it.capacity_kwh % 1 ? 1 : 0)} kWh · ${this.num(it.max_ac_kw, it.max_ac_kw % 1 ? 1 : 0)} kW`;
+      if (isCar) return [`${this.num(it.capacity_kwh, it.capacity_kwh % 1 ? 1 : 0)} kWh`, `${this.num(it.max_ac_kw, it.max_ac_kw % 1 ? 1 : 0)} kW`, it.years || null].filter(Boolean).join(" · ");
       return `${this.lang === "en" ? "up to" : "op til"} ${this.num(it.max_kw, it.max_kw % 1 ? 1 : 0)} kW`;
     };
     const textOf = (it) => (isCar ? `${it.brand || ""} ${it.model || ""} ${it.variant || ""} ${it.name || ""} ${it.capacity_kwh} kWh` : `${it.brand || ""} ${it.name || ""} ${it.max_kw} kW`);
