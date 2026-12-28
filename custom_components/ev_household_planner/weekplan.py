@@ -112,6 +112,9 @@ class WeekCar:
     # its day's, and every ready-by and trip hour is a departure of its own, even a second one in a day.
     required_at: Sequence[float] | None = None
     off_days: Sequence[bool] | None = None  # the days set to "Ingen afgang": only the minimum is asked of them
+    # Its share of a supply limit it shares with cars at other chargers (kWh each hour at the most; rule 0's supply
+    # paragraph). Left out, the plan is as before.
+    supply: Sequence[float] | None = None
 
 
 @dataclass
@@ -327,6 +330,9 @@ class _Plan:
             # What the hour puts in the battery at the level it starts at: the car's own learned speed (rule 11).
             start = car.soc if hour == 0 else levels[hour - 1]
             full = min(full, car.rate(start) * here.share * (car.part[hour] if car.part is not None else 1.0))
+        if car.supply is not None and hour < len(car.supply):
+            # Its share of the supply limit in that hour: two cars behind one fuse do not both get their full power.
+            full = min(full, car.supply[hour] * here.share * (car.part[hour] if car.part is not None else 1.0))
         left = full - self.charge[car.vehicle_id][hour]
         if left <= EPSILON:
             return 0.0

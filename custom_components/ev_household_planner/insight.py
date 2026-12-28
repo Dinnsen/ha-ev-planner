@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
+from dataclasses import replace
 from datetime import date, datetime, timedelta
 import itertools
 import logging
@@ -42,6 +43,7 @@ from .const import (
     AMOUNT_FILL,
     DOMAIN,
     ERROR_LIMIT_NOT_ABOVE_SOC,
+    GUEST_POWER,
     MODE_OFF,
     MODE_PAUSE,
     SCHEDULE_DEFAULT,
@@ -96,12 +98,16 @@ from .planner import PlanError, PriceSlot
 from .quarters import driven, lay_out, remaining
 from .rules import VehiclePlan, low_price_steps, parse_hhmm
 from .stromligning import is_stromligning
+from .supply import amps_for, cheap_hours, hour_shares
+from .supply_control import PLAN_MARGIN
 from .support import async_history
 from .weekplan import (
+    EPSILON,
     HOURS,
     PATTERN_ERROR,
     WHY_LOW,
     WHY_NEED,
+    CarWeek,
     Hour,
     WeekCar,
     plan_week,
@@ -114,6 +120,7 @@ from .weekplan import (
 
 if TYPE_CHECKING:
     from .household import Household
+    from .supply_control import SupplyControl
     from .vehicle import Vehicle
 
 _LOGGER = logging.getLogger(__name__)
@@ -1738,6 +1745,11 @@ class Insight:
         return rate
 
     @staticmethod
+    def _capped(rate: Callable[[float], float], power: float) -> Callable[[float], float]:
+        """``rate``, never more than ``power`` (kWh in an hour): a car's share of a supply limit, as the week plan has it."""
+        return lambda level: min(power, rate(level))
+
+    @staticmethod
     def _part(
         hours: Sequence[Hour],
         gone: Sequence[bool],
@@ -1791,8 +1803,11 @@ class Insight:
             "cars": {},
             "steps": [],
         }
+        window = stretches(hours, self.window)
+        owners = self._kept_night(hours, window, now)
         for index, style in enumerate(styles):
             steps: dict[str, Any] = {}
+            built: list[tuple[list[WeekCar], str | None]] = []
             for group in self.groups():
                 cars = [car for vehicle in group if (car := self._week_car(vehicle, now, style, hours, day_of))]
                 if not cars:
@@ -1811,17 +1826,36 @@ class Insight:
                     ),
                     None,
                 )
-                window = stretches(hours, self.window)
-                weeks = plan_week(
+                built.append((cars, plugged))
+
+            def plan(
+                cars: list[WeekCar], plugged: str | None, always: bool = bool(style.get("every"))
+            ) -> dict[str, CarWeek]:
+                return plan_week(
                     cars,
                     hours,
                     day_of,
-                    always=bool(style.get("every")),
+                    always=always,
                     window=window,
                     holder=plugged,
-                    owners=self._kept_night(hours, window, now),
+                    owners=owners,
                     keep=bool(self.household.settings.get(SET_INSIGHT_USE)),
                 )
+
+            # Cars at different chargers behind one supply limit: each has its share of the room in each hour,
+            # the cars that charge then counted (rule 0's supply paragraph). First as if every car at home charged,
+            # then with the cars that do.
+            caps = self._supply_caps([cars for cars, _plugged in built], hours, now)
+            if caps:
+                first: dict[str, CarWeek] = {}
+                for cars, plugged in built:
+                    first.update(plan([replace(car, supply=caps.get(car.vehicle_id)) for car in cars], plugged))
+                charging = {vid: [kwh > EPSILON for kwh in week.charge] for vid, week in first.items()}
+                caps = self._supply_caps([cars for cars, _plugged in built], hours, now, charging)
+            for cars, plugged in built:
+                if caps:
+                    cars = [replace(car, supply=caps.get(car.vehicle_id)) for car in cars]
+                weeks = plan(cars, plugged)
                 for car in cars:
                     week = weeks[car.vehicle_id]
                     days = []
@@ -1880,6 +1914,10 @@ class Insight:
                             "parts": [[hours[h].start.isoformat(), round(week.charge[h], 3)] for h in charged],
                         }
                     )
+                    if car.supply is not None:
+                        # Its share of the supply limit (kW each hour): the periods are laid out at it.
+                        brief["supply"] = [round(value, 2) for value in car.supply]
+                        brief["share"] = round(max((car.supply[h] for h in charged), default=car.power), 2)
                     out["cars"][car.vehicle_id] = brief
                 if index == chosen:
                     out["groups"].append([car.vehicle_id for car in cars])
@@ -1899,6 +1937,99 @@ class Insight:
                     _LOGGER.exception("The week plan's periods could not be laid out")
         return out
 
+    def _supply_caps(
+        self,
+        built: Sequence[Sequence[WeekCar]],
+        hours: Sequence[Hour],
+        now: datetime,
+        charging: Mapping[str, Sequence[bool]] | None = None,
+    ) -> dict[str, list[float]]:
+        """Each car's share of a supply limit it shares with a car at another charger: what it can charge at in each
+        hour (kW), when the week plan steers (rule 0's supply paragraph). Empty: no such car, the plan is as before.
+
+        The room is the limit, less the margin the joint plan leaves and the house as the joint plan has it (the
+        meter's forecast, else the reserve), less a guest charging then. It is shared by the car and, from each other
+        charger on the supply, a car at home then (``charging``: one the first plan charges then).
+        """
+        if not self.household.settings.get(SET_INSIGHT_USE):
+            return {}
+        places: dict[int, tuple[SupplyControl, list[tuple[int, WeekCar]]]] = {}
+        for index, cars in enumerate(built):
+            for car in cars:
+                vehicle = self.household.vehicles.get(car.vehicle_id)
+                if vehicle is None:
+                    continue
+                supply = self.household.supply_of(vehicle)
+                if supply.active:
+                    places.setdefault(id(supply), (supply, []))[1].append((index, car))
+        out: dict[str, list[float]] = {}
+        for supply, members in places.values():
+            if len({index for index, _car in members}) < 2:
+                continue  # one charger: as before
+            limit = supply.limit - (max(supply.margin, PLAN_MARGIN) if supply.guard else 0.0)
+            slots = [
+                PriceSlot(hour.start, hour.start + timedelta(hours=1), hour.price if hour.price is not None else 0.0)
+                for hour in hours
+            ]
+            cheap = cheap_hours(slots)
+            fallback = supply.house_fallback(now)
+            house = [supply.house_at(slot, cheap, fallback) for slot in slots]
+            guest = self._guest_draw(supply, hours)
+            most = {
+                car.vehicle_id: (
+                    amps_for(car.power, phases := supply.car_phases(self.household.vehicles[car.vehicle_id])),
+                    phases,
+                )
+                for _index, car in members
+            }
+            for index, car in members:
+                caps: list[float] = []
+                for hour in range(len(hours)):
+                    if not car.home[hour]:
+                        caps.append(car.power)
+                        continue
+                    others: dict[int, tuple[float, int]] = {}
+                    for other_index, other in members:
+                        if other_index == index or not other.home[hour]:
+                            continue
+                        if charging is not None and not (
+                            hour < len(charging.get(other.vehicle_id) or ()) and charging[other.vehicle_id][hour]
+                        ):
+                            continue
+                        # One car at a time at a charger: its most.
+                        seen = others.get(other_index)
+                        if seen is None or most[other.vehicle_id][0] > seen[0]:
+                            others[other_index] = most[other.vehicle_id]
+                    drawing = [most[car.vehicle_id], *others.values()]
+                    if (visitor := guest[hour]) is not None:
+                        drawing.append(visitor)
+                    room = limit - house[hour]
+                    caps.append(min(car.power, hour_shares(room, drawing)[0]))
+                out[car.vehicle_id] = caps
+        return out
+
+    def _guest_draw(self, supply: SupplyControl, hours: Sequence[Hour]) -> list[tuple[float, int] | None]:
+        """A guest charging at a charger on ``supply`` in each hour: (its amps, the place's phases), else None."""
+        out: list[tuple[float, int] | None] = [None] * len(hours)
+        guest = getattr(self.household, "guest", None)
+        if guest is None or not self.household.guests_on or not getattr(guest, "segments", None):
+            return out
+        charger = guest.charger
+        if charger is None:
+            return out
+        if self.household.supplies.get(self.household.pairing.site_of(charger).site_id) is not supply:
+            return out
+        power = number(guest.inputs.get(GUEST_POWER)) or number(getattr(charger, "power", None))
+        if not power:
+            return out
+        phases = int(supply.phases)
+        draw = (amps_for(power, phases), phases)
+        for index, hour in enumerate(hours):
+            end = hour.start + timedelta(hours=1)
+            if any(seg["start"] < end and hour.start < seg["end"] for seg in guest.segments):
+                out[index] = draw
+        return out
+
     def _lay_stay(self, vehicle: Vehicle, car: Mapping[str, Any], now: datetime) -> dict[str, Any] | None:
         """The stay the car is in, laid out in quarters once: the periods the charger follows (2.5.0b104)."""
         soc, capacity = vehicle.current_soc, vehicle.capacity
@@ -1909,7 +2040,11 @@ class Insight:
         ]
         if soc is None or not capacity or not parts:
             return None
-        power = self.household.vehicle_power(vehicle)
+        power = full = self.household.vehicle_power(vehicle)
+        if (share := number(car.get("share"))) is not None and 0 < share < power:
+            # Its share of a supply limit it shares with a car at another charger: laid out at that (rule 0's
+            # supply paragraph), so the joint plan has the hours it was given.
+            power = share
         prices = self.household.vehicle_prices(vehicle, now)
         deadline = dt_util.parse_datetime(str(car["deadline"])) if car.get("deadline") else None
         avoid = []
@@ -1922,7 +2057,7 @@ class Insight:
             now,
             soc=soc / 100 * capacity,
             power=power,
-            rate=self._rate(vehicle, power, capacity),
+            rate=self._capped(self._rate(vehicle, full, capacity), power),
             price_at=lambda moment: next((slot.price for slot in prices if slot.start <= moment < slot.end), None),
             continuous=vehicle.plan_continuous,
             latest=deadline - timedelta(minutes=vehicle.learned.margin or 0) if deadline is not None else None,
@@ -1931,15 +2066,18 @@ class Insight:
         )
         if not laid.segments:
             return None
-        return {
+        out = {
             "segments": [[begin.isoformat(), finish.isoformat()] for begin, finish in laid.segments],
             "grid_kwh": round(laid.grid_kwh, 3),
             "battery_kwh": round(laid.battery_kwh, 3),
             "cost": round(laid.cost, 3),
             "soc": round(soc, 1),
             "end_soc": round(min(100.0, soc + laid.battery_kwh / capacity * 100), 1),
-            "power": round(power, 2),
+            "power": round(full, 2),
         }
+        if power < full:
+            out["share"] = round(power, 2)  # laid out at its share of the supply limit
+        return out
 
     async def _async_tell(self, now: datetime) -> None:
         """The evening's message: which car should have the charger, when it is not the one plugged in."""
@@ -2078,7 +2216,16 @@ class Insight:
         capacity = vehicle.capacity
         laid_week = car.get("laid") or {}
         made_at = number(laid_week.get("power"))
-        if soc is not None and capacity and laid_week.get("segments") and made_at and abs(made_at - power) <= 0.5:
+        # Laid out at its share of a supply limit (rule 0's supply paragraph): held down to no less than that share,
+        # it is followed as it is too.
+        share = number(laid_week.get("share"))
+        if (
+            soc is not None
+            and capacity
+            and laid_week.get("segments")
+            and made_at
+            and (abs(made_at - power) <= 0.5 or (share is not None and share - 0.5 <= power <= made_at + 0.5))
+        ):
             # Laid out at this power when the plan was made: followed as it is. (Held lower for the house, the stay is
             # laid out again at the power there is, below.)
             return self._follow(vehicle, laid_week, now, soc, capacity)
@@ -2622,12 +2769,20 @@ class Insight:
                 if hour < len(kwh) and kwh[hour] > 0
             ]
             before = number(typical[first - 1]) if 0 < first <= len(typical) else number(car.get("soc"))
+            at, at_rate = power, rate
+            if supply := car.get("supply"):
+                # At its share of a supply limit it shares (rule 0's supply paragraph), as the stay it is in.
+                most = max(
+                    (number(supply[hour]) or 0.0 for hour in range(first, last) if hour < len(supply)), default=0.0
+                )
+                if 0 < most < power:
+                    at, at_rate = most, self._capped(rate, most)
             laid = lay_out(
                 parts,
                 max(now, begin),
                 soc=(before or 0.0) / 100 * capacity,
-                power=power,
-                rate=rate,
+                power=at,
+                rate=at_rate,
                 price_at=price_at,
                 continuous=vehicle.plan_continuous,
                 latest=start + timedelta(hours=last),

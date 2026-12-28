@@ -66,6 +66,33 @@ def share_room(wants: Sequence[tuple[float, float]], room: float, tiers: Sequenc
     return [float(int(value + EPSILON)) for value in out]
 
 
+def hour_shares(room: float, cars: Sequence[tuple[float, int]]) -> list[float]:
+    """What each car can charge at in an hour on a supply it shares (kW, on average over the hour).
+
+    ``room``: the amps on the busiest phase the cars may have in all (the limit, less the house and the margin);
+    ``cars``: (the most it takes in amps, its phases) of each car that charges then. The room is shared evenly, a
+    car that takes less leaving the rest to the others. With room for less than the least a charger gives (6 A)
+    no car charges; with room for one only, they take turns, which over the hour is the same energy.
+    """
+    if room < MIN_AMPS - EPSILON or not cars:
+        return [0.0] * len(cars)
+    out = [0.0] * len(cars)
+    open_ = list(range(len(cars)))
+    left = room
+    while open_ and left > EPSILON:
+        each = left / len(open_)
+        full = [i for i in open_ if cars[i][0] <= each + EPSILON]
+        if not full:
+            for i in open_:
+                out[i] = each
+            break
+        for i in full:
+            out[i] = cars[i][0]
+            left -= cars[i][0]
+        open_ = [i for i in open_ if i not in full]
+    return [kw(amps, phases) for amps, (_most, phases) in zip(out, cars, strict=True)]
+
+
 def kw(amps: float, phases: int) -> float:
     """Power in kW at ``amps`` per phase."""
     return amps * VOLTS * phases / 1000
