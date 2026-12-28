@@ -589,7 +589,10 @@ async def test_the_evening_which_car_and_the_hold(
     # It says why: the week plan's own reason, its target and when (2.5.2b42; before, a busy day's need).
     assert tesla.week_target is not None and tesla.week_deadline is not None
     assert notify.messages()[-1] == planner.text(
-        "insight_plug_week", car="Tesla", target=round(tesla.week_target), time=planner.time_text(tesla.week_deadline)
+        "insight_plug_week",
+        car="Tesla",
+        target=round(tesla.week_target),
+        time=planner.time_text(tesla.week_deadline, now),
     )
     # Plugged in already: nothing to say.
     set_tesla(hass, soc=50, cable=True)
@@ -597,6 +600,11 @@ async def test_the_evening_which_car_and_the_hold(
     notify.calls.clear()
     await insight._async_decide(now, tell=True)
     assert not notify.calls
+    # Nor about the other car when the plan's car is the one plugged in: the night is its (second review of 2.5.2b42).
+    with patch.object(insight, "week_pick", return_value=TESLA):
+        await insight._async_decide(now, tell=True)
+    assert not notify.calls
+    assert not planner.plug_needed(planner.vehicles[MERCEDES], now)  # its charger is taken by the Tesla
     # Both under their floor: the one that lacks most, and the other in the daytime.
     seed(insight, now, kwh=30.0)
     set_tesla(hass, soc=20, cable=False)
@@ -607,7 +615,10 @@ async def test_the_evening_which_car_and_the_hold(
     # The week plan never gives both the same hour: the car it charges the most in the coming hours is named.
     assert tesla.week_target is not None and tesla.week_deadline is not None
     assert notify.messages()[-1] == planner.text(
-        "insight_plug_week", car="Tesla", target=round(tesla.week_target), time=planner.time_text(tesla.week_deadline)
+        "insight_plug_week",
+        car="Tesla",
+        target=round(tesla.week_target),
+        time=planner.time_text(tesla.week_deadline, now),
     )
     # In the window the evening's choice stands.
     inside = at(now, hour=23)

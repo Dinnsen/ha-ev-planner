@@ -4757,6 +4757,11 @@ class Household(DataUpdateCoordinator[None]):
         any car below its target)."""
         if vehicle.connected is True or vehicle.at_home is False or self._guest_has_its_charger(vehicle, now):
             return False
+        if vehicle.charger_id and any(
+            other is not vehicle and other.charger_id == vehicle.charger_id and other.connected is True
+            for other in self.vehicles.values()
+        ):
+            return False  # another car of the household is in its charger: Insight's evening asks about the swap
         soc = vehicle.current_soc
         below = (to_float(vehicle.settings.get(SET_REMINDER_SOC)) or 0.0) if vehicle.settings.get(SET_REMINDER) else 0.0
         if soc is not None and soc < below:
@@ -5910,9 +5915,20 @@ class Household(DataUpdateCoordinator[None]):
         amount = self._num(value, 2)
         return f"{amount} kr." if self.currency == "DKK" and self._danish else f"{amount} {self.currency}"
 
-    def time_text(self, moment: datetime | None) -> str:
-        """A time as the messages say it (``07.00``)."""
-        return self._time(moment)
+    def time_text(self, moment: datetime | None, now: datetime | None = None) -> str:
+        """A time as the messages say it: ``kl. 07.00``, with its day when it is not within the coming day
+        (``fre kl. 07.00``)."""
+        if moment is None:
+            return ""
+        text = self._text("at_time", time=self._time(moment))
+        if now is not None and moment - now > timedelta(hours=20):
+            days = (
+                ["man", "tir", "ons", "tor", "fre", "lør", "søn"]
+                if self._danish
+                else ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+            )
+            text = f"{days[dt_util.as_local(moment).weekday()]} {text}"
+        return text
 
     def _time(self, moment: datetime | None) -> str:
         if moment is None:
@@ -6077,6 +6093,7 @@ TEXT_EN: dict[str, str] = {
     "insight_plug_why": "Plug in {car} tonight: it has {soc} %, and a busy day can take {need} kWh. {other} has enough for now.",
     "insight_plug_both": "Both cars need the charger. Plug in {car} tonight, and charge {other} during the day.",
     "insight_plug_week": "Plug in {car} tonight: the week plan charges it to {target} % by {time}.",
+    "at_time": "{time}",
     "insight_no_car": "No car needs the charger tonight: a cheaper time is likely.",
     "insight_ripe": "Insight has been right {rate} % of {days} days. Waiting for cheaper times could have saved about {saved} {currency}. You can let the plan follow it in the settings.",
     "pair_ask": "A car was plugged in to {charger}. Which one is it?",
@@ -6156,7 +6173,8 @@ TEXT_DA: dict[str, str] = {
     "insight_plug": "Sæt {car} i laderen i aften. {other} har nok for nu.",
     "insight_plug_why": "Sæt {car} i laderen i aften: den har {soc} %, og en travl dag kan bruge {need} kWh. {other} har nok for nu.",
     "insight_plug_both": "Begge biler trænger til laderen. Sæt {car} i i aften, og lad {other} i dagtimerne.",
-    "insight_plug_week": "Sæt {car} i laderen i aften: ugeplanen lader den til {target} % inden kl. {time}.",
+    "insight_plug_week": "Sæt {car} i laderen i aften: ugeplanen lader den til {target} % inden {time}.",
+    "at_time": "kl. {time}",
     "insight_no_car": "Ingen bil behøver laderen i aften: et billigere tidspunkt er sandsynligt.",
     "insight_ripe": "Indsigt har ramt rigtigt {rate} % af {days} dage. At vente på billigere tidspunkter kunne have sparet ca. {saved} {currency}. Du kan lade planen følge den under indstillinger.",
     "pair_ask": "Der er sat en bil til {charger}. Hvilken er det?",
