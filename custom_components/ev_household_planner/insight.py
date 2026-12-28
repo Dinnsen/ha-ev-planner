@@ -1954,8 +1954,10 @@ class Insight:
                 # The week plan decides: the car that charges the most before tomorrow's noon, or none.
                 pick = self.week_pick(list(names), now)
                 both = False
-                if pick is not None and pick in names and not household.plug_needed(household.vehicles[pick], now):
-                    pick = None  # it can wait for another evening, or has enough: nothing to say (2.5.2b42)
+                if pick is None or pick not in names or not household.plug_needed(household.vehicles[pick], now):
+                    # Not that one: another of the charger's cars that should go in tonight, or none (2.5.2b42).
+                    needed = [vid for vid in names if household.plug_needed(household.vehicles[vid], now)]
+                    pick = needed[0] if needed else None
             if pick in names and household.vehicles[pick].connected is not True:
                 other = next((name for vid, name in names.items() if vid != pick), "")
                 # Why this car: its level, and what a busy day of its takes (the day it is kept for).

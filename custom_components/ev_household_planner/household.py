@@ -4749,38 +4749,41 @@ class Household(DataUpdateCoordinator[None]):
         return self.plug_needed(vehicle, now)
 
     def plug_needed(self, vehicle: Vehicle, now: datetime) -> bool:
-        """Whether the car should be put in the charger tonight (2.5.2b42; one answer for the reminder, the evening
-        and Insight's evening): below "remind below", or the week plan cannot reach its target before the car next
-        leaves without charging it tonight. Not a car that is plugged in, away, or has what it aims for (before, the
-        week plan asked for a car at 100 % whenever it had a departure ahead; and the evening asked for any car
-        below its target)."""
-        if vehicle.connected is True or vehicle.at_home is False:
+        """Whether the car should be put in the charger tonight (2.5.2b42; one answer for the reminder, the evening,
+        "I aften", Insight's evening and the morning's "remember tonight"): below "remind below" (with the reminder
+        on), or the week plan charges it within a day or cannot reach its target before the car next leaves without
+        tonight. Not a car that is plugged in, away, has what it aims for, or whose charger a guest has tonight
+        (before, the week plan asked for a car at 100 % whenever it had a departure ahead; and the evening asked for
+        any car below its target)."""
+        if vehicle.connected is True or vehicle.at_home is False or self._guest_has_its_charger(vehicle, now):
             return False
         soc = vehicle.current_soc
-        if soc is None:
-            return False
-        # "Remind below" counts when the reminder is on (the owner's choice to be reminded at all).
-        below = to_float(vehicle.settings.get(SET_REMINDER_SOC)) or 0.0 if vehicle.settings.get(SET_REMINDER) else 0.0
-        if soc < below:
+        below = (to_float(vehicle.settings.get(SET_REMINDER_SOC)) or 0.0) if vehicle.settings.get(SET_REMINDER) else 0.0
+        if soc is not None and soc < below:
             return True
-        if vehicle.week_target is not None:
-            deadline = vehicle.week_deadline
-            return (
-                deadline is not None
-                and deadline - now <= timedelta(hours=24)
-                and soc < vehicle.week_target - 0.5
-                and not self._guest_has_its_charger(vehicle, now)
-            )
-        return False
+        if vehicle.week_target is None:
+            return False
+        if soc is not None and soc >= vehicle.week_target - 0.5:
+            return False
+        # The week plan lays a charge for it within a day (tonight's cheap night: lost if it is not plugged in), or
+        # it must have tonight before it next leaves. A level not known: as the week plan has it.
+        nxt = self.insight.next_charge(vehicle.vehicle_id, now)
+        start = dt_util.parse_datetime(str(nxt.get("start"))) if nxt else None
+        if start is not None and start - now < timedelta(hours=24):
+            return True
+        deadline = vehicle.week_deadline
+        return deadline is not None and deadline - now <= timedelta(hours=24)
 
     def _guest_has_its_charger(self, vehicle: Vehicle, now: datetime) -> bool:
         """A guest charges at this car's charger tonight: the car is not asked to be plugged in there (2.5.2b42)."""
-        if not self.settings.get("guests", True):
+        if self.settings.get("guests") is False:
             return False
-        charger = self.guest.charger
+        charger, start = self.guest.charger, self.guest.plan_start
         if charger is None or charger.charger_id != vehicle.charger_id:
             return False
-        return self.guest.status(now) in (GUEST_PLANNED, GUEST_CHARGING, GUEST_STOPPED)
+        if self.guest.status(now) not in (GUEST_PLANNED, GUEST_CHARGING, GUEST_STOPPED):
+            return False
+        return start is None or start - now <= timedelta(hours=18)
 
     async def _async_remind(self, vehicle: Vehicle, now: datetime) -> None:
         s = vehicle.settings
@@ -4891,7 +4894,11 @@ class Household(DataUpdateCoordinator[None]):
 
     def _guest_tonight(self, now: datetime) -> str | None:
         """``Gæst: lader i Carport 01.00-04.00``: a guest who charges tonight, said with the evening (2.5.2b42)."""
-        if not self.settings.get("guests", True) or self.guest.status(now) not in (GUEST_PLANNED, GUEST_STOPPED):
+        if self.settings.get("guests") is False or self.guest.status(now) not in (
+            GUEST_PLANNED,
+            GUEST_CHARGING,
+            GUEST_STOPPED,
+        ):
             return None
         charger, start, end = self.guest.charger, self.guest.plan_start, self.guest.plan_end
         if charger is None or start is None or end is None or start - now > timedelta(hours=18):
@@ -4902,7 +4909,8 @@ class Household(DataUpdateCoordinator[None]):
         """The morning's message ends with what is to do today: a car the plan charges tonight, not plugged in."""
         lines = []
         for vehicle in self.vehicles.values():
-            if vehicle.connected is True or vehicle.week_target is None:
+            # The same answer as the evening's (2.5.2b42): the morning does not ask for what the evening will not.
+            if vehicle.week_target is None or not self.plug_needed(vehicle, now):
                 continue
             nxt = self.insight.next_charge(vehicle.vehicle_id, now)
             start = dt_util.parse_datetime(str(nxt.get("start"))) if nxt else None

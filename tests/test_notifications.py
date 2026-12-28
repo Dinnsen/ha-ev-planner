@@ -664,9 +664,24 @@ async def test_only_a_car_to_put_in_the_charger_tonight(
     await hass.async_block_till_done()
     assert planner.plug_needed(tesla, now)
     assert planner.curated_evening_lines(now) == [f"Tesla: {planner._evening_text(tesla)}"]
-    # Its departure is further off than tomorrow: another evening will do.
+    # Its departure is further off than tomorrow, and the week plan charges it another night: another evening will do.
     tesla.week_deadline = now + timedelta(hours=40)
+    later = now + timedelta(hours=30)
+    planner.insight.week = {
+        "cars": {TESLA: {"charges": [{"start": later.isoformat(), "end": (later + timedelta(hours=3)).isoformat()}]}}
+    }
     assert not planner.plug_needed(tesla, now)
+    # The week plan lays its charge tonight (the review of 2.5.2b42): the night is lost if it is not plugged in, so
+    # the evening asks, as the morning's "remember tonight" does.
+    tonight = now + timedelta(hours=5)
+    planner.insight.week = {
+        "cars": {
+            TESLA: {"charges": [{"start": tonight.isoformat(), "end": (tonight + timedelta(hours=3)).isoformat()}]}
+        }
+    }
+    assert planner.plug_needed(tesla, now)
+    assert planner.curated_tomorrow_lines(now) and planner.curated_evening_lines(now)
+    planner.insight.week = {}
     # Below "remind below", with the reminder on: always.
     tesla.settings.update({"reminder": True, "reminder_soc": 90})
     assert planner.plug_needed(tesla, now)

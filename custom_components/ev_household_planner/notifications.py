@@ -58,7 +58,7 @@ def icon_data(hass: HomeAssistant, service: str, icon: str, color: str, *, live:
     """The icon of a message, as each phone shows it (2.5.2b42).
 
     An iPhone shows the icon as the message's sender (the coloured glyph), but only when the message is not put
-    in a group (``group`` makes it a thread, and the phone shows Home Assistant's icon instead; seen on Christian's
+    in a group (``group`` makes it a thread, and the phone shows Home Assistant's icon instead; seen on the owner's
     iPhone, 28/12). Android shows the glyph in the bar, the colour on the message, and groups them.
     """
     if (phone_os(hass, service) or "").lower() != "android":

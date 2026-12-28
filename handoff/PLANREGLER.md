@@ -34,8 +34,9 @@ der er fra som standard for nye husstande, skrives ind med den værdi, en hussta
 
 Efter aftale med brugeren 28/12 (2.5.2b42) gælder beskedreglerne for alle husstande, også uden Insight: en bil
 får kun en aftenbesked eller en påmindelse, når den skal i laderen i aften: under "Påmind under" (når påmindelsen
-er slået til), eller når ugeplanen ikke når sit mål før bilens næste afgang uden at lade i nat. Ikke en bil, der er
-sat i, har sit mål, eller hvis lader en gæst har i nat. Valgt "kun biler, der er sat i" sendes som før. En "i
+er slået til), eller når ugeplanen lader den inden for et døgn eller ikke når sit mål før bilens næste afgang uden
+at lade i nat. Morgenens "husk i aften" svarer det samme. Ikke en bil, der er sat i, har sit mål, eller hvis lader en
+gæst har i nat. Valgt "kun biler, der er sat i" sendes som før. En "i
 aften"-besked, der blev holdt tilbage i de stille timer, smides væk og kommer ikke med i morgenbeskeden.
 
 - Test: `tests/test_notifications.py::test_only_a_car_to_put_in_the_charger_tonight`

@@ -6,11 +6,12 @@ All notable changes to EV Planner. The version is the one in `custom_components/
 
 ### Changed
 - **Fewer messages, and only those worth having** (PLANREGLER rules 0 and 7, agreed 28/12):
-  - A car gets the evening message or a reminder only when it should go in the charger tonight: below "Påmind under" (with the reminder on), or the week plan cannot reach its target before the car next leaves without charging tonight. Not a car that is plugged in, has what it aims for (before: "bør i laderen i aften" at 100 %), or whose charger a guest has tonight. "Only cars plugged in", if chosen, comes as before.
+  - A car gets the evening message or a reminder only when it should go in the charger tonight: below "Påmind under" (with the reminder on), or the week plan charges it within a day or cannot reach its target before the car next leaves without charging tonight. The morning's "remember tonight" gives the same answer. Not a car that is plugged in, has what it aims for (before: "bør i laderen i aften" at 100 %), or whose charger a guest has tonight. "Only cars plugged in", if chosen, comes as before.
   - Insight's "I aften" names only those cars, and a guest who charges tonight; with nothing to do, nothing is sent. Insight's evening says the week plan's own reason (its target and by when) – before, a busy day's need it had not chosen the car for – and no longer sends "Ingen bil behøver laderen i aften".
   - "Only at a low price" for the reminder is followed also when the week plan steers.
   - A "tonight" message held in the quiet hours is dropped, not put in the morning's "Mens du sov".
-- **Every message has its own icon, and it shows on an iPhone**: the battery at the car's level (reminder, evening, charging, done), a receipt, an alert for a fault, "which car?" for a car not known, sunrise for the morning. On an iPhone the icon is the coloured glyph without "group" – with it the phone showed Home Assistant's icon (found with test messages on Christian's iPhone). Android keeps the glyph, its colour and the group.
+- The message centre's "Aftenstatus" says so: "Når en bil skal i laderen i aften".
+- **Every message has its own icon, and it shows on an iPhone**: the battery at the car's level (reminder, evening, charging, done), a receipt, an alert for a fault, "which car?" for a car not known, sunrise for the morning. On an iPhone the icon is the coloured glyph without "group" – with it the phone showed Home Assistant's icon (found with test messages on the owner's iPhone). Android keeps the glyph, its colour and the group.
 
 ## [2.5.2b41] - 2026-12-28
 
