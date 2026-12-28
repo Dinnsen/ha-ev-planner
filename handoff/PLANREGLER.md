@@ -158,6 +158,7 @@ ellers bilens (2.5.0b115, godkendt af brugeren 29/11).
 - Test: `tests/test_one_plan.py::test_a_trip_without_its_own_target_is_a_requirement_in_the_week_plan`
 - Test: `tests/test_weekplan.py::test_the_price_ceiling_except_for_the_least`
 - Test: `tests/test_insight.py::test_the_evening_which_car_and_the_hold`
+- Test: `tests/test_day_limit.py::test_a_restart_after_the_departure_does_not_raise_it`
 
 ## Regel 5 – Samme tekst alle steder
 
@@ -292,10 +293,12 @@ for den afgang, og intet sættes tilbage over den. En genstart, mens grænsen er
 Grænsen hæves i det ophold, der slutter med afgangen (brugeren 28/12; 2.5.2b39, Franks tvilling): ikke i opholdet
 før. Tirsdag kl. 06.00 blev grænsen hævet til 90 for onsdag, mens bilen stadig var sat i fra mandag aften, og bilen
 kørte hele tirsdagen med 90 i sin egen grænse. Har bilen været sat i siden før sidste afgang, hæves grænsen først, når
-en ladning til denne afgang begynder (planens periode, "Lad nu", lavt batteri eller lav pris; ikke en forsinket ladning
-til sidste afgang, laderen holdt tændt eller varme fra laderen). Ellers hæves den, når bilen sættes i. Er grænsen først
-hævet, bliver den stående som før. Imens advares der ikke om, at bilen stopper ved sin grænse: EV Planner hæver den
-selv. Ugeplanen planlægger en Fast-dags mål over bilens grænse som en turs, når EV Planner kan sætte grænsen.
+en ladning til denne afgang begynder (planens periode, "Lad nu" eller lavt batteri; ikke en forsinket ladning til
+sidste afgang, en billig time om morgenen før afgang, laderen holdt tændt eller varme fra laderen). Ellers hæves den,
+når bilen sættes i. Er grænsen først hævet, bliver den stående som før. Hvornår bilen blev sat i, og sidste afgang,
+huskes over en genstart. Imens advares der ikke om, at bilen stopper ved sin grænse: EV Planner hæver den selv.
+Ugeplanen planlægger en Fast-dags mål over bilens grænse som en turs (højst til grænsens øverste værdi), når EV
+Planner kan sætte grænsen.
 
 - Test: `tests/test_day_limit.py::test_the_next_days_target_is_raised_in_its_own_stay`
 - Test: `tests/test_day_limit.py::test_a_late_charge_for_the_last_departure_does_not_raise_for_the_next`

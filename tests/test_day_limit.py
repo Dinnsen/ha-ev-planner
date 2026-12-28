@@ -334,3 +334,32 @@ async def test_a_late_charge_for_the_last_departure_does_not_raise_for_the_next(
     await move(hass, freezer, deadline + timedelta(minutes=3))
     await move(hass, freezer, deadline + timedelta(minutes=30))
     assert sent == [], f"raised by a late charge: {tesla.decision}"
+
+
+async def test_a_restart_after_the_departure_does_not_raise_it(
+    hass: HomeAssistant, now: datetime, freezer: FrozenDateTimeFactory, switches: SwitchCalls
+) -> None:
+    """The second review of 2.5.2b39: plugged in since Monday, Tuesday's departure passed, then a restart (a new beta):
+    since when the car is plugged in and the last departure are kept, and the limit is not raised for Wednesday."""
+    sent: list[float] = []
+    entry = await _tesla(hass, now, freezer, sent)
+    household = entry.runtime_data
+    tesla = household.vehicles[TESLA]
+    deadline = tesla.deadline
+    assert deadline is not None
+    days = dict.fromkeys(WEEKDAYS, 80.0)
+    days[WEEKDAYS[(dt_util.as_local(deadline) + timedelta(days=1)).weekday()]] = 90.0
+    await household.async_set_vehicle(TESLA, {"day_targets": days})
+    await _stay(hass, freezer)
+    set_tesla(hass, soc=80)
+    await settle(hass, freezer)
+    await move(hass, freezer, deadline + timedelta(minutes=30))
+    assert sent == []
+    await household._store.async_save(household._data_to_store())
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    await settle(hass, freezer)
+    await move(hass, freezer, dt_util.now() + timedelta(minutes=10))
+    assert sent == [], "a restart while it stayed plugged in raised it"

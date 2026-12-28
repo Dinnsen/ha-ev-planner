@@ -1434,6 +1434,9 @@ class Vehicle:
             "settings": self.settings,
             "months": self.months,
             "history": self.history,
+            # Since when it is plugged in, and the last departure: kept over a restart (2.5.2b39, rule 11).
+            "connected_since": self.connected_since.isoformat() if self.connected_since else None,
+            "last_deadline": self.last_deadline.isoformat() if self.last_deadline else None,
             "session": self.session.to_dict() if self.session else None,
             "last_sent": self.last_sent,
             "paused_by": self.paused_by,
@@ -1471,6 +1474,9 @@ class Vehicle:
             self.settings[SET_DAY_TARGETS] = dict(self.settings.get(SET_DAY_TARGETS) or {})
             for key in RETIRED_SETTINGS:
                 self.settings.pop(key, None)
+        for key in ("connected_since", "last_deadline"):
+            if isinstance(value := data.get(key), str) and (moment := dt_util.parse_datetime(value)) is not None:
+                setattr(self, key, moment)
         months = data.get("months")
         if isinstance(months, Mapping):
             self.months = {

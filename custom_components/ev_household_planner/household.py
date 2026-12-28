@@ -273,7 +273,9 @@ STEER_CLOSE = 1.0
 DONE_LEAST_KWH = 1.0
 _LOGGER = logging.getLogger(__name__)
 # The decisions that charge for the next departure, and so raise the car's own limit for its target (2.5.2b39).
-FOR_THIS_DEPARTURE = (REASON_PLANNED, REASON_CHARGE_NOW, REASON_LOW_SOC, REASON_LOW_PRICE)
+# (Not a low price: an hour cheap in the morning before the car leaves is the stay before; a step over the limit raises
+# it for its own level, as before.)
+FOR_THIS_DEPARTURE = (REASON_PLANNED, REASON_CHARGE_NOW, REASON_LOW_SOC)
 
 type EVPlannerConfigEntry = ConfigEntry[Household]
 
@@ -5623,6 +5625,8 @@ class Household(DataUpdateCoordinator[None]):
         # stops at its own limit is not given (vehicle.limit_pending): EV Planner raises it itself.
         vehicle.limit_pending = False
         if source in ("trip", "day") and before is None and wanted is not None:
+            # (Both are kept over a restart: the second review of 2.5.2b39. Not known at all, the car plugged in when
+            # EV Planner was first set up: raised as before.)
             stayed = (
                 vehicle.last_deadline is not None
                 and vehicle.connected_since is not None
