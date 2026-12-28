@@ -1344,10 +1344,43 @@ class SupplyControl:
         high = max(low, min(high, float(round(self.full_amps(vehicle, raw)))))
         tier = 0 if vehicle.settings.get(SET_PRIORITY) == PRIORITY_FIRST else 1
         new = Channel(entity, WHO_CAR, vehicle.name, vehicle, None, 0.0, high, low, high, high, True, tier)
-        order = [*reversed(channels), new]  # the one to keep its current longest first, the new car last
-        wants = [(channel.low, max(channel.low, channel.value)) for channel in order]
+        # The others that start in the same minute count as well (2.5.2b39, the twin of Frank's household: two cars
+        # at midnight, the first was started at 16 A and turned down to 10 A a moment later, when the second started).
+        coming = self._coming(vehicle, channels, now)
+        order = [*reversed(channels), *coming, new]  # the one to keep its current longest first, the new car last
+        # A car about to start wants its full current, whatever its charger is set to now (a pause at 0 A).
+        wants = [
+            (channel.low, max(channel.low, channel.high if channel in coming else channel.value)) for channel in order
+        ]
         shares = share_room(wants, self.limit - peak - held - self.margin, [channel.tier for channel in order])
         return order, shares
+
+    def _coming(self, vehicle: Vehicle, channels: list[Channel], now: datetime) -> list[Channel]:
+        """The other cars here that start now as well: plugged in, not charging yet, and told to charge now (by the
+        joint plan or their own decision). Not one that drew nothing when told before (idle), nor one the guard
+        stopped. Their current is not set here (it is set as each of them starts), only their room is kept."""
+        out: list[Channel] = []
+        known = {channel.vehicle.vehicle_id for channel in channels if channel.vehicle is not None}
+        for other in self.cars():
+            if other is vehicle or other.vehicle_id in known or other.vehicle_id in self._paused:
+                continue
+            if other.connected is not True or self._charges(other) or self.idle(other, now):
+                continue
+            # This minute's decision, made for every car before any is carried out (household.coming).
+            decision = getattr(self.household, "coming", {}).get(other.vehicle_id, other.decision)
+            if decision.control != CONTROL_CHARGE:
+                continue
+            raw = self.current_entity(other)
+            if raw is None:
+                continue
+            entity = self.knob(raw)
+            low, high = self.bounds(entity)
+            high = max(low, min(high, float(round(self.full_amps(other, raw)))))
+            tier = 0 if other.settings.get(SET_PRIORITY) == PRIORITY_FIRST else 1
+            setting = self.setting(entity, now)
+            value = high if setting is None else setting
+            out.append(Channel(entity, WHO_CAR, other.name, other, None, 0.0, value, low, high, high, True, tier))
+        return out
 
     async def async_before_start(self, vehicle: Vehicle, now: datetime) -> None:
         """Set the car's current to its share of the room before it is started (with the guard); the chargers

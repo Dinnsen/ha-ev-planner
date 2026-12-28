@@ -61,15 +61,11 @@ async def test_twin(hass: HomeAssistant, freezer: FrozenDateTimeFactory, twin: T
     assert not broken, "\n".join([*broken, "--- log", *run.log[-60:], "--- EV Planner", *run.events[-40:]])
 
 
-FRANK = [twin for twin in TWINS if twin.name.startswith("frank") and len(twin.cars) > 1]
+# Cars that start by their plans in the same minute (not "Lad nu" pressed for one car and then the other: then the
+# first is turned down to make room for the second, as it should be).
+FRANK = [twin for twin in TWINS if twin.name.startswith("frank") and len(twin.cars) > 1 and not twin.mode_sets]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="Found by the twin (2.5.2b38): two cars that start at once: the first is started at 16 A and turned down"
-    " to its share in the same minute (a command too many for the Zaptec, and a moment over the share). A fix needs"
-    " the user's approval first.",
-)
 @pytest.mark.parametrize("twin", FRANK, ids=[twin.name for twin in FRANK])
 async def test_twin_starts_at_its_share(hass: HomeAssistant, freezer: FrozenDateTimeFactory, twin: Twin) -> None:
     run = await run_twin(hass, freezer, twin)

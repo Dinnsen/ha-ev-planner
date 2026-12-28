@@ -838,6 +838,8 @@ class Household(DataUpdateCoordinator[None]):
         self._recalc_force = False
         # One evaluation at a time: two at once would send the same command twice.
         self._control_lock = asyncio.Lock()
+        # This minute's decision for each car, made before any is carried out (supply_control._coming).
+        self.coming: dict[str, Decision] = {}
         self._save_due: float | None = None
         # The states each plug sensor has shown, and when last (2.5.2b30): a state EV Planner does not know is said.
         self.plug_seen: dict[str, dict[str, str]] = {}
@@ -3377,6 +3379,38 @@ class Household(DataUpdateCoordinator[None]):
             return vehicle.charging
         return vehicle.control != CONTROL_NONE and vehicle.decision.control == CONTROL_CHARGE
 
+    def _decision(self, vehicle: Vehicle, now: datetime, price_now: float | None) -> Decision:
+        """What the car should do now, before it is carried out."""
+        decision = decide(
+            now,
+            mode=vehicle.mode,
+            connected=vehicle.connected,
+            home=vehicle.at_home,
+            soc=vehicle.current_soc,
+            target=vehicle.target,
+            segments=vehicle.plan.segments if vehicle.plan else [],
+            rules=vehicle.rules(),
+            price_now=price_now,
+            plan_done=vehicle.plan_done,
+            charger_free=not self.guest_holds(vehicle.charger_id, now),
+            late=self._late(vehicle),
+            preheat=self._preheat(vehicle, now),
+            warming=vehicle.preheat_climate,
+        )
+        # Warmth from the grid, also while the supply holds it off a moment: the limit stays set (rule 26).
+        vehicle.preheating = decision.reason == REASON_PREHEAT
+        if (
+            self.solar_of(vehicle).wants(vehicle)
+            and decision.control == CONTROL_PAUSE
+            and decision.reason == REASON_WAITING
+        ):
+            # The sun shines on it: charge on the surplus.
+            decision = Decision(CONTROL_CHARGE, REASON_SOLAR)
+        if decision.control == CONTROL_CHARGE and self.supply_of(vehicle).holds_off(vehicle, now):
+            # No room on the supply now (or the guard stopped it): it starts when the meter shows the room.
+            decision = Decision(CONTROL_PAUSE, REASON_NO_ROOM)
+        return decision
+
     async def async_evaluate(self, now: datetime | None = None, *, apply: bool = True) -> None:
         """Decide what each charger should do now, and do it. One at a time."""
         async with self._control_lock:
@@ -3395,34 +3429,13 @@ class Household(DataUpdateCoordinator[None]):
                 vehicle.settings[SET_MODE] = mode
                 vehicle.settings[SET_NOW_TARGET] = None
                 self.async_save()
-            decision = decide(
-                now,
-                mode=vehicle.mode,
-                connected=vehicle.connected,
-                home=vehicle.at_home,
-                soc=vehicle.current_soc,
-                target=vehicle.target,
-                segments=vehicle.plan.segments if vehicle.plan else [],
-                rules=vehicle.rules(),
-                price_now=price_now,
-                plan_done=vehicle.plan_done,
-                charger_free=not self.guest_holds(vehicle.charger_id, now),
-                late=self._late(vehicle),
-                preheat=self._preheat(vehicle, now),
-                warming=vehicle.preheat_climate,
-            )
-            # Warmth from the grid, also while the supply holds it off a moment: the limit stays set (rule 26).
-            vehicle.preheating = decision.reason == REASON_PREHEAT
-            if (
-                self.solar_of(vehicle).wants(vehicle)
-                and decision.control == CONTROL_PAUSE
-                and decision.reason == REASON_WAITING
-            ):
-                # The sun shines on it: charge on the surplus.
-                decision = Decision(CONTROL_CHARGE, REASON_SOLAR)
-            if decision.control == CONTROL_CHARGE and self.supply_of(vehicle).holds_off(vehicle, now):
-                # No room on the supply now (or the guard stopped it): it starts when the meter shows the room.
-                decision = Decision(CONTROL_PAUSE, REASON_NO_ROOM)
+        # Every car's decision first, then each is carried out: a car that starts knows which others start in the same
+        # minute, and leaves them their share (2.5.2b39: the first was started at 16 A and turned down a moment later).
+        self.coming = {
+            vehicle.vehicle_id: self._decision(vehicle, now, price_now) for vehicle in self.vehicles.values()
+        }
+        for vehicle in self.vehicles.values():
+            decision = self.coming[vehicle.vehicle_id]
             changed = decision != vehicle.decision
             vehicle.decision = decision
             # What the plan wants, for the new car recognition to act on (only while it steers).

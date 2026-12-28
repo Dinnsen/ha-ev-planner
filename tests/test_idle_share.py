@@ -8,6 +8,7 @@ A pause at 0 A is not sent again every 15 minutes either, while the charger show
 from __future__ import annotations
 
 from datetime import datetime, timedelta
+from itertools import pairwise
 
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.core import HomeAssistant
@@ -157,3 +158,39 @@ async def test_asked_to_start_while_idle_leaves_the_others_alone(
     await supply.async_before_start(skoda, dt_util.now())
     later = [e for e in household.events.since(now) if e["kind"] == "current"][sent:]
     assert not [e for e in later if e["vehicle"] == "Tesla"], "the other car keeps its room"
+
+
+async def test_two_cars_starting_at_once_each_start_at_their_share(
+    hass: HomeAssistant, now: datetime, freezer: FrozenDateTimeFactory, switches: SwitchCalls
+) -> None:
+    """2.5.2b39, the twin of Frank's household: two cars told to charge in the same minute. The first was started at
+    16 A and turned down to its share a moment later, when the second started: a command too many for a Zaptec, and
+    a moment over the share. Each now starts at its share."""
+    entry = await _home(hass, now, freezer)
+    household = entry.runtime_data
+    hass.states.async_set(SKODA_CABLE, "on")
+    await settle(hass, freezer)
+    for entity in ("input_number.carport_current", "input_number.garage_current"):
+        hass.states.async_set(entity, "0", {"min": 0, "max": 16})
+    start = dt_util.now()
+    real = household.async_recalculate
+
+    async def later(**_kwargs: object) -> None:
+        return None
+
+    household.async_recalculate = later  # type: ignore[method-assign]
+    for vid in (TESLA, SKODA):  # both in the same minute (as a plan's period starting for both)
+        await household.async_set_vehicle(vid, {"mode": "charge_now"})
+    household.async_recalculate = real  # type: ignore[method-assign]
+    await household.async_recalculate(force=True)
+    await settle(hass, freezer)
+    sets = [
+        (e.get("entity"), e.get("amps"))
+        for e in household.events.since(start)
+        if e["kind"] == "current" and e.get("amps") is not None
+    ]
+    for entity in ("input_number.carport_current", "input_number.garage_current"):
+        values = [float(v) for ent, v in sets if ent == entity]
+        assert values, f"{entity} was not started: {sets}"
+        assert values[0] < 16, f"{entity} started at its full current: {sets}"
+        assert all(b >= a for a, b in pairwise(values)), f"{entity} turned down after start: {sets}"
