@@ -92,7 +92,8 @@ def _plan(sc: Any, car: Any, quarters: list[Any], info: dict[str, Any]) -> dict[
     }
 
 
-def app_state(sc: Any, run: Any, result: dict[str, Any]) -> dict[str, Any]:
+def app_state(sc: Any, run: Any, tonight: dict[str, Any]) -> dict[str, Any]:
+    """The panel's state at the start for one run (without or with Insight); ``tonight`` is that run's night."""
     state = _template()
     vehicle_template = state.pop("vehicle_template")
     charger_template = state.pop("charger_template")
@@ -116,7 +117,7 @@ def app_state(sc: Any, run: Any, result: dict[str, Any]) -> dict[str, Any]:
     chargers = []
     for charger in sc.chargers:
         row = table.get((charger.model or "").replace("-", "_"), {})
-        holder = next((car.name for car in sc.cars if car.charger.cid == charger.cid), None)
+        holder = next((car.name for car in sc.cars if car.vid == run.cable.get(charger.cid)), None)
         item = copy.deepcopy(charger_template)
         style = row.get("style") if row.get("style") in STYLES else "box"
         item.update(
@@ -140,11 +141,12 @@ def app_state(sc: Any, run: Any, result: dict[str, Any]) -> dict[str, Any]:
     vehicles = []
     for car in sc.cars:
         info = run.tonight_plans.get(car.vid, {})
-        tonight = result["tonight"].get(car.vid, {})
+        cabled = car.plugged and run.cable.get(car.charger.cid) == car.vid
+        night = tonight.get(car.vid, {})
         plan = _plan(sc, car, run.quarters, info)
         amps = first.cars.get(car.vid, 0.0)
         charging = amps > 0
-        if not car.plugged:
+        if not cabled:
             status, reason, control = "unplugged", "unplugged", "released"
         elif charging:
             status, reason, control = "charging", "planned", "charge"
@@ -171,11 +173,11 @@ def app_state(sc: Any, run: Any, result: dict[str, Any]) -> dict[str, Any]:
                 "power": round(car.power, 1),
                 "charge_speed": round(car.power / car.capacity * 100, 1),
                 "charge_power": round(car.power, 1),
-                "connected": car.plugged,
+                "connected": cabled,
                 "home": True,
                 "charging": charging,
-                "charger": {"id": car.charger.cid, "name": car.charger.name} if car.plugged else None,
-                "deadline": tonight.get("deadline"),
+                "charger": {"id": car.charger.cid, "name": car.charger.name} if cabled else None,
+                "deadline": night.get("deadline"),
                 "plan": plan,
                 "plan_error": None if plan is not None or status in ("completed", "unplugged") else info.get("error"),
                 "month": {"energy": 0, "cost": 0, "sessions": 0},

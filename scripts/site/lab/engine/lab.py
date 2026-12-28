@@ -1,10 +1,10 @@
-"""The Lab on EV Planner's page: the real planning code, run on a household made up in the browser.
+"""The Lab on EV Planner's page: the real planning code, run on a household made up for the page.
 
     run(scenario: dict) -> dict
 
-Pure Python, no Home Assistant: it runs here (the tests, ``make_presets.py``) and in the visitor's browser under
-Pyodide. The planning is EV Planner's own, from copies of the released modules in ``py/evp/`` (``bundle.py`` makes
-them; a test checks they equal the originals):
+Pure Python, no Home Assistant: it runs here (the tests, ``make_grid.py``, which plans the page's grid of households
+ahead) and, only if a visitor asks for it, in the browser under Pyodide. The planning is EV Planner's own, from
+copies of the released modules in ``py/evp/`` (``bundle.py`` makes them; a test checks they equal the originals):
 
 - ``rules.plan_vehicle``: each car's own plan, the cheapest quarters to its target by its ready-by time
   (``rules.next_deadline``; a Fast day's own target).
@@ -14,8 +14,13 @@ them; a test checks they equal the originals):
 - ``weekplan.plan_week`` (Insight's week plan) from the cars' km per day, laid out in quarters by
   ``quarters.lay_out`` for the stay the car is in, as Insight hands it on.
 
+Every run plans the week twice, without Insight and with it, and the Result has both side by side: tonight
+(``tonight`` / ``tonight_with``, and each quarter's amps in ``slots[].cars`` / ``slots[].cars_with``), the week
+(``week.without`` / ``week.with``), the difference (``saving``) and the app's state for each (``app`` / ``app_with``).
+
 What is made up here, and said so on the page: the prices (example profiles), the house's draw (from three
-numbers), the cars' days (km per day, home from a fixed time) and that every car is plugged in when it is home.
+numbers), the cars' days (km per day, home from a fixed time), and who is in a charger: a car alone at a charger is
+in it whenever it is home; cars sharing a charger take turns as the household would move the cable (``_cable``).
 The week is simulated a quarter at a time: the plans are made again every hour and when a car comes home (the
 week plan every three hours, and when a car's periods from it are over before its target), as EV Planner makes
 them again on changes. Insight's step is its default (careful 6 of 10); a hard day is the km entered times
@@ -41,7 +46,7 @@ for _path in (HERE, HERE / "py"):
 from evp import planner, quarters, rules, supply, weekplan  # noqa: E402
 from lab_app import app_state  # noqa: E402
 
-VERSION = 1
+VERSION = 2
 QUARTER = timedelta(minutes=15)
 HOUR = timedelta(hours=1)
 WEEK_QUARTERS = 7 * 96
@@ -131,6 +136,7 @@ class CarIn:
     fast: dict[str, float]
     first: bool  # set to come first
     plugged: bool = True  # in a charger (False: home, but not in a charger: it does not charge)
+    name_en: str = ""  # the name in English (the name itself when not given)
     # Worked out
     use_phases: int = 3
     max_amps: float = 16.0
@@ -143,7 +149,6 @@ class CarIn:
 @dataclass
 class Scenario:
     start: datetime
-    insight: bool
     price_at: Callable[[datetime], float]
     price_name: str
     base_a: float
@@ -198,7 +203,6 @@ def parse(scenario: Mapping[str, Any]) -> Scenario:
     meter = bool(supply_in.get("meter"))
     out = Scenario(
         start=start,
-        insight=bool(scenario.get("insight")),
         price_at=price_at,
         price_name=price_name,
         base_a=_num(house.get("base_a"), 3.0, 0.0, 60.0),
@@ -261,6 +265,7 @@ def parse(scenario: Mapping[str, Any]) -> Scenario:
             fast={day: _num(level, 0.0, 0.0, 100.0) for day, level in fast.items() if day in WEEKDAYS},
             first=item.get("priority") == "first",
             plugged=plugged,
+            name_en=str(item.get("name_en") or item.get("name") or vid)[:40],
         )
         car.use_phases = min(car.phases, charger.phases, phases)
         amps = min(
@@ -416,6 +421,7 @@ class CarState:
     week_target: float | None = None  # Insight's target for the stay
     week_why: str | None = None
     departures: list[dict[str, Any]] = field(default_factory=list)
+    cabled: bool = False  # in its charger now (a charger shared by several cars has one of them in it)
 
 
 @dataclass
@@ -435,6 +441,7 @@ class Run:
     supply_plan: supply.SupplyPlan | None
     forecast_at: dict[datetime, float]
     short: dict[str, float]
+    cable: dict[str, str | None] = field(default_factory=dict)  # the car in each charger at the start
 
 
 def _known(sc: Scenario, now: datetime, until: datetime | None = None) -> list[planner.PriceSlot]:
@@ -530,7 +537,7 @@ def _week_car(sc: Scenario, state: CarState, hours: Sequence[weekplan.Hour], day
         home=home,
         required=required if ready is not None else None,
         ready=ready,
-        plugged=state.home,
+        plugged=state.home and state.cabled,
     )
 
 
@@ -554,7 +561,7 @@ def _week_plan(sc: Scenario, states: Mapping[str, CarState], now: datetime) -> d
     window = weekplan.stretches(hours, INSIGHT_WINDOW)
     for group in groups.values():
         cars = [_week_car(sc, state, hours, day_of) for state in group]
-        holder = next((state.car.vid for state in group if state.home), None)
+        holder = next((state.car.vid for state in group if state.home and state.cabled), None)
         weeks = weekplan.plan_week(cars, hours, day_of, window=window, holder=holder, keep=True)
         for car, state in zip(cars, group, strict=True):
             week = weeks[car.vehicle_id]
@@ -605,7 +612,7 @@ def _shared(
     cars: list[supply.SharedCar] = []
     for state in states.values():
         car = state.car
-        if not state.home or not state.segments or state.soc >= state.target - planner.FULL_WITHIN:
+        if not state.home or not state.cabled or not state.segments or state.soc >= state.target - planner.FULL_WITHIN:
             continue
         try:
             want = planner.charge_need(state.soc, state.target, car.capacity, car.power).grid_kwh
@@ -663,6 +670,74 @@ def _stalled(states: Mapping[str, CarState], week: Mapping[str, dict[str, Any]],
     return False
 
 
+def _in_night(moment: datetime) -> bool:
+    """In the night the cable is not moved (Insight's night, and without Insight the car in the charger keeps it)."""
+    return moment.hour >= INSIGHT_WINDOW[0] or moment.hour < INSIGHT_WINDOW[1]
+
+
+def _night_end(moment: datetime) -> datetime:
+    day = moment if moment.hour < INSIGHT_WINDOW[1] else moment + timedelta(days=1)
+    return _at(day, time(INSIGHT_WINDOW[1]))
+
+
+def _left(state: CarState, now: datetime, week: Mapping[str, dict[str, Any]] | None) -> list[tuple[datetime, datetime]]:
+    """What is left of the car's plan from now: the week plan's periods with Insight, else its own plan's."""
+    if week is not None:
+        handed = week.get(state.car.vid) or {}
+        return [(begin, end) for begin, end in handed.get("segments", []) if end > now]
+    return [(begin, end) for begin, end in state.segments if end > now]
+
+
+def _wants(state: CarState, now: datetime, week: Mapping[str, dict[str, Any]] | None) -> bool:
+    """Whether the car would charge if it were in the charger."""
+    if week is not None and "segments" in (week.get(state.car.vid) or {}):
+        return bool(_left(state, now, week))
+    return state.soc < state.car.target - 1
+
+
+def _cable(
+    states: Mapping[str, CarState],
+    cable: dict[str, str | None],
+    now: datetime,
+    week: Mapping[str, dict[str, Any]] | None,
+) -> bool:
+    """Who is in each charger, as the household moves the cable (plan rule 2): the car in it keeps it while it has
+    charging left, and always in the night; then it goes to a car at home that wants to charge (with Insight the one
+    the week plan has first, without it the one that lacks the most). Whether anything moved."""
+    moved = False
+    groups: dict[str, list[CarState]] = {}
+    for state in states.values():
+        if state.car.plugged:
+            groups.setdefault(state.car.charger.cid, []).append(state)
+    for cid, group in groups.items():
+        home = [state for state in group if state.home]
+        holder = next((state for state in home if state.car.vid == cable.get(cid)), None)
+        keep = holder is not None and (_in_night(now) or bool(_left(holder, now, week)) or len(home) == 1)
+        if not keep:
+            others = [state for state in home if _wants(state, now, week)]
+            if others:
+                if week is not None and any(_left(state, now, week) for state in others):
+                    pick = min(
+                        others, key=lambda s: min((b for b, _ in _left(s, now, week)), default=now + timedelta(days=9))
+                    )
+                else:
+                    pick = max(others, key=lambda s: (s.car.target - s.soc) / 100 * s.car.capacity)
+            else:
+                pick = holder or (home[0] if home else None)
+            if pick is not None and pick is not holder:
+                cable[cid] = pick.car.vid
+                moved = True
+        for state in group:
+            state.cabled = state.home and cable.get(cid) == state.car.vid
+    return moved
+
+
+def _free_at(holder: CarState, now: datetime) -> datetime:
+    """When the car in a charger lets go of it: after its plan, and not in the night."""
+    free = max((end for _begin, end in holder.segments if end > now), default=now)
+    return _night_end(free) if _in_night(free) or (free > now and _in_night(now)) else free
+
+
 def simulate(sc: Scenario, steer: bool) -> Run:
     """The week from the start, a quarter at a time."""
     forecast = house_forecast(sc) if sc.meter and sc.fuse > 0 else None
@@ -672,6 +747,7 @@ def simulate(sc: Scenario, steer: bool) -> Run:
     out = Run([], states, {}, None, {}, {})
     joint: supply.SupplyPlan | None = None
     week: dict[str, dict[str, Any]] = {}
+    cable: dict[str, str | None] = {}
     tonight_end = _at(sc.start + timedelta(days=1), TONIGHT_UNTIL)
     for index in range(WEEK_QUARTERS):
         now = sc.start + QUARTER * index
@@ -690,17 +766,25 @@ def simulate(sc: Scenario, steer: bool) -> Run:
                 arrived = True
             state.home = home
         if index == 0 or arrived or now.minute == 0:
-            if steer and (index == 0 or arrived or now.hour % 3 == 0 or _stalled(states, week, now)):
+            moved = _cable(states, cable, now, week if steer else None)
+            if steer and (index == 0 or arrived or moved or now.hour % 3 == 0 or _stalled(states, week, now)):
                 week = _week_plan(sc, states, now)
+                if _cable(states, cable, now, week):
+                    week = _week_plan(sc, states, now)  # the car the week plan has first is put in the charger
             taken: dict[str, list[dict[str, datetime]]] = {}
-            for state in states.values():
+            # The car in the charger is planned first; a car waiting for it is planned around it.
+            for state in sorted(states.values(), key=lambda s: not s.cabled):
                 if not state.car.plugged:
                     state.segments, state.target = [], state.soc  # not in a charger: nothing to plan
                     continue
                 if not state.home:
                     state.segments = []
                     continue
-                blocked = taken.get(state.car.charger.cid, [])
+                blocked = list(taken.get(state.car.charger.cid, []))
+                if not state.cabled:
+                    holder = states.get(cable.get(state.car.charger.cid) or "")
+                    if holder is not None and holder.home:
+                        blocked.append({"start": now, "end": _free_at(holder, now)})
                 if steer and state.car.vid in week and "segments" in week[state.car.vid]:
                     handed = week[state.car.vid]
                     state.segments = [(begin, end) for begin, end in handed["segments"] if end > now]
@@ -716,6 +800,7 @@ def simulate(sc: Scenario, steer: bool) -> Run:
             joint = _shared(sc, states, now, forecast, steer) if sc.fuse > 0 else None
             if index == 0:
                 out.supply_plan = joint
+                out.cable = dict(cable)
                 for state in states.values():
                     out.tonight_plans[state.car.vid] = {
                         "target": state.target,
@@ -725,22 +810,20 @@ def simulate(sc: Scenario, steer: bool) -> Run:
                         "segments": list(state.segments),
                         "week_target": state.week_target,
                         "why": state.week_why,
+                        "waiting": None if state.cabled or not state.car.plugged else cable.get(state.car.charger.cid),
                     }
         house = house_amps(sc, now)
         price = sc.price_at(now)
         planned: dict[str, float] = {}
-        busy: set[str] = set()
         for state in sorted(states.values(), key=lambda s: (not s.car.first, s.deadline or now + timedelta(days=9))):
             car = state.car
-            if not state.home or not car.plugged or state.soc >= state.target - 1e-9 or car.charger.cid in busy:
+            if not state.home or not state.cabled or state.soc >= state.target - 1e-9:
                 planned[car.vid] = 0.0
                 continue
             if joint is not None and car.vid in joint.amps:
                 amps = joint.amps_at(car.vid, now) or 0.0
             else:
                 amps = car.max_amps if any(begin <= now < end for begin, end in state.segments) else 0.0
-            if amps > 0:
-                busy.add(car.charger.cid)  # one car at a time at a charger
             planned[car.vid] = amps
         given = dict(planned)
         if sc.guard:
@@ -828,49 +911,61 @@ def _week(sc: Scenario, run: Run) -> dict[str, Any]:
 def _reason(
     sc: Scenario, car: CarIn, info: Mapping[str, Any], charged: Sequence[Quarter], steer: bool, end_soc: float
 ) -> tuple[str, str]:
+    """Why tonight is as it is, in plain words (Danish, English)."""
     # The time is the car's own ready-by time (the week plan's deadline is the hour it leaves in).
     at, at_da = car.departure.strftime("%H:%M"), car.departure.strftime("%H.%M")
     target = round(float(info.get("target") or car.target))
     if not car.plugged:
         return ("Ikke sat i en lader, så den lader ikke.", "Not plugged in, so it does not charge.")
     reached = round(end_soc)
+    waiting = info.get("waiting")
+    other = next((c for c in sc.cars if c.vid == waiting), None) if waiting else None
+    if other is not None and not charged:
+        return (
+            f"Venter på {car.charger.name}: {other.name} er i den i nat.",
+            f"Waits for {car.charger.name}: {other.name_en or other.name} is in it tonight.",
+        )
+    if other is not None and end_soc < target - 1:
+        return (
+            f"Venter på {car.charger.name}, til {other.name} er færdig, og når {reached} % inden kl. {at_da}.",
+            f"Waits for {car.charger.name} until {other.name_en or other.name} is done, and has {reached} % by {at}.",
+        )
     if steer and charged and end_soc < target - 1:
         # The week plan wanted more tonight than the night gave (the fuse shared, or the time ran out).
         return (
-            f"Ugeplanen: mod {target} % i nat; den når {reached} % inden kl. {at_da}.",
-            f"Week plan: towards {target} % tonight; it reaches {reached} % by {at}.",
+            f"Skulle op på {target} % i nat, men når {reached} % inden kl. {at_da}. Resten tages en anden nat.",
+            f"Was to reach {target} % tonight, but has {reached} % by {at}. The rest comes another night.",
         )
     if steer:
         if not charged:
             return (
-                "Ugeplanen: intet i nat, bilen har nok til i morgen, og andre timer i ugen er billigere.",
-                "Week plan: nothing tonight; the car has enough for tomorrow, and other hours of the week are cheaper.",
+                "Lader ikke i nat: bilen har nok til i morgen, og en senere nat er billigere.",
+                "No charging tonight: the car has enough for tomorrow, and a later night is cheaper.",
             )
-        why = info.get("why")
-        if why == weekplan.WHY_NEED:
+        if info.get("why") == weekplan.WHY_NEED:
             return (
-                f"Ugeplanen: det i morgen kræver (plus reserve), til {target} %, i nattens billigste timer.",
-                f"Week plan: what tomorrow takes (plus a reserve), to {target} %, in the night's cheapest hours.",
+                f"Lader kun det, i morgen kræver (plus lidt ekstra), til {target} %, i nattens billigste timer.",
+                f"Charges only what tomorrow takes (plus a little extra), to {target} %, in the night's cheapest hours.",
             )
         return (
-            f"Ugeplanen: til {target} % nu, fordi nattens timer er blandt ugens billigste.",
-            f"Week plan: to {target} % now, because tonight's hours are among the week's cheapest.",
+            f"Lader til {target} % i nat, fordi nattens timer er blandt ugens billigste.",
+            f"Charges to {target} % tonight, because tonight's hours are among the week's cheapest.",
         )
     error = info.get("error")
     if error == "limit_not_above_soc":
-        return (f"Allerede ved målet ({target} %).", f"Already at the target ({target} %).")
+        return (f"Har allerede {target} % på batteriet.", f"Already has {target} % in the battery.")
     if error:
-        return ("Ingen plan endnu: venter på priser.", "No plan yet: waiting for prices.")
+        return ("Ingen plan endnu: venter på morgendagens priser.", "No plan yet: waiting for tomorrow's prices.")
     if not charged:
-        return ("Intet at lade.", "Nothing to charge.")
+        return ("Intet at lade i nat.", "Nothing to charge tonight.")
     if end_soc < target - 1:
         return (
-            f"Når ikke {target} % inden kl. {at_da}: sikringen giver ikke plads nok.",
-            f"Does not reach {target} % by {at}: the fuse leaves too little room.",
+            f"Når kun {reached} % af {target} % inden kl. {at_da}: hovedsikringen giver ikke plads til mere.",
+            f"Reaches only {reached} % of {target} % by {at}: the main fuse leaves no room for more.",
         )
     return (
-        f"Nattens billigste kvarterer frem til kl. {at_da}, til {target} %.",
-        f"The night's cheapest quarters until {at}, to {target} %.",
+        f"Lader i nattens billigste timer og har {target} % kl. {at_da}.",
+        f"Charges in the night's cheapest hours and has {target} % by {at}.",
     )
 
 
@@ -889,11 +984,13 @@ def _tonight(sc: Scenario, run: Run, steer: bool) -> dict[str, Any]:
         target = float(info.get("target") or car.target) if car.plugged else car.target
         da, en = _reason(sc, car, info, charged, steer, end_soc)
         ready = end_soc >= target - 1.0
+        # Enough for the next day's driving (a hard day, plus Insight's reserve): the same test with and without.
+        day = WEEKDAYS[(deadline if isinstance(deadline, datetime) else sc.start + timedelta(days=1)).weekday()]
+        need = car.kwh(day) * HARD_DAY + STYLE["reserve"] * car.capacity
+        enough = end_soc / 100 * car.capacity >= max(need, car.min_soc / 100 * car.capacity) - 0.05
         if steer and not ready and isinstance(deadline, datetime):
             # The week plan may move the rest to a cheaper night: ready is having what the next day takes.
-            day = WEEKDAYS[deadline.weekday()]
-            need = car.kwh(day) * HARD_DAY + STYLE["reserve"] * car.capacity
-            ready = end_soc / 100 * car.capacity >= max(need, car.min_soc / 100 * car.capacity) - 0.05
+            ready = enough
         out[car.vid] = {
             "start": _iso(charged[0].t) if charged else None,
             "end": _iso(charged[-1].t + QUARTER) if charged else None,
@@ -903,6 +1000,7 @@ def _tonight(sc: Scenario, run: Run, steer: bool) -> dict[str, Any]:
             "target": round(target, 1),
             "deadline": _iso(deadline) if isinstance(deadline, datetime) else None,
             "ready": ready,
+            "enough": enough,
             "reason_da": da,
             "reason_en": en,
         }
@@ -914,19 +1012,40 @@ def _da(value: float) -> str:
     return f"{value:g}" if float(value).is_integer() else f"{value:.1f}".replace(".", ",")
 
 
+def _names(cars: Sequence[CarIn]) -> tuple[str, str]:
+    """Cars' names as a list in words: "Bil 1 og Bil 2", "Car 1 and Car 2"."""
+    da = [car.name for car in cars]
+    en = [car.name_en or car.name for car in cars]
+
+    def join(names: list[str], word: str) -> str:
+        return names[0] if len(names) == 1 else f"{', '.join(names[:-1])} {word} {names[-1]}"
+
+    return join(da, "og"), join(en, "and")
+
+
+PRICE_TITLES = {
+    "winter-dk1": ("en vinteruge i Vestdanmark", "a winter week in West Denmark"),
+    "spring-dk2": ("en forårsuge i Østdanmark", "a spring week in East Denmark"),
+    "flat": ("en fast pris", "a fixed price"),
+    "spiky": ("en blæsende, urolig uge", "a windy, volatile week"),
+}
+
+
 def _notes(sc: Scenario, run: Run, without: dict[str, Any], with_: dict[str, Any]) -> list[dict[str, str]]:
+    """Short notes in plain words (Danish, English): what is an example, and what the result shows."""
     notes = list(sc.notes)
+    title_da, title_en = PRICE_TITLES.get(sc.price_name, ("et eksempel", "an example"))
     notes.append(
         {
-            "da": "Priserne er et eksempel (spot, nettarif og moms), ikke dagens marked.",
-            "en": "The prices are an example (spot, grid tariff and VAT), not today's market.",
+            "da": f"Priserne er et eksempel på {title_da} (elpris, nettarif og moms), ikke dagens priser.",
+            "en": f"The prices are an example of {title_en} (power, grid tariff and VAT), not today's prices.",
         }
     )
     if sc.fuse > 0 and not sc.meter:
         notes.append(
             {
-                "da": f"Uden måler regner EV Planner med, at huset bruger {_da(RESERVE_A)} A.",
-                "en": f"Without a meter EV Planner counts on the house drawing {RESERVE_A:g} A.",
+                "da": f"Uden en elmåler, EV Planner kan læse, regner den med, at huset bruger ca. {_da(RESERVE_A)} A.",
+                "en": f"Without a meter EV Planner can read, it counts on the house drawing about {RESERVE_A:g} A.",
             }
         )
     peak = max((q.house + sum(q.cars.values()) for q in run.quarters[:72]), default=0.0)
@@ -934,42 +1053,68 @@ def _notes(sc: Scenario, run: Run, without: dict[str, Any], with_: dict[str, Any
         over = next(q for q in run.quarters if q.house + sum(q.cars.values()) > sc.fuse + 0.05)
         notes.append(
             {
-                "da": f"Over sikringen kl. {over.t:%H.%M} ({_da(peak)} A af {_da(sc.fuse)} A): det fanger vagten med en måler.",
-                "en": f"Over the fuse at {over.t:%H:%M} ({peak:.1f} A of {sc.fuse:g} A): the guard with a meter catches that.",
+                "da": f"I aften kl. {over.t:%H.%M} bruger huset og bilerne mere end hovedsikringen "
+                f"({_da(round(peak, 1))} A af {_da(sc.fuse)} A). Med en elmåler skruer EV Planner ned i tide.",
+                "en": f"Tonight at {over.t:%H:%M} the house and the cars draw more than the main fuse "
+                f"({peak:.1f} A of {sc.fuse:g} A). With a meter EV Planner turns them down in time.",
             }
         )
-    lower = [car.name for car in sc.cars if with_["end_soc"].get(car.vid, 0) < without["end_soc"].get(car.vid, 0) - 5]
+    lower = [car for car in sc.cars if with_["end_soc"].get(car.vid, 0) < without["end_soc"].get(car.vid, 0) - 5]
     if lower:
+        da, en = _names(lower)
         notes.append(
             {
-                "da": "Med Insight slutter ugen med mindre på batteriet: den lader kun det, ugen kræver (plus reserve).",
-                "en": "With Insight the week ends with less in the battery: it charges only what the week takes (plus a reserve).",
+                "da": f"Med Insight har {da} mindre på batteriet, når ugen er slut: "
+                "den lader kun det, jeres uge kræver, plus lidt ekstra.",
+                "en": f"With Insight {en} has less in the battery when the week is over: "
+                "it charges only what your week takes, plus a little extra.",
             }
         )
-    fuller = [car.name for car in sc.cars if with_["end_soc"].get(car.vid, 0) > without["end_soc"].get(car.vid, 0) + 5]
+    fuller = [car for car in sc.cars if with_["end_soc"].get(car.vid, 0) > without["end_soc"].get(car.vid, 0) + 5]
     if fuller:
+        da, en = _names(fuller)
         notes.append(
             {
-                "da": "Med Insight slutter ugen fuldere: ugeplanen ser altid 7 dage frem og lader allerede til det, der kommer efter.",
-                "en": "With Insight the week ends fuller: the week plan always looks 7 days ahead and already charges for what comes next.",
+                "da": f"Med Insight har {da} mere på batteriet, når ugen er slut: "
+                "den ser 7 dage frem og lader allerede til det, der kommer.",
+                "en": f"With Insight {en} has more in the battery when the week is over: "
+                "it looks 7 days ahead and already charges for what comes.",
             }
         )
-    if run.short or with_.get("short_kwh") or without.get("short_kwh"):
-        notes.append(
-            {
-                "da": "En bil kørte med for lidt: se ugens dage.",
-                "en": "A car left with too little: see the week's days.",
-            }
-        )
+    for week, da_kind, en_kind in (
+        (without, "Uden Insight", "Without Insight"),
+        (with_, "Med Insight", "With Insight"),
+    ):
+        short = [car for car in sc.cars if week.get("short_kwh", {}).get(car.vid)]
+        if short:
+            da, en = _names(short)
+            notes.append(
+                {
+                    "da": f"{da_kind} havde {da} for lidt strøm til en af ugens ture.",
+                    "en": f"{en_kind}, {en} had too little charge for one of the week's trips.",
+                }
+            )
     return notes
 
 
+def _saving(sc: Scenario, without: dict[str, Any], with_: dict[str, Any]) -> dict[str, Any]:
+    """What Insight saves over the week: kroner, the price per kWh, and what is left in the batteries at the end."""
+    kr = round(without["cost"] - with_["cost"], 2)
+    per_kwh, pct = None, None
+    if without.get("avg_price") and with_.get("avg_price"):
+        per_kwh = round(without["avg_price"] - with_["avg_price"], 3)
+        pct = round(per_kwh / without["avg_price"] * 100)
+    end_kwh = sum(
+        (with_["end_soc"].get(car.vid, 0) - without["end_soc"].get(car.vid, 0)) / 100 * car.capacity for car in sc.cars
+    )
+    return {"kr": kr, "per_kwh": per_kwh, "pct": pct, "end_kwh": round(end_kwh, 1)}
+
+
 def run(scenario: Mapping[str, Any]) -> dict[str, Any]:
-    """The Result for a scenario (see the contract): tonight, the week without and with Insight, and the app."""
+    """The Result for a scenario: tonight and the week, each without and with Insight, and the app for each."""
     sc = parse(scenario if isinstance(scenario, Mapping) else {})
     without = simulate(sc, steer=False)
     with_ = simulate(sc, steer=True)
-    shown = with_ if sc.insight else without
     end = _at(sc.start + timedelta(days=1), TONIGHT_UNTIL)
     slots: list[dict[str, Any]] = [
         {
@@ -977,24 +1122,30 @@ def run(scenario: Mapping[str, Any]) -> dict[str, Any]:
             "price": round(q.price, 4),
             "house_a": round(q.house, 1),
             "cars": {vid: round(amps, 1) for vid, amps in q.cars.items()},
+            "cars_with": {vid: round(amps, 1) for vid, amps in w.cars.items()},
         }
-        for q in shown.quarters
+        for q, w in zip(without.quarters, with_.quarters, strict=True)
         if q.t < end
     ]
     week_without, week_with = _week(sc, without), _week(sc, with_)
+    tonight, tonight_with = _tonight(sc, without, False), _tonight(sc, with_, True)
     result: dict[str, Any] = {
         "version": VERSION,
+        "start": sc.start.isoformat(),
         "fuse_a": sc.fuse,
         "prices": sc.price_name,
-        "insight": sc.insight,
         "guard": sc.guard,
         "slots": slots,
-        "tonight": _tonight(sc, shown, sc.insight),
+        "tonight": tonight,
+        "tonight_with": tonight_with,
         "week": {"without": week_without, "with": week_with},
+        "saving": _saving(sc, week_without, week_with),
         "peak_a": round(max((s["house_a"] + sum(s["cars"].values()) for s in slots), default=0.0), 1),
-        "notes": _notes(sc, shown, week_without, week_with),
+        "peak_a_with": round(max((s["house_a"] + sum(s["cars_with"].values()) for s in slots), default=0.0), 1),
+        "notes": _notes(sc, without, week_without, week_with),
     }
-    result["app"] = app_state(sc, shown, result)
+    result["app"] = app_state(sc, without, tonight)
+    result["app_with"] = app_state(sc, with_, tonight_with)
     return result
 
 
@@ -1002,5 +1153,5 @@ def run_json(text: str) -> str:
     """For the browser: a scenario as JSON in, the Result as JSON out; an error as {"error": ...}, never raised."""
     try:
         return json.dumps(run(json.loads(text)), ensure_ascii=False)
-    except Exception as err:  # the page shows the presets instead
+    except Exception as err:  # the page keeps the grid's answer instead
         return json.dumps({"error": f"{type(err).__name__}: {err}"})

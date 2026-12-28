@@ -22,8 +22,8 @@
   "plan_locked": false,
   "inputs": {
    "license_plate": "",
-   "soc": 20,
-   "battery_capacity": 77,
+   "soc": 30,
+   "battery_capacity": 60,
    "charger_power": 11,
    "charge_limit": 80,
    "charge_completion_time": "07:00",
@@ -100,15 +100,6 @@
     "pct": 10
    },
    {
-    "id": "summer",
-    "name": "Sommerhus",
-    "day": "fri",
-    "time": "15:30",
-    "price": "normal",
-    "pct": 10,
-    "target": 90
-   },
-   {
     "id": "weekend",
     "day": "mon",
     "time": "06:00",
@@ -130,8 +121,8 @@
   "house": "classic"
  },
  "vehicle_template": {
-  "id": "renault_zoe",
-  "name": "Renault Zoe",
+  "id": "a",
+  "name": "Bil 1",
   "image": null,
   "image_original": null,
   "status": "planned",
@@ -147,15 +138,15 @@
   "finds_charger": false,
   "site": "home",
   "mode": "smart",
-  "soc": 61,
+  "soc": 50,
   "soc_source": "sensor",
   "target": 80,
   "target_editable": true,
   "car_limit": null,
   "day_target": null,
-  "capacity": 52,
+  "capacity": 60,
   "power": 11,
-  "charge_speed": 19,
+  "charge_speed": 18,
   "charge_speed_source": "estimated",
   "charge_speed_learned_from": 0,
   "charge_power": 11,
@@ -170,10 +161,10 @@
   "home": true,
   "charging": false,
   "charger": {
-   "id": "carport",
-   "name": "Carport"
+   "id": "c1",
+   "name": "Lader 1"
   },
-  "deadline": "2026-11-11T07:00:00+01:00",
+  "deadline": null,
   "calendar": null,
   "plan": null,
   "plan_error": null,
@@ -236,18 +227,18 @@
    "must_soc": 0,
    "priority": "normal",
    "solar": "surplus",
-   "body": "mini",
-   "paint": "black",
+   "body": "suv",
+   "paint": "white",
    "spot": "auto",
    "day_targets": {}
   }
  },
  "charger_template": {
-  "id": "garage",
-  "name": "Garage",
+  "id": "c1",
+  "name": "Lader 1",
   "power": 11,
   "control": "charge",
-  "holder": "Tesla Model Y",
+  "holder": null,
   "connected": true,
   "has_switch": true,
   "has_meter": true,
@@ -259,8 +250,8 @@
   "has_plug_sensor": true,
   "image": null,
   "image_original": null,
-  "model": "zaptec_go",
-  "model_title": "Go",
-  "style": "slim"
+  "model": "other",
+  "model_title": "Lader 1",
+  "style": "box"
  }
 }
