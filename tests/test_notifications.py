@@ -13,7 +13,14 @@ from homeassistant.util import dt as dt_util
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.ev_household_planner.notifications import is_mobile_app, service_name, tag_for
+from custom_components.ev_household_planner.notifications import (
+    COLOR_WARN,
+    battery_icon,
+    icon_data,
+    is_mobile_app,
+    service_name,
+    tag_for,
+)
 
 from .conftest import (
     CABLE,
@@ -82,10 +89,11 @@ async def test_plug_in_reminder(
     reminders = [call for call in notify.calls if call.get("data", {}).get("tag") == f"evp_reminder_{TESLA}"]
     assert len(reminders) == 1
     assert "Tesla" in reminders[0]["title"]
-    assert reminders[0]["data"]["notification_icon"] == "mdi:ev-plug-type2"
-    # A white glyph on a coloured badge (iOS draws both in the colours given).
-    assert reminders[0]["data"]["notification_icon_color"] == "#FFFFFF"
-    assert reminders[0]["data"]["color"] != "#FFFFFF"
+    # The battery at the car's level (2.5.2b42), the glyph in the message's colour and not put in a group: an
+    # iPhone shows it as the message's icon (with "group" it showed Home Assistant's; Christian's iPhone, 28/12).
+    assert reminders[0]["data"]["notification_icon"].startswith("mdi:battery")
+    assert reminders[0]["data"]["notification_icon_color"] == "#E9B949"
+    assert "group" not in reminders[0]["data"] and "color" not in reminders[0]["data"]
     actions = [action["action"] for action in reminders[0]["data"]["actions"]]
     assert actions == [f"EV_PLANNER_CHARGE_NOW_{TESLA}", f"EV_PLANNER_FOLLOW_PLAN_{TESLA}"]
     # With the cheapest price of the coming day (0.3 at 02:00).
@@ -237,7 +245,7 @@ async def test_live_notification_while_charging_and_message_when_done(
     first = live[0]
     assert first["title"] == "Tesla"
     assert first["data"]["tag"] == f"evp_live_{TESLA}"
-    assert first["data"]["notification_icon"] == "mdi:ev-station"
+    assert first["data"]["notification_icon"] == "mdi:battery-charging-50"
     assert first["data"]["progress"] == 50 and first["data"]["progress_max"] == 80
     assert first["data"]["critical_text"] == "50 %"
     assert "silent" not in first["data"]
@@ -260,7 +268,7 @@ async def test_live_notification_while_charging_and_message_when_done(
     await settle(hass, freezer)
     assert {"message": "clear_notification", "data": {"tag": f"evp_live_{TESLA}"}} in notify.calls
     done = [c for c in notify.calls if c.get("data", {}).get("tag") == f"evp_done_{TESLA}"]
-    assert done and done[0]["data"]["notification_icon"] == "mdi:battery-charging-100"
+    assert done and done[0]["data"]["notification_icon"].startswith("mdi:battery")
     assert "kWh" in done[0]["message"]
     # Stopped short of the target, so it does not say "charged".
     assert done[0]["message"].startswith("Paused at 56 % of 80 %")
@@ -627,12 +635,20 @@ async def test_the_evening_status_goes_at_its_time_also_when_the_car_is_plugged_
 ) -> None:
     planner = household.runtime_data
     # Off for a new household since 2.5.0b112: turned on.
-    await planner.async_update_settings({"messages": {"evening": {"on": True, "at": "21:30", "live": True}}})
     tesla = planner.vehicles[TESLA]
     set_tesla(hass, soc=54, cable=True)
     await hass.async_block_till_done()
-    notify.calls.clear()
     evening = dt_util.now().replace(hour=21, minute=35, second=0, microsecond=0)
+    # Plugged in, nothing to do for it tonight: no message (2.5.2b42).
+    await planner.async_update_settings({"messages": {"evening": {"on": True, "at": "21:30", "live": True}}})
+    notify.calls.clear()
+    await planner._async_evening(evening)
+    assert not [c for c in notify.calls if c.get("data", {}).get("tag") == f"evp_evening_{TESLA}"]
+    # Asked for the cars that are plugged in: it comes, as before.
+    planner._evening_sent = None
+    await planner.async_update_settings(
+        {"messages": {"evening": {"on": True, "at": "21:30", "live": True, "plugged": "in"}}}
+    )
     await planner._async_evening(evening)
     sent = [c for c in notify.calls if c.get("data", {}).get("tag") == f"evp_evening_{TESLA}"]
     assert sent and sent[0]["message"].startswith("54 % · plugged in")
@@ -758,3 +774,17 @@ async def test_a_charge_away_asks_its_price_and_takes_it_from_the_answer(
     await hass.async_block_till_done()
     assert third["cost"] == 120.0
     assert first["cost"] == 189.5  # the newest without a price, not an earlier one
+
+
+async def test_the_icon_as_each_phone_shows_it(hass: HomeAssistant) -> None:
+    """2.5.2b42: an iPhone shows the glyph in the message's colour as its icon only without "group"; Android keeps
+    the glyph in the bar, the colour and the group. A phone not known is sent as an iPhone."""
+    MockConfigEntry(domain="mobile_app", data={"device_name": "Pixel 9", "os_name": "Android"}).add_to_hass(hass)
+    MockConfigEntry(domain="mobile_app", data={"device_name": "Dinner iPhone 17", "os_name": "iOS"}).add_to_hass(hass)
+    ios = icon_data(hass, "mobile_app_dinner_iphone_17", "mdi:battery-40", COLOR_WARN)
+    assert ios == {"notification_icon": "mdi:battery-40", "notification_icon_color": COLOR_WARN}
+    android = icon_data(hass, "notify.mobile_app_pixel_9", "mdi:battery-40", COLOR_WARN)
+    assert android["group"] == "ev-planner" and android["color"] == COLOR_WARN
+    assert icon_data(hass, "mobile_app_someone", "mdi:x", COLOR_WARN) == ios | {"notification_icon": "mdi:x"}
+    assert battery_icon(54) == "mdi:battery-50" and battery_icon(54, charging=True) == "mdi:battery-charging-50"
+    assert battery_icon(4) == "mdi:battery-alert-variant-outline" and battery_icon(80, full=True) == "mdi:battery-check"

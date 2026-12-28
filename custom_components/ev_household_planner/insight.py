@@ -1949,18 +1949,29 @@ class Insight:
                 # Still learning the cars' days: nobody is told anything yet.
                 continue
             names = {vid: household.vehicles[vid].name for vid in group["cars"] if vid in household.vehicles}
-            pick, wait, both = group.get("pick"), group["wait"], group["both"]
+            pick, both = group.get("pick"), group["both"]
             if self.week:
                 # The week plan decides: the car that charges the most before tomorrow's noon, or none.
                 pick = self.week_pick(list(names), now)
-                wait, both = pick is None, False
+                both = False
+                if pick is not None and pick in names and not household.plug_needed(household.vehicles[pick], now):
+                    pick = None  # it can wait for another evening, or has enough: nothing to say (2.5.2b42)
             if pick in names and household.vehicles[pick].connected is not True:
                 other = next((name for vid, name in names.items() if vid != pick), "")
                 # Why this car: its level, and what a busy day of its takes (the day it is kept for).
                 car = (self.tonight.get("cars") or {}).get(pick) or {}
-                soc = household.vehicles[pick].current_soc
+                vehicle = household.vehicles[pick]
+                soc = vehicle.current_soc
                 need = number(car.get("p90"))
-                if both:
+                if self.week and vehicle.week_target is not None and vehicle.week_deadline is not None:
+                    # The week plan's own reason (2.5.2b42; before, a busy day's need it had not chosen it for).
+                    text = household.text(
+                        "insight_plug_week",
+                        car=names[pick],
+                        target=round(vehicle.week_target),
+                        time=household.time_text(vehicle.week_deadline),
+                    )
+                elif both:
                     text = household.text("insight_plug_both", car=names[pick], other=other)
                 elif soc is not None and need is not None and need > 0:
                     text = household.text(
@@ -1968,10 +1979,8 @@ class Insight:
                     )
                 else:
                     text = household.text("insight_plug", car=names[pick], other=other)
-            elif wait and not any(household.vehicles[vid].connected for vid in names):
-                text = household.text("insight_no_car")
             else:
-                continue
+                continue  # no car to put in the charger: no message (2.5.2b42; it said "Ingen bil behøver laderen")
             # The other car is plugged in: a question with buttons (2.5.0b83). Keep it, and the night is its;
             # swap, and the plan stays as it is. Unanswered, the plan stands, and the night is the plugged-in car's
             # when it starts (rule 2).

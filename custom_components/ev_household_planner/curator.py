@@ -216,7 +216,7 @@ class Curator:
                 # Only when there is something to do (Færre af denne slags).
                 self.note(now, "skipped", title=title, why="fewer")
             else:
-                await self._send(now, TAG_MORNING, title, lines, "mdi:weather-sunny")
+                await self._send(now, TAG_MORNING, title, lines, "mdi:weather-sunset-up")
         if self.evening_due(now):
             local = dt_util.as_local(now)
             self.evening.clear()
@@ -231,7 +231,8 @@ class Curator:
                 # Only when a car is to be plugged in for tonight (Færre af denne slags).
                 self.note(now, "skipped", title=title, why="fewer")
                 return
-            await self._send(now, TAG_EVENING, title, lines, "mdi:weather-night", again=again)
+            # Only a car to put in the charger is in it (2.5.2b42): the plug is its icon.
+            await self._send(now, TAG_EVENING, title, lines, "mdi:ev-plug-type2", again=again)
 
     async def _send(
         self, now: datetime, tag: str, title: str, lines: Iterable[str], icon: str, *, again: bool = False

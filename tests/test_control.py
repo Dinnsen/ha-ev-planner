@@ -199,7 +199,7 @@ async def test_charging_that_does_not_start_is_retried_then_reported(
     await move(hass, freezer, start + timedelta(minutes=25))
     assert hass.states.get("binary_sensor.tesla_charging_problem").state == "on"
     problem = [call for call in notify.calls if call.get("data", {}).get("tag") == f"evp_problem_{TESLA}"]
-    assert problem and problem[0]["data"]["notification_icon"] == "mdi:ev-plug-type2"
+    assert problem and problem[0]["data"]["notification_icon"] == "mdi:alert-circle-outline"
     assert problem[0]["message"].startswith("Tesla should be charging")
     # While it is reported, it is tried a few more times, further apart (30 min, 1 h, 2 h), then only when something
     # changes (2.5.2b38); once it charges, the report goes.

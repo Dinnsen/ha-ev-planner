@@ -17,6 +17,7 @@ from typing import Any
 
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.util import slugify
 
 from .const import DOMAIN, MESSAGE_ALWAYS, MESSAGE_THROUGH
 
@@ -43,12 +44,55 @@ def is_mobile_app(service: str) -> bool:
     return service_name(service).startswith("mobile_app_")
 
 
+def phone_os(hass: HomeAssistant, service: str) -> str | None:
+    """The phone's system ("iOS", "Android") behind a companion app's notify action, from its registration."""
+    name = service_name(service).removeprefix("mobile_app_")
+    for entry in hass.config_entries.async_entries("mobile_app"):
+        device = entry.data.get("device_name")
+        if device and slugify(str(device)) == name:
+            return str(entry.data.get("os_name") or "") or None
+    return None
+
+
+def icon_data(hass: HomeAssistant, service: str, icon: str, color: str, *, live: bool = False) -> dict[str, Any]:
+    """The icon of a message, as each phone shows it (2.5.2b42).
+
+    An iPhone shows the icon as the message's sender (the coloured glyph), but only when the message is not put
+    in a group (``group`` makes it a thread, and the phone shows Home Assistant's icon instead; seen on Christian's
+    iPhone, 28/12). Android shows the glyph in the bar, the colour on the message, and groups them.
+    """
+    if (phone_os(hass, service) or "").lower() != "android":
+        return {"notification_icon": icon, "notification_icon_color": color}
+    if live:
+        return {"notification_icon": icon, "notification_icon_color": color, "color": color}
+    return {"notification_icon": icon, "notification_icon_color": COLOR_GLYPH, "color": color, "group": GROUP}
+
+
+def battery_icon(soc: float | None, *, charging: bool = False, full: bool = False) -> str:
+    """The battery as the message's icon, at the car's level (2.5.2b42: the icon says what the message is about)."""
+    if full:
+        return "mdi:battery-check"
+    if soc is None:
+        return "mdi:battery-charging" if charging else "mdi:battery-unknown"
+    step = max(0, min(100, round(soc / 10.0) * 10))
+    if charging:
+        return "mdi:battery-charging-outline" if step == 0 else f"mdi:battery-charging-{step}"
+    if step <= 10:
+        return "mdi:battery-alert-variant-outline"
+    return "mdi:battery" if step == 100 else f"mdi:battery-{step}"
+
+
 def tag_for(kind: str, key: str) -> str:
     """A tag the companion app accepts: letters, digits, - and _ only, at most 64 characters."""
     raw = f"evp_{kind}_{key}"
     clean = "".join(ch if ch.isalnum() or ch in "-_" else "_" for ch in raw)
     return clean[:64]
 
+
+# What is said for "tonight" is old news by the morning: held in the quiet hours, it is dropped, not put in the
+# morning's message (2.5.2b42; "Sæt bilen i laderen i aften" came at 07.00).
+FOR_TONIGHT = ("reminder", "evening")
+FOR_TONIGHT_TAGS = ("evp_summary_evening", f"{DOMAIN}_insight")
 
 TAG = re.compile(r"^evp_([a-z]+)_(.+)$")
 
@@ -147,7 +191,8 @@ class Notifier:
         if off or (self.held and not through):
             if self._note is not None:
                 self._note("notification_held", title=title, message=message, tag=tag)
-            if not off and self._digest is not None and self._digest():
+            tonight = kind in FOR_TONIGHT or tag in FOR_TONIGHT_TAGS
+            if not off and not tonight and self._digest is not None and self._digest():
                 self.waiting.append((title, message))
             return
         if self._note is not None:
@@ -157,12 +202,9 @@ class Notifier:
             if is_mobile_app(service):
                 extra: dict[str, Any] = {
                     "tag": tag,
-                    "group": GROUP,
                     "url": PANEL_PATH,
                     "clickAction": PANEL_PATH,
-                    "notification_icon": icon,
-                    "notification_icon_color": COLOR_GLYPH,
-                    "color": color,
+                    **icon_data(self.hass, service, icon, color),
                 }
                 if actions:
                     extra["actions"] = actions
@@ -208,9 +250,7 @@ class Notifier:
             extra: dict[str, Any] = {
                 "tag": tag,
                 "live_update": True,
-                "notification_icon": icon,
-                "notification_icon_color": color,
-                "color": color,
+                **icon_data(self.hass, service, icon, color, live=True),
                 "progress_bar_color": color,
                 "url": PANEL_PATH,
                 "clickAction": PANEL_PATH,
@@ -244,7 +284,7 @@ class Notifier:
             title=title,
             message="\n".join([intro, *lines]),
             tag="evp_digest_all",
-            icon="mdi:weather-night",
+            icon="mdi:weather-sunset-up",
             color="#5B5BD6",
         )
 

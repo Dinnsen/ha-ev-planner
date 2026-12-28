@@ -537,7 +537,7 @@ async def test_the_evening_which_car_and_the_hold(
     await insight._async_decide(now, tell=True)
     group = insight.tonight["groups"][0]
     assert (group["pick"], group["wait"], group["reason"]) == (None, True, "cheaper")
-    assert notify.messages()[-1] == planner.text("insight_no_car")
+    assert not notify.calls  # nothing to do: no message (2.5.2b42; it said "Ingen bil behøver laderen")
     # The week plan steers: the car's stay gets the plan's target, and only that (PLANREGLER.md, rule 1; 2.5.0b82).
     week = insight.week["cars"][TESLA]
     assert week["steer"] and tesla.week_target == week["target"]
@@ -586,11 +586,10 @@ async def test_the_evening_which_car_and_the_hold(
     assert (group["pick"], group["wait"]) == (TESLA, False)
     # Every night: the week plan fills every stay as before.
     assert tesla.week_target == insight.week["cars"][TESLA]["target"] >= tesla.current_soc
-    # It says why: the car's level, and what a busy day of its takes.
-    need = insight.tonight["cars"][TESLA]["p90"]
-    assert need > 0 and tesla.current_soc is not None
+    # It says why: the week plan's own reason, its target and when (2.5.2b42; before, a busy day's need).
+    assert tesla.week_target is not None and tesla.week_deadline is not None
     assert notify.messages()[-1] == planner.text(
-        "insight_plug_why", car="Tesla", other="Mercedes", soc=round(tesla.current_soc), need=round(need)
+        "insight_plug_week", car="Tesla", target=round(tesla.week_target), time=planner.time_text(tesla.week_deadline)
     )
     # Plugged in already: nothing to say.
     set_tesla(hass, soc=50, cable=True)
@@ -606,8 +605,10 @@ async def test_the_evening_which_car_and_the_hold(
     await insight._async_decide(now, tell=True)
     assert insight.tonight["groups"][0]["both"] is True
     # The week plan never gives both the same hour: the car it charges the most in the coming hours is named.
-    need = round(insight.tonight["cars"][TESLA]["p90"])
-    assert notify.messages()[-1] == planner.text("insight_plug_why", car="Tesla", other="Mercedes", soc=20, need=need)
+    assert tesla.week_target is not None and tesla.week_deadline is not None
+    assert notify.messages()[-1] == planner.text(
+        "insight_plug_week", car="Tesla", target=round(tesla.week_target), time=planner.time_text(tesla.week_deadline)
+    )
     # In the window the evening's choice stands.
     inside = at(now, hour=23)
     kept = insight.data["ledger"][dt_util.as_local(now).date().isoformat()]

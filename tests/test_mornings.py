@@ -80,7 +80,7 @@ async def test_the_morning_receipt_says_how_it_went(
     receipt = _tagged(notify, "receipt")
     assert len(receipt) == 1
     assert receipt[0]["message"].startswith("Ready at 07:00: 80 % of 80 %, 20.0 kWh for")
-    assert receipt[0]["data"]["notification_icon"] == "mdi:car-clock"
+    assert receipt[0]["data"]["notification_icon"] == "mdi:receipt-text-outline"
     assert tesla.last_receipt is not None and tesla.last_receipt["late"] is False
     assert tesla.learned.margin == 0 and tesla.learned.on_time == 1
     await move(hass, freezer, _at(now, 7, 5))

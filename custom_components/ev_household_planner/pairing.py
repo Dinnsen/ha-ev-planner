@@ -484,7 +484,7 @@ class Pairing:
                 title=charger.name,
                 message=household.text("pair_ask", charger=charger.name),
                 tag=tag,
-                icon="mdi:ev-plug-type2",
+                icon="mdi:car-search",  # "which car?" (2.5.2b42)
                 color=COLOR_WARN,
                 actions=actions,
             )
@@ -503,7 +503,7 @@ class Pairing:
             title=charger.name,
             message=household.text("hold_ask", charger=charger.name),
             tag=tag_for("pair", cid),
-            icon="mdi:ev-plug-type2",
+            icon="mdi:car-search",
             color=COLOR_WARN,
             actions=actions,
         )

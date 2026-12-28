@@ -117,6 +117,9 @@ from .const import (
     EVENT_NOTIFICATION_ACTION,
     EVENT_NOTIFICATION_CLEARED,
     FORGET_RESUME,
+    GUEST_CHARGING,
+    GUEST_PLANNED,
+    GUEST_STOPPED,
     HOLD_UNKNOWN_AFTER,
     ISSUE_CHARGER_MISSING,
     ISSUE_CONTROL_FAILED,
@@ -240,7 +243,7 @@ from .house_meter import INCLUDES_AUTO, MeterWatch, includes
 from .insight import INSIGHT_SETTINGS, SET_INSIGHT, SET_INSIGHT_NOTIFY, SET_INSIGHT_USE, Insight, hourly
 from .layout import clean_layouts
 from .learning import MIN_POWER_KW
-from .notifications import COLOR_CHARGE, COLOR_ERROR, COLOR_WARN, Notifier, tag_for
+from .notifications import COLOR_CHARGE, COLOR_ERROR, COLOR_WARN, Notifier, battery_icon, tag_for
 from .pairing import Pairing, Recognition, Site
 from .planner import FULL_WITHIN, PlanError, PriceSlot, Segment, segments_to_schedule
 from .prices import extract_price_slots
@@ -2825,7 +2828,7 @@ class Household(DataUpdateCoordinator[None]):
             message=message,
             tag=tag_for("receipt", vehicle.vehicle_id),
             to=vehicle.notify_to,
-            icon="mdi:car-clock",
+            icon="mdi:receipt-text-outline",
             color=COLOR_CHARGE if key == "receipt" else COLOR_WARN,
         )
 
@@ -4333,7 +4336,7 @@ class Household(DataUpdateCoordinator[None]):
                 message=self._text(key, name=vehicle.name),
                 tag=tag_for("problem", vehicle_id),
                 to=vehicle.notify_to,
-                icon="mdi:ev-plug-type2",
+                icon="mdi:alert-circle-outline",
                 color=COLOR_ERROR,
             )
         elif seen != vehicle.problem_seen:
@@ -4635,7 +4638,7 @@ class Household(DataUpdateCoordinator[None]):
             ),
             tag=tag_for("done", vehicle.vehicle_id),
             to=vehicle.notify_to,
-            icon="mdi:battery-charging-100",
+            icon=battery_icon(soc, full=full),
             color=COLOR_CHARGE,
         )
 
@@ -4682,7 +4685,7 @@ class Household(DataUpdateCoordinator[None]):
             progress=round(soc) if soc is not None else None,
             progress_max=round(target),
             until=until,
-            icon="mdi:ev-station",
+            icon=battery_icon(soc, charging=True),
             first=first,
         )
         vehicle.live_active = True
@@ -4743,12 +4746,41 @@ class Household(DataUpdateCoordinator[None]):
                 return False
         if vehicle.connected is not False or vehicle.at_home is False:
             return False
-        if vehicle.week_target is not None:
-            # The week plan decides: only when it charges the car before it next leaves.
-            return vehicle.week_deadline is not None
+        return self.plug_needed(vehicle, now)
+
+    def plug_needed(self, vehicle: Vehicle, now: datetime) -> bool:
+        """Whether the car should be put in the charger tonight (2.5.2b42; one answer for the reminder, the evening
+        and Insight's evening): below "remind below", or the week plan cannot reach its target before the car next
+        leaves without charging it tonight. Not a car that is plugged in, away, or has what it aims for (before, the
+        week plan asked for a car at 100 % whenever it had a departure ahead; and the evening asked for any car
+        below its target)."""
+        if vehicle.connected is True or vehicle.at_home is False:
+            return False
         soc = vehicle.current_soc
-        threshold = to_float(s.get(SET_REMINDER_SOC)) or 0.0
-        return not (soc is None or soc >= threshold)
+        if soc is None:
+            return False
+        # "Remind below" counts when the reminder is on (the owner's choice to be reminded at all).
+        below = to_float(vehicle.settings.get(SET_REMINDER_SOC)) or 0.0 if vehicle.settings.get(SET_REMINDER) else 0.0
+        if soc < below:
+            return True
+        if vehicle.week_target is not None:
+            deadline = vehicle.week_deadline
+            return (
+                deadline is not None
+                and deadline - now <= timedelta(hours=24)
+                and soc < vehicle.week_target - 0.5
+                and not self._guest_has_its_charger(vehicle, now)
+            )
+        return False
+
+    def _guest_has_its_charger(self, vehicle: Vehicle, now: datetime) -> bool:
+        """A guest charges at this car's charger tonight: the car is not asked to be plugged in there (2.5.2b42)."""
+        if not self.settings.get("guests", True):
+            return False
+        charger = self.guest.charger
+        if charger is None or charger.charger_id != vehicle.charger_id:
+            return False
+        return self.guest.status(now) in (GUEST_PLANNED, GUEST_CHARGING, GUEST_STOPPED)
 
     async def _async_remind(self, vehicle: Vehicle, now: datetime) -> None:
         s = vehicle.settings
@@ -4757,7 +4789,8 @@ class Household(DataUpdateCoordinator[None]):
             vehicle.reminded_on, vehicle.reminders_sent = today, 0
         hours = to_float(s.get(SET_REMINDER_HORIZON)) or 24.0
         cheapest = self._cheapest_slot(now, timedelta(hours=hours))
-        if s.get(SET_REMINDER_PRICE_ENABLED) and vehicle.reminders_sent == 0 and vehicle.week_target is None:
+        # Only at a low price also when the week plan steers (2.5.2b42: the choice was passed over).
+        if s.get(SET_REMINDER_PRICE_ENABLED) and vehicle.reminders_sent == 0:
             limit = to_float(s.get(SET_REMINDER_PRICE))
             if cheapest is None or (limit is not None and cheapest.price > limit):
                 # Not cheap enough: no reminder today.
@@ -4789,7 +4822,7 @@ class Household(DataUpdateCoordinator[None]):
             title=self._text("reminder_title", name=vehicle.name),
             message=text,
             tag=tag_for("reminder", vehicle.vehicle_id),
-            icon="mdi:ev-plug-type2",
+            icon=battery_icon(soc),
             color=COLOR_WARN,
             actions=[
                 {"action": f"{ACTION_CHARGE_NOW}_{vehicle.vehicle_id}", "title": self._text("action_charge_now")},
@@ -4831,11 +4864,13 @@ class Household(DataUpdateCoordinator[None]):
             plugged = vehicle.connected is True
             if (rule.get("plugged") == "in" and not plugged) or (rule.get("plugged") == "out" and plugged):
                 continue
+            if rule.get("plugged") != "in" and not self.plug_needed(vehicle, now):
+                continue  # nothing to do for it tonight: no message (2.5.2b42); "plugged in" asked for still comes
             await self.notifier.send(
                 title=self._text("evening_title", name=vehicle.name),
                 message=self._evening_text(vehicle),
                 tag=tag_for("evening", vehicle.vehicle_id),
-                icon="mdi:weather-night",
+                icon=battery_icon(vehicle.current_soc, charging=vehicle.connected is True),
                 color="#5B5BD6",
                 to=vehicle.notify_to,
                 progress=(round(vehicle.current_soc), 100)
@@ -4847,10 +4882,21 @@ class Household(DataUpdateCoordinator[None]):
         """Insight's evening message: one line for each car at home, from the one plan (PLANREGLER.md, rule 5)."""
         lines = []
         for vehicle in self.vehicles.values():
-            if self.notify_muted(vehicle) or vehicle.at_home is False:
-                continue
+            if self.notify_muted(vehicle) or not self.plug_needed(vehicle, now):
+                continue  # only a car to put in the charger tonight (2.5.2b42): nothing to do, no message
             lines.append(f"{vehicle.name}: {self._evening_text(vehicle)}")
+        if lines and (guest := self._guest_tonight(now)):
+            lines.append(guest)
         return lines
+
+    def _guest_tonight(self, now: datetime) -> str | None:
+        """``Gæst: lader i Carport 01.00-04.00``: a guest who charges tonight, said with the evening (2.5.2b42)."""
+        if not self.settings.get("guests", True) or self.guest.status(now) not in (GUEST_PLANNED, GUEST_STOPPED):
+            return None
+        charger, start, end = self.guest.charger, self.guest.plan_start, self.guest.plan_end
+        if charger is None or start is None or end is None or start - now > timedelta(hours=18):
+            return None
+        return self._text("evening_guest", charger=charger.name, start=self._time(start), end=self._time(end))
 
     def curated_tomorrow_lines(self, now: datetime) -> list[str]:
         """The morning's message ends with what is to do today: a car the plan charges tonight, not plugged in."""
@@ -4869,15 +4915,14 @@ class Household(DataUpdateCoordinator[None]):
         soc = vehicle.current_soc
         level = f"{self._num(soc, 0)} %" if soc is not None else "?"
         if vehicle.connected is not True:
+            now = dt_util.now()
+            if self.plug_needed(vehicle, now):
+                return self._text("evening_out", level=level) + self._text("evening_low")
             if vehicle.week_target is not None:
-                # The week plan decides: plugged in tonight only when it charges the car before it next leaves.
-                if vehicle.week_deadline is not None:
-                    return self._text("evening_out", level=level) + self._text("evening_low")
-                nxt = self.insight.next_charge(vehicle.vehicle_id, dt_util.now())
+                nxt = self.insight.next_charge(vehicle.vehicle_id, now)
                 tail = self._text("evening_next", when=self._when(nxt)) if nxt else self._text("evening_none")
                 return self._text("evening_out", level=level) + tail
-            low = soc is not None and soc < vehicle.target - 0.5
-            return self._text("evening_out", level=level) + (self._text("evening_low") if low else "")
+            return self._text("evening_out", level=level)
         text = self._text("evening_in", level=level)
         plan = vehicle.plan
         if soc is not None and soc >= vehicle.target - 0.5:
@@ -5857,6 +5902,10 @@ class Household(DataUpdateCoordinator[None]):
         amount = self._num(value, 2)
         return f"{amount} kr." if self.currency == "DKK" and self._danish else f"{amount} {self.currency}"
 
+    def time_text(self, moment: datetime | None) -> str:
+        """A time as the messages say it (``07.00``)."""
+        return self._time(moment)
+
     def _time(self, moment: datetime | None) -> str:
         if moment is None:
             return "-"
@@ -6019,6 +6068,7 @@ TEXT_EN: dict[str, str] = {
     "insight_plug": "Plug in {car} tonight. {other} has enough for now.",
     "insight_plug_why": "Plug in {car} tonight: it has {soc} %, and a busy day can take {need} kWh. {other} has enough for now.",
     "insight_plug_both": "Both cars need the charger. Plug in {car} tonight, and charge {other} during the day.",
+    "insight_plug_week": "Plug in {car} tonight: the week plan charges it to {target} % by {time}.",
     "insight_no_car": "No car needs the charger tonight: a cheaper time is likely.",
     "insight_ripe": "Insight has been right {rate} % of {days} days. Waiting for cheaper times could have saved about {saved} {currency}. You can let the plan follow it in the settings.",
     "pair_ask": "A car was plugged in to {charger}. Which one is it?",
@@ -6042,6 +6092,7 @@ TEXT_EN: dict[str, str] = {
     "evening_in": "{level} · plugged in",
     "evening_out": "{level} · not plugged in",
     "evening_low": " · should be plugged in tonight",
+    "evening_guest": "Guest: charges at {charger} {start}-{end}",
     "evening_next": " · next charge {when}",
     "evening_none": " · no charge needed this week",
     "evening_full": " · full",
@@ -6097,6 +6148,7 @@ TEXT_DA: dict[str, str] = {
     "insight_plug": "Sæt {car} i laderen i aften. {other} har nok for nu.",
     "insight_plug_why": "Sæt {car} i laderen i aften: den har {soc} %, og en travl dag kan bruge {need} kWh. {other} har nok for nu.",
     "insight_plug_both": "Begge biler trænger til laderen. Sæt {car} i i aften, og lad {other} i dagtimerne.",
+    "insight_plug_week": "Sæt {car} i laderen i aften: ugeplanen lader den til {target} % inden kl. {time}.",
     "insight_no_car": "Ingen bil behøver laderen i aften: et billigere tidspunkt er sandsynligt.",
     "insight_ripe": "Indsigt har ramt rigtigt {rate} % af {days} dage. At vente på billigere tidspunkter kunne have sparet ca. {saved} {currency}. Du kan lade planen følge den under indstillinger.",
     "pair_ask": "Der er sat en bil til {charger}. Hvilken er det?",
@@ -6120,6 +6172,7 @@ TEXT_DA: dict[str, str] = {
     "evening_in": "{level} · sidder i",
     "evening_out": "{level} · ikke sat i",
     "evening_low": " · bør i laderen i aften",
+    "evening_guest": "Gæst: lader i {charger} {start}-{end}",
     "evening_next": " · næste ladning {when}",
     "evening_none": " · skal ikke lade i ugen",
     "evening_full": " · fuld",
