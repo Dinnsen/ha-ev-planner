@@ -112,6 +112,11 @@ This file is for the next Claude session. Reply to the user in Danish. Do not sp
   Siden er animeret: natten (frank-26-december), "ét minut", vagten at lege med, reglerne, kommando-vagten,
   simulatoren, tvillingerne før/efter og arbejdsgangen. Nætterne på den nyeste version optages af build_site.py
   (`TWIN_TRACE_DIR`); nætterne før rettelserne (b33, b36) ligger i `scripts/site/data/`.
+- **2.5.2b41 (Anders #62, 28/12):** én "Sparet": `Vehicle.add_energy` lægger `(kwh - sol) * (snit - pris)` i
+  `months[...]["saved"]`; gamle måneder får den fra historikken (`_seed_saved`, `mean_cost - cost`); sensoren er
+  `vehicle.month_saved`. Panelet: `_savedOf(e)` bruges af kvitteringen og Insights 30 dage (`_xSaved30` -> `{saved,
+  days}`, `_xSavedLine`); planens "Du sparer" fjernet; indstillingen `show_savings` (`_savingsOn`). Test:
+  `tests/test_vehicle.py::test_one_saved_the_month_counts_as_the_receipt`.
 - **2.5.2b40 (Frank-tvillingen frank-both-charge-now, 28/12):** `Household._async_evaluate` beslutter alle biler før
   nogen udføres og fylder `household.coming` én bil ad gangen; `SupplyControl._coming` holder plads til de biler, der
   starter samme minut (en med strøm ved sin andel, en der kun tændes ved hele sin strøm), og `free_to_start` trækker

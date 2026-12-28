@@ -2,6 +2,17 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
+## [2.5.2b41] - 2026-12-28
+
+### Changed
+- **One "Sparet", and it is true** (Anders, #62): the app showed three amounts saved that were counted three ways – the plan's "Du sparer" (against charging at once, and unknown whenever the week plan steered), the History's receipt (against each day's mean price) and Insight's 30 days (against Insight's day price). Now there is one: what each charge saved against the mean price of the day it charged on, as the History's receipt counts it.
+  - The car's sensor "Sparet denne måned" (was "Besparelse") is that amount for the month. Its attributes `charge_now_cost` and `average_price` are gone.
+  - A month from before this version gets its amount from the charges in the History.
+  - Insight's "Sparet de sidste 30 dage" counts the same way, and its line is drawn from the charges (it was a fixed picture). The month in the car's sheet now shows its amount.
+  - The plan's "Du sparer" is gone from the car card, the plan and the dashboard card.
+  - The guest's own sensor "Besparelse" (its charge against charging at once) is unchanged; in the app it follows the switch below.
+- **"Vis besparelse"** (Indstillinger → Afregning): turned off, no amount saved is shown anywhere in the app. On by default.
+
 ## [2.5.2b40] - 2026-12-28
 
 ### Fixed
