@@ -1,21 +1,25 @@
-"""Build the page "Sådan virker EV Planner" (docs/index.html, served by GitHub Pages) from the repository itself.
+"""Build the page "EV Planner" (docs/index.html, served by GitHub Pages) from the repository itself.
 
     python scripts/build_site.py
 
-The text is in scripts/site/template.html; the numbers and lists come from here: the rules in handoff/PLANREGLER.md
-(each with a short summary below, in Danish and English), the tests and simulator runs pytest collects, the
-releases in CHANGELOG.md and the code's size. Run it with each beta, so the page says what the version is.
+The text is in scripts/site/template.html. From here come the night at the top (a twin's evening, run minute by minute
+in the simulator on this version, sim/test_twins.py), the rules in handoff/PLANREGLER.md (each with a sentence of our
+own below, in Danish and English), and how many tests, simulated nights and releases there are. Run it with each beta,
+so the page says what the version is.
+
+No household can be told from the page: the twins are built from real homes, so their cars, chargers and dates are
+replaced by neutral ones (anonymise) before anything is written, and tests/test_site.py looks for names in docs/.
 
 It also copies the lab (scripts/site/lab/ -> docs/lab/) and the app's own frontend (-> docs/app/frontend/), for the
-lab's app preview. The build is deterministic: the same commit
-gives the same files (the date is the commit's, not today's).
+lab's app preview. The build is deterministic: the same commit gives the same files (the date is the commit's, not
+today's).
 """
 
 from __future__ import annotations
 
-from collections import Counter
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta, timezone
 import html
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -28,8 +32,14 @@ from typing import Any
 
 ROOT = Path(__file__).resolve().parent.parent
 TEMPLATE = ROOT / "scripts" / "site" / "template.html"
-DATA = ROOT / "scripts" / "site" / "data"  # nights recorded on older versions (the twins, before each fix)
-NIGHTS = ("frank-ordinary-evening", "frank-26-december", "frank-both-charge-now", "frank-sunday-90")
+DATA = ROOT / "scripts" / "site" / "data"  # nights recorded on older versions (before each fix), already anonymous
+# The page's nights by its own names, and the simulator's twin each comes from (sim/twins.py; never shown).
+NIGHTS = {
+    "evening": "frank-ordinary-evening",
+    "back-and-forth": "frank-26-december",
+    "full-car-gives-room": "frank-both-charge-now",
+    "day-target-above-limit": "frank-sunday-90",
+}
 OUT = ROOT / "docs" / "index.html"
 LAB = ROOT / "scripts" / "site" / "lab"  # the lab: engine (Python adapter + JS loader), UI, cars, chargers, presets
 FRONTEND = ROOT / "custom_components" / "ev_household_planner" / "frontend"
@@ -39,8 +49,8 @@ REPO = "https://github.com/Dinnsen/ha-ev-planner"
 # Each rule in a sentence, in our own words (the rules file has the history, names and dates: not for a public page).
 RULES: dict[str, tuple[str, str]] = {
     "0": (
-        "En husstand uden Insights ugeplan planlægges præcis som før; ingen ny version sletter indstillinger eller planer.",
-        "A household without Insight's week plan is planned exactly as before; no new version deletes settings or plans.",
+        "Slår I ikke Insight til, lader bilerne præcis som før, og en opdatering sletter aldrig jeres indstillinger.",
+        "If you do not turn Insight on, the cars charge exactly as before, and an update never deletes your settings.",
     ),
     "1": (
         "Når ugeplanen styrer, er den den eneste plan: bilens egen plan og appen viser det samme.",
@@ -115,8 +125,8 @@ RULES: dict[str, tuple[str, str]] = {
         "The price forecast from the household's price sensor is corrected with what Insight has learned.",
     ),
     "19c": (
-        "En prognose, der kun er tariffer, planlægges der ikke på som var den en pris.",
-        "A forecast that is only tariffs is not planned on as if it were a price.",
+        "En prisprognose uden selve strømprisen bruges ikke, som var den en pris.",
+        "A price forecast without the power price itself is not used as if it were a price.",
     ),
     "20": (
         "Lige og ulige uger kan have hver sit mønster.",
@@ -135,8 +145,8 @@ RULES: dict[str, tuple[str, str]] = {
         "A charge under way is not stopped by the joint plan for the supply.",
     ),
     "24": (
-        "Den fælles plan regner hver bil på de faser, den faktisk lader på.",
-        "The joint plan counts each car on the phases it actually charges on.",
+        "Den fælles plan regner med, hvor mange faser hver bil faktisk lader på.",
+        "The joint plan counts how many phases each car actually charges on.",
     ),
     "25": (
         "En bil, der skal lade i ét stræk, lades i ét stræk, også i den fælles plan, så langt grænsen tillader.",
@@ -163,16 +173,16 @@ RULES: dict[str, tuple[str, str]] = {
         "The car is at its target around the departure.",
     ),
     "31": (
-        "Ukendt er ukendt: en sensor, der ikke ved, tolkes ikke som \u201dingen bil\u201d.",
-        "Unknown is unknown: a sensor that does not know is not read as \u201cno car\u201d.",
+        "Ved EV Planner ikke, om en bil er der, gætter den ikke på \u201dingen bil\u201d.",
+        "If EV Planner does not know whether a car is there, it does not guess \u201cno car\u201d.",
     ),
     "32": (
-        "Bilens faser læres af laderens egne starter, ikke af en tilfældig måling.",
-        "The car's phases are learned from the charger's own starts, not a stray reading.",
+        "Hvor mange faser bilen lader på, læres af rigtige ladninger, ikke af en tilfældig måling.",
+        "How many phases the car charges on is learned from real charges, not a stray reading.",
     ),
     "33": (
-        "Et stop, der afslutter ladningen, bruges ikke som pause: der pauses med 0 A.",
-        "A stop that ends the session is not used as a pause: the pause is 0 A.",
+        "En pause er en pause: laderen sættes ikke på en måde, der afslutter ladningen.",
+        "A pause is a pause: the charger is not set in a way that ends the session.",
     ),
     "34": (
         "Hvilken bil og hvor afgøres af sensorerne, uden at spørge.",
@@ -183,16 +193,16 @@ RULES: dict[str, tuple[str, str]] = {
         "In doubt, EV Planner keeps its hands off and says why.",
     ),
     "36": (
-        "Det, EV Planner vil med et håndtag, sendes igen, til det står der.",
-        "What EV Planner wants of a lever is sent again until it stands.",
+        "Starter laderen ikke, når den får besked, prøver EV Planner igen, til den gør.",
+        "If the charger does not do what it was told, EV Planner tries again until it does.",
     ),
     "37": (
-        "Den nye bil-genkendelse kører ved siden af og slår sig aldrig selv til.",
-        "The new car recognition runs alongside and never turns itself on.",
+        "Den nye måde at kende bilerne fra hinanden på kører ved siden af og slår sig aldrig selv til.",
+        "The new way of telling the cars apart runs alongside and never turns itself on.",
     ),
     "38": (
-        "En bil under 4 kW lader på én fase.",
-        "A car under 4 kW charges on one phase.",
+        "En bil, der lader langsomt (under 4 kW), regnes på den ene fase, den faktisk bruger.",
+        "A car that charges slowly (under 4 kW) is counted on the one phase it actually uses.",
     ),
     "39": (
         "Bilens og laderens rigtige grænse planlægges med, ikke papirets.",
@@ -203,23 +213,6 @@ RULES: dict[str, tuple[str, str]] = {
         "The car's level is estimated between late readings.",
     ),
 }
-
-# Test files by what they test, for the page's overview (a file that fits nothing counts under "the rest").
-AREAS: list[tuple[str, str, str]] = [
-    ("Planlægning og regler", "Planning and rules",
-     r"rules|plan|weekplan|insight|trips|departure|quarters|calendar|mornings|limits|day_limit|modes|prices|"
-     r"stromligning|holding|preheat|capacity|soc_estimate|progress|learning|phases|calibration|freeze"),
-    ("Fælles forsyning og vagten", "Shared supply and the guard",
-     r"supply|idle_share|pause|command_matrix|finish_begun|house_meter|meter|weather_heat|easee"),
-    ("Genkendelse: hvilken bil, hvilken lader", "Recognition: which car, which charger",
-     r"pairing|identify|connected_car|fixed_charger|guard_recognition|places|away|outside|car_side|tesla"),
-    ("Styring og kvittering", "Control and verifying",
-     r"control|sessions|restart|hand_back|paused_by_switch|solar|home"),
-    ("Opsætning, tjek og hjælp", "Setup, checks and help",
-     r"config_flow|checks|selftest|catalog|help|support|timeline|migration|upgrade|settings_kept|init|hacs"),
-    ("App, beskeder og gæst", "App, messages and guest",
-     r"websocket|panel|notifications|curator|messages|guest|api|layout|frontend"),
-]  # fmt: skip
 
 
 def collect(path: str) -> list[str]:
@@ -263,21 +256,57 @@ def built_on() -> str:
         return datetime.now(UTC).strftime("%Y-%m-%d")
 
 
-def _copy_tree(files: list[tuple[Path, Path]], target: Path) -> list[Path]:
-    """Replace ``target`` with exactly ``files`` ((source, path under target)), bytes only, in a fixed order."""
+def _copy_tree(files: list[tuple[Path, Path]], target: Path, public: bool = False) -> list[Path]:
+    """Replace ``target`` with exactly ``files`` ((source, path under target)), bytes only, in a fixed order.
+
+    ``public``: the app's own code, where a comment may name the person a fault was found with: on the page that
+    name becomes "a tester" (comments only; the code itself is copied byte for byte)."""
     if target.exists():
         shutil.rmtree(target)
     written = []
     for source, rel in sorted(files, key=lambda f: f[1].as_posix()):
         dest = target / rel
         dest.parent.mkdir(parents=True, exist_ok=True)
-        dest.write_bytes(source.read_bytes())
+        data = source.read_bytes()
+        if public and source.suffix in {".js", ".mjs", ".css", ".html"}:
+            data = unnamed(data.decode("utf-8")).encode("utf-8")
+        dest.write_bytes(data)
         written.append(dest)
     return written
 
 
+# People named in the code's comments (testers and users who reported a fault).
+PEOPLE = re.compile(r"\b(?:Frank|Anders|Christian)(?:'s)?\b")
+
+
+def unnamed(code: str) -> str:
+    """``code`` with every person in a comment replaced by "a tester": whole comment lines and blocks, and the part
+    of a line after " // "."""
+    out, block = [], False
+    for line in code.split("\n"):
+        bare = line.strip()
+        if block or bare.startswith(("//", "/*", "*")):
+            line = PEOPLE.sub(lambda m: "a tester's" if m.group(0).endswith("'s") else "a tester", line)
+        elif " // " in line:
+            code_part, _, note = line.rpartition(" // ")
+            line = code_part + " // " + PEOPLE.sub("a tester", note)
+        if "/*" in bare and "*/" not in bare.split("/*")[-1]:
+            block = True
+        if "*/" in bare:
+            block = "/*" in bare.split("*/")[-1]
+        out.append(line)
+    return "\n".join(out)
+
+
 # In the source, not on the page: the Lab's build scripts and its development page with the stand-in engine.
-LAB_SOURCE_ONLY = {"engine/bundle.py", "engine/make_presets.py", "ui/dev.html", "ui/mock-engine.js", "ui/mock-app.json"}
+LAB_SOURCE_ONLY = {
+    "engine/bundle.py",
+    "engine/make_presets.py",
+    "ui/dev.html",
+    "ui/mock-engine.js",
+    "ui/mock-engine-v2.js",
+    "ui/mock-app.json",
+}
 
 
 def _tree(base: Path, leave: frozenset[str] | set[str] = frozenset()) -> list[tuple[Path, Path]]:
@@ -306,12 +335,8 @@ def copy_assets(docs: Path | None = None) -> list[Path]:
     if not LAB.is_dir() and (docs / "lab").exists():
         shutil.rmtree(docs / "lab")
     app = [(p, Path("frontend") / rel) for p, rel in _tree(FRONTEND)]
-    written += _copy_tree(app, docs / "app")
+    written += _copy_tree(app, docs / "app", public=True)
     return written
-
-
-def lines(pattern: str) -> int:
-    return sum(len(p.read_text(encoding="utf-8").splitlines()) for p in CODE.rglob(pattern))
 
 
 def both(da: str, en: str, tag: str = "span") -> str:
@@ -324,22 +349,63 @@ def number(value: int) -> str:
 
 
 def twin_nights() -> dict[str, dict[str, Any]]:
-    """The twins' nights on this version, recorded by the simulator (sim/test_twins.py, TWIN_TRACE_DIR)."""
+    """The twins' nights on this version, recorded by the simulator (sim/test_twins.py, TWIN_TRACE_DIR), by the
+    page's own names for them."""
     with tempfile.TemporaryDirectory() as out:
         subprocess.run(
             [sys.executable, "-m", "pytest", "sim/test_twins.py", "-q", "-p", "no:cacheprovider",
-             "-k", " or ".join(f"test_twin[{name}]" for name in NIGHTS)],
+             "-k", " or ".join(f"test_twin[{twin}]" for twin in NIGHTS.values())],
             cwd=ROOT, env=os.environ | {"TWIN_TRACE_DIR": out}, capture_output=True, timeout=900, check=False,
         )  # fmt: skip
         found = {p.stem: json.loads(p.read_text()) for p in Path(out).glob("*.json")}
-    if missing := [name for name in NIGHTS if name not in found]:
+    if missing := [twin for twin in NIGHTS.values() if twin not in found]:
         raise SystemExit(f"The simulator recorded no night for {missing}: run it in the test environment")
-    return found
+    return {name: found[twin] for name, twin in NIGHTS.items()}
 
 
 def old_night(name: str) -> dict[str, Any]:
+    """A night recorded on the version that had the fault (scripts/site/data, already anonymous)."""
     path = next(DATA.glob(f"*-{name}.json"))
     return json.loads(path.read_text())
+
+
+# The page names no household: the twins are built from real homes' support packages, so their cars, chargers and
+# dates are replaced by "Bil 1", "Lader 1" and a neutral Monday before anything reaches the page.
+NEUTRAL_DAY = "2026-01-12"  # a winter Monday, the same UTC offset as the twins' December nights
+CAR_FIELDS = ("draw", "soc", "plugged", "soc_end")
+CHARGER_FIELDS = ("set", "commands")
+KEEP = ("version", "step", "fuse", "price", "house", "parts")
+
+
+def anonymise(night: dict[str, Any], events: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+    """The night with neutral keys: the cars "a", "b" (shown as Bil 1, Bil 2), their chargers "c1", "c2" (Lader 1,
+    Lader 2), no names, no log and a start on NEUTRAL_DAY at the same time of day. ``events`` are remapped too."""
+    raw_cars = night["cars"]
+    pairs = (
+        [(key, car["charger"]) for key, car in raw_cars.items()]
+        if isinstance(raw_cars, dict)
+        else list(zip(raw_cars, night["chargers"], strict=False))  # recorded nights: each car at its charger, in order
+    )
+    car_key = {key: "abcdefgh"[i] for i, (key, _ch) in enumerate(pairs)}
+    order = [ch for _key, ch in pairs] + [ch for ch in night["chargers"] if ch not in {c for _k, c in pairs}]
+    ch_key = {ch: f"c{i + 1}" for i, ch in enumerate(order)}
+    out: dict[str, Any] = {k: night[k] for k in KEEP if k in night}
+    if "start" in night:
+        out["start"] = NEUTRAL_DAY + night["start"][10:]
+    out["cars"] = {car_key[key]: {"n": i + 1, "charger": ch_key[ch]} for i, (key, ch) in enumerate(pairs)}
+    out["chargers"] = {ch_key[ch]: i + 1 for i, ch in enumerate(order)}
+    for field in CAR_FIELDS:
+        if field in night:
+            out[field] = {car_key[k]: v for k, v in night[field].items() if k in car_key}
+    for field in CHARGER_FIELDS:
+        if field in night:
+            out[field] = {ch_key[k]: v for k, v in night[field].items() if k in ch_key}
+    for e in events or []:
+        if "car" in e:
+            e["car"] = car_key[e["car"]]
+        if "charger" in e:
+            e["charger"] = ch_key[e["charger"]]
+    return out
 
 
 def every(series: list[float], n: int) -> list[float]:
@@ -386,19 +452,119 @@ def events(night: dict[str, Any], n: int) -> list[dict[str, Any]]:
             and last["i"] == e["i"]
         ):
             last["to"] = e["to"]
-            last["twice"] = True
             continue
         merged.append(e)
     return merged
 
 
+KW_PER_A = 0.69  # three phases at 230 V
+
+
+def prices_paid(night: dict[str, Any]) -> dict[str, float]:
+    """What the night's charging cost a kWh, and what the same kWh would have cost had each car charged at full speed
+    from the moment it was plugged in (the price strip's "with" and "without" planning)."""
+    hours = night["step"] / 3600
+    kwh = paid = at_once = 0.0
+    for key in night["cars"]:
+        draw, price = night["draw"][key], night["price"]
+        got = sum(a * KW_PER_A * hours for a in draw)
+        paid += sum(a * KW_PER_A * hours * p for a, p in zip(draw, price, strict=False))
+        rate = max(draw) * KW_PER_A * hours
+        left, i = got, night["plugged"][key].index(1)
+        while left > 1e-9 and i < len(price):
+            take = min(rate, left)
+            at_once += take * price[i]
+            left -= take
+            i += 1
+        kwh += got
+    return {"kwh": round(kwh, 1), "paid": round(paid / kwh, 2), "at_once": round(at_once / kwh, 2),
+            "saved": round(at_once - paid)}  # fmt: skip
+
+
+# Insight's week, worked out by the week plan itself (weekplan.py) for two example cars and an example winter week:
+# without Insight each car is filled to 80 % every night it is home (``always``, the plan before Insight), with it
+# the week plan puts the same driving on the cheapest nights, with a busy day and the reserve first.
+EXAMPLE_START = datetime(2026, 1, 12, 16, tzinfo=timezone(timedelta(hours=1)))  # a Monday afternoon
+EXAMPLE_NIGHTS = (1.0, 0.72, 1.12, 0.68, 1.08, 0.9, 0.62, 1.0)  # how dear each night is (from Monday evening)
+EXAMPLE_CARS = (
+    # (capacity kWh, km each weekday Monday first, away on weekdays, away on weekend days)
+    (77.0, (60, 60, 60, 60, 80, 20, 220), (7, 16), {6: (10, 18)}),
+    (58.0, (25, 25, 25, 25, 25, 60, 10), (8, 15), {5: (10, 14)}),
+)
+KWH_PER_KM = 0.18
+RESERVE = 0.10  # the reserve at Insight's default step of how careful (insight_model.STYLES[DEFAULT_STYLE])
+
+
+def _example_price(moment: datetime) -> float:
+    """kr/kWh: dear in the evening and morning, cheap at night, some nights cheaper than others (an example)."""
+    night = EXAMPLE_NIGHTS[min(7, ((moment - timedelta(hours=12)).date() - EXAMPLE_START.date()).days)]
+    hour = moment.hour
+    if 16 <= hour < 21:
+        return 2.1
+    if 21 <= hour < 24:
+        return round(1.15 * night + 0.15, 2)
+    if hour < 6:
+        return round(0.75 * night, 2)
+    return 1.7 if hour < 9 else 1.25
+
+
+def insight_example() -> dict[str, Any]:
+    """Each car's kWh each night of the week without and with Insight, the nights' price and what it all cost."""
+    spec = importlib.util.spec_from_file_location("evp_weekplan", CODE / "weekplan.py")
+    assert spec is not None and spec.loader is not None
+    wp = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = wp  # its dataclasses look themselves up there
+    spec.loader.exec_module(wp)
+    moments = [EXAMPLE_START + timedelta(hours=i) for i in range(wp.HOURS)]
+    hours = [wp.Hour(m, _example_price(m)) for m in moments]
+    day_of = [(m.date() - EXAMPLE_START.date()).days for m in moments]
+    night_of = [((m - timedelta(hours=12)).date() - EXAMPLE_START.date()).days for m in moments]
+    cars, totals = [], {"without": [0.0, 0.0], "with": [0.0, 0.0]}
+    for capacity, km, (leave, back), weekend in EXAMPLE_CARS:
+        used = [k * KWH_PER_KM for k in km]
+
+        def home(m: datetime, leave: int = leave, back: int = back, weekend: dict = weekend) -> bool:
+            away = (leave, back) if m.weekday() < 5 else weekend.get(m.weekday())
+            return not (away and away[0] <= m.hour < away[1])
+
+        days = [(EXAMPLE_START + timedelta(days=n)).weekday() for n in range(8)]
+        out: dict[str, Any] = {"km": list(km)}
+        for name, always in (("without", True), ("with", False)):
+            car = wp.WeekCar(
+                vehicle_id="car", capacity=capacity, soc=0.45 * capacity, power=11.0, minimum=0.2 * capacity,
+                preferred=[0.8 * capacity] * wp.HOURS, hard=[used[d] * 1.15 for d in days],
+                typical=[used[d] for d in days], reserve=RESERVE * capacity, home=[home(m) for m in moments],
+                fill=always,
+            )  # fmt: skip
+            week = wp.plan_week([car], hours, day_of, always=always)["car"]
+            out[name] = [round(sum(week.charge[i] for i in range(wp.HOURS) if night_of[i] == n), 1) for n in range(7)]
+            totals[name][0] += sum(week.charge)
+            totals[name][1] += sum(c * h.price for c, h in zip(week.charge, hours, strict=True))
+        cars.append(out)
+    price = [min(h.price for h, n in zip(hours, night_of, strict=True) if n == night) for night in range(7)]
+    total = {
+        name: {"kwh": round(kwh, 1), "cost": round(cost, 1), "avg": round(cost / kwh, 2)}
+        for name, (kwh, cost) in totals.items()
+    }
+    saved = total["without"]["cost"] - total["with"]["cost"]
+    total["saved"] = round(saved)
+    total["pct"] = round(saved / total["without"]["cost"] * 100)
+    return {"cars": cars, "price": price, "total": total}
+
+
+READY_BY = "06:00"  # the evening twin's ready-by time (sim/twins.py)
+
+
 def page_data() -> dict[str, Any]:
     now = twin_nights()
-    hero = now["frank-ordinary-evening"]
-    n = 2  # a point a minute
-    fight_old, fight_new = old_night("frank-26-december"), now["frank-26-december"]
-    idle_old, idle_new = old_night("frank-both-charge-now"), now["frank-both-charge-now"]
-    sun_old, sun_new = old_night("frank-sunday-90"), now["frank-sunday-90"]
+    raw = now["evening"]
+    n = 60 // raw["step"]  # a point a minute
+    found = events(raw, n)
+    money = prices_paid(raw)
+    hero = anonymise(raw, found)
+    fight_old, fight_new = old_night("back-and-forth"), anonymise(now["back-and-forth"])
+    idle_old, idle_new = old_night("full-car-gives-room"), anonymise(now["full-car-gives-room"])
+    sun_old, sun_new = old_night("day-target-above-limit"), anonymise(now["day-target-above-limit"])
 
     def window(night: dict[str, Any], key: str, minutes: int) -> list[float]:
         """The first ``minutes`` after the car was plugged in, every step."""
@@ -407,10 +573,12 @@ def page_data() -> dict[str, Any]:
         return night["set"][key][first : first + minutes * 60 // night["step"]]
 
     return {
+        "insight": insight_example(),
         "hero": {
             "start": hero["start"],
             "minutes": n * hero["step"] // 60,
             "fuse": hero["fuse"],
+            "ready": READY_BY,
             "chargers": hero["chargers"],
             "cars": hero["cars"],
             "price": every(hero["price"], n),
@@ -420,24 +588,23 @@ def page_data() -> dict[str, Any]:
             "draw": {k: every(v, n) for k, v in hero["draw"].items()},
             "soc": {k: every(v, n) for k, v in hero["soc"].items()},
             "plugged": {k: every(v, n) for k, v in hero["plugged"].items()},
-            "events": events(hero, n),
+            "events": found,
+            "money": money,
         },
         "fight": {
             "old": {"version": fight_old["version"], "commands": sum(fight_old["commands"].values()),
-                    "garage": window(fight_old, "garage", 40)},
-            "new": {"commands": sum(fight_new["commands"].values()), "garage": window(fight_new, "garage", 40)},
-            "step": hero["step"],
+                    "lane": window(fight_old, "c1", 40)},
+            "new": {"commands": sum(fight_new["commands"].values()), "lane": window(fight_new, "c1", 40)},
         },
         "idle": {
-            "old": {"version": idle_old["version"], "elroq": max(idle_old["draw"]["elroq"]),
-"draw": every(idle_old["draw"]["elroq"], 4),
-                    "epiq": every(idle_old["draw"]["epiq"], 4)},
-            "new": {"elroq": max(idle_new["draw"]["elroq"]), "draw": every(idle_new["draw"]["elroq"], 4), "epiq": every(idle_new["draw"]["epiq"], 4)},
+            "old": {"version": idle_old["version"], "most": max(idle_old["draw"]["a"]),
+                    "draw": every(idle_old["draw"]["a"], 4), "other": every(idle_old["draw"]["b"], 4)},
+            "new": {"most": max(idle_new["draw"]["a"]), "draw": every(idle_new["draw"]["a"], 4),
+                    "other": every(idle_new["draw"]["b"], 4)},
         },
         "sunday": {
-            "old": {"version": sun_old["version"], "soc": every(sun_old["soc"]["elroq"], 4),
-                    "end": sun_old["soc_end"]["elroq"]},
-            "new": {"soc": every(sun_new["soc"]["elroq"], 4), "end": sun_new["soc_end"]["elroq"]},
+            "old": {"version": sun_old["version"], "soc": every(sun_old["soc"]["a"], 4), "end": sun_old["soc_end"]["a"]},
+            "new": {"soc": every(sun_new["soc"]["a"], 4), "end": sun_new["soc_end"]["a"]},
         },
     }  # fmt: skip
 
@@ -450,63 +617,23 @@ def build() -> str:
         print(f"No summary for rule {', '.join(missing)}: add it to RULES in scripts/build_site.py", file=sys.stderr)
     tests = collect("tests")
     sims = collect("sim")
-    files = sorted((ROOT / "tests").glob("test_*.py"))
     if not tests:  # no pytest here: count the test functions instead
+        files = sorted((ROOT / "tests").glob("test_*.py"))
         tests = [f"{p.name}::x" for p in files for _ in re.finditer(r"^(async )?def test_", p.read_text(), re.M)]
     frontend = sum(
         len(re.findall(r'^\s*test\("', p.read_text(encoding="utf-8"), re.M))
         for p in (ROOT / "tests_frontend").glob("*.test.mjs")
     )
     releases = len(re.findall(r"^## \[", (ROOT / "CHANGELOG.md").read_text(encoding="utf-8"), re.M))
-    golden = json.loads((ROOT / "tests" / "golden" / "without_insight.json").read_text())
-    matrix = sum(1 for t in tests if "test_command_matrix" in t)
-
-    # The rules, each with its summary and how many tests watch it.
-    rows = []
-    for n, title, count in the_rules:
-        da, en = RULES.get(n, (title, title))
-        rows.append(
-            f'<li><span class="rn">{html.escape(n)}</span><div><b>{html.escape(title)}</b>'
-            f"<p>{both(html.escape(da), html.escape(en))}</p></div>"
-            f'<span class="rt" title="tests">{count}</span></li>'
-        )
-    rule_tests = sum(c for _n, _t, c in the_rules)
-
-    # The tests by area.
-    by_file = Counter(t.split("::", 1)[0].rsplit("/", 1)[-1].removesuffix(".py").removeprefix("test_") for t in tests)
-    areas = Counter()
-    for name, count in by_file.items():
-        area = next((i for i, (_d, _e, p) in enumerate(AREAS) if re.search(p, name)), len(AREAS))
-        areas[area] += count
-    biggest = max(areas.values()) if areas else 1
-    bars = []
-    for i, (da, en, _p) in enumerate([*AREAS, ("Resten", "The rest", "")]):
-        if areas[i]:
-            width = round(areas[i] / biggest * 100)
-            bars.append(
-                f'<div class="bar"><span class="bl">{both(da, en)}</span><span class="bv">{areas[i]}</span>'
-                f'<span class="bt"><i style="width:{width}%"></i></span></div>'
-            )
-
-    # The simulator's runs by kind.
-    kinds = {
-        "test_nights": ("Én bil, en nat", "One car, one night"),
-        "test_supply_nights": ("To biler bag én sikring", "Two cars behind one fuse"),
-        "test_place_nights": ("Flere steder", "Several places"),
-        "test_solar_days": ("Sol og husbatteri", "Sun and home battery"),
-        "test_weather_nights": ("Vejr og varmepumpe", "Weather and heat pump"),
-        "test_twins": ("Tvillinger af rigtige husstande", "Twins of real households"),
-    }
     # (A known fault kept as an expected failure is not a night of its own.)
-    sim_count = Counter(
-        t.split("::", 1)[0].rsplit("/", 1)[-1].removesuffix(".py") for t in sims if "::test_twin_starts" not in t
-    )
-    sim_rows = "".join(
-        f'<div class="bar"><span class="bl">{both(*kinds[k])}</span><span class="bt"><i style="width:'
-        f'{round(sim_count[k] / max(sim_count.values()) * 100)}%"></i></span><span class="bv">{sim_count[k]}</span></div>'
-        for k in kinds
-        if sim_count.get(k)
-    )
+    sim_runs = sum(1 for t in sims if "::test_twin_starts" not in t)
+
+    # The rules, each in a sentence of our own (the titles in PLANREGLER.md are for the developers).
+    rows = [
+        f'<li><span class="rn">{html.escape(n)}</span><p>{both(html.escape(da), html.escape(en))}</p></li>'
+        for n, _title, _count in the_rules
+        for da, en in [RULES.get(n, (_title, _title))]
+    ]
 
     values = {
         "version": manifest["version"],
@@ -514,28 +641,10 @@ def build() -> str:
         "ha_min": ".".join(json.loads((ROOT / "hacs.json").read_text())["homeassistant"].split(".")[:2]),
         "repo": REPO,
         "rules_count": str(len(the_rules)),
-        "rule_tests": str(rule_tests),
-        "tests": number(len(tests)),
-        "tests_n": str(len(tests)),
-        "py_n": str(lines("*.py")),
-        "test_files": str(len(files)),
-        "frontend_tests": str(frontend),
-        "sim_runs": str(sum(sim_count.values())),
-        "twins": str(sim_count.get("test_twins", 0)),
-        "matrix": str(matrix or 60),
-        "golden": str(len(golden)),
+        "tests_n": number(len(tests) + frontend),
+        "sim_runs": str(sim_runs),
         "releases": str(releases),
-        "py_lines": number(lines("*.py")),
-        "js_lines": number(lines("*.js")),
-        "modules": str(len(list(CODE.glob("*.py")))),
         "rules_html": "\n".join(rows),
-        "tests_html": "\n".join(bars),
-        "sim_html": sim_rows,
-        "sim_kinds": json.dumps([[*kinds[k], sim_count[k]] for k in kinds if sim_count.get(k)], ensure_ascii=False),
-        "rules_json": json.dumps(
-            [{"n": n, "title": t, "da": RULES.get(n, (t, t))[0], "en": RULES.get(n, (t, t))[1], "tests": c}
-             for n, t, c in the_rules], ensure_ascii=False,
-        ).replace("</", "<\\/"),
         "data_json": json.dumps(page_data(), separators=(",", ":")).replace("</", "<\\/"),
     }  # fmt: skip
     page = TEMPLATE.read_text(encoding="utf-8")
