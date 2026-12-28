@@ -36,7 +36,7 @@ async def test_supply_night(hass: HomeAssistant, freezer: FrozenDateTimeFactory,
             f"over the fuse for {run.longest_over} minutes in a row ({run.over_fuse} in all, {run.peak_over} A at worst):"
             f" {'; '.join(run.over_at[:1] + run.over_at[4:6] + run.over_at[-2:])}"
         )
-    if "frank" in night.tags:
+    if "zaptec" in night.tags:
         # The guard acts on each reading: never a minute over the fuse (a small overload is waited out 30 s).
         if run.longest_over > 1:
             broken.append(f"over the fuse for {run.longest_over} minutes in a row: {'; '.join(run.over_at[:3])}")
@@ -64,7 +64,7 @@ async def test_supply_night(hass: HomeAssistant, freezer: FrozenDateTimeFactory,
     if "one-phase" in night.tags and run.stops > 2:
         switched = [line for line in run.log if "switched" in line]
         broken.append(f"stopped {run.stops} times: {'; '.join(switched[:8])}")
-    if ("frank" in night.tags and night.until) or "tight" in night.tags:
+    if ("zaptec" in night.tags and night.until) or "tight" in night.tags:
         pass  # charged at once (no ready-by time), or a night shown for comparison
     elif "shortage" in night.tags:
         first = next(car for car in night.cars if car.priority == "first")

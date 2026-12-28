@@ -334,7 +334,7 @@ SETTINGS_DEFAULTS: dict[str, Any] = {
     # Guests at the household's chargers (GitHub #46; 2.5.1b4): off hides the guest everywhere and the "A guest"
     # answer to "which car?".
     "guests": True,
-    # "Sparet" shown in the app (Anders, #62; 2.5.2b41): off hides every amount saved.
+    # "Sparet" shown in the app (a user, #62; 2.5.2b41): off hides every amount saved.
     "show_savings": True,
     "quiet_from": "22:00",
     "quiet_to": "06:00",
@@ -1901,8 +1901,8 @@ class Household(DataUpdateCoordinator[None]):
             charging = False
         elif charging and vehicle.paused_by == CONTROL_CHARGER and self._charger_stopped(vehicle):
             # Paused by its charger's switch, which is off and measures nothing: a car whose cloud is read every
-            # few minutes goes on saying it charges. It is paused now, not when the car is read again (Frank, 1/12:
-            # paused 33 s after the cable, "Pause ved 33 %" 5 minutes later; 2.5.1b7).
+            # few minutes goes on saying it charges. It is paused now, not when the car is read again (a tester,
+            # 1/12: paused 33 s after the cable, "Pause ved 33 %" 5 minutes later; 2.5.1b7).
             charging = False
         if charging is not None and vehicle.charging is not None and charging != vehicle.charging:
             vehicle.charging_changed_at = dt_util.now()
@@ -1954,7 +1954,7 @@ class Household(DataUpdateCoordinator[None]):
     def _limit_for_departure(self, vehicle: Vehicle, limit: float, step: float, now: datetime) -> bool:
         """The car's limit changed in its app, and the next departure has a target of its own: that departure's.
 
-        PLANREGLER.md, rule 22 (Frank, support #9; the owner 12/12): the change is that date's target in the week plan
+        PLANREGLER.md, rule 22 (a tester, support #9; the owner 12/12): the change is that date's target in the week plan
         (a change for that date only), and once its departure has passed the car's limit is set back to what the plan
         says then. A departure without a target of its own keeps the car's limit as the target, as before. True when
         it was taken so.
@@ -2783,7 +2783,7 @@ class Household(DataUpdateCoordinator[None]):
         planned = to_float(night.get("planned_soc")) or 0.0
         if vehicle.target_entity and vehicle.target_from_car is not None:
             # A car stops at its own limit: a plan that promised more is not late there, and teaches no buffer
-            # (2.5.0b92; Frank's Elroq learned 60 minutes).
+            # (2.5.0b92; a tester's car learned 60 minutes).
             planned = min(planned, vehicle.target_from_car)
         target = to_float(night.get("target")) or vehicle.target
         speed = to_float(night.get("speed")) or 0.0
@@ -4001,7 +4001,7 @@ class Household(DataUpdateCoordinator[None]):
         """Switch a charger on again that was off for a car that has let go of it, once nothing holds it off: a car
         paused by it, a charger held for a car nobody knows (2.5.2b28), or the guest (2.5.2b28, GitHub #43).
 
-        PalleRaa (14/12): one Easee for a BMW i3s (paused by the charger) and a Tesla (by its own switch). The BMW
+        A tester (14/12): one Easee for a BMW i3s (paused by the charger) and a Tesla (by its own switch). The BMW
         unplugged left the Easee off, and the Tesla could not charge at it, whatever its plan said.
         """
         entity = charger.switch_entity
@@ -4347,7 +4347,7 @@ class Household(DataUpdateCoordinator[None]):
             await self._async_apply(vehicle, force=True)
         elif vehicle.problem_tries < len(PROBLEM_BACKOFF):
             # Still wrong with nothing changed (a car asleep, a command lost): a few more tries, further apart each
-            # time, then no more until something changes (2.5.2b38, Frank: the Epiq, held at 80 % by the car itself,
+            # time, then no more until something changes (2.5.2b38, a tester: a car held at 80 % by the car itself
             # got "start" 24 times in a night). It is still looked at, and the problem ends when it does.
             await self._async_apply(vehicle, force=True)
             vehicle.problem_tries += 1
@@ -4456,7 +4456,7 @@ class Household(DataUpdateCoordinator[None]):
                 await self._async_live(vehicle, now)
             elif vehicle.live_active:
                 # Not updated any more (the car is out, and its messages are off away; or live is turned off): the
-                # one on the phone goes, rather than stand still (Frank, 2/12: 58 % all day, the car at 80 %; 2.5.1b5).
+                # one on the phone goes, rather than stand still (a tester, 2/12: 58 % all day, the car at 80 %; 2.5.1b5).
                 await self._async_end_live(vehicle)
             return
         if vehicle.live_active:
@@ -5600,7 +5600,7 @@ class Household(DataUpdateCoordinator[None]):
         """A new target for the trip that is set (a preset or a moved departure); its time is kept.
 
         The battery's handle while a preset is the next departure: it sets that departure's target, not the
-        car's own limit (Frank: Morning at 80 %, the handle moved the car's limit and sprang back).
+        car's own limit (a tester: Morning at 80 %, the handle moved the car's limit and sprang back).
         """
         vehicle = self.vehicles.get(vehicle_id)
         if vehicle is None:
@@ -5647,7 +5647,7 @@ class Household(DataUpdateCoordinator[None]):
     async def _async_trip_limit(self, vehicle: Vehicle, now: datetime, *, fresh: bool = False) -> None:
         """A trip's target above the car's own limit raises the limit; when the trip is over it is put back.
 
-        Frank (2.5.0b65): Morgen at 100 % with the car's limit at 80 %: the car stopped at 80 % and the page said
+        A tester (2.5.0b65): Morgen at 100 % with the car's limit at 80 %: the car stopped at 80 % and the page said
         so, but nothing raised it. Only a limit EV Planner can set (a number), and only for the trip's own target,
         and for a low-price step's level while the step charges (PLANREGLER.md, rules 11 and 18; 2.5.0b110).
         """
@@ -5670,7 +5670,7 @@ class Household(DataUpdateCoordinator[None]):
             # too (PLANREGLER.md, rule 11; 2.5.0b105). Put back when it is over, as for a trip.
             wanted = vehicle.calendar_target
         by_day = False
-        # The household's own target for the departure's day (2.5.2b37, Frank: Sunday 90 % in the week plan, the car's
+        # The household's own target for the departure's day (2.5.2b37, a tester: Sunday 90 % in the week plan, the car's
         # limit 80 %; the car stopped at 80): raised as for a trip, and put back after the departure. Not a level
         # Insight works out itself (an Auto day when it steers): the car's limit stays its ceiling (rule 11).
         if (
@@ -5710,7 +5710,7 @@ class Household(DataUpdateCoordinator[None]):
         raised_at = dt_util.parse_datetime(str(raised.get("at"))) if isinstance(raised, Mapping) else None
         ahead = raised_at is not None and now < raised_at
         # A trip's or a day's target is raised in the stay that ends with its departure, not in the one before it
-        # (2.5.2b39, the twin of Frank's household: Tuesday's departure at 80 %, Wednesday's at 90 %; at 06.00 on
+        # (2.5.2b39, the twin of a tester's household: Tuesday's departure at 80 %, Wednesday's at 90 %; at 06.00 on
         # Tuesday, the car still plugged in from Monday evening, the limit went to 90 and the car drove all Tuesday with
         # 90 in its own limit). Plugged in since before the last departure, it is raised only when a charge for this one
         # starts (a plan's period, "Lad nu", a low battery or a low price; not a late charge for the last departure, nor
@@ -5997,7 +5997,7 @@ class Household(DataUpdateCoordinator[None]):
         return self._money(value)
 
     def _note_wrong_charger(self, now: datetime) -> None:
-        """A car with a charger chosen for it, plugged in at another charger at the same place (2.5.2b35, Frank
+        """A car with a charger chosen for it, plugged in at another charger at the same place (2.5.2b35,
         EVP-UXAM: a second charger came, and both cars were still set to the first). Only on clear evidence: the
         chosen charger says it has no car, and exactly one other charger there got a car within WRONG_CHARGER_WINDOW
         of the car's own report. Nothing is steered by it: "Test opsætning" and Forside offer "Find selv"."""

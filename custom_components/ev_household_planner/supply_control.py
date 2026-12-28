@@ -107,7 +107,7 @@ ECHO = timedelta(minutes=2)
 # A car the guard had to stop waits at least this long, then until the meter shows room for it.
 GUARD_PAUSE = timedelta(minutes=5)
 # A car told to charge that has drawn nothing this long gives its share of the supply to the others until it draws
-# (2.5.2b38, Frank: the Epiq held at 80 % by the car itself kept half the fuse all night, the Elroq got 11 A).
+# (2.5.2b38, a tester: one car held at 80 % by the car itself kept half the fuse all night, the other got 11 A).
 IDLE_AFTER = timedelta(minutes=10)
 # ... and gets it back once it has drawn this long in one go.
 IDLE_BACK = timedelta(minutes=10)
@@ -992,7 +992,7 @@ class SupplyControl:
             deadline -= BUFFER
         # One period (GitHub #33; 2.5.1b2): the car's own period is its hours in the joint plan, as far as the limit
         # allows. The joint plan took the cheapest quarters before the ready-by time and cut the car's one period in
-        # two (Anders, 30/11: 02.45-03.00 and 03.15-05.00 with "Én periode" on).
+        # two (a user, 30/11: 02.45-03.00 and 03.15-05.00 with "Én periode" on).
         # "Lad færdig i ét stræk" that made the car's own plan one period is one period here too, laid in one stretch
         # (rule 25, 2.5.2b27). The car's own periods, not the joint plan's share laid over them.
         laid_over = vehicle.plan
@@ -1047,7 +1047,7 @@ class SupplyControl:
         # In one stretch and charging now: with a little left it finishes before the other car takes the room (rule
         # 29; 2.5.2b28), as far as no car ends shorter for it. How little is the joint plan's to say (this slot and a
         # short while). A split plan stops for a cheaper hour, as chosen.
-        # What the car says counts only once its own period has begun (2.5.2b36, Frank EVP-V9YY): a charger that started
+        # What the car says counts only once its own period has begun (2.5.2b36, EVP-V9YY): a charger that started
         # it on plug-in, hours before its period, does not make it "charging now" (PLANREGLER regel 29).
         begun = (own is not None and own["start"] <= now) or any(
             seg["start"] <= now < seg["end"] for seg in laid_over.segments
@@ -1354,7 +1354,7 @@ class SupplyControl:
         high = max(low, min(high, float(round(self.full_amps(vehicle, raw)))))
         tier = 0 if vehicle.settings.get(SET_PRIORITY) == PRIORITY_FIRST else 1
         new = Channel(entity, WHO_CAR, vehicle.name, vehicle, None, 0.0, high, low, high, high, True, tier)
-        # The others that start in the same minute count as well (2.5.2b39, the twin of Frank's household: two cars
+        # The others that start in the same minute count as well (2.5.2b39, the twin of a tester's household: two cars
         # at midnight, the first was started at 16 A and turned down to 10 A a moment later, when the second started).
         coming = self._coming(vehicle, channels, now)
         order = [*reversed(channels), *coming, new]  # the one to keep its current longest first, the new car last
@@ -1636,7 +1636,7 @@ class SupplyControl:
             and elapsed(now, last[1]) < HOLD_RENEW
         ):
             # At 0 A, as shown: sent again only once an hour, in case the charger lost it without showing it (2.5.2b38,
-            # Frank: a Zaptec counts each command; only an Easee limit runs out and is renewed every 15 minutes).
+            # a tester: a Zaptec counts each command; only an Easee limit runs out and is renewed every 15 minutes).
             return True
         return await self._async_set(entity, 0.0, now, "pause", name, None, own=own)
 
@@ -1857,7 +1857,7 @@ class SupplyControl:
             await self._async_set(entity, full, now, "rest", name, None)
 
     def _held_knobs(self) -> set[str]:
-        """What sets the chargers held at 0 A for a pause at this place (2.5.2b35, Frank EVP-UXAM): nothing else
+        """What sets the chargers held at 0 A for a pause at this place (2.5.2b35, EVP-UXAM): nothing else
         sets them until the pause is over; the supply's rest put them back at 16 A every few seconds."""
         out: set[str] = set()
         for charger in self.household.chargers.values():

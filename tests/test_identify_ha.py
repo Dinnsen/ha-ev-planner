@@ -132,7 +132,7 @@ MONTA_CABLE = "binary_sensor.monta_cable_plugged_in"
 
 
 async def monta_setup(hass: HomeAssistant, now: datetime, freezer: FrozenDateTimeFactory, *, steer: bool) -> Any:
-    """MTrab (GitHub #58): one Tesla (its own switch, its own place) and a Monta whose cable sensor reports late."""
+    """GitHub #58: one Tesla (its own switch, its own place) and a Monta whose cable sensor reports late."""
     er.async_get(hass).async_get_or_create(
         "binary_sensor", "monta", "m1_cable_plugged_in", suggested_object_id="monta_cable_plugged_in"
     )
@@ -188,7 +188,7 @@ async def test_off_a_late_monta_is_as_today_and_the_shadow_says_it_would_have_th
 async def test_on_a_late_monta_finds_the_car_that_was_plugged_in_before_it_and_the_plan_stays(
     hass: HomeAssistant, now: datetime, freezer: FrozenDateTimeFactory, switches: SwitchCalls
 ) -> None:
-    """D16, #58 (MTrab): with the new recognition the Tesla is never "elsewhere", it follows its plan by its own switch
+    """D16, #58: with the new recognition the Tesla is never "elsewhere", it follows its plan by its own switch
     while the Monta is late, and is the car in the Monta once it reports."""
     household = await monta_setup(hass, now, freezer, steer=True)
     tesla = household.vehicles[TESLA]

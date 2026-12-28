@@ -392,7 +392,7 @@ class Vehicle:
     place: str | None = None
     # When the car was seen to be plugged in (None when it was plugged in already when it was first read).
     connected_since: datetime | None = None
-    # Plugged in at another charger at its place than the one chosen for it (2.5.2b35, Frank): (that charger, when).
+    # Plugged in at another charger at its place than the one chosen for it (2.5.2b35, a tester): (that charger, when).
     wrong_charger: tuple[str, datetime] | None = None
     # The plug-in this car's "plugged in" message was sent (or given up) for.
     plug_noted: datetime | None = None

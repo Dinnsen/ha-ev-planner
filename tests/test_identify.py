@@ -1,7 +1,7 @@
 """The new car recognition's model (2.5.2b32): identify.py is the frozen model of the analysis, revision 16, unchanged.
 
 The analysis ran the model against 140 written scenarios with 2100 variations (sim_model) and against the owner's and
-the testers' households for 7-14 days each (redteam5_owner: O01-O05, Frank F40/F41, PalleRaa P10, MTrab M30/M32). Each
+the testers' households for 7-14 days each (redteam5_owner: O01-O05, F40/F41, P10, M30/M32). Each
 of those runs is recorded in tests/fixtures/identify (sim/identify_record.py): every reading the model got, and a digest
 of everything it concluded and did. Here identify.py gets the same readings and must conclude and do exactly the same,
 so the numbers the plan was approved on (PLAN.md §1) are identify.py's. Pure Python: no Home Assistant.

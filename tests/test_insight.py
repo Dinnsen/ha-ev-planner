@@ -1284,7 +1284,7 @@ def test_todays_driving_is_counted_once() -> None:
 
 
 def test_a_car_home_now_stays_until_it_is_known_to_leave() -> None:
-    """PLANREGLER.md, rule 10 (2.5.0b91): Frank's Elroq plugged in at 18.24 got a departure at 19 it never had."""
+    """PLANREGLER.md, rule 10 (2.5.0b91): a tester's car plugged in at 18.24 got a departure at 19 it never had."""
     now = datetime(2026, 11, 24, 18, 24, tzinfo=dt_util.DEFAULT_TIME_ZONE)  # a Tuesday
     hours = [Hour(now.replace(minute=0) + timedelta(hours=h), 1.0) for h in range(24)]
     car = SimpleNamespace(

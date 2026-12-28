@@ -1,7 +1,7 @@
-"""A car told to charge that draws nothing gives its share of the supply to the others (2.5.2b38, Frank EVP-ZLBS).
+"""A car told to charge that draws nothing gives its share of the supply to the others (2.5.2b38, EVP-ZLBS).
 
-Two cars behind a 25 A fuse, both told to charge at a low price at midnight: 11 A each. The Epiq, held at 80 % by the
-car itself, drew nothing, yet kept its half all night; the Elroq charged at 11 A (6-7 kW) with room for 16 A.
+Two cars behind a 25 A fuse, both told to charge at a low price at midnight: 11 A each. One, held at 80 % by the car
+itself, drew nothing, yet kept its half all night; the other charged at 11 A (6-7 kW) with room for 16 A.
 A pause at 0 A is not sent again every 15 minutes either, while the charger shows it: a Zaptec counts each command.
 """
 
@@ -182,7 +182,7 @@ async def test_asked_to_start_while_idle_leaves_the_others_alone(
 async def test_two_cars_starting_at_once_each_start_at_their_share(
     hass: HomeAssistant, now: datetime, freezer: FrozenDateTimeFactory, switches: SwitchCalls
 ) -> None:
-    """2.5.2b39, the twin of Frank's household: two cars told to charge in the same minute. The first was started at
+    """2.5.2b39, the twin of a tester's household: two cars told to charge in the same minute. The first was started at
     16 A and turned down to its share a moment later, when the second started: a command too many for a Zaptec, and
     a moment over the share. Each now starts at its share."""
     entry = await _home(hass, now, freezer)

@@ -1,6 +1,6 @@
 """A car that charges at under 4 kW is on one phase (rule 38, GitHub #55, 2.5.2b33).
 
-AndersV209's plug-in hybrid (8 kWh, 3.6 kW, phases on Auto) is at a charger whose own meter never moves. Since 2.5.2b31
+A user's plug-in hybrid (8 kWh, 3.6 kW, phases on Auto) is at a charger whose own meter never moves. Since 2.5.2b31
 a car's phases are learned only from starts its charger's meter shows (rule 32), so this car could learn nothing, and
 it was counted on the place's three phases: its 16 A were taken for 5 A on each, the bug of #49 back. Three phases
 cannot go below about 4.1 kW (3 x 6 A), so a car that charges at less is on one.
@@ -71,7 +71,7 @@ def _house(hass: HomeAssistant, l1: float, l2: float, l3: float) -> None:
 async def test_a_car_under_4_kw_on_auto_is_one_phase_and_the_guard_counts_its_16_a_on_one(
     hass: HomeAssistant, now: datetime, freezer: FrozenDateTimeFactory
 ) -> None:
-    """Anders' setup: 3.6 kW, Auto, the charger's meter never moves. The car is on one phase: its 3.6 kW are about
+    """The user's setup: 3.6 kW, Auto, the charger's meter never moves. The car is on one phase: its 3.6 kW are about
     16 A on the phase it charges on (the busiest), not 5 A on each; and a car held at 10 A by the guard charges at
     2.3 kW, not 6.9."""
     set_prices(hass, now, NIGHT)

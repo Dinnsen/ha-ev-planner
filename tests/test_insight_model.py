@@ -476,7 +476,7 @@ def test_a_forecasts_tail_of_the_tariffs_alone_is_no_price() -> None:
     rest with the tariffs alone. That tail is no price; cheap power, which varies and ends, is never taken for it."""
     tariffs = [0.251 if hour < 6 or hour >= 21 else 0.68 if 17 <= hour <= 20 else 0.359 for hour in range(24)]
     market = [1.2 + 0.03 * ((hour * 7) % 11) for hour in range(60)]
-    # Christian's sensor 7/12: a real forecast, then a day and a half of the tariffs' three steps to the end.
+    # The owner's sensor 7/12: a real forecast, then a day and a half of the tariffs' three steps to the end.
     forecast = market + tariffs[21:] + tariffs + tariffs[:9]
     assert tariff_tail(forecast, 2.4) == 60
     # A real forecast to the end: no tail.

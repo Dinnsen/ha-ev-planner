@@ -1,6 +1,6 @@
-"""A car set to one charger, plugged in at another at the same place (2.5.2b35, Frank EVP-UXAM).
+"""A car set to one charger, plugged in at another at the same place (2.5.2b35, EVP-UXAM).
 
-Frank got a second Zaptec; both cars were still set to the first ("Garagelader"). The Elroq was plugged in at the new
+A tester got a second Zaptec; both cars were still set to the first ("Garagelader"). One was plugged in at the new
 one ("Gavllader"): EV Planner steered the empty Garagelader and left the Gavllader alone. EV Planner now says so on
 Forside and in "Test opsætning", with "Find selv" as the one-tap fix, and steers the right charger after it.
 """

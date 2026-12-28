@@ -5,7 +5,7 @@
 Gemt 2026-11-23. Brugeren har valgt rækkefølgen **6 → 1 → 2 → 5 → 4 → 7**. 3D-bilen (punkt 0) er en separat
 opgave, som tages, når brugeren beder om den. Hvert punkt udgives som sin egen beta (b69, b70 …) efter
 release-workflowet i `handoff/HANDOFF.md`. De stående regler dér gælder: svar på dansk, lidt tekst i UI'et og
-forklaringer bag "?", ingen AI-attribution i commits, spørg ikke før en beta bygges og udgives, og Franks
+forklaringer bag "?", ingen AI-attribution i commits, spørg ikke før en beta bygges og udgives, og testerens
 telefonnummer og brugerens e-mail bruges aldrig.
 
 ---
@@ -13,7 +13,7 @@ telefonnummer og brugerens e-mail bruges aldrig.
 ## 6. Kompakt tidslinje i supportfilen (b69) — FÆRDIG (2.5.0b69)
 
 **Mål:** Øverst i supportfilen står de sidste 48 timer som én linje pr. hændelse, så en fejl kan følges på
-2 minutter. Franks "00–00"-sag og 100 %-sag er testcases.
+2 minutter. Testerens "00–00"-sag og 100 %-sag er testcases.
 
 ```
 21:14 Tesla sat i · SoC 42 %
@@ -44,7 +44,7 @@ telefonnummer og brugerens e-mail bruges aldrig.
 4. I `support.async_bundle`: læg `"timeline": lines(...)` som den første nøgle i filen. Rækkefølgen i dict'en
    bevares i JSON. Lav også en ren tekstudgave (`timeline.txt`), hvis supportfilen pakkes som zip.
 5. Test i `tests/test_timeline.py`:
-   - Franks forløb skal give "lader 00:15–00:30", ikke "00–00".
+   - Testerens forløb skal give "lader 00:15–00:30", ikke "00–00".
    - Grænsen hævet for en tur skal give linjen "grænse 80→100 % (tur)".
    - Fletning af gentagelser.
    - Ingen entitets-id'er og ingen e-mail i output.
@@ -233,10 +233,10 @@ Du arbejder videre på EV Planner (Home Assistant-integration, repo Dinnsen/ha-e
    Python-tests og frontend-tests, kør ruff check, ruff format --check og frontend-testene lokalt, bump versionen,
    skriv CHANGELOG, lav en branch, vent på grøn CI, merge ff-only til main, vent på releasen, installér via HACS
    (repo 1425354122), genstart HA og tjek loggen. Spørg ikke, før du udgiver en beta.
-4. Lidt tekst i UI'et; forklaringer bag "?" i en lille popup. Ingen AI-attribution i commits. Franks
+4. Lidt tekst i UI'et; forklaringer bag "?" i en lille popup. Ingen AI-attribution i commits. Testerens
    telefonnummer og min e-mail må aldrig bruges eller sendes nogen steder.
 5. Punkt 7 fase B (server/endpoint) og punkt 0 (3D-bilen) starter du ikke uden at spørge mig.
-6. Når et punkt er udgivet: skriv kort på dansk, hvad der er nyt. Hvis Frank skal teste noget, så skriv det i en
+6. Når et punkt er udgivet: skriv kort på dansk, hvad der er nyt. Hvis testeren skal teste noget, så skriv det i en
    kodeblok som korte punkter. Opdatér statuslinjen i handoff/HANDOFF.md og markér punktet som færdigt i
    handoff/NEXT.md.
 ```

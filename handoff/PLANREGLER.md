@@ -260,7 +260,7 @@ eget tidspunkt (07.30) er klar-tiden, ikke timen den falder i.
 Insight regner kun med en afgang ved en klar-tid, en tur, en kalenderaftale, eller når bilen er væk i den time i mindst
 lige så mange uger, som husstanden har valgt under "Hvor forsigtig" (2.5.0b91). Er bilen hjemme i en time, hvor den
 kun nogle gange er væk, er det ikke en afgang, og der stilles ingen krav til den. En bil, der er hjemme nu, bliver
-hjemme, til den vides at køre. (Baggrund: Franks Elroq sat i kl. 18.24 fik en afgang kl. 19 med Fast 80 % som krav og
+hjemme, til den vides at køre. (Baggrund: testerens bil sat i kl. 18.24 fik en afgang kl. 19 med Fast 80 % som krav og
 ladede til 3,71 kr.; Teslaen fik et nyt "krav" hver time en tirsdag, den var hjemme.)
 
 - Test: `tests/test_insight.py::test_a_car_home_now_stays_until_it_is_known_to_leave`
@@ -290,7 +290,7 @@ egen ladegrænse til en tur og til et trin i "Lad ved lav pris", mens trinnet la
 - Test: `tests/test_car_side.py::test_a_calendar_trips_target_above_the_cars_limit_raises_it_when_insight_steers`
 - Test: `tests/test_car_side.py::test_a_low_price_step_above_the_cars_limit_raises_it_while_it_charges`
 
-Dagens eget mål hæver også bilens grænse (brugeren 26/12; 2.5.2b37, Frank EVP-S34N): et mål, husstanden selv har sat
+Dagens eget mål hæver også bilens grænse (brugeren 26/12; 2.5.2b37, EVP-S34N): et mål, husstanden selv har sat
 for afgangens dag i ugeplanen (søndag 90 % med bilens grænse på 80 %), hæver bilens grænse som en tur, og grænsen
 sættes tilbage efter afgangen (står næste dag også over, bliver den stående). Ikke et niveau, Insight selv regner sig
 frem til (en Auto-dag, når Insight styrer): der er bilens grænse stadig loft; en Fast-dag er husstandens egen. Kun hvor
@@ -307,7 +307,7 @@ for den afgang, og intet sættes tilbage over den. En genstart, mens grænsen er
 - Test: `tests/test_day_limit.py::test_after_a_trip_lowered_in_the_app_the_next_days_target_raises_from_the_apps_value`
 - Test: `tests/test_day_limit.py::test_on_the_second_raised_day_a_change_in_the_app_counts_as_well`
 
-Grænsen hæves i det ophold, der slutter med afgangen (brugeren 28/12; 2.5.2b39, Franks tvilling): ikke i opholdet
+Grænsen hæves i det ophold, der slutter med afgangen (brugeren 28/12; 2.5.2b39, testerens tvilling): ikke i opholdet
 før. Tirsdag kl. 06.00 blev grænsen hævet til 90 for onsdag, mens bilen stadig var sat i fra mandag aften, og bilen
 kørte hele tirsdagen med 90 i sin egen grænse. Har bilen været sat i siden før sidste afgang, hæves grænsen først, når
 en ladning til denne afgang begynder (planens periode, "Lad nu" eller lavt batteri; ikke en forsinket ladning til
@@ -491,7 +491,7 @@ Kun med Insight (fuldladningen er ugeplanens).
 
 ## Regel 22 – En ændring i bilens app gælder næste afgang
 
-Brugeren 12/12 (2.5.2b22, Frank, support #9): Ændres bilens egen ladegrænse i bilens app (en bil, EV Planner kan sætte
+Brugeren 12/12 (2.5.2b22, testeren, support #9): Ændres bilens egen ladegrænse i bilens app (en bil, EV Planner kan sætte
 grænsen på, med EV Planners egne trin), og har næste afgang sit eget mål (dagens mål i ugeplanen, eller ugeplanens, når
 den styrer), bliver ændringen den afgangs mål: en ændring for den dato alene, som ugeplanen viser. Når afgangen er
 passeret, sætter EV Planner bilens grænse tilbage til det, planen siger da. Er grænsen ændret igen i mellemtiden, gælder
@@ -607,9 +607,9 @@ valgt. Uden en grænse, og for én bil, er intet ændret; facit er uændret.
 
 - Test: `tests/test_supply.py::test_a_car_charging_now_with_a_little_left_finishes_before_the_other_takes_its_turn`
 
-"Lader nu" (brugeren 26/12; 2.5.2b36, Frank EVP-V9YY): En bil tæller kun som "lader nu", når EV Planner har sagt lad,
+"Lader nu" (brugeren 26/12; 2.5.2b36, EVP-V9YY): En bil tæller kun som "lader nu", når EV Planner har sagt lad,
 eller når bilens egen periode er begyndt (eller den er i det kvarter, den fælles plan gav den). En bil, laderen selv startede ved tilslutning før perioden (og hvis sensor
-siger "lader" et par minutter efter pausen), lader ikke færdig: Franks Epiq blev sat i kl. 18.28 og ladede færdig til
+siger "lader" et par minutter efter pausen), lader ikke færdig: testerens ene bil blev sat i kl. 18.28 og ladede færdig til
 1,02 kr. i stedet for sin periode kl. 23.45 til 0,44 kr. Bilen i sin periode med sensoren bagud lader færdig som før.
 Gælder med og uden Insight.
 
@@ -641,7 +641,7 @@ trækker strøm ved målet omkring afgangen, er uændret; facit er uændret.
 - Test: `tests/test_departure.py::test_only_around_the_departure_and_only_a_charger_that_is_on`
 - Test: `tests/test_departure.py::test_a_drop_within_the_margin_after_the_target_starts_no_new_plan_before_the_next_stay`
 - Test: `tests/test_departure.py::test_a_battery_update_from_100_to_99_after_the_ready_by_time_while_the_car_draws_sends_no_stop`
-  (Anders 21/12, 2.5.2b33: opdateringen 100 → 99 %, med laderens eller kun bilens måler, med og uden ugeplanen)
+  (en bruger 21/12, 2.5.2b33: opdateringen 100 → 99 %, med laderens eller kun bilens måler, med og uden ugeplanen)
 
 ## Regel 31 – Ukendt er ukendt
 
@@ -713,7 +713,7 @@ bil-genkendelse". En lader, hvis kontakt pauser, er uændret; facit er uændret.
 - Test: `tests/test_control.py::test_what_ev_planner_changed_is_given_back_when_the_car_leaves`
 - Test: `tests/test_control.py::test_a_car_paused_by_its_own_limit_gets_it_back_when_it_leaves`
 
-En pause med 0 A står, til EV Planner selv giver strømmen tilbage (brugeren 26/12; 2.5.2b35, Frank EVP-UXAM): intet
+En pause med 0 A står, til EV Planner selv giver strømmen tilbage (brugeren 26/12; 2.5.2b35, EVP-UXAM): intet
 andet i EV Planner sætter en lader, der holdes på 0 A, op imens – heller ikke forsyningens hvile (en lader uden bil
 sættes til fuld strøm), som satte en Zaptec ved en sikringsgrænse tilbage til 16 A hvert 5. sekund i otte timer. En
 holdt lader, som ingen pause står bag længere (bilen kørte, mens Home Assistant var væk, eller det mislykkedes at give
@@ -736,7 +736,7 @@ samme (bilen lader, mens laderen intet giver, eller omvendt). Der spørges aldri
 panelet (en bil, en gæst, tillad denne gang, ingen bil her) og gælder, til kablet tages ud. Hvor ingen sensor kan vise
 det, gælder opsætningen (en bil uden egen placering er hjemme, når den er sat i; en lader uden sensorer har sin egen
 bil). En bil, der selv siger sat i og hjemme, følger sin plan via sin egen kontakt, mens laderen ikke kan bekræfte den,
-også ved et ladepunkt, EV Planner ikke ser (Franks Škoda; undtagelse 11 blev afvist). Planlægningen er uændret: modellen
+også ved et ladepunkt, EV Planner ikke ser (testerens bil; undtagelse 11 blev afvist). Planlægningen er uændret: modellen
 ændrer kun, hvilken bil der er hvor, om den må styres, og med hvilket håndtag. Slået fra kører modellen ved siden af
 uden at styre (regel 37).
 
@@ -812,7 +812,7 @@ dage ladede i husstandens lader, mens dens placering sagde et andet sted (`no_zo
 
 ## Regel 38 – En bil under 4 kW lader på én fase
 
-Brugeren 20/12 og 21/12 (2.5.2b33, GitHub #55): AndersV209's plug-in-hybrid (3,6 kW, faser på Auto) står ved en lader,
+Brugeren 20/12 og 21/12 (2.5.2b33, GitHub #55): en brugers plug-in-hybrid (3,6 kW, faser på Auto) står ved en lader,
 hvis egen måler aldrig bevæger sig, så den kan ikke lære sine faser efter regel 32 og blev regnet på stedets tre: dens
 16 A blev taget for 5 A på hver fase (#49's fejl tilbage). Tre faser kan ikke lade under ca. 4,1 kW (3 × 6 A).
 Rækkefølgen for en bils faser: bilens egen indstilling (1 eller 3); på Auto det, laderens egne starter har vist tre

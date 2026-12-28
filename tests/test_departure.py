@@ -199,14 +199,14 @@ async def test_a_battery_update_from_100_to_99_after_the_ready_by_time_while_the
     meter: str,
     steer: bool,
 ) -> None:
-    """AndersV209, 21/12 (2.5.2b33): "when it happens, the car has just sent an updated battery status from 100 % to
+    """A user (#55), 21/12 (2.5.2b33): "when it happens, the car has just sent an updated battery status from 100 % to
     99 %". Rule 30 (2.5.2b29) covers it: the car at 100 % since the night, the ready-by time passed, the car draws for
     its warmth, and the one update 100 -> 99 comes. No stop, no plan in a quarter that has passed, and the charger
     stays on; whether the draw is seen on the charger's meter or only on the car's own, and with the week plan steering
     or not."""
     household, car = await _setup(hass, now, freezer)
     if meter == "car":
-        # The charger's meter stands still (Anders: "måleren står stille"): only the car's own reading shows the draw.
+        # The charger's meter stands still (the user: "måleren står stille"): only the car's own reading shows the draw.
         car.config["power_entity"] = CAR_POWER
         hass.states.async_set(CAR_POWER, "0", {"unit_of_measurement": "kW"})
     if steer:

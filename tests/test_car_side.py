@@ -137,7 +137,7 @@ async def test_a_car_plugged_in_at_another_charger_is_left_alone(
 async def test_a_limit_changed_in_the_car_is_the_next_departures_and_goes_back_after_it(
     hass: HomeAssistant, now: datetime, freezer: FrozenDateTimeFactory, switches: SwitchCalls
 ) -> None:
-    """PLANREGLER.md, rule 22 (Frank, support #9; the owner 12/12): the next departure has a target of its own (80 %),
+    """PLANREGLER.md, rule 22 (a tester, support #9; the owner 12/12): the next departure has a target of its own (80 %),
     and the car is set to 100 % in its app. That departure's target is 100 % (a change for that date only), and after
     it the car's limit is set back to what the plan says (80 %)."""
     sent: list[float] = []
@@ -225,7 +225,7 @@ async def test_the_newest_limit_changed_in_the_car_counts(
 async def test_with_own_steps_a_limit_the_car_had_already_is_followed(
     hass: HomeAssistant, now: datetime, freezer: FrozenDateTimeFactory, switches: SwitchCalls
 ) -> None:
-    """Frank: set to 80 % in the app before EV Planner started; EV Planner still said 90 %."""
+    """A tester: set to 80 % in the app before EV Planner started; EV Planner still said 90 %."""
 
     async def keep(call: ServiceCall) -> None:
         """The car does not take it."""
@@ -253,7 +253,7 @@ async def test_with_own_steps_a_limit_the_car_had_already_is_followed(
 async def test_a_trips_target_above_the_cars_limit_raises_it_until_the_trip_is_over(
     hass: HomeAssistant, now: datetime, freezer: FrozenDateTimeFactory, switches: SwitchCalls
 ) -> None:
-    """Frank (2.5.0b65): Morgen at 100 % and the car's own limit at 80 %: the car stopped at 80 %. The limit is
+    """A tester (2.5.0b65): Morgen at 100 % and the car's own limit at 80 %: the car stopped at 80 %. The limit is
     raised for the trip, and put back once the trip is cleared."""
     sent: list[float] = []
 

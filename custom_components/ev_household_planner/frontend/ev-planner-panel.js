@@ -7217,7 +7217,7 @@ class EvPlannerPanel extends HTMLElement {
     return this._state?.settings?.guests !== false;
   }
 
-  /* "Sparet" shown (2.5.2b41, Anders #62): one amount, against each day's mean price; off hides it everywhere. */
+  /* "Sparet" shown (2.5.2b41, a user, #62): one amount, against each day's mean price; off hides it everywhere. */
   _savingsOn() {
     return this._state?.settings?.show_savings !== false;
   }
@@ -8971,7 +8971,7 @@ class EvPlannerPanel extends HTMLElement {
   // A charge's time as it is said: "fre 11–14", today's or tonight's as the hours alone.
   _whenSpan(c) {
     const a = ZD(c.start), b = ZD(c.end), now = ZD(znow());
-    // Whole hours read best ("lader 02–05"); a charge within one hour needs its minutes (Frank, 2.5.0b65: a
+    // Whole hours read best ("lader 02–05"); a charge within one hour needs its minutes (a tester, 2.5.0b65: a
     // quarter 00.15–00.30 read "lader 00–00").
     // Insight steers: the periods are the charger's, to the quarter, and are said as they are (2.5.0b104).
     const quarter = !!this._state.settings?.insight_use && (a.getMinutes() !== 0 || b.getMinutes() !== 0);
@@ -10088,7 +10088,7 @@ class EvPlannerPanel extends HTMLElement {
       };
     }
     // A preset (Morgen, Middag …) or a moved departure is the next ready-by time: the handle is that trip's
-    // target, not the car's own limit (Frank, 2.5.0b57).
+    // target, not the car's own limit (a tester, 2.5.0b57).
     const trip = this._nextSource(v);
     if (trip.kind === "trip") {
       return {
@@ -10257,7 +10257,7 @@ class EvPlannerPanel extends HTMLElement {
       const rect = cells.getBoundingClientRect();
       return Math.round(clamp(((clientX - rect.left) / rect.width) * 100, 0, 100));
     };
-    // Now stays below the target. The target may go below Now (2.5.0b65, Frank: at 99 % the handle could not leave
+    // Now stays below the target. The target may go below Now (2.5.0b65, a tester: at 99 % the handle could not leave
     // 100 %, so Morgen could not be set back to 80 %): the car then simply does not charge.
     const bound = (model, key, v) => {
       if (key === model.nowKey) return clamp(Math.min(v, model.limit - 1), 0, 100);
@@ -18976,7 +18976,7 @@ Object.assign(EvPlannerPanel.prototype, {
         ${isOpen ? this._xEditorHtml(v, d.k, "x-ed inline") : ""}
       </div>`;
     }).join("");
-    // The preset that is set, over the week plan: the week plan is off until it (Frank, 2.5.0b57).
+    // The preset that is set, over the week plan: the week plan is off until it (a tester, 2.5.0b57).
     const preset = v.trip && v.trip.kind !== "once" && ZD(v.trip.at).getTime() > znow() ? v.trip : null;
     const paused = preset
       ? `<p class="x-paused">${xi(XD.pause, { w: 14, sw: 2.2 })}<span>${esc(this._t("x_week_paused", { trip: this._depName((this._state.settings?.departures || []).find((d) => d.id === preset.kind) || { id: preset.kind }), when: `${this._xDayShort(preset.at).toLowerCase()} ${this._time(preset.at)}` }))}</span></p>`
@@ -22712,7 +22712,7 @@ button.x-card { font: inherit; text-align: left; cursor: pointer; width: 100%; }
 .x-pctpill.short { box-shadow: inset 0 0 0 2px var(--x-warn-ink, #e9b949); }
 .x-pctpill.plain { background: color-mix(in srgb, var(--x-ink) 10%, transparent); color: var(--x-ink); }
 /* In a departure's row the pill keeps its own colours and size (2.5.0b75): Biler's ".x-dep span" (another card of the
-   same name) made its text light grey on the light pill, unreadable on Frank's PC. */
+   same name) made its text light grey on the light pill, unreadable on a tester's PC. */
 .x-dep .x-deprow .x-pctpill { font-size: 13px; color: var(--x-on-ink); }
 .x-dep .x-deprow .x-pctpill.auto { color: var(--x-vio); }
 .x-dep .x-deprow .x-pctpill.plain { color: var(--x-ink); }

@@ -752,7 +752,7 @@ async def test_at_an_open_place_a_car_nobody_knows_charges_at_once_and_nobody_is
 async def test_a_car_at_home_with_a_charger_that_does_not_answer(
     hass: HomeAssistant, now: datetime, freezer: FrozenDateTimeFactory, switches: SwitchCalls, presses: list[str]
 ) -> None:
-    """Frank (2.5.0b42): the Zaptec's integration was down. Its switch was unavailable and its mode said
+    """A tester (2.5.0b42): the Zaptec's integration was down. Its switch was unavailable and its mode said
     "disconnected" from before, while the Epiq at home said plugged in. The Epiq was taken to be at another
     charger and not shown at home. A charger that does not answer is not believed: the car is at home, and
     the panel says the charger does not answer."""
@@ -797,7 +797,7 @@ async def test_a_car_at_home_with_a_charger_that_does_not_answer(
 async def test_two_cars_of_one_charger_one_at_another_charger(
     hass: HomeAssistant, now: datetime, freezer: FrozenDateTimeFactory, switches: SwitchCalls, presses: list[str]
 ) -> None:
-    """Frank: the Epiq is plugged in at a charger EV Planner does not know; then the Elroq at the garage charger.
+    """The Epiq is plugged in at a charger EV Planner does not know; then the Elroq at the garage charger.
 
     The garage charger is the Elroq's, not the Epiq's, though the Epiq's cable says plugged in: it starts
     by itself, and the Elroq, set to pause, is paused there. The guard turns down a charger that charges a

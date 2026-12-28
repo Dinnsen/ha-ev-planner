@@ -1,6 +1,6 @@
 """A pause at 0 A stands until EV Planner gives the current back itself (PLANREGLER regel 33, 2.5.2b35).
 
-Frank, EVP-UXAM: a Zaptec (its switch ends the session, so a pause is 0 A) at a place with a fuse limit. The supply's
+A tester, EVP-UXAM: a Zaptec (its switch ends the session, so a pause is 0 A) at a place with a fuse limit. The supply's
 rest put the charger back at 16 A because it drew nothing, the pause set it to 0 A again: 2,346 times in eight hours.
 """
 

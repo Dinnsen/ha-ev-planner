@@ -1,6 +1,6 @@
 """A car paused by its charger's switch is paused when the charger says so (2.5.1b7).
 
-Frank, 1/12: EV Planner paused the charger 33 s after the cable came in, and the car charged 0.2 kWh; the car's own
+A tester, 1/12: EV Planner paused the charger 33 s after the cable came in, and the car charged 0.2 kWh; the car's own
 "charging", read from its cloud every few minutes, said charging for 5 more minutes, and "Pause ved 33 %" came then.
 """
 

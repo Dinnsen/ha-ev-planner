@@ -148,7 +148,7 @@ def check_chargers(household: Household, now: datetime) -> list[Check]:
         states = [hass.states.get(entity) for entity in entities]
         missing = sum(1 for state in states if state is None)
         # Zaptec 0.8 makes its "Charging" switch unavailable while no car is in the charger: a charger that says
-        # no car, and only its switch silent, answers once a car is plugged in (2.5.0b89, Frank).
+        # no car, and only its switch silent, answers once a car is plugged in (2.5.0b89, a tester).
         waits = {
             entity
             for (role, entity), state in zip(roles, states, strict=True)

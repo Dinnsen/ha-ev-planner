@@ -412,7 +412,7 @@ def test_only_known_departures_and_a_car_home_now_stays() -> None:
 
 
 def test_fast_is_a_ceiling_as_well_as_a_requirement_and_the_cars_own_limit_too() -> None:
-    """PLANREGLER.md, rule 11 (2.5.0b91): Frank's Elroq got 87.7 % for a Fast 80 % and a car that stops at 80 %."""
+    """PLANREGLER.md, rule 11 (2.5.0b91): a tester's car got 87.7 % for a Fast 80 % and a car that stops at 80 %."""
     hours, day_of = week()
     ready = [False] * len(hours)
     ready[11] = True  # Wednesday 07

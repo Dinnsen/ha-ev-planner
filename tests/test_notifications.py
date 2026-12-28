@@ -478,7 +478,7 @@ async def test_no_messages_about_a_car_that_is_away_when_that_is_turned_off(
     await household.async_set_vehicle(TESLA, {"notify_away": True})
     assert household.notify_muted(tesla) is False
 
-    # Frank, 2/12 (2.5.1b5): it charges at home with the live notification, then is out on the road while it charges.
+    # A tester, 2/12 (2.5.1b5): it charges at home with the live notification, then is out on the road while it charges.
     # The live notification is taken away, not left at the level it had when it left.
     await household.async_set_vehicle(TESLA, {"notify_away": False})
     hass.states.async_set("binary_sensor.tesla_home", "on")
@@ -501,7 +501,7 @@ async def test_no_messages_about_a_car_that_is_away_when_that_is_turned_off(
 async def test_the_live_message_only_at_home_when_the_live_card_says_so(
     hass: HomeAssistant, now: datetime, freezer: FrozenDateTimeFactory, switches: SwitchCalls
 ) -> None:
-    """Christian, 12/12: live while it charges at home, not on the road; the other messages away still come."""
+    """The owner, 12/12: live while it charges at home, not on the road; the other messages away still come."""
     notify = NotifyCalls(hass)
     set_prices(hass, now, NIGHT)
     set_tesla(hass)
@@ -551,7 +551,7 @@ async def test_the_live_message_only_at_home_when_the_live_card_says_so(
 async def test_a_message_says_where_the_car_is_plugged_in_and_when_it_charges(
     hass: HomeAssistant, notify: NotifyCalls, household: MockConfigEntry, freezer: FrozenDateTimeFactory
 ) -> None:
-    """Frank: plugged in, the phone says which charger, when it is to be ready and when it charges."""
+    """A tester: plugged in, the phone says which charger, when it is to be ready and when it charges."""
     planner = household.runtime_data
     # Off for a new car since 2.5.0b112: turned on, as a household that had it keeps it.
     planner.vehicles[TESLA].settings["notify_plug"] = True
@@ -657,7 +657,7 @@ async def test_only_a_car_to_put_in_the_charger_tonight(
 ) -> None:
     """2.5.2b42 (PLANREGLER, rules 0 and 7): one answer for the reminder, the evening and "I aften". Below
     "remind below" (with the reminder on), or the week plan cannot reach its target before the car next leaves
-    without tonight. Not a car with what it aims for (Christian's evening, 28/12: "bør i laderen" at 100 %), not one
+    without tonight. Not a car with what it aims for (the owner's evening, 28/12: "bør i laderen" at 100 %), not one
     plugged in, not one whose charger a guest has tonight; nothing to do, no lines."""
     planner = household.runtime_data
     tesla = planner.vehicles[TESLA]
