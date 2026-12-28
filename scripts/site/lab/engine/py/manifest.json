@@ -4,11 +4,13 @@
     "lab_app.py",
     "data/prices.json",
     "data/app-template.json",
-    "py/evp/__init__.py",
     "py/evp/planner.py",
     "py/evp/rules.py",
     "py/evp/supply.py",
     "py/evp/weekplan.py",
     "py/evp/quarters.py"
+  ],
+  "packages": [
+    "py/evp"
   ]
 }

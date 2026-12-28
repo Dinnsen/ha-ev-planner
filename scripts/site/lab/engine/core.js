@@ -39,6 +39,12 @@ export async function bootPython({ loadPyodide, fetchText, base }) {
     py.FS.writeFile(path, text);
   };
   for (const [path, text] of files) write(`${ROOT}/engine/${path}`, text);
+  // Each package's __init__.py is written here: GitHub Pages does not publish a file whose name begins with "_".
+  for (const dir of manifest.packages || []) {
+    const init = `${ROOT}/engine/${dir}/__init__.py`;
+    py.FS.mkdirTree(`${ROOT}/engine/${dir}`);
+    py.FS.writeFile(init, '"""EV Planner\'s planning modules for the Lab."""\n');
+  }
   write(`${ROOT}/cars.json`, cars);
   write(`${ROOT}/chargers.json`, chargers);
   py.runPython(`import sys\nsys.path.insert(0, "${ROOT}/engine")\nimport lab`);

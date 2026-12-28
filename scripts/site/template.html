@@ -430,13 +430,13 @@ section{position:relative}
 .needs b{color:var(--ink);font-weight:650}
 
 /* ---- footer ---- */
-footer{margin-top:clamp(90px,12vw,160px);background:var(--night);color:var(--n-muted);padding:56px 0 64px;font-size:14.5px}
-footer .in{display:grid;grid-template-columns:minmax(0,1.4fr) repeat(2,minmax(0,1fr));gap:30px}
-footer h4{color:var(--n-ink);margin-bottom:10px;font:700 17px var(--font-display)}
-footer a{color:var(--n-ink)}
-footer ul{list-style:none;margin:0;padding:0;display:grid;gap:6px}
-footer code{background:rgba(255,255,255,.07);color:var(--n-ink)}
-@media (max-width:760px){footer .in{grid-template-columns:1fr 1fr}footer .in>div:first-child{grid-column:1/-1}}
+body>footer{margin-top:clamp(90px,12vw,160px);background:var(--night);color:var(--n-muted);padding:56px 0 64px;font-size:14.5px}
+body>footer .in{display:grid;grid-template-columns:minmax(0,1.4fr) repeat(2,minmax(0,1fr));gap:30px}
+body>footer h4{color:var(--n-ink);margin-bottom:10px;font:700 17px var(--font-display)}
+body>footer a{color:var(--n-ink)}
+body>footer ul{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+body>footer code{background:rgba(255,255,255,.07);color:var(--n-ink)}
+@media (max-width:760px){body>footer .in{grid-template-columns:1fr 1fr}body>footer .in>div:first-child{grid-column:1/-1}}
 
 /* ---- responsive ---- */
 @media (max-width:980px){
@@ -559,8 +559,8 @@ footer code{background:rgba(255,255,255,.07);color:var(--n-ink)}
         <button type="button" class="q" aria-expanded="false" aria-controls="q-lab">?</button>
       </div>
       <div class="qa" id="q-lab" hidden>
-        <p class="da">Planlægningen er EV Planners egne Python-moduler (regler, planlægger, forsyning, ugeplan og afgange), kørt i browseren med Pyodide. Uden net viser laboratoriet nogle færdigregnede eksempler i stedet. Priserne er eksempler, ikke dagens priser.</p>
-        <p class="en">The planning is EV Planner's own Python modules (rules, planner, supply, week plan and departures), run in the browser with Pyodide. Without a network, the lab shows a few precomputed examples instead. The prices are examples, not today's prices.</p>
+        <p class="da">Planlægningen er EV Planners egne Python-moduler (regler, planlægger, forsyning og ugeplan), kørt i din browser med Pyodide. Pyodide hentes fra cdn.jsdelivr.net, nogle MB første gang; imens og uden net virker eksemplerne, som er regnet på forhånd med den samme kode. Priserne er eksempler, ikke dagens priser.</p>
+        <p class="en">The planning is EV Planner's own Python modules (rules, planner, supply and week plan), run in your browser with Pyodide. Pyodide comes from cdn.jsdelivr.net, a few MB the first time; meanwhile, and without a network, the examples work: they were calculated beforehand with the same code. The prices are examples, not today's prices.</p>
       </div>
     </div>
     <ol class="labsteps">
@@ -1476,14 +1476,14 @@ $("#fuseline").style.bottom = (FUSE / TOPA * 100) + "%";
 DEV.forEach(d => {
   const t = document.createElement("button"); t.type = "button"; t.className = "tog"; t.setAttribute("role", "switch");
   t.setAttribute("aria-checked", String(d.on)); if (d.fixed) t.setAttribute("aria-disabled", "true");
-  t.innerHTML = `<span class="sw" aria-hidden="true"></span><svg viewBox="0 0 24 24" aria-hidden="true">${GI[d.k]}</svg><span class="t lab"></span><span class="a">${d.a ? d.a + " A" : ""}</span>`;
+  t.innerHTML = `<span class="sw" aria-hidden="true"></span><svg viewBox="0 0 24 24" aria-hidden="true">${GI[d.k]}</svg><span class="t dlab"></span><span class="a">${d.a ? d.a + " A" : ""}</span>`;
   t.onclick = () => { if (d.fixed) return; d.on = !d.on; t.setAttribute("aria-checked", String(d.on)); guard(); };
   d.node = t; togs.appendChild(t);
 });
 const chEls = {};
 ["elroq", "epiq"].forEach(k => { const c = document.createElement("div"); c.className = "ch"; c.style.setProperty("--c", segColor[k]); c.innerHTML = `<span class="nm">${k === "elroq" ? "Elroq" : "Epiq"}</span><span class="amps">0 A</span><span class="why"></span>`; chs.appendChild(c); chEls[k] = c; });
 function guard() {
-  DEV.forEach(d => { $(".lab", d.node).textContent = tr(...d.s); });
+  DEV.forEach(d => { $(".dlab", d.node).textContent = tr(...d.s); });
   const house = DEV.filter(d => d.on && !d.car).reduce((s, d) => s + d.a, 0);
   const full = DEV.find(d => d.k === "full").on;
   const room = FUSE - MARGIN - house;
@@ -1716,12 +1716,13 @@ async function start() {
   try {
     const css = styles("lab/ui/lab.css");
     const [engineMod, uiMod] = await Promise.all([import("./lab/engine/engine.js"), import("./lab/ui/lab.js")]);
-    const engine = await engineMod.createEngine({ base: "lab/" });
+    // The presets at once; Python (Pyodide, from its CDN) comes in the background and the lab goes live then.
+    const told = mode => { root.dataset.mounted = mode; document.dispatchEvent(new CustomEvent("evp:lab", { detail: { mode } })); };
+    const engine = await engineMod.createEngine({ base: "lab/", wait: false, onmode: told });
     await css;
     if (wait) wait.remove();
-    await uiMod.mountLab(root, engine, { lang: lang(), theme: (window.EVP && window.EVP.theme) || "light" });
-    root.dataset.mounted = engine.mode || "true";
-    document.dispatchEvent(new CustomEvent("evp:lab", { detail: { mode: engine.mode } }));
+    (window.EVP = window.EVP || {}).lab = uiMod.mountLab(root, engine, { lang: lang(), theme: (window.EVP && window.EVP.theme) || "light" });
+    told(engine.mode === "live" ? "live" : "presets");
   } catch (err) {
     console.warn("EV Planner lab:", err);
     failed();

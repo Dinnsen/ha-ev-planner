@@ -1,11 +1,15 @@
 /* EV Planner's Lab: build a household (cars, chargers, the fuse, the house) on a drawn driveway, and see what EV
    Planner plans for it tonight and this week, without and with Insight, plus the app itself in a phone.
 
-   mountLab(root, engine)
+   mountLab(root, engine, {theme})
      root:   an element (the page's <div id="lab-root">).
      engine: the engine from engine/engine.js (createEngine), or a promise of it (the Lab draws itself at once and
-             waits). With `?mock` in the page's address the stand-in in mock-engine.js is used instead.
-   Every number shown comes from the engine's Result (see site-contract.md). */
+             waits). An engine made with `wait: false` starts on its presets and goes live in the background: the
+             Lab shows the presets at once, says it is fetching the calculator, and plans live when it is there.
+     theme:  "light" | "dark" for the phone; the page's `evp:theme` event changes it. The language follows the
+             page (body.lang-da / lang-en, the `evp:lang` event).
+   Every number shown comes from the engine's Result (see site-contract.md). The development page (dev.html) can
+   hand it the stand-in engine (mock-engine.js); the Lab itself never picks it. */
 
 const NS = "http://www.w3.org/2000/svg";
 const DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -120,7 +124,7 @@ const T = {
     "Det er EV Planners rigtige app, tegnet med opsætningen her. Intet sendes nogen steder hen; knapperne gør ingenting.",
     "This is EV Planner's real app, drawn with the setup here. Nothing is sent anywhere; the buttons do nothing.",
   ],
-  appWait: ["Appen vises, når beregningen er klar.", "The app appears when the calculation is ready."],
+  appWait: ["Henter appen …", "Loading the app …"],
   appTitle: ["EV Planner-appen med din opsætning", "The EV Planner app with your setup"],
   classic: ["Classic", "Classic"],
   futuristic: ["Futuristic", "Futuristic"],
@@ -130,12 +134,18 @@ const T = {
   "tab-house": ["Huset", "House"],
   "tab-learning": ["Læring", "Learning"],
   loading: ["Henter beregneren …", "Loading the calculator …"],
-  running: ["Regner …", "Calculating …"],
-  offlineBanner: [
-    "Den levende beregner kræver internet. Lige nu kører kun eksemplerne.",
-    "The live calculator needs the internet. Right now only the examples run.",
+  running: ["Beregner …", "Calculating …"],
+  connectingBanner: [
+    "Eksemplerne er klar. Beregneren hentes i baggrunden, så du også kan prøve dine egne ændringer.",
+    "The examples are ready. The calculator loads in the background, so you can try your own changes too.",
   ],
-  offlineResult: ["Den her opsætning kan kun regnes med internet.", "This setup can only be calculated with the internet."],
+  liveBanner: ["Beregneren er klar: alt, du ændrer, regnes med EV Planners egen kode.", "The calculator is ready: everything you change is planned by EV Planner's own code."],
+  offlineBanner: [
+    "Beregneren kunne ikke hentes her, så kun eksemplerne kan vises.",
+    "The calculator could not be loaded here, so only the examples can be shown.",
+  ],
+  offlineResult: ["Den her opsætning kræver beregneren, som ikke kunne hentes.", "This setup needs the calculator, which could not be loaded."],
+  waitResult: ["Beregneren hentes. Din ændring regnes, så snart den er klar.", "The calculator is loading. Your change is calculated as soon as it is ready."],
   backToPreset: ["Tilbage til eksemplet", "Back to the example"],
   failed: ["Beregningen fejlede", "The calculation failed"],
   mock: ["Mock: testtal", "Mock: test numbers"],
@@ -149,15 +159,21 @@ const T = {
   chargersN: ["ladere", "chargers"],
   charger1: ["lader", "charger"],
   kwhDay: ["kWh pr. nat", "kWh per night"],
+  noCars: ["Ingen biler på indkørslen endnu.", "No cars on the driveway yet."],
+  unpluggedPill: ["Ikke sat i", "Not plugged in"],
+  unpluggedHint: ["Træk bilen hen til en lader, eller vælg en under \u201dSat i\u201d.", "Drag the car to a charger, or pick one under \u201cPlugged into\u201d."],
 };
 
 const COLORS = { a: "var(--lab-ca)", b: "var(--lab-cb)", c: "var(--lab-cc)" };
-const HEX = { a: "#00c2a0", b: "#4f8cff", c: "#f2a541" };
+const CONNECT_MS = 45000; // how long the Lab says the calculator is coming, before it says it could not be had
+const HEX = { a: "#33cdbf", b: "#93a0ff", c: "#f08cc0" }; // the page's night colours (--na, --nb) and a third
 
 /* ------------------------------------------------------------------ small helpers */
 const clone = (x) => JSON.parse(JSON.stringify(x));
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const fold = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+/* The engine's sentences, with "80 %" and "25 A" kept on one line. */
+const tidy = (text) => String(text || "").replace(/(\d) (%|A\b|kr\b|kWh\b|km\b)/g, "$1\u00a0$2");
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const ease = (t) => 1 - Math.pow(1 - t, 3);
 let uid = 0;
@@ -190,12 +206,8 @@ function wall(iso) {
 }
 
 /* ------------------------------------------------------------------ the Lab */
-export function mountLab(root, engineOrPromise) {
-  const params = new URLSearchParams(location.search);
-  if (params.has("mock")) {
-    engineOrPromise = import("./mock-engine.js").then((m) => m.createMockEngine({ mode: params.get("mock") === "presets" ? "presets" : "live" }));
-  }
-  const lab = new Lab(root);
+export function mountLab(root, engineOrPromise, options = {}) {
+  const lab = new Lab(root, options);
   Promise.resolve(engineOrPromise)
     .then((engine) => lab.start(engine))
     .catch((err) => lab.fail(err));
@@ -203,8 +215,9 @@ export function mountLab(root, engineOrPromise) {
 }
 
 class Lab {
-  constructor(root) {
+  constructor(root, options = {}) {
     this.root = root;
+    this.theme = options.theme === "dark" ? "dark" : options.theme === "light" ? "light" : this.pageTheme();
     this.engine = null;
     this.scenario = null;
     this.presetId = null;
@@ -222,6 +235,13 @@ class Lab {
     root.dataset.state = "loading";
     this.drawShell();
     this.watchLang();
+    document.addEventListener("evp:theme", (e) => {
+      const theme = e.detail?.theme === "light" ? "light" : "dark";
+      if (theme !== this.theme) {
+        this.theme = theme;
+        this.sendApp();
+      }
+    });
     matchMedia("(prefers-reduced-motion: reduce)").addEventListener?.("change", (e) => { this.reduced = e.matches; });
   }
 
@@ -237,6 +257,12 @@ class Lab {
     return String(html.lang || "da").toLowerCase().startsWith("en") ? "en" : "da";
   }
 
+  pageTheme() {
+    const set = document.documentElement.dataset.theme;
+    if (set === "dark" || set === "light") return set;
+    return matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+  }
+
   watchLang() {
     const check = () => {
       const l = this.pageLang();
@@ -245,6 +271,7 @@ class Lab {
         this.redraw();
       }
     };
+    document.addEventListener("evp:lang", () => queueMicrotask(check));
     const mo = new MutationObserver(check);
     mo.observe(document.documentElement, { attributes: true, attributeFilter: ["lang", "class"] });
     if (document.body) mo.observe(document.body, { attributes: true, attributeFilter: ["class"] });
@@ -386,7 +413,20 @@ class Lab {
   start(engine) {
     this.engine = engine;
     this.root.dataset.state = "ready";
-    this.root.dataset.mode = engine.mode || "live";
+    this.mode = engine.mode || "live";
+    // An engine still fetching Python (createEngine with wait: false): the presets now, live when it is there.
+    if (this.mode !== "live" && engine.ready && typeof engine.ready.then === "function") {
+      this.mode = "connecting";
+      const settled = engine.ready.then((m) => m, () => "presets");
+      const giveUp = new Promise((done) => setTimeout(() => done("presets"), CONNECT_MS));
+      this.connecting = Promise.race([settled, giveUp]).then((m) => {
+        this.connecting = null;
+        this.setMode(m === "live" || engine.mode === "live" ? "live" : "presets");
+      });
+      // Python that comes after all (a slow network): live from then on.
+      settled.then((m) => { if (m === "live" && this.mode !== "live") this.setMode("live"); });
+    }
+    this.root.dataset.mode = this.mode;
     const first = engine.presets?.[0];
     this.scenario = first ? clone(first.scenario) : this.defaultScenario();
     this.presetId = first ? first.id : null;
@@ -431,10 +471,26 @@ class Lab {
     void keepApp;
   }
 
-  drawBanner() {
-    const off = this.engine.mode === "presets";
-    this.el.banner.hidden = !off;
-    if (off) this.el.banner.replaceChildren(h("span", { class: "lab-banner-dot", "aria-hidden": "true" }), h("span", {}, this.t("offlineBanner")));
+  /* "connecting" (the presets, Python on its way), "presets" (Python could not be had) or "live". */
+  setMode(mode) {
+    const was = this.mode;
+    this.mode = mode;
+    this.root.dataset.mode = mode;
+    if (!this.el) return;
+    this.drawBanner(was === "connecting" && mode === "live");
+    if (mode === "live" && this.problem === "offline") this.run(true);
+  }
+
+  drawBanner(justLive = false) {
+    const E = this.el;
+    clearTimeout(this.bannerTimer);
+    const key = { connecting: "connectingBanner", presets: "offlineBanner" }[this.mode] || (justLive ? "liveBanner" : null);
+    E.banner.hidden = !key;
+    E.banner.dataset.kind = this.mode;
+    if (!key) return;
+    E.banner.replaceChildren(h("span", { class: "lab-banner-dot", "aria-hidden": "true" }), h("span", {}, this.t(key)));
+    // "ready" is said once, then the banner goes
+    if (justLive) this.bannerTimer = setTimeout(() => { E.banner.classList.add("is-going"); setTimeout(() => { E.banner.hidden = true; E.banner.classList.remove("is-going"); }, 400); }, 4000);
   }
 
   /* ------------------------------------------------------------------ presets */
@@ -1261,6 +1317,18 @@ class Lab {
     } catch (err) {
       res = { error: String(err?.message || err) };
     }
+    // A change while Python is still on its way: it is calculated when Python is there.
+    if (res?.error === "offline" && this.connecting) {
+      this.waiting = true;
+      E.status.textContent = this.t("loading");
+      this.showWaiting();
+      await this.connecting;
+      this.waiting = false;
+      this.inflight = false;
+      this.pending = false;
+      this.runNow();
+      return;
+    }
     this.inflight = false;
     if (this.pending) {
       this.runNow();
@@ -1275,6 +1343,13 @@ class Lab {
     this.result = res;
     this.problem = null;
     this.showResult(res, false);
+  }
+
+  showWaiting() {
+    const E = this.el;
+    this.root.dataset.result = "waiting";
+    E.offline.hidden = false;
+    E.offline.replaceChildren(h("span", { class: "lab-offline-spin", "aria-hidden": "true" }), h("p", {}, this.t("waitResult")));
   }
 
   showProblem(code) {
@@ -1518,11 +1593,25 @@ class Lab {
     const E = this.el;
     const prev = this.prevChips || {};
     const now = {};
+    if (!this.scenario.cars.length) {
+      E.chips.replaceChildren(h("div", { class: "lab-empty" }, h("span", {}, this.t("noCars")), h("button", { type: "button", class: "lab-btn", onclick: () => this.addCar() }, `+ ${this.t("addCar")}`)));
+      this.prevChips = now;
+      return;
+    }
     E.chips.replaceChildren(
       ...this.scenario.cars.map((c) => {
         const tn = res.tonight?.[c.id];
         const chip = h("article", { class: "lab-chip", style: `--c:${COLORS[c.id]}`, "data-car": c.id, "aria-label": this.chipText(c, tn) });
         if (!tn) return chip;
+        if (!c.charger) {
+          chip.classList.add("is-off");
+          chip.append(
+            h("div", { class: "lab-chip-top" }, h("span", { class: "lab-dot", "aria-hidden": "true" }), h("b", {}, c.name), h("span", { class: "lab-pill" }, this.t("unpluggedPill"))),
+            h("div", { class: "lab-chip-when" }, this.t("noCharge")),
+            h("p", { class: "lab-chip-why" }, this.t("unpluggedHint")),
+          );
+          return chip;
+        }
         now[c.id] = tn;
         const ready = !!tn.ready;
         const plugged = !!c.charger;
@@ -1537,7 +1626,7 @@ class Lab {
             h("span", {}, kwh, " kWh"),
             h("span", {}, cost, " kr"),
             h("span", { class: "lab-chip-soc" }, `${c.soc} % → `, h("b", {}, `${this.num(tn.end_soc)} %`))),
-          h("p", { class: "lab-chip-why" }, this.lang === "en" ? tn.reason_en || "" : tn.reason_da || ""),
+          h("p", { class: "lab-chip-why" }, tidy(this.lang === "en" ? tn.reason_en : tn.reason_da)),
         );
         if (!instant && !this.reduced && prev[c.id]) {
           this.countUp(kwh, prev[c.id].kwh, tn.kwh, 1);
@@ -1565,6 +1654,12 @@ class Lab {
     const E = this.el;
     const wk = res.week || {};
     const cars = this.scenario.cars;
+    if (!cars.length) {
+      E.week.replaceChildren(h("div", { class: "lab-empty lab-empty-quiet" }, this.t("noCars")));
+      this.weekSig = null;
+      this.prevWeek = null;
+      return;
+    }
     const max = Math.max(1, ...["without", "with"].flatMap((k) => (wk[k]?.days || []).flatMap((d) => Object.values(d.cars || {}).map((x) => +x.kwh || 0))));
     const panel = (key) => {
       const plan = wk[key] || { days: [], cost: 0 };
@@ -1578,7 +1673,7 @@ class Lab {
           const k = (+x.kwh || 0) / max;
           const times = (x.charges || []).map(([a, b]) => `${this.clock(wall(a))}–${this.clock(wall(b))}`).join(", ");
           const label = `${this.dayName(d.date)}: ${this.num(x.kwh, 1)} kWh, ${this.kr(x.cost)}${times ? `, ${times}` : ""}`;
-          row.append(h("span", { role: "cell", class: `lab-wcell${x.kwh > 0 ? "" : " is-zero"}`, title: label, "aria-label": label, style: `--k:${k.toFixed(3)};--i:${i}` },
+          row.append(h("span", { role: "cell", class: `lab-wcell${x.kwh > 0 ? "" : " is-zero"}${k > 0.72 ? " is-tall" : ""}`, title: label, "aria-label": label, style: `--k:${k.toFixed(3)};--i:${i}` },
             h("i", { class: "lab-wbar", "aria-hidden": "true" }), h("small", { "aria-hidden": "true" }, x.kwh > 0 ? this.num(x.kwh, 0) : "")));
         });
         grid.append(row);
@@ -1648,7 +1743,7 @@ class Lab {
   drawNotes(res) {
     const notes = res.notes || [];
     this.el.notes.hidden = !notes.length;
-    this.el.notes.replaceChildren(...notes.map((n) => h("li", {}, this.lang === "en" ? n.en : n.da)));
+    this.el.notes.replaceChildren(...notes.map((n) => h("li", {}, tidy(this.lang === "en" ? n.en : n.da))));
     if (notes.length) this.el.notes.setAttribute("aria-label", this.t("notes"));
   }
 
@@ -1753,7 +1848,9 @@ class Lab {
     if (this.el.phoneClock) this.el.phoneClock.textContent = this.phoneClock();
     const target = new URL(this.frame.src, location.href).origin;
     const insight = this.result?.app_insight || null;
-    this.frame.contentWindow.postMessage({ type: "evp-lab-state", state, insight, lang: this.lang, mode: this.appMode, tab: this.appTab, dark: true }, target);
+    const dark = this.theme !== "light";
+    this.el.phone?.setAttribute("data-theme", dark ? "dark" : "light");
+    this.frame.contentWindow.postMessage({ type: "evp-lab-state", state, insight, lang: this.lang, mode: this.appMode, tab: this.appTab, dark }, target);
   }
 }
 

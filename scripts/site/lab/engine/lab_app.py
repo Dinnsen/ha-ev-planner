@@ -18,6 +18,7 @@ QUARTER = timedelta(minutes=15)
 VOLTS = 230.0
 # A drawing for the panel (no brand pictures): the catalog's style by the charger model, else a box.
 STYLES = {"slim", "box", "round", "post", "portable", "socket"}
+TIME_ZONE = "Europe/Copenhagen"  # the scenarios' times are Danish (+01:00 in winter, +02:00 in summer)
 
 
 def _template() -> dict[str, Any]:
@@ -99,6 +100,8 @@ def app_state(sc: Any, run: Any, result: dict[str, Any]) -> dict[str, Any]:
     first = run.quarters[0]
     end = start + timedelta(hours=32)
     state["now"] = start.isoformat()
+    # The household's clock: the panel shows the plan's times in Danish time wherever the visitor is.
+    state["time_zone"] = TIME_ZONE
     state["prices"] = [
         {
             "start": q.t.isoformat(),
@@ -141,7 +144,9 @@ def app_state(sc: Any, run: Any, result: dict[str, Any]) -> dict[str, Any]:
         plan = _plan(sc, car, run.quarters, info)
         amps = first.cars.get(car.vid, 0.0)
         charging = amps > 0
-        if charging:
+        if not car.plugged:
+            status, reason, control = "unplugged", "unplugged", "released"
+        elif charging:
             status, reason, control = "charging", "planned", "charge"
         elif plan is not None:
             status, reason, control = "planned", "waiting", "pause"
@@ -166,13 +171,13 @@ def app_state(sc: Any, run: Any, result: dict[str, Any]) -> dict[str, Any]:
                 "power": round(car.power, 1),
                 "charge_speed": round(car.power / car.capacity * 100, 1),
                 "charge_power": round(car.power, 1),
-                "connected": True,
+                "connected": car.plugged,
                 "home": True,
                 "charging": charging,
-                "charger": {"id": car.charger.cid, "name": car.charger.name},
+                "charger": {"id": car.charger.cid, "name": car.charger.name} if car.plugged else None,
                 "deadline": tonight.get("deadline"),
                 "plan": plan,
-                "plan_error": None if plan is not None or status == "completed" else info.get("error"),
+                "plan_error": None if plan is not None or status in ("completed", "unplugged") else info.get("error"),
                 "month": {"energy": 0, "cost": 0, "sessions": 0},
                 "months": {},
                 "history": [],

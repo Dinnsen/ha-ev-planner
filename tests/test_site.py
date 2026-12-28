@@ -62,7 +62,8 @@ def test_the_lab_is_mounted_and_the_page_works_without_it() -> None:
     # Loaded with import() inside try, so a missing lab leaves a placeholder instead of breaking the page.
     assert 'import("./lab/engine/engine.js")' in module
     assert 'import("./lab/ui/lab.js")' in module
-    assert 'createEngine({ base: "lab/" })' in module
+    # The presets at once, the live engine in the background (createEngine with wait: false).
+    assert 'createEngine({ base: "lab/", wait: false' in module
     assert "mountLab(root, engine" in module
     assert "lab/ui/lab.css" in module
     assert "try {" in module and "catch (err)" in module
@@ -102,17 +103,20 @@ def test_copy_assets_is_exact_and_repeatable(tmp_path: Path) -> None:
     second = {p.relative_to(tmp_path).as_posix(): p.read_bytes() for p in site.copy_assets(tmp_path)}
     assert first == second
     assert not (tmp_path / "app" / "stale.js").exists()
-    # The app's frontend and the harness that gives it a stand-in Home Assistant.
+    # The app's frontend, where the lab's phone (lab/ui/app.js) loads it from.
     for name in sorted(p.name for p in site.FRONTEND.glob("*.js")):
         assert f"app/frontend/{name}" in first
-    assert "app/harness.html" in first
-    assert "app/fixtures/two-cars.json" in first
-    harness = first["app/harness.js"].decode()
-    assert '"./frontend/ev-planner-panel.js' in harness and '"/frontend/' not in harness
-    # The lab, file for file, when it is there.
+    assert {k.split("/")[1] for k in first if k.startswith("app/")} == {"frontend"}
+    app_js = (site.LAB / "ui" / "app.js").read_text(encoding="utf-8")
+    assert '"../../app/frontend/"' in app_js
+    # The lab, file for file, when it is there: not its build scripts or the development page with test numbers.
     if site.LAB.is_dir():
-        lab = sorted(p.relative_to(site.LAB).as_posix() for p, _rel in site._tree(site.LAB))
+        lab = sorted(p.relative_to(site.LAB).as_posix() for p, _rel in site._tree(site.LAB, site.LAB_SOURCE_ONLY))
         assert lab == sorted(k.removeprefix("lab/") for k in first if k.startswith("lab/"))
+        assert "lab/ui/lab.js" in first and "lab/engine/engine.js" in first
+        assert not [k for k in first if "mock" in k or k.endswith(("dev.html", "bundle.py", "make_presets.py"))]
+    # GitHub Pages (Jekyll) leaves out files whose names begin with "_" or ".": none is needed.
+    assert not [k for k in first if any(part.startswith(("_", ".")) for part in k.split("/"))]
     assert not [k for k in first if "__pycache__" in k or k.endswith(".pyc")]
 
 

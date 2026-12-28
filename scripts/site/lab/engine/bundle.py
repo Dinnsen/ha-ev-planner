@@ -4,7 +4,8 @@
 
 They are copied byte for byte (``tests/test_site_lab.py`` checks that they still are); the package gets an empty
 ``__init__.py`` of its own, since the integration's imports Home Assistant. ``py/manifest.json`` lists every file
-the browser loads into Pyodide (paths relative to ``engine/``).
+the browser loads into Pyodide (paths relative to ``engine/``), and the packages: the browser writes each package's
+``__init__.py`` itself, since GitHub Pages (Jekyll) does not publish a file whose name begins with "_".
 """
 
 from __future__ import annotations
@@ -24,8 +25,8 @@ INIT = '"""Copies of EV Planner\'s planning modules for the Lab (made by bundle.
 OWN = ("lab.py", "lab_app.py", "data/prices.json", "data/app-template.json")
 
 
-def manifest() -> list[str]:
-    return [*OWN, "py/evp/__init__.py", *(f"py/evp/{name}" for name in MODULES)]
+def manifest() -> dict[str, list[str]]:
+    return {"files": [*OWN, *(f"py/evp/{name}" for name in MODULES)], "packages": ["py/evp"]}
 
 
 def bundle() -> list[Path]:
@@ -42,7 +43,7 @@ def bundle() -> list[Path]:
         target.write_bytes((CODE / name).read_bytes())
         written.append(target)
     listing = ENGINE / "py" / "manifest.json"
-    listing.write_text(json.dumps({"files": manifest()}, indent=2) + "\n", encoding="utf-8")
+    listing.write_text(json.dumps(manifest(), indent=2) + "\n", encoding="utf-8")
     written.append(listing)
     return written
 

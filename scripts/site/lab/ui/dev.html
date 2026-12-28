@@ -32,7 +32,10 @@ const setLang = (l) => { document.body.className = "lang-" + l; document.documen
 document.querySelectorAll(".bar button").forEach((b) => (b.onclick = () => setLang(b.dataset.l)));
 if (new URLSearchParams(location.search).get("lang") === "en") setLang("en");
 const params = new URLSearchParams(location.search);
-const engine = params.has("mock") ? null : import("../engine/engine.js").then((m) => m.createEngine({ base: "../" }));
+// ?mock (or ?mock=presets): the stand-in engine with test numbers. Only this page offers it; the public page never does.
+const engine = params.has("mock")
+  ? import("./mock-engine.js").then((m) => m.createMockEngine({ mode: params.get("mock") === "presets" ? "presets" : "live" }))
+  : import("../engine/engine.js").then((m) => m.createEngine({ base: "../", wait: false }));
 window.lab = mountLab(document.getElementById("lab-root"), engine);
 </script>
 </body>

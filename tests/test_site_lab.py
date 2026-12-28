@@ -97,7 +97,9 @@ def test_the_result_has_the_contracts_shape(preset: dict[str, Any]) -> None:
     # The app preview: the panel's state, as the frontend's fixtures have it.
     fixture = json.loads((ROOT / "tests_frontend" / "fixtures" / "shared-supply.json").read_text(encoding="utf-8"))
     app = result["app"]
-    assert set(app) == set(fixture)
+    # (the panel's own state has the household's time zone, websocket.panel_state; the fixtures leave it out)
+    assert set(app) == set(fixture) | {"time_zone"}
+    assert app["time_zone"] == "Europe/Copenhagen"
     assert [vehicle["id"] for vehicle in app["vehicles"]] == cars
     assert set(app["vehicles"][0]) == set(fixture["vehicles"][0])
     assert set(app["chargers"][0]) == set(fixture["chargers"][0])
@@ -155,7 +157,9 @@ def test_the_copies_are_the_released_modules() -> None:
     assert (package / "__init__.py").read_text(encoding="utf-8") == bundle.INIT
     assert {path.name for path in package.glob("*.py")} == {"__init__.py", *bundle.MODULES}
     listing = json.loads((ENGINE / "py" / "manifest.json").read_text(encoding="utf-8"))
-    assert listing == {"files": bundle.manifest()}
+    assert listing == bundle.manifest()
+    # Nothing the browser fetches begins with "_" (GitHub Pages leaves such files out).
+    assert not [f for f in listing["files"] if any(part.startswith("_") for part in f.split("/"))]
     for path in listing["files"]:
         assert (ENGINE / path).is_file(), path
     # None of them reaches for Home Assistant.
@@ -231,3 +235,32 @@ def _quarters(start: datetime, end: datetime) -> list[datetime]:
         out.append(start)
         start += timedelta(minutes=15)
     return out
+
+
+def test_a_car_not_in_a_charger_does_not_charge() -> None:
+    """The Lab's "Plugged into: none" (and a household without chargers): the car is home but never charges."""
+    scenario = _preset(LAB / "presets" / "two-chargers-no-meter.json")["scenario"]
+    scenario = {**scenario, "cars": [{**scenario["cars"][0], "charger": None}, *scenario["cars"][1:]]}
+    result = lab.run(scenario)
+    off = scenario["cars"][0]["id"]
+    assert result["tonight"][off]["kwh"] == 0 and result["tonight"][off]["start"] is None
+    assert not result["tonight"][off]["ready"]
+    assert "lader" in result["tonight"][off]["reason_da"] and "plugged" in result["tonight"][off]["reason_en"]
+    for kind in ("without", "with"):
+        assert all(day["cars"][off]["kwh"] == 0 for day in result["week"][kind]["days"])
+    assert all(slot["cars"][off] == 0 for slot in result["slots"])
+    vehicle = next(v for v in result["app"]["vehicles"] if v["id"] == off)
+    assert vehicle["status"] == "unplugged" and vehicle["connected"] is False and vehicle["charger"] is None
+    # The other car still charges.
+    other = scenario["cars"][1]["id"]
+    assert result["tonight"][other]["kwh"] > 0
+    # No chargers at all: nothing charges.
+    bare = lab.run({**scenario, "chargers": []})
+    assert all(night["kwh"] == 0 for night in bare["tonight"].values())
+
+
+def test_danish_text_is_written_the_danish_way() -> None:
+    scenario = _preset(LAB / "presets" / "one-car.json")["scenario"]
+    result = lab.run({**scenario, "supply": {"fuse_a": 10, "phases": 3, "meter": False, "guard": False}})
+    text = " ".join([*(n["da"] for n in result["notes"]), *(t["reason_da"] for t in result["tonight"].values())])
+    assert not re.search(r"\d:\d\d|\d\.\d A", text), text

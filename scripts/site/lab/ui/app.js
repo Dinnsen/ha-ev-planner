@@ -1,11 +1,12 @@
 /* The Lab's phone: EV Planner's real panel (custom_components/ev_household_planner/frontend, copied to docs/app/ by
-   build_site.py) with a Home Assistant that is not there. The Lab sends the scenario's state by postMessage:
+   build_site.py to docs/app/frontend/) with a Home Assistant that is not there. The Lab sends the scenario's state by postMessage:
      {type: "evp-lab-state", state, lang: "da"|"en", mode: "simple"|"futuristic", tab, dark}
    and this page answers {type: "evp-app-ready"} when it can take one, and {type: "evp-app-shown", tab, mode, lang}
    each time it has drawn one. The panel's clock is set to the state's own `now`, so tonight's plan is tonight. */
 
 const params = new URLSearchParams(location.search);
-const APP_BASE = params.get("app") || "../../app/";
+// The panel's files: docs/app/frontend/ on the page (build_site.py copies the integration's frontend there).
+const APP_BASE = new URL(params.get("app") || "../../app/frontend/", location.href).href;
 const DOMAIN = "ev_household_planner";
 // The live 3D car needs a graphics card and is heavy in a small frame: the panel's pictures are used instead.
 globalThis.EVP_NO_3D = true;
@@ -89,6 +90,7 @@ function makeHass() {
   const vars = app.dark ? DARK : LIGHT;
   for (const [k, v] of Object.entries(vars)) document.documentElement.style.setProperty(`--${k}`, v);
   document.documentElement.style.colorScheme = app.dark ? "dark" : "light";
+  document.body.style.background = app.dark ? "#070d1a" : "#fafafa";
   document.documentElement.lang = app.lang;
   const callWS = async (message) => answer(message);
   return {

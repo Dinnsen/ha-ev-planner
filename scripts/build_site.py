@@ -6,8 +6,8 @@ The text is in scripts/site/template.html; the numbers and lists come from here:
 (each with a short summary below, in Danish and English), the tests and simulator runs pytest collects, the
 releases in CHANGELOG.md and the code's size. Run it with each beta, so the page says what the version is.
 
-It also copies the lab (scripts/site/lab/ -> docs/lab/) and the app's own frontend with the test harness that gives
-it a stand-in Home Assistant (-> docs/app/), for the lab's app preview. The build is deterministic: the same commit
+It also copies the lab (scripts/site/lab/ -> docs/lab/) and the app's own frontend (-> docs/app/frontend/), for the
+lab's app preview. The build is deterministic: the same commit
 gives the same files (the date is the commit's, not today's).
 """
 
@@ -33,7 +33,6 @@ NIGHTS = ("frank-ordinary-evening", "frank-26-december", "frank-both-charge-now"
 OUT = ROOT / "docs" / "index.html"
 LAB = ROOT / "scripts" / "site" / "lab"  # the lab: engine (Python adapter + JS loader), UI, cars, chargers, presets
 FRONTEND = ROOT / "custom_components" / "ev_household_planner" / "frontend"
-HARNESS = ROOT / "tests_frontend"
 CODE = ROOT / "custom_components" / "ev_household_planner"
 REPO = "https://github.com/Dinnsen/ha-ev-planner"
 
@@ -277,33 +276,37 @@ def _copy_tree(files: list[tuple[Path, Path]], target: Path) -> list[Path]:
     return written
 
 
-def _tree(base: Path) -> list[tuple[Path, Path]]:
+# In the source, not on the page: the Lab's build scripts and its development page with the stand-in engine.
+LAB_SOURCE_ONLY = {"engine/bundle.py", "engine/make_presets.py", "ui/dev.html", "ui/mock-engine.js", "ui/mock-app.json"}
+
+
+def _tree(base: Path, leave: frozenset[str] | set[str] = frozenset()) -> list[tuple[Path, Path]]:
+    """The files under ``base`` as GitHub Pages publishes them: no caches, and nothing whose name begins with "_" or
+    "." (Jekyll leaves those out; the Lab's engine writes the one it needs, ``__init__.py``, itself)."""
     skip = {"__pycache__", ".pytest_cache", "node_modules"}
-    return [
-        (p, p.relative_to(base))
-        for p in base.rglob("*")
-        if p.is_file() and not skip & set(p.relative_to(base).parts) and p.suffix not in {".pyc", ".pyo"}
-    ]
+    found = []
+    for p in base.rglob("*"):
+        rel = p.relative_to(base)
+        if not p.is_file() or skip & set(rel.parts) or p.suffix in {".pyc", ".pyo"}:
+            continue
+        if any(part.startswith(("_", ".")) for part in rel.parts) or rel.as_posix() in leave:
+            continue
+        found.append((p, rel))
+    return found
 
 
 def copy_assets(docs: Path | None = None) -> list[Path]:
-    """The lab into docs/lab/, and the app's frontend with the harness into docs/app/ (for the lab's app preview).
+    """The lab into docs/lab/, and the app's frontend into docs/app/frontend/ (for the lab's app preview).
 
-    docs/app/ is laid out as the harness expects it, beside its own frontend folder:
-    harness.html, harness.js, fixtures/*.json and frontend/ (ev-planner-*.js and cars/). The harness asks for
-    "/frontend/..." from the server's root; on GitHub Pages the page lives under /ha-ev-planner/, so the copy asks
-    for "./frontend/..." next to itself instead.
+    The lab's phone (lab/ui/app.html) loads the panel from ../../app/frontend/ and gives it a stand-in Home Assistant
+    of its own; the panel finds its pictures (cars/) next to itself.
     """
     docs = docs or ROOT / "docs"
-    written = _copy_tree(_tree(LAB), docs / "lab") if LAB.is_dir() else []
+    written = _copy_tree(_tree(LAB, LAB_SOURCE_ONLY), docs / "lab") if LAB.is_dir() else []
     if not LAB.is_dir() and (docs / "lab").exists():
         shutil.rmtree(docs / "lab")
     app = [(p, Path("frontend") / rel) for p, rel in _tree(FRONTEND)]
-    app += [(HARNESS / name, Path(name)) for name in ("harness.html", "harness.js")]
-    app += [(p, Path("fixtures") / p.name) for p in sorted((HARNESS / "fixtures").glob("*.json"))]
     written += _copy_tree(app, docs / "app")
-    harness = docs / "app" / "harness.js"
-    harness.write_text(harness.read_text(encoding="utf-8").replace('"/frontend/', '"./frontend/'), encoding="utf-8")
     return written
 
 
