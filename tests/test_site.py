@@ -1,12 +1,16 @@
-"""The page "Sådan virker EV Planner" (docs/index.html, scripts/build_site.py).
+"""The page "EV Planner" (docs/index.html, scripts/build_site.py).
 
-Every rule has its summary on the page; the page has its story in order (the night, the lab, inside, trust, releases,
-install); the lab is mounted where the lab's own files expect it; the build copies the lab and the app's frontend
-exactly and the same way each time; and the page shows no e-mail addresses or phone numbers.
+The page tells ordinary people what EV Planner is, in order (the night, what it does, Insight, try it, how it works,
+peace of mind, get started); every rule has its plain summary; the calculator is mounted where its own files expect
+it; the build copies the calculator and the app's frontend exactly and the same way each time; Insight's week comes
+from the week plan itself; and nothing on the page can tell a real household: no names of people, cars or chargers,
+no e-mail addresses or phone numbers, no jargon in the visible text.
 """
 
 from __future__ import annotations
 
+from datetime import datetime
+import hashlib
 import importlib.util
 from pathlib import Path
 import re
@@ -14,6 +18,23 @@ import re
 ROOT = Path(__file__).parent.parent
 TEMPLATE = ROOT / "scripts" / "site" / "template.html"
 PAGE = ROOT / "docs" / "index.html"
+DOCS = ROOT / "docs"
+
+# Real cars and chargers that tie the page to a household (the calculator's own model lists are for the visitor to
+# pick from: docs/lab/cars.json and docs/lab/chargers.json).
+MODELS = re.compile(r"Elroq|Epiq|Škoda|Skoda|Zaptec Go 2|Mercedes|Tesla|EQB|Model 3", re.I)
+MODEL_LISTS = {"lab/cars.json", "lab/chargers.json"}
+# People: testers, users and the developer's family, as the sha256 of the lowercase first name, so this file names
+# no one.
+PEOPLE_HASHES = {
+    "19ea4ac2e1a53b1267fe5a61a3b6b81f760ce4223a25b495a5e2b6183da68717",
+    "493a13b75abb7a42041db8ff4b43b63516d44c1126cdca488eac1fb0d41225ec",
+    "77646f5a4f3166637627abe998e7a1470fe72d8b430f067dafa86263f1f23f94",
+    "9a23b43ceb032a56d19f09727f1165dc8a0beee65fbdfaf0a9eb1b0b441748cc",
+    "9f06bd0787ff7c435edf9c0585c5d4386831d96de86c4056610944653ed53252",
+    "d3408659d97200f630432997e58ca9a17c548e93e490f17fb26652460c7ba693",
+    "df59c257785d70706a411e70e123aff2844d6d57eb19f3a071afc8e019f5f2d8",
+}
 
 
 def _site():
@@ -29,6 +50,14 @@ def _text(page: str) -> str:
     return re.sub(r"<(script|style)\b.*?</\1>", "", page, flags=re.S)
 
 
+def _words(text: str) -> set[str]:
+    return {w.lower() for w in re.findall(r"[A-Za-zÆØÅæøåÉé]+", text)}
+
+
+def _sha(word: str) -> str:
+    return hashlib.sha256(word.encode("utf-8")).hexdigest()
+
+
 def test_every_rule_has_its_summary_on_the_page() -> None:
     site = _site()
     found = site.rules()
@@ -40,12 +69,13 @@ def test_every_rule_has_its_summary_on_the_page() -> None:
 
 def test_the_story_is_in_order() -> None:
     page = TEMPLATE.read_text(encoding="utf-8")
-    order = [page.find(f'id="{section}"') for section in ("hero", "lab", "inside", "trust", "change", "install")]
+    order = [page.find(f'id="{s}"') for s in ("hero", "benefits", "insight", "lab", "how", "trust", "install")]
     assert -1 not in order, order
     assert order == sorted(order)
-    # The old anchors still lead somewhere: links to the page from before keep working.
+    # The old anchors still lead somewhere: links to the page from before keep working (the details open for them).
     for anchor in ("flow", "guard", "rules", "tests", "sim", "twins", "change"):
         assert f'id="{anchor}"' in page, anchor
+    assert "function openFor(" in page
     # Every part of the nav goes to a section on the page.
     nav = re.search(r'<nav [^>]*id="nav">(.*?)</nav>', page, re.S)
     assert nav is not None
@@ -54,28 +84,39 @@ def test_the_story_is_in_order() -> None:
     assert "<footer>" in page
 
 
-def test_the_lab_is_mounted_and_the_page_works_without_it() -> None:
+def test_the_calculator_is_mounted_and_the_page_works_without_it() -> None:
     page = TEMPLATE.read_text(encoding="utf-8")
     assert '<section id="lab"' in page
     assert '<div id="lab-root">' in page
     module = page[page.index('<script type="module">') :]
-    # Loaded with import() inside try, so a missing lab leaves a placeholder instead of breaking the page.
+    # Loaded with import() inside try, so a missing calculator leaves its placeholder instead of breaking the page.
     assert 'import("./lab/engine/engine.js")' in module
     assert 'import("./lab/ui/lab.js")' in module
-    # The presets at once, the live engine in the background (createEngine with wait: false).
-    assert 'createEngine({ base: "lab/", wait: false' in module
-    assert "mountLab(root, engine" in module
+    assert 'createEngine({ base: "lab/" })' in module
+    assert "mountLab(root, engine, { lang: lang(), theme:" in module
     assert "lab/ui/lab.css" in module
     assert "try {" in module and "catch (err)" in module
     assert 'id="labwait"' in page
+    # No word of downloads, Python or a calculator that "could not be had" (the answers are ready beforehand).
+    assert not re.search(r"Pyodide|jsdelivr|kunne ikke hentes|laboratori", page, re.I)
 
 
 def test_both_languages_everywhere() -> None:
     page = TEMPLATE.read_text(encoding="utf-8")
     assert page.count('class="da"') == page.count('class="en"')
-    # The data the page draws from keeps its shape (build_site.py fills these in).
-    for script in ('id="data"', 'id="rulesdata"', 'id="simdata"'):
-        assert script in page
+    assert 'id="data"' in page  # build_site.py fills it in
+
+
+def test_plain_words() -> None:
+    """No jargon where Mr and Mrs Denmark read; the details behind "Se detaljerne" and "?" may say a bit more."""
+    page = _text(PAGE.read_text(encoding="utf-8"))
+    text = re.sub(r"<[^>]+>", " ", page)
+    for word in ("facit", "golden", "OCPP", "kombination", "frossen", "tvilling", "twin", "Pyodide", "JavaScript",
+                 "Python", "linjer", "lines of"):  # fmt: skip
+        assert word.lower() not in text.lower(), word
+    outside = re.sub(r'<details class="more".*?</details>', "", page, flags=re.S)
+    outside = re.sub(r'<div class="qa"[^>]*>.*?</div>', "", outside, flags=re.S)
+    assert "simulator" not in re.sub(r"<[^>]+>", " ", outside).lower()
 
 
 def test_no_email_or_phone_number_and_nothing_from_outside() -> None:
@@ -90,10 +131,102 @@ def test_no_email_or_phone_number_and_nothing_from_outside() -> None:
     assert "@import" not in page and "fonts.googleapis" not in page
 
 
+def _built() -> dict[str, str]:
+    """Every text file build_site.py writes into docs/: the page, the calculator and the app's frontend."""
+    out = {"index.html": PAGE.read_text(encoding="utf-8")}
+    for sub in ("lab", "app"):
+        for p in (DOCS / sub).rglob("*"):
+            if p.is_file() and p.suffix in {".html", ".js", ".mjs", ".css", ".json", ".py"}:
+                out[p.relative_to(DOCS).as_posix()] = p.read_text(encoding="utf-8")
+    return out
+
+
+def _without_repo(text: str) -> str:
+    """The repository's own address (and the Marketplace link to it) is the one place the owner's name may be."""
+    text = re.sub(r"Dinnsen/ha-ev-planner|owner=Dinnsen|buymeacoffee\.com/dinnsen", "", text)
+    return text
+
+
+def test_no_household_can_be_told_from_the_page() -> None:
+    """The page, its embedded data and its file names: no real car, charger, person or night (feedback, item 1)."""
+    page = PAGE.read_text(encoding="utf-8")
+    assert not MODELS.findall(page), sorted(set(MODELS.findall(page)))
+    assert "dinnsen" not in _without_repo(page).lower()
+    assert not {_sha(w) for w in _words(page)} & PEOPLE_HASHES
+    # The night's data: neutral keys, no names, no dates of the real nights.
+    data = re.search(r'<script id="data" type="application/json">(.*?)</script>', page, re.S)
+    assert data is not None
+    assert not re.search(r"garage|gavl|lader\b|\"name\"|2026-12-2\d|frank", data.group(1), re.I)
+    # The data files the page is built from carry no names either.
+    for p in (ROOT / "scripts" / "site" / "data").glob("*"):
+        assert not re.search(r"frank|elroq|epiq|garage|gavl", p.name + p.read_text(encoding="utf-8"), re.I), p
+
+
+def test_no_person_is_named_anywhere_in_the_built_files() -> None:
+    for name, text in _built().items():
+        assert "frank" not in text.lower(), name
+        assert "dinnsen" not in _without_repo(text).lower(), name
+        assert not {_sha(w) for w in _words(text)} & PEOPLE_HASHES, name
+
+
+def test_no_preset_or_default_is_a_real_households_car() -> None:
+    """The calculator lists real models for the visitor to pick from; nothing else in it (presets, defaults, the
+    app's state) names one as a household's own. The product's own code (lab/engine/py, app/) is not the page's."""
+    found = {
+        name: sorted(set(MODELS.findall(text)))
+        for name, text in _built().items()
+        if name.startswith("lab/") and name not in MODEL_LISTS and not name.startswith("lab/engine/py/")
+        and MODELS.search(text)
+    }  # fmt: skip
+    assert not found, found
+
+
 def test_the_page_is_built() -> None:
     page = PAGE.read_text(encoding="utf-8")
     assert not re.findall(r"\{\{\w+\}\}", page)
     assert 'id="lab-root"' in page
+
+
+def test_anonymise_leaves_no_name_or_date() -> None:
+    site = _site()
+    night = {
+        "start": "2026-12-26T17:00:00+01:00", "step": 30, "fuse": 25.0, "log": ["26/12 18:16:30 Garagelader: 16 -> 0 A"],
+        "chargers": {"garage": "Garagelader", "gavl": "Gavllader"},
+        "cars": {"elroq": {"name": "Elroq", "charger": "garage"}, "epiq": {"name": "Epiq", "charger": "gavl"}},
+        "draw": {"elroq": [0, 1], "epiq": [1, 0]}, "set": {"garage": [0, 16], "gavl": [16, 0]},
+        "soc": {"elroq": [30, 31], "epiq": [50, 51]}, "plugged": {"elroq": [1, 1], "epiq": [1, 1]},
+    }  # fmt: skip
+    events = [{"i": 0, "kind": "plug", "car": "epiq"}, {"i": 1, "kind": "amps", "charger": "gavl"}]
+    out = site.anonymise(night, events)
+    text = repr(out) + repr(events)
+    assert not re.search(r"elroq|epiq|garage|gavl|2026-12", text, re.I), text
+    assert out["start"] == site.NEUTRAL_DAY + "T17:00:00+01:00"
+    assert out["cars"] == {"a": {"n": 1, "charger": "c1"}, "b": {"n": 2, "charger": "c2"}}
+    assert out["draw"] == {"a": [0, 1], "b": [1, 0]} and out["set"] == {"c1": [0, 16], "c2": [16, 0]}
+    assert events == [{"i": 0, "kind": "plug", "car": "b"}, {"i": 1, "kind": "amps", "charger": "c2"}]
+    assert "log" not in out
+
+
+def test_comments_name_no_one_but_the_code_is_the_same() -> None:
+    site = _site()
+    code = 'const a = "Frank"; // as Frank saw it\n/* Anders #62:\n   Christian\'s idea */\nlet b = 1;'
+    out = site.unnamed(code)
+    assert out.splitlines()[0] == 'const a = "Frank"; // as a tester saw it'
+    assert "Anders" not in out and "Christian" not in out
+    assert out.splitlines()[-1] == "let b = 1;"
+
+
+def test_insights_week_comes_from_the_week_plan() -> None:
+    """The Insight section's two weeks: the same power both ways, fewer nights and less money with Insight."""
+    example = _site().insight_example()
+    total = example["total"]
+    assert abs(total["without"]["kwh"] - total["with"]["kwh"]) < 0.5
+    assert total["with"]["cost"] < total["without"]["cost"]
+    assert total["saved"] == round(total["without"]["cost"] - total["with"]["cost"])
+    for car in example["cars"]:
+        assert all(v > 0 for v in car["without"][1:6])  # every night it is home, without Insight
+        assert sum(v > 0 for v in car["with"]) < sum(v > 0 for v in car["without"])
+    assert len(example["price"]) == 7
 
 
 def test_copy_assets_is_exact_and_repeatable(tmp_path: Path) -> None:
@@ -103,13 +236,11 @@ def test_copy_assets_is_exact_and_repeatable(tmp_path: Path) -> None:
     second = {p.relative_to(tmp_path).as_posix(): p.read_bytes() for p in site.copy_assets(tmp_path)}
     assert first == second
     assert not (tmp_path / "app" / "stale.js").exists()
-    # The app's frontend, where the lab's phone (lab/ui/app.js) loads it from.
+    # The app's frontend, where the calculator's phone (lab/ui/app.js) loads it from.
     for name in sorted(p.name for p in site.FRONTEND.glob("*.js")):
         assert f"app/frontend/{name}" in first
     assert {k.split("/")[1] for k in first if k.startswith("app/")} == {"frontend"}
-    app_js = (site.LAB / "ui" / "app.js").read_text(encoding="utf-8")
-    assert '"../../app/frontend/"' in app_js
-    # The lab, file for file, when it is there: not its build scripts or the development page with test numbers.
+    # The calculator, file for file, when it is there: not its build scripts or the development page.
     if site.LAB.is_dir():
         lab = sorted(p.relative_to(site.LAB).as_posix() for p, _rel in site._tree(site.LAB, site.LAB_SOURCE_ONLY))
         assert lab == sorted(k.removeprefix("lab/") for k in first if k.startswith("lab/"))
@@ -124,3 +255,4 @@ def test_the_date_is_the_commits(monkeypatch) -> None:
     site = _site()
     monkeypatch.setenv("SOURCE_DATE_EPOCH", "1767225600")
     assert site.built_on() == "2026-01-01"
+    assert datetime.fromisoformat(site.NEUTRAL_DAY + "T00:00:00").weekday() == 0  # a Monday, like the twin's night
