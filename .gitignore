@@ -7,6 +7,6 @@ __pycache__/
 .DS_Store
 .vscode/
 .idea/
-node_modules/
+node_modules
 package-lock.json
 scripts/screenshots/.phones/
