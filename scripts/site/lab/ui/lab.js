@@ -55,8 +55,8 @@ const T = {
   genericCarSub: ["ca. 64 kWh · 11 kW, hvis I ikke kan finde jeres", "about 64 kWh · 11 kW, if you can't find yours"],
   genericCh: ["En almindelig lader", "An ordinary charger"],
   genericChSub: ["11 kW, som de fleste hjemmeladere", "11 kW, like most home chargers"],
-  carSearch: ["Søg, fx \"model 3\" eller \"enyaq\"", "Search, e.g. \"model 3\" or \"enyaq\""],
-  chSearch: ["Søg, fx \"easee\" eller \"zaptec\"", "Search, e.g. \"easee\" or \"zaptec\""],
+  carSearch: ["Søg, fx \"ioniq\" eller \"id.3\"", "Search, e.g. \"ioniq\" or \"id.3\""],
+  chSearch: ["Søg, fx \"easee\" eller \"wallbox\"", "Search, e.g. \"easee\" or \"wallbox\""],
   noCar: ["Ingen bil passer. Prøv fx \"ioniq\", eller vælg en typisk elbil.", "No car matches. Try e.g. \"ioniq\", or pick a typical electric car."],
   noCh: ["Ingen lader passer. Vælg en almindelig lader.", "No charger matches. Pick an ordinary charger."],
   results: ["{n} resultater", "{n} results"],
@@ -75,17 +75,44 @@ const T = {
   withoutSub: ["Lader hver nat, så bilen er klar næste morgen.", "Charges every night, so the car is ready next morning."],
   withSub: ["Kender jeres uge og lader de billigste nætter.", "Knows your week and charges on the cheapest nights."],
   perWeek: ["for en uges strøm til bilerne", "for a week's power for the cars"],
-  perKwh: ["{p} kr pr. kWh i snit", "{p} kr per kWh on average"],
-  save: ["Med Insight sparer I {kr} på en uge", "With Insight you save {kr} in a week"],
-  saveSub: ["Det er {pct} % mindre. Ca. {year} om året, hvis alle uger var som denne.", "That is {pct} % less. About {year} a year, if every week were like this one."],
-  saveNone: ["Her er der ikke meget at spare", "There is little to save here"],
-  saveNoneSub: ["Bilerne lader allerede i de billigste timer hver nat.", "The cars already charge in the cheapest hours every night."],
-  bothReady: ["Begge planer har bilerne klar hver morgen.", "Both plans have the cars ready every morning."],
+  perKwh: ["{kwh} kWh · {p} kr pr. kWh", "{kwh} kWh · {p} kr per kWh"],
+  okTrips: ["Strøm nok til alle ugens ture", "Enough charge for every trip this week"],
+  shortTrips: ["{cars} manglede strøm til en tur", "{cars} ran short on a trip"],
+  shortOne: ["{car}: ca. {kwh} kWh for lidt", "{car}: about {kwh} kWh short"],
+  save: ["Med Insight koster strømmen {pct} % mindre", "With Insight, power costs {pct} % less"],
+  saveSub: ["Det er ca. {kr} mindre på en uge for den samme strøm. Ca. {year} om året, hvis alle uger var som denne.", "That is about {kr} less in a week for the same power. About {year} a year, if every week were like this one."],
+  saveNone: ["Her giver Insight næsten det samme", "Here Insight gives almost the same"],
+  saveNoneSub: ["Bilerne lader allerede i de billigste timer hver nat, så der er ikke noget at hente.", "The cars already charge in the cheapest hours every night, so there is nothing to gain."],
+  more: ["Her koster Insight {pct} % mere", "Here Insight costs {pct} % more"],
+  moreSub: ["Det er ca. {kr} mere på en uge for den samme strøm.", "That is about {kr} more in a week for the same power."],
+  moreFewer: ["Insight samler opladningen på færre nætter, men med jeres hovedsikring er der ikke plads til at lade så meget i nattens billigste timer.", "Insight gathers the charging on fewer nights, but your main fuse leaves no room to charge that much in the night's cheapest hours."],
+  moreSome: ["Sådan bliver det i nogle hjem, mest i hjem med to biler på hver sin lader.", "This happens in some homes, mostly in homes with two cars on a charger each."],
+  moreAdvice: ["I et hjem som jeres er det billigst at lade Insight være slået fra. Det er jeres eget valg i appen.", "In a home like yours it is cheapest to leave Insight off. It is your own choice in the app."],
+  billLower: ["Regningen er {kr} lavere. En del af det er, at {bat} ender ugen med ca. {kwh} kWh mindre.", "The bill is {kr} lower. Part of that is about {kwh} kWh less left in {bat} at the end of the week."],
+  billHigher: ["Regningen er {kr} højere, men {bat} ender også ugen med ca. {kwh} kWh mere.", "The bill is {kr} higher, but there is also about {kwh} kWh more left in {bat} at the end of the week."],
+  billMoreLess: ["Regningen er {kr} lavere, men kun fordi {bat} ender ugen med ca. {kwh} kWh mindre. Pr. kWh er strømmen dyrere.", "The bill is {kr} lower, but only because about {kwh} kWh less is left in {bat} at the end of the week. Per kWh the power is dearer."],
+  bat1: ["batteriet", "the battery"],
+  batN: ["batterierne", "the batteries"],
+  shortWarn: ["Bemærk: med Insight manglede {cars} strøm til en af ugens ture i denne beregning.", "Note: with Insight, {cars} ran short on one of the week's trips in this calculation."],
+  shortWarnBoth: ["Bemærk: i denne beregning manglede {cars} strøm til en tur, både uden og med Insight. Bilerne kører mere, end de kan nå at lade.", "Note: in this calculation {cars} ran short on a trip both without and with Insight. The cars drive more than they can charge."],
+  bothReady: ["Begge planer har strøm nok til alle ugens ture.", "Both plans have enough charge for every trip this week."],
+  howSave: ["Sådan er det regnet", "How it is worked out"],
+  howSaveText: ["Vi sammenligner prisen pr. kWh, så det er den samme mængde strøm, der bliver regnet på, begge veje. Insight lader nemlig kun det, ugen kræver, plus lidt ekstra, så batterierne kan ende ugen med lidt mere eller mindre end uden.", "We compare the price per kWh, so the same amount of power is counted both ways. Insight charges only what the week takes, plus a little extra, so the batteries can end the week with a little more or less than without."],
   weekH: ["Hvornår bilerne lader", "When the cars charge"],
   weekSub: ["Hver søjle er en nat. Jo højere, jo mere strøm.", "Each column is a night. The taller, the more power."],
   noCharge: ["lader ikke", "no charging"],
   nightOf: ["{d} nat", "{d} night"],
   tonightH: ["I nat", "Tonight"],
+  tonightSub: ["Den samme aften, uden og med Insight.", "The same evening, without and with Insight."],
+  tnAt: ["kl. {s}–{e}", "{s}–{e}"],
+  tnKwh: ["{kwh} kWh · {kr}", "{kwh} kWh · {kr}"],
+  tnReady: ["{soc} % kl. {dep}", "{soc} % by {dep}"],
+  tnEnough: ["{soc} % kl. {dep}, nok til i morgen", "{soc} % by {dep}, enough for tomorrow"],
+  tnShort: ["Kun {soc} % kl. {dep}: for lidt til i morgen", "Only {soc} % by {dep}: too little for tomorrow"],
+  tnNone: ["Lader ikke i nat", "No charging tonight"],
+  tnNoneOk: ["Strøm nok til i morgen", "Enough for tomorrow"],
+  tnLater: ["Strøm nok til i morgen. Lader {day} nat, hvor det er billigere.", "Enough for tomorrow. Charges on {day} night, when it is cheaper."],
+  chartPlan: ["Vis natten", "Show the night"],
   chartLabel: ["Nattens plan fra kl. 16 til 10: strømprisen som farve, og hvor meget strøm huset og bilerne bruger under hovedsikringen.", "Tonight's plan from 16:00 to 10:00: the price as colour, and how much power the house and the cars use under the main fuse."],
   cheap: ["billig strøm", "cheap power"],
   dear: ["dyr strøm", "expensive power"],
@@ -121,12 +148,15 @@ const T = {
   dPeak: ["Højeste forbrug i nat", "Highest use tonight"],
   dPeakV: ["{a} A af {f} A", "{a} A of {f} A"],
   wait: ["Regner …", "Working it out …"],
-  sticky: ["Med Insight: {kr} på en uge", "With Insight: {kr} a week"],
-  stickySave: ["spar {kr}", "save {kr}"],
+  sticky: ["Se jeres uge", "See your week"],
+  stickySave: ["Insight: {pct} % billigere", "Insight: {pct} % cheaper"],
+  stickyMore: ["Insight: {pct} % dyrere", "Insight: {pct} % dearer"],
+  dShort: ["Manglede strøm til en tur", "Ran short on a trip"],
+  no: ["Nej", "No"],
   test: ["Testtal", "Test numbers"],
   // the app
   app: ["Sådan ser det ud i appen", "This is how it looks in the app"],
-  appSub: ["Det er EV Planners rigtige app med jeres valg. Tryk rundt i den.", "It is EV Planner's real app with your choices. Tap around in it."],
+  appSub: ["Det er EV Planners rigtige app med jeres valg, i aften kl. 16. Tryk rundt i den.", "It is EV Planner's real app with your choices, tonight at 4 pm. Tap around in it."],
   appTitle: ["EV Planners app med jeres valg", "EV Planner's app with your choices"],
   appWait: ["Appen hentes …", "Getting the app …"],
   classic: ["Klassisk", "Classic"],
@@ -222,6 +252,8 @@ class Lab {
     this.stepAt = 0;
     this.appMode = "futuristic";
     this.appTab = "front";
+    this.appPlan = "without"; // the app as it is without Insight, or with it
+    this.chartPlan = "without"; // the night chart: the plan without Insight, or with it
     this.el = {};
     this.setup = {
       cars: [{ item: null }],
@@ -260,7 +292,11 @@ class Lab {
       const l = this.pageLang();
       if (l !== this.lang) {
         this.lang = l;
-        if (this.engine) this.draw();
+        if (this.engine) {
+          this.draw();
+          this.key = null;
+          this.compute();
+        }
       }
     };
     document.addEventListener("evp:lang", () => queueMicrotask(check));
@@ -372,7 +408,7 @@ class Lab {
     this.root.dataset.running = "1";
     let result = null;
     try {
-      result = await this.engine.result(snapped.key);
+      result = await this.engine.result(snapped.key, { lang: this.lang });
     } catch (err) {
       console.warn("EV Planner calculator:", err);
     }
@@ -445,7 +481,7 @@ class Lab {
 
     // 5. driving
     const drive = this.radios("driving", this.drivings, S.perDay ? null : S.driving, (v) => this.set({ driving: v, perDay: false, week: null }), (v) => this.t(v), {
-      sub: (v) => this.t("kmDay", { n: DRIVE_KM[v] ?? "" }),
+      sub: (v) => this.engine.values?.driving?.[v]?.about?.[this.lang] ?? this.t("kmDay", { n: DRIVE_KM[v] ?? "" }),
       icon: (v) => ICON.road[v] || "",
     });
     const perDay = h("button", { type: "button", class: "lab-link", "aria-expanded": String(S.perDay), "data-focus": "perday" }, this.t("perDay"));
@@ -462,7 +498,7 @@ class Lab {
     steps.push(this.step("driving", this.t("q5"), drive, h("div", { class: "lab-perday" }, perDay, S.perDay ? this.weekBars() : null)));
 
     // 6. the battery tonight
-    steps.push(this.step("soc", this.t(many ? "q6many" : "q6one"), this.radios("soc", this.socs, S.soc, (v) => this.set({ soc: v }), (v) => this.t({ low: "socLow", half: "socHalf", high: "socHigh" }[v] || v), { icon: (v) => ICON.battery(v) })));
+    steps.push(this.step("soc", this.t(many ? "q6many" : "q6one"), this.radios("soc", this.socs, S.soc, (v) => this.set({ soc: v }), (v) => this.t({ low: "socLow", half: "socHalf", high: "socHigh" }[v] || v), { icon: (v) => ICON.battery(v), sub: (v) => (isFinite(this.engine.values?.soc?.[v]?.pct) ? `${this.lang === "en" ? "about" : "ca."} ${this.engine.values.soc[v].pct} %` : "") })));
 
     this.stepCount = steps.length;
     this.stepAt = clamp(this.stepAt, 0, steps.length - 1);
@@ -765,12 +801,11 @@ class Lab {
   }
 
   drawSticky() {
-    const W = this.result?.week;
-    if (!W) return;
-    const save = (W.without?.cost ?? 0) - (W.with?.cost ?? 0);
+    if (!this.result?.week) return;
+    const F = this.saving();
     this.el.sticky.replaceChildren(
-      h("span", {}, this.t("sticky", { kr: this.kr(W.with?.cost) })),
-      save >= 1 ? h("b", {}, this.t("stickySave", { kr: this.kr(save) })) : null,
+      h("span", {}, this.t("sticky")),
+      F.state === "save" ? h("b", {}, this.t("stickySave", { pct: this.num(F.pct) })) : F.state === "more" ? h("b", { class: "is-more" }, this.t("stickyMore", { pct: this.num(-F.pct) })) : null,
       h("span", { class: "lab-sticky-ar", "aria-hidden": "true", html: ICON.down }),
     );
     this.stickyUpdate?.();
@@ -866,7 +901,9 @@ class Lab {
   drawNotes() {
     const box = this.el.notes;
     if (!box) return;
-    const notes = [...(this.notes || []), ...(this.result?.notes || [])];
+    // how the answers are made (planned ahead and rounded to the nearest), then what was rounded here, then the result's own
+    const about = this.engine?.about?.da ? [this.engine.about] : [];
+    const notes = [...about, ...(this.notes || []), ...(this.result?.notes || [])];
     const seen = new Set();
     box.replaceChildren(...notes.filter((n) => {
       const k = n.da + n.en;
@@ -874,6 +911,32 @@ class Lab {
       seen.add(k);
       return true;
     }).map((n) => h("li", {}, this.lang === "en" ? n.en : n.da)));
+  }
+
+  /* What Insight saves, honestly: the price per kWh compared, so the same power is counted both ways (Insight may end
+     the week with less, or more, in the batteries). A plan that costs more says so, and why when the result shows it. */
+  saving() {
+    const R = this.result;
+    const W = R.week || {};
+    const wo = W.without || {};
+    const wi = W.with || {};
+    const S = R.saving || {};
+    const has = (v) => typeof v === "number" && Number.isFinite(v);
+    const perKwh = has(S.per_kwh) ? S.per_kwh : has(wo.avg_price) && has(wi.avg_price) ? wo.avg_price - wi.avg_price : null;
+    const bill = (wo.cost ?? 0) - (wi.cost ?? 0);
+    const kr = perKwh !== null && has(wi.kwh) ? perKwh * wi.kwh : bill;
+    const pct = perKwh !== null && wo.avg_price > 0 ? Math.round((perKwh / wo.avg_price) * 100) : wo.cost > 0 ? Math.round((bill / wo.cost) * 100) : 0;
+    const state = kr >= 1 && pct >= 1 ? "save" : kr <= -1 && pct <= -1 ? "more" : "same";
+    const ids = this.carIds();
+    const shortOf = (P) => ids.filter((id) => (P.short_kwh?.[id] || 0) >= 0.5);
+    return { kr, pct, perKwh, bill, endKwh: has(S.end_kwh) ? S.end_kwh : 0, state, shortWithout: shortOf(wo), shortWith: shortOf(wi) };
+  }
+
+  names(ids) {
+    const all = this.carIds();
+    const list = ids.map((id) => this.carName(all.indexOf(id)));
+    if (list.length < 2) return list[0] || "";
+    return `${list.slice(0, -1).join(", ")} ${this.lang === "en" ? "and" : "og"} ${list[list.length - 1]}`;
   }
 
   drawResult(animate) {
@@ -884,7 +947,9 @@ class Lab {
     const wi = W.with || {};
     const ids = this.carIds();
     const prev = this.shownCost;
+    const F = this.saving();
     E.result.removeAttribute("aria-busy");
+    E.result.dataset.saving = F.state;
 
     // header with "how we worked it out"
     const qaId = nextId("how");
@@ -898,40 +963,74 @@ class Lab {
     });
     const head = h("div", { class: "lab-r-head" }, h("h3", { class: "lab-r-h", tabindex: "-1" }, this.t("resultH")), R.mock ? h("span", { class: "lab-badge" }, this.t("test")) : null, q);
 
-    // the two plans
+    // the two plans: the week's bill, the power and its price, and whether every trip had enough
     const plan = (kind, P) => {
+      const short = kind === "with" ? F.shortWith : F.shortWithout;
       const big = h("span", { class: "lab-big", "data-plan": kind }, this.kr(P.cost));
+      const trips = short.length
+        ? h("span", { class: "lab-trips is-short", title: short.map((id) => this.t("shortOne", { car: this.carName(ids.indexOf(id)), kwh: this.num(P.short_kwh[id]) })).join(" · ") }, h("span", { "aria-hidden": "true", html: ICON.warn }), this.t("shortTrips", { cars: this.names(short) }))
+        : h("span", { class: "lab-trips" }, h("span", { "aria-hidden": "true", html: ICON.check }), this.t("okTrips"));
       return h("article", { class: `lab-plan lab-plan-${kind}` },
         h("h4", { class: "lab-plan-h" }, kind === "with" ? h("span", { class: "lab-spark", "aria-hidden": "true", html: ICON.spark }) : null, this.t(kind)),
         h("p", { class: "lab-plan-sub" }, this.t(`${kind}Sub`)),
         big,
         h("span", { class: "lab-plan-per" }, this.t("perWeek")),
-        P.avg_price !== undefined ? h("span", { class: "lab-plan-avg" }, this.t("perKwh", { p: this.num(P.avg_price, 2) })) : null);
+        P.avg_price !== undefined ? h("span", { class: "lab-plan-avg" }, this.t("perKwh", { kwh: this.num(P.kwh), p: this.num(P.avg_price, 2) })) : null,
+        trips);
     };
     const duo = h("div", { class: "lab-duo" }, plan("without", wo), plan("with", wi));
 
-    // the saving
-    const save = (wo.cost ?? 0) - (wi.cost ?? 0);
-    const pct = wo.cost > 0 ? Math.round((save / wo.cost) * 100) : 0;
-    const short = [wo, wi].some((P) => P.short_kwh && Object.values(P.short_kwh).some((v) => v > 0.5));
+    // the saving, or what Insight costs here, in plain words
     const insightQ = this.qButton("whatInsight", "insightHelp", "insight");
-    const saving = h("section", { class: `lab-save${save >= 1 ? "" : " is-none"}`, "aria-label": this.t("whatInsight") },
+    const howQ = this.qButton("howSave", "howSaveText", "how-save", true);
+    const lines = [];
+    let headline;
+    if (F.state === "save") {
+      headline = this.t("save", { pct: this.num(F.pct) });
+      lines.push(this.t("saveSub", { kr: this.kr(F.kr), year: this.kr(Math.round((F.kr * 52) / 50) * 50) }));
+    } else if (F.state === "more") {
+      headline = this.t("more", { pct: this.num(-F.pct) });
+      lines.push(this.t("moreSub", { kr: this.kr(-F.kr) }));
+      lines.push(this.nights(wi, ids) < this.nights(wo, ids) ? this.t("moreFewer") : this.t("moreSome"));
+    } else {
+      headline = this.t("saveNone");
+      lines.push(this.t("saveNoneSub"));
+    }
+    // the bill and the batteries at the end of the week, when they tell a different story than the price
+    if (Math.abs(F.bill - F.kr) >= 1 && Math.abs(F.endKwh) >= 1) {
+      const kwh = this.num(Math.abs(F.endKwh));
+      const bat = this.t(ids.length > 1 ? "batN" : "bat1");
+      if (F.bill > 0 && F.endKwh < 0) lines.push(this.t(F.state === "more" ? "billMoreLess" : "billLower", { kr: this.kr(F.bill), kwh, bat }));
+      else if (F.bill < 0 && F.endKwh > 0) lines.push(this.t("billHigher", { kr: this.kr(-F.bill), kwh, bat }));
+    }
+    if (F.state === "more") lines.push(this.t("moreAdvice"));
+    const newShort = F.shortWith.filter((id) => !F.shortWithout.includes(id));
+    let warn = null;
+    if (newShort.length) warn = this.t("shortWarn", { cars: this.names(newShort) });
+    else if (F.shortWith.length) warn = this.t("shortWarnBoth", { cars: this.names(F.shortWith) });
+    const icon = { save: ICON.coin, more: ICON.warn, same: ICON.equal }[F.state];
+    const saving = h("section", { class: `lab-save is-${F.state}`, "aria-label": this.t("whatInsight") },
       h("div", { class: "lab-save-top" },
-        save >= 1 ? h("span", { class: "lab-save-ic", "aria-hidden": "true", html: ICON.coin }) : null,
+        h("span", { class: "lab-save-ic", "aria-hidden": "true", html: icon }),
         h("div", { class: "lab-save-txt", role: "status" },
-          h("p", { class: "lab-save-h" }, save >= 1 ? this.t("save", { kr: this.kr(save) }) : this.t("saveNone")),
-          h("p", { class: "lab-save-s" }, save >= 1 ? this.t("saveSub", { pct, year: this.kr(Math.round((save * 52) / 100) * 100) }) : this.t("saveNoneSub"), short ? null : ` ${this.t("bothReady")}`)),
+          h("p", { class: "lab-save-h" }, headline),
+          ...lines.map((line) => h("p", { class: "lab-save-s" }, line)),
+          !warn && !F.shortWithout.length ? h("p", { class: "lab-save-s lab-save-ok" }, this.t("bothReady")) : null,
+          howQ.button),
         insightQ.button),
+      warn ? h("p", { class: "lab-save-warn" }, h("span", { "aria-hidden": "true", html: ICON.warn }), warn) : null,
+      howQ.box,
       insightQ.box,
-      this.insightFacts(ids));
+      this.insightFacts(ids, F));
 
     // the week
     const week = this.weekStrip(ids);
 
-    // tonight
+    // tonight, without and with Insight
     const tonight = h("section", { class: "lab-tonight", "aria-labelledby": "lab-tonight-h" },
-      h("h4", { class: "lab-sec-h", id: "lab-tonight-h" }, this.t("tonightH")),
-      this.tonightList(ids),
+      h("div", { class: "lab-sec-top" }, h("h4", { class: "lab-sec-h", id: "lab-tonight-h" }, this.t("tonightH")), h("p", { class: "lab-sec-sub" }, this.t("tonightSub"))),
+      this.tonightCompare(ids),
+      h("div", { class: "lab-chart-top" }, this.chartSeg()),
       this.nightChart(ids, animate));
 
     // details
@@ -955,13 +1054,51 @@ class Lab {
     this.drawSticky();
     if (animate && !this.reduced && prev) this.tween(prev);
     this.shownCost = { without: wo.cost ?? 0, with: wi.cost ?? 0 };
+    this.drawAppCtl();
     this.sendApp();
   }
 
+  /* Which plan the night chart shows. */
+  chartSeg() {
+    const g = this.seg(this.t("chartPlan"), [["without", "without"], ["with", "with"]], this.chartPlan, (v) => {
+      if (v === this.chartPlan) return;
+      this.chartPlan = v;
+      const fresh = this.chartSeg();
+      g.replaceWith(fresh);
+      fresh.querySelector(`[data-plan="${v}"]`)?.focus();
+      this.el.tonight?.querySelector(".lab-chart")?.replaceWith(this.nightChart(this.carIds(), false));
+    }, "plan");
+    g.classList.add("lab-chart-seg");
+    return g;
+  }
+
+  /* A row of buttons that work as radio buttons (arrow keys move and pick). */
+  seg(label, list, current, onPick, keyOf) {
+    const g = h("div", { class: "lab-seg", role: "radiogroup", "aria-label": label });
+    for (const [v, key] of list) {
+      const on = current === v;
+      const b = h("button", { type: "button", role: "radio", "aria-checked": String(on), tabindex: on ? "0" : "-1", [`data-${keyOf}`]: v, "data-focus": `${keyOf}-${v}` }, this.t(key));
+      b.addEventListener("click", () => onPick(v));
+      g.append(b);
+    }
+    g.addEventListener("keydown", (e) => {
+      const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+      if (!d) return;
+      e.preventDefault();
+      const bs = [...g.querySelectorAll("button")];
+      const i = (bs.indexOf(document.activeElement) + d + bs.length) % bs.length;
+      bs[i].focus();
+      bs[i].click();
+    });
+    return g;
+  }
+
   /* A "?" and the explanation it opens. */
-  qButton(labelKey, textKey, focus) {
+  qButton(labelKey, textKey, focus, link = false) {
     const id = nextId("qa");
-    const button = h("button", { type: "button", class: "lab-qbtn", "aria-expanded": "false", "aria-controls": id, "aria-label": this.t(labelKey), "data-focus": focus }, "?");
+    const button = link
+      ? h("button", { type: "button", class: "lab-link lab-qlink", "aria-expanded": "false", "aria-controls": id, "data-focus": focus }, this.t(labelKey))
+      : h("button", { type: "button", class: "lab-qbtn", "aria-expanded": "false", "aria-controls": id, "aria-label": this.t(labelKey), "data-focus": focus }, "?");
     const box = h("div", { class: "lab-qa", id, hidden: true }, h("b", {}, this.t(labelKey)), h("span", {}, this.t(textKey)));
     button.addEventListener("click", () => {
       const open = button.getAttribute("aria-expanded") !== "true";
@@ -976,7 +1113,7 @@ class Lab {
   }
 
   /* What Insight did differently in this result, from the Result's own numbers. */
-  insightFacts(ids) {
+  insightFacts(ids, F = this.saving()) {
     const W = this.result.week || {};
     const wo = W.without || {};
     const wi = W.with || {};
@@ -986,8 +1123,8 @@ class Lab {
     if (wo.days && wi.days && n1 !== n0) facts.push([ICON.moon, this.t("fNights", { n: n1 }), this.t("fNightsWas", { n: n0 })]);
     if (wo.avg_price !== undefined && wi.avg_price !== undefined && wi.avg_price < wo.avg_price - 0.005) facts.push([ICON.tag, this.t("fPrice", { p: this.num(wi.avg_price, 2) }), this.t("fPriceWas", { p: this.num(wo.avg_price, 2) })]);
     const leaves = wi.leaves && typeof wi.leaves === "object" ? ids.flatMap((id) => (wi.leaves[id] || []).map((x) => x.soc)).filter((v) => typeof v === "number") : [];
-    if (leaves.length) facts.push([ICON.battery("half"), this.t("fReserve", { n: this.num(Math.min(...leaves)) }), this.t("fReserveSub")]);
-    if (ids.length > this.setup.chargers.length) {
+    if (leaves.length && !F.shortWith.length) facts.push([ICON.battery("half"), this.t("fReserve", { n: this.num(Math.min(...leaves)) }), this.t("fReserveSub")]);
+    if (ids.length > 1 && this.setup.chargers.length === 1 && F.state !== "more") {
       const tonight = ids.map((id, i) => [wi.days?.[0]?.cars?.[id]?.kwh || 0, i]).sort((a, b) => b[0] - a[0]);
       if (tonight[0] && tonight[0][0] >= 0.5) facts.push([ICON.plug, this.t("fCable", { car: this.carName(tonight[0][1]) }), this.t("fCableSub")]);
     }
@@ -1051,58 +1188,62 @@ class Lab {
     return sec;
   }
 
-  /* Tonight in plain words, one line a car; what Insight does differently, once for all cars when it is the same. */
-  tonightList(ids) {
-    const rows = ids.map((id, i) => this.tonightLine(id, i));
-    const same = rows.length > 1 && rows.every((r) => r.extra && r.extra.kind === rows[0].extra?.kind && r.extra.day === rows[0].extra.day && r.extra.kind !== "less");
-    const ul = h("ul", { class: "lab-sentences" });
-    rows.forEach((r, i) => {
-      const extra = !same && r.extra ? this.t(r.extra.key, { car: this.carName(i), kwh: r.extra.kwh, day: r.extra.day }) : null;
-      ul.append(h("li", { style: `--c:${CAR_VARS[i]}` }, h("span", { class: "lab-sent" }, r.line), extra ? h("span", { class: "lab-sent-with" }, h("span", { class: "lab-spark", "aria-hidden": "true", html: ICON.spark }), extra) : null));
+  /* Tonight for each car, without and with Insight side by side: when it charges, what it costs, and what it has when
+     it leaves. "Enough" is the same test for both: enough for tomorrow's driving. */
+  tonightCompare(ids) {
+    const R = this.result;
+    const withT = R.tonight_with || null;
+    const grid = h("div", { class: `lab-tn${withT ? "" : " is-one"}`, role: "table", "aria-label": this.t("tonightH") });
+    grid.append(h("div", { class: "lab-tn-row lab-tn-head", role: "row" },
+      h("span", { role: "columnheader", class: "lab-tn-car" }),
+      h("span", { role: "columnheader" }, this.t("without")),
+      withT ? h("span", { role: "columnheader", class: "lab-tn-with" }, h("span", { class: "lab-spark", "aria-hidden": "true", html: ICON.spark }), this.t("with")) : null));
+    ids.forEach((id, i) => {
+      grid.append(h("div", { class: "lab-tn-row", role: "row", style: `--c:${CAR_VARS[i]}` },
+        h("span", { class: "lab-tn-car", role: "rowheader" }, h("i", { "aria-hidden": "true" }), this.carName(i)),
+        this.tonightCell(R.tonight?.[id], id, "without"),
+        withT ? this.tonightCell(withT[id], id, "with") : null));
     });
-    if (same) {
-      const e = rows[0].extra;
-      const all = this.t(rows.length === 2 ? "bothCars" : "allCars");
-      ul.append(h("li", { class: "lab-sent-all" }, h("span", { class: "lab-sent-with" }, h("span", { class: "lab-spark", "aria-hidden": "true", html: ICON.spark }), this.t(`${e.key}All`, { cars: all, day: e.day }))));
-    }
-    return ul;
+    return grid;
   }
 
-  tonightLine(id, i) {
-    const R = this.result;
-    const T0 = R.tonight?.[id];
-    const car = this.carName(i);
-    let line = "";
-    if (T0) {
-      const dep = this.clock(wall(T0.deadline));
-      if (!T0.kwh || T0.kwh < 0.5 || !T0.start) line = this.t("tonightNone", { car });
-      else {
-        const a = wall(T0.start);
-        const b = wall(T0.end);
-        const whole = a % 60 === 0 && b % 60 === 0;
-        line = this.t(T0.ready === false ? "tonightShort" : "tonightOk", { car, s: this.clock(a, whole), e: this.clock(b, whole), dep, soc: this.num(T0.end_soc) });
+  tonightCell(T, id, kind) {
+    const cell = h("div", { class: `lab-tn-cell lab-tn-${kind}`, role: "cell" });
+    if (!T) return cell;
+    const dep = this.clock(wall(T.deadline));
+    const enough = T.enough !== undefined ? T.enough : T.ready !== false;
+    const soc = this.num(T.end_soc);
+    if (!T.kwh || T.kwh < 0.5 || !T.start) {
+      cell.classList.add("is-none");
+      let sub = enough ? this.t("tnNoneOk") : this.t("tnShort", { soc, dep });
+      if (enough && kind === "with") {
+        const days = this.result.week?.with?.days || [];
+        const later = days.slice(1, 7).map((d, k) => [d.cars?.[id]?.kwh || 0, k + 1]).sort((x, y) => y[0] - x[0])[0];
+        if (later && later[0] >= 0.5) sub = this.t("tnLater", { day: this.weekday(days[later[1]].date, true) });
       }
+      cell.append(h("b", {}, this.t("tnNone")), h("span", { class: enough ? "" : "is-short" }, sub));
+      return cell;
     }
-    // with Insight, tonight can be different: say so in plain words
-    const W = R.week || {};
-    const a = W.without?.days?.[0]?.cars?.[id]?.kwh ?? null;
-    const b = W.with?.days?.[0]?.cars?.[id]?.kwh ?? null;
-    let extra = null;
-    if (a !== null && b !== null && Math.abs(a - b) >= 1) {
-      if (b < a) {
-        const later = (W.with.days || []).slice(1, 7).map((d, k) => [d.cars?.[id]?.kwh || 0, k + 1]).sort((x, y) => y[0] - x[0])[0];
-        const day = later && later[0] > 0.5 ? this.weekday(W.with.days[later[1]].date, true) : null;
-        if (day) extra = b < 0.5 ? { key: "tonightLessNone", kind: "wait", day } : { key: "tonightLess", kind: "less", day, kwh: this.num(b) };
-      } else extra = { key: "tonightMore", kind: "more", day: "", kwh: this.num(b) };
-    }
-    return { line, extra };
+    const a = wall(T.start);
+    const b = wall(T.end);
+    const whole = false; // the same format in both columns, so they compare at a glance
+    const status = T.ready ? this.t("tnReady", { soc, dep }) : enough ? this.t("tnEnough", { soc, dep }) : this.t("tnShort", { soc, dep });
+    cell.append(
+      h("b", {}, this.t("tnAt", { s: this.clock(a, whole), e: this.clock(b, whole) })),
+      h("span", {}, this.t("tnKwh", { kwh: this.num(T.kwh), kr: this.kr(T.cost) })),
+      h("span", { class: enough ? "is-ok" : "is-short" }, h("span", { "aria-hidden": "true", html: enough ? ICON.check : ICON.warn }), status),
+    );
+    return cell;
   }
 
   /* ---------- the night chart: price as colour, the house and the cars under the fuse ---------- */
   nightChart(ids, animate) {
     const R = this.result;
-    const slots = R.slots || [];
-    const wrap = h("figure", { class: "lab-chart" });
+    const withPlan = this.chartPlan === "with" && R.tonight_with;
+    // The quarters of the plan shown: each car's amps from cars (without Insight) or cars_with.
+    const slots = (R.slots || []).map((sl) => (withPlan && sl.cars_with ? { ...sl, cars: sl.cars_with } : sl));
+    const tonightOf = withPlan ? R.tonight_with : R.tonight;
+    const wrap = h("figure", { class: "lab-chart", "data-plan": withPlan ? "with" : "without" });
     if (!slots.length) return wrap;
     // drawn at the size it is shown, so the words stay readable on a phone
     const W = Math.round(clamp((this.el.result.clientWidth || 640) - 34, 280, 900));
@@ -1169,7 +1310,8 @@ class Lab {
         while (a > 0 && L.vals[a - 1] >= best * 0.8) a -= 1;
         while (b < n - 1 && L.vals[b + 1] >= best * 0.8) b += 1;
         const cx = clamp((x(a) + x(b + 1)) / 2, 30, W - 30);
-        placed.push({ x: cx, y: y(base[bi] + L.vals[bi] / 2) + 4, text: L.key === "house" ? this.t("house") : this.carName(L.k), cls: L.key === "house" ? "is-house" : "is-car" });
+        // only where the label fits inside the area (a car charging in short bursts has none)
+        if (L.key === "house" || x(b + 1) - x(a) >= 38) placed.push({ x: cx, y: y(base[bi] + L.vals[bi] / 2) + 4, text: L.key === "house" ? this.t("house") : this.carName(L.k), cls: L.key === "house" ? "is-house" : "is-car" });
       }
       for (let i = 0; i < n; i++) base[i] = top[i];
     }
@@ -1191,7 +1333,7 @@ class Lab {
       s("text", { x: x(i), y: H - pad.b + 16, "text-anchor": i === 0 ? "start" : i === n ? "end" : "middle" }, ax).textContent = this.clock(m, true);
     }
     ids.forEach((id, k) => {
-      const dl = wall(R.tonight?.[id]?.deadline);
+      const dl = wall(tonightOf?.[id]?.deadline);
       if (dl === null) return;
       let rel = dl - t0;
       if (rel < 0) rel += 1440;
@@ -1261,9 +1403,16 @@ class Lab {
       row(this.t("dEnergy"), `${this.num(W.without?.kwh, 0)} kWh`, `${this.num(W.with?.kwh, 0)} kWh`),
       row(this.t("dAvg"), `${this.num(W.without?.avg_price, 2)} kr`, `${this.num(W.with?.avg_price, 2)} kr`),
       ...ids.map((cid, i) => row(`${this.t("dEnd")} · ${this.carName(i)}`, `${this.num(W.without?.end_soc?.[cid])} %`, `${this.num(W.with?.end_soc?.[cid])} %`)),
+      row(this.t("dShort"), ...["without", "with"].map((p) => {
+        const short = ids.map((cid, i) => [W[p]?.short_kwh?.[cid] || 0, i]).filter(([v]) => v >= 0.5);
+        return short.length ? short.map(([v, i]) => `${this.carName(i)}: ${this.num(v)} kWh`).join(", ") : this.t("no");
+      })),
     );
     const table = h("table", { class: "lab-table" }, h("thead", {}, h("tr", {}, h("td"), h("th", { scope: "col" }, this.t("without")), h("th", { scope: "col" }, this.t("with")))), tbody);
-    const peak = R.peak_a !== undefined ? h("p", { class: "lab-peak" }, `${this.t("dPeak")}: `, h("b", {}, this.t("dPeakV", { a: this.num(R.peak_a, 0), f: this.num(R.fuse_a ?? this.setup.fuse_a) }))) : null;
+    const fuse = this.num(R.fuse_a ?? this.setup.fuse_a);
+    const peak = R.peak_a !== undefined
+      ? h("p", { class: "lab-peak" }, `${this.t("dPeak")}: `, h("b", {}, this.t("dPeakV", { a: this.num(R.peak_a, 0), f: fuse })), R.peak_a_with !== undefined ? ` ${this.lang === "en" ? "without" : "uden"} · ` : null, R.peak_a_with !== undefined ? h("b", {}, this.t("dPeakV", { a: this.num(R.peak_a_with, 0), f: fuse })) : null, R.peak_a_with !== undefined ? ` ${this.lang === "en" ? "with Insight" : "med Insight"}` : null)
+      : null;
     const notes = h("ul", { class: "lab-notes" }, ...(R.notes || []).map((n) => h("li", {}, this.lang === "en" ? n.en : n.da)));
     const body = h("div", { class: "lab-details", id, hidden: !this.detailsOpen }, table, peak, notes);
     btn.addEventListener("click", () => {
@@ -1333,26 +1482,8 @@ class Lab {
   }
 
   drawAppCtl() {
-    const seg = (label, list, current, onPick, keyOf) => {
-      const g = h("div", { class: "lab-seg", role: "radiogroup", "aria-label": label });
-      for (const [v, key] of list) {
-        const on = current === v;
-        const b = h("button", { type: "button", role: "radio", "aria-checked": String(on), tabindex: on ? "0" : "-1", [`data-${keyOf}`]: v, "data-focus": `${keyOf}-${v}` }, this.t(key));
-        b.addEventListener("click", () => onPick(v));
-        g.append(b);
-      }
-      g.addEventListener("keydown", (e) => {
-        const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
-        if (!d) return;
-        e.preventDefault();
-        const bs = [...g.querySelectorAll("button")];
-        const i = (bs.indexOf(document.activeElement) + d + bs.length) % bs.length;
-        bs[i].focus();
-        bs[i].click();
-      });
-      return g;
-    };
-    const modes = seg("Layout", [["simple", "classic"], ["futuristic", "futuristic"]], this.appMode, (m) => {
+    if (!this.el.appCtl) return;
+    const modes = this.seg("Layout", [["simple", "classic"], ["futuristic", "futuristic"]], this.appMode, (m) => {
       if (m === this.appMode) return;
       this.appMode = m;
       if (m === "simple" && !["cars", "home"].includes(this.appTab)) this.appTab = "cars";
@@ -1363,13 +1494,22 @@ class Lab {
     }, "mode");
     const list = this.appMode === "simple" ? [["cars", "tab-cars"], ["home", "tab-home"]] : [["front", "tab-front"], ["cars", "tab-cars"], ["home", "tab-house"]];
     if (!list.some(([t]) => t === this.appTab)) this.appTab = list[0][0];
-    const tabs = seg(this.t("app"), list, this.appTab, (t) => {
+    const tabs = this.seg(this.t("app"), list, this.appTab, (t) => {
       this.appTab = t;
       this.drawAppCtl();
       this.el.appCtl.querySelector(`[data-tab="${t}"]`)?.focus();
       this.sendApp();
     }, "tab");
-    this.el.appCtl.replaceChildren(modes, tabs);
+    const plans = this.result?.app_with
+      ? this.seg(this.t("app"), [["without", "without"], ["with", "with"]], this.appPlan, (p) => {
+          if (p === this.appPlan) return;
+          this.appPlan = p;
+          this.drawAppCtl();
+          this.el.appCtl.querySelector(`[data-appplan="${p}"]`)?.focus();
+          this.sendApp();
+        }, "appplan")
+      : null;
+    this.el.appCtl.replaceChildren(...[plans, modes, tabs].filter(Boolean));
   }
 
   phoneClock() {
@@ -1385,7 +1525,7 @@ class Lab {
 
   /* The app's state with neutral names, whatever the engine sent. */
   appState() {
-    const state = this.result?.app;
+    const state = (this.appPlan === "with" && this.result?.app_with) || this.result?.app;
     if (!state) return null;
     const out = JSON.parse(JSON.stringify(state));
     const chNames = new Map();
@@ -1428,6 +1568,9 @@ const ICON = {
   down: '<svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 4v12M5 11l5 5 5-5"/></svg>',
   plug: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 2v4M13 2v4M5 6h10v3a5 5 0 0 1-10 0zM10 14v4"/></svg>',
   spark: '<svg viewBox="0 0 20 20" fill="currentColor"><path d="M10 1.5l1.9 5.1 5.1 1.9-5.1 1.9L10 15.5l-1.9-5.1L3 8.5l5.1-1.9z"/><path d="M16 13l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z" opacity=".7"/></svg>',
+  check: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 10.5l3.5 3.5 7.5-8"/></svg>',
+  warn: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5 2.8 19.5h18.4z"/><path d="M12 10v4.2M12 17.2v.1"/></svg>',
+  equal: '<svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="14" cy="14" r="11"/><path d="M9.5 11.5h9M9.5 16.5h9"/></svg>',
   coin: '<svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="14" cy="14" r="11"/><path d="M17.5 10.2c-.8-1-2-1.5-3.5-1.5-2 0-3.5 1-3.5 2.6 0 3.6 7.3 1.8 7.3 5.4 0 1.7-1.6 2.7-3.8 2.7-1.6 0-2.9-.6-3.7-1.6M14 6.5v2.2M14 19.4v2.1"/></svg>',
   meter: '<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="5" y="4" width="22" height="24" rx="5"/><path d="M10 16a6 6 0 0 1 12 0"/><path d="M16 16l3-3.5"/><path d="M11 22h10"/></svg>',
   nometer: '<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="5" y="4" width="22" height="24" rx="5" stroke-dasharray="3 3.2"/><path d="M13 13.5a3 3 0 1 1 4.2 2.8c-.8.4-1.2 1-1.2 1.9v.6M16 22.3v.2"/></svg>',
