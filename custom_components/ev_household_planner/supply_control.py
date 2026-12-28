@@ -1373,13 +1373,16 @@ class SupplyControl:
             raw = self.current_entity(other)
             if raw is None:
                 continue
-            entity = self.knob(raw)
-            low, high = self.bounds(entity)
-            high = max(low, min(high, float(round(self.full_amps(other, raw)))))
+            knob: str | None = self.knob(raw)
+            if knob is not None and self._easee_device(knob) is None and self.hass.states.get(knob) is None:
+                knob = None  # its room is kept, but nothing is sent to a current that is not there (the review)
+            full = float(round(self.full_amps(other, raw)))
+            low, high = self.bounds(knob) if knob is not None else (6.0, full)
+            high = max(low, min(high, full))
             tier = 0 if other.settings.get(SET_PRIORITY) == PRIORITY_FIRST else 1
-            setting = self.setting(entity, now)
+            setting = self.setting(knob, now) if knob is not None else None
             value = high if setting is None else setting
-            out.append(Channel(entity, WHO_CAR, other.name, other, None, 0.0, value, low, high, high, True, tier))
+            out.append(Channel(knob, WHO_CAR, other.name, other, None, 0.0, value, low, high, high, True, tier))
         return out
 
     async def async_before_start(self, vehicle: Vehicle, now: datetime) -> None:

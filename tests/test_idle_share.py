@@ -9,13 +9,32 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta
 from itertools import pairwise
+from typing import Any
 
 from freezegun.api import FrozenDateTimeFactory
-from homeassistant.core import HomeAssistant
+from homeassistant.config_entries import ConfigSubentryDataWithId
+from homeassistant.const import ATTR_ENTITY_ID
+from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.util import dt as dt_util
+import pytest
+from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from .conftest import CHARGING, TESLA, SwitchCalls, move, settle
-from .test_finish_begun import METER, SKODA, SKODA_CABLE, SKODA_CHARGING, _home
+from .conftest import (
+    CHARGING,
+    NIGHT,
+    TESLA,
+    SwitchCalls,
+    carport_data,
+    charger_sub,
+    entry_with,
+    move,
+    set_prices,
+    set_tesla,
+    settle,
+    tesla_data,
+    vehicle_sub,
+)
+from .test_finish_begun import GARAGE, GUARD, METER, SKODA, SKODA_CABLE, SKODA_CHARGING, _home, _zaptec
 
 
 def _amps(hass: HomeAssistant, entity: str) -> float:
@@ -194,3 +213,87 @@ async def test_two_cars_starting_at_once_each_start_at_their_share(
         assert values, f"{entity} was not started: {sets}"
         assert values[0] < 16, f"{entity} started at its full current: {sets}"
         assert all(b >= a for a, b in pairwise(values)), f"{entity} turned down after start: {sets}"
+
+
+async def _metered_home(
+    hass: HomeAssistant, now: datetime, freezer: FrozenDateTimeFactory, options: dict[str, Any] | None = None
+) -> MockConfigEntry:
+    """Two Zaptecs with their own power sensors (at 0 kW until a car draws), a 25 A fuse, the meter and the guard."""
+
+    async def record(call: ServiceCall) -> None:
+        hass.states.async_set(call.data[ATTR_ENTITY_ID], str(call.data["value"]), {"min": 0, "max": 16})
+
+    hass.services.async_register("input_number", "set_value", record)
+    cs, cc = _zaptec(hass, "carport")
+    gs, gc = _zaptec(hass, "garage")
+    for p in ("sensor.carport_power", "sensor.garage_power"):
+        hass.states.async_set(p, "0", {"unit_of_measurement": "kW"})
+    hass.states.async_set(METER, "3", {"unit_of_measurement": "A"})
+    set_prices(hass, now, NIGHT)
+    set_tesla(hass, soc=40)
+    hass.states.async_set("sensor.skoda_battery", "76", {"unit_of_measurement": "%"})
+    hass.states.async_set(SKODA_CABLE, "off")
+    hass.states.async_set(SKODA_CHARGING, "off")
+    skoda = tesla_data(
+        battery_capacity=55.0,
+        soc_entity="sensor.skoda_battery",
+        target_entity=None,
+        connected_entity=SKODA_CABLE,
+        charging_entity=SKODA_CHARGING,
+        control="charger",
+        control_entity=None,
+        charger=GARAGE,
+        charge_power=11.0,
+    )
+    entry = entry_with(
+        charger_sub(carport_data(switch_entity=cs, current_entity=cc, power_entity="sensor.carport_power")),
+        ConfigSubentryDataWithId(
+            data=carport_data(switch_entity=gs, current_entity=gc, power_entity="sensor.garage_power"),
+            subentry_id=GARAGE,
+            subentry_type="charger",
+            title="Garage",
+            unique_id=None,
+        ),
+        vehicle_sub(TESLA, "Tesla", tesla_data(control="charger", control_entity=None, charge_power=11.0)),
+        vehicle_sub(SKODA, "Skoda", skoda),
+        options=options or GUARD,
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    household = entry.runtime_data
+    for vid in (TESLA, SKODA):
+        await household.async_set_vehicle(vid, {"continuous": True, "target_soc": 90})
+    await settle(hass, freezer)
+    return entry
+
+
+@pytest.mark.parametrize(("house", "both"), [(3, True), (9, True), (14, False), (18, False)])
+async def test_two_cars_at_once_with_room_for_one_the_second_waits(
+    hass: HomeAssistant, now: datetime, freezer: FrozenDateTimeFactory, switches: SwitchCalls, house: float, both: bool
+) -> None:
+    """The review of 2.5.2b40: every car decided first, the second did not see the first start and both started at
+    6 A into room for one (12 A in 10). Decided one at a time, the second waits when there is room only for one."""
+    entry = await _metered_home(hass, now, freezer)
+    household = entry.runtime_data
+    hass.states.async_set(SKODA_CABLE, "on")
+    hass.states.async_set(METER, str(house), {"unit_of_measurement": "A"})
+    await settle(hass, freezer)
+    for entity in ("input_number.carport_current", "input_number.garage_current"):
+        hass.states.async_set(entity, "0", {"min": 0, "max": 16})
+    real = household.async_recalculate
+
+    async def later(**_kwargs: object) -> None:
+        return None
+
+    household.async_recalculate = later  # type: ignore[method-assign]
+    for vid in (TESLA, SKODA):
+        await household.async_set_vehicle(vid, {"mode": "charge_now"})
+    household.async_recalculate = real  # type: ignore[method-assign]
+    await household.async_recalculate(force=True)
+    await settle(hass, freezer)
+    told = [v for v in household.vehicles.values() if v.decision.control == "charge"]
+    assert len(told) == (2 if both else 1), [(v.name, v.decision) for v in household.vehicles.values()]
+    knob = {TESLA: "input_number.carport_current", SKODA: "input_number.garage_current"}
+    amps = sum(float(hass.states.get(knob[v.vehicle_id]).state) for v in told)
+    assert amps + house <= 25, f"over the fuse: {amps} A for the cars with {house} A in the house"

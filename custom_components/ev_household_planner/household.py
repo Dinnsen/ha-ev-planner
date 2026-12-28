@@ -3431,9 +3431,11 @@ class Household(DataUpdateCoordinator[None]):
                 self.async_save()
         # Every car's decision first, then each is carried out: a car that starts knows which others start in the same
         # minute, and leaves them their share (2.5.2b39: the first was started at 16 A and turned down a moment later).
-        self.coming = {
-            vehicle.vehicle_id: self._decision(vehicle, now, price_now) for vehicle in self.vehicles.values()
-        }
+        # One at a time, so a car decided later sees the earlier ones start (with room for only one, the second waits:
+        # the review of 2.5.2b40).
+        self.coming = {}
+        for vehicle in self.vehicles.values():
+            self.coming[vehicle.vehicle_id] = self._decision(vehicle, now, price_now)
         for vehicle in self.vehicles.values():
             decision = self.coming[vehicle.vehicle_id]
             changed = decision != vehicle.decision
