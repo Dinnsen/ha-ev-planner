@@ -5,6 +5,10 @@
 The text is in scripts/site/template.html; the numbers and lists come from here: the rules in handoff/PLANREGLER.md
 (each with a short summary below, in Danish and English), the tests and simulator runs pytest collects, the
 releases in CHANGELOG.md and the code's size. Run it with each beta, so the page says what the version is.
+
+It also copies the lab (scripts/site/lab/ -> docs/lab/) and the app's own frontend with the test harness that gives
+it a stand-in Home Assistant (-> docs/app/), for the lab's app preview. The build is deterministic: the same commit
+gives the same files (the date is the commit's, not today's).
 """
 
 from __future__ import annotations
@@ -16,6 +20,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -26,6 +31,9 @@ TEMPLATE = ROOT / "scripts" / "site" / "template.html"
 DATA = ROOT / "scripts" / "site" / "data"  # nights recorded on older versions (the twins, before each fix)
 NIGHTS = ("frank-ordinary-evening", "frank-26-december", "frank-both-charge-now", "frank-sunday-90")
 OUT = ROOT / "docs" / "index.html"
+LAB = ROOT / "scripts" / "site" / "lab"  # the lab: engine (Python adapter + JS loader), UI, cars, chargers, presets
+FRONTEND = ROOT / "custom_components" / "ev_household_planner" / "frontend"
+HARNESS = ROOT / "tests_frontend"
 CODE = ROOT / "custom_components" / "ev_household_planner"
 REPO = "https://github.com/Dinnsen/ha-ev-planner"
 
@@ -243,6 +251,62 @@ def rules() -> list[tuple[str, str, int]]:
     return found
 
 
+def built_on() -> str:
+    """The day of the commit the page is built from (SOURCE_DATE_EPOCH wins), so a build can be repeated exactly."""
+    if epoch := os.environ.get("SOURCE_DATE_EPOCH"):
+        return datetime.fromtimestamp(int(epoch), UTC).strftime("%Y-%m-%d")
+    try:
+        out = subprocess.run(
+            ["git", "log", "-1", "--format=%cI"], cwd=ROOT, capture_output=True, text=True, timeout=30, check=True
+        ).stdout.strip()
+        return datetime.fromisoformat(out).astimezone(UTC).strftime("%Y-%m-%d")
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return datetime.now(UTC).strftime("%Y-%m-%d")
+
+
+def _copy_tree(files: list[tuple[Path, Path]], target: Path) -> list[Path]:
+    """Replace ``target`` with exactly ``files`` ((source, path under target)), bytes only, in a fixed order."""
+    if target.exists():
+        shutil.rmtree(target)
+    written = []
+    for source, rel in sorted(files, key=lambda f: f[1].as_posix()):
+        dest = target / rel
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_bytes(source.read_bytes())
+        written.append(dest)
+    return written
+
+
+def _tree(base: Path) -> list[tuple[Path, Path]]:
+    skip = {"__pycache__", ".pytest_cache", "node_modules"}
+    return [
+        (p, p.relative_to(base))
+        for p in base.rglob("*")
+        if p.is_file() and not skip & set(p.relative_to(base).parts) and p.suffix not in {".pyc", ".pyo"}
+    ]
+
+
+def copy_assets(docs: Path | None = None) -> list[Path]:
+    """The lab into docs/lab/, and the app's frontend with the harness into docs/app/ (for the lab's app preview).
+
+    docs/app/ is laid out as the harness expects it, beside its own frontend folder:
+    harness.html, harness.js, fixtures/*.json and frontend/ (ev-planner-*.js and cars/). The harness asks for
+    "/frontend/..." from the server's root; on GitHub Pages the page lives under /ha-ev-planner/, so the copy asks
+    for "./frontend/..." next to itself instead.
+    """
+    docs = docs or ROOT / "docs"
+    written = _copy_tree(_tree(LAB), docs / "lab") if LAB.is_dir() else []
+    if not LAB.is_dir() and (docs / "lab").exists():
+        shutil.rmtree(docs / "lab")
+    app = [(p, Path("frontend") / rel) for p, rel in _tree(FRONTEND)]
+    app += [(HARNESS / name, Path(name)) for name in ("harness.html", "harness.js")]
+    app += [(p, Path("fixtures") / p.name) for p in sorted((HARNESS / "fixtures").glob("*.json"))]
+    written += _copy_tree(app, docs / "app")
+    harness = docs / "app" / "harness.js"
+    harness.write_text(harness.read_text(encoding="utf-8").replace('"/frontend/', '"./frontend/'), encoding="utf-8")
+    return written
+
+
 def lines(pattern: str) -> int:
     return sum(len(p.read_text(encoding="utf-8").splitlines()) for p in CODE.rglob(pattern))
 
@@ -417,8 +481,8 @@ def build() -> str:
         if areas[i]:
             width = round(areas[i] / biggest * 100)
             bars.append(
-                f'<div class="bar"><span class="bl">{both(da, en)}</span>'
-                f'<span class="bt"><i style="width:{width}%"></i></span><span class="bv">{areas[i]}</span></div>'
+                f'<div class="bar"><span class="bl">{both(da, en)}</span><span class="bv">{areas[i]}</span>'
+                f'<span class="bt"><i style="width:{width}%"></i></span></div>'
             )
 
     # The simulator's runs by kind.
@@ -443,7 +507,8 @@ def build() -> str:
 
     values = {
         "version": manifest["version"],
-        "built": datetime.now(UTC).strftime("%Y-%m-%d"),
+        "built": built_on(),
+        "ha_min": ".".join(json.loads((ROOT / "hacs.json").read_text())["homeassistant"].split(".")[:2]),
         "repo": REPO,
         "rules_count": str(len(the_rules)),
         "rule_tests": str(rule_tests),
@@ -481,3 +546,5 @@ def build() -> str:
 if __name__ == "__main__":
     OUT.write_text(build(), encoding="utf-8")
     print(f"Wrote {OUT.relative_to(ROOT)}")
+    copied = copy_assets()
+    print(f"Copied {len(copied)} files into docs/lab and docs/app")
