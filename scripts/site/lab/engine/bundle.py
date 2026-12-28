@@ -3,7 +3,7 @@
     python scripts/site/lab/engine/bundle.py
 
 They are copied byte for byte (``tests/test_site_lab.py`` checks that they still are); the package gets an empty
-``__init__.py`` of its own, since the integration's imports Home Assistant. ``py/manifest.json`` lists every file
+``__init__.py`` of its own, since the integration's imports Home Assistant. ``py/files.json`` (not "manifest.json": HACS finds the integration by its only manifest) lists every file
 the browser loads into Pyodide (paths relative to ``engine/``), and the packages: the browser writes each package's
 ``__init__.py`` itself, since GitHub Pages (Jekyll) does not publish a file whose name begins with "_".
 """
@@ -42,7 +42,7 @@ def bundle() -> list[Path]:
         target = PACKAGE / name
         target.write_bytes((CODE / name).read_bytes())
         written.append(target)
-    listing = ENGINE / "py" / "manifest.json"
+    listing = ENGINE / "py" / "files.json"
     listing.write_text(json.dumps(manifest(), indent=2) + "\n", encoding="utf-8")
     written.append(listing)
     return written

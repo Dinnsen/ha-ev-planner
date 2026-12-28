@@ -1,4 +1,4 @@
-/* The Lab's Python in the browser: Pyodide with EV Planner's own planning modules (engine/py/manifest.json).
+/* The Lab's Python in the browser: Pyodide with EV Planner's own planning modules (engine/py/files.json).
    Used by engine.js on the page's thread and by worker.js in a worker. No DOM here. */
 
 export const PYODIDE_VERSION = "0.29.0";
@@ -25,7 +25,7 @@ export async function cdnLoader() {
 
 /* Start Python, write the Lab's files into its file system and import lab.py. Resolves to {runJson(text) -> text}. */
 export async function bootPython({ loadPyodide, fetchText, base }) {
-  const manifest = JSON.parse(await fetchText(`${base}engine/py/manifest.json`));
+  const manifest = JSON.parse(await fetchText(`${base}engine/py/files.json`));
   const files = await Promise.all(
     manifest.files.map(async (path) => [path, await fetchText(`${base}engine/${path}`)]),
   );

@@ -173,7 +173,7 @@ const clone = (x) => JSON.parse(JSON.stringify(x));
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const fold = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 /* The engine's sentences, with "80 %" and "25 A" kept on one line. */
-const tidy = (text) => String(text || "").replace(/(\d) (%|A\b|kr\b|kWh\b|km\b)/g, "$1\u00a0$2");
+const tidy = (text) => String(text || "").replace(/(\d) (%|A\b|kr\b|kWh\b|km\b)/g, "$1\u00a0$2").replace(/(\d\u00a0A)-/g, "$1\u2011");
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const ease = (t) => 1 - Math.pow(1 - t, 3);
 let uid = 0;
@@ -513,14 +513,24 @@ class Lab {
           "button",
           { type: "button", class: "lab-preset", "data-preset": p.id, "aria-pressed": String(p.id === this.presetId), role: "listitem" },
           pic,
-          h("b", {}, this.lang === "en" ? p.title_en : p.title_da),
-          h("span", { class: "lab-preset-blurb" }, this.lang === "en" ? p.blurb_en : p.blurb_da),
+          h("b", {}, tidy(this.lang === "en" ? p.title_en : p.title_da)),
+          h("span", { class: "lab-preset-blurb" }, tidy(this.lang === "en" ? p.blurb_en : p.blurb_da)),
           h("span", { class: "lab-preset-meta" }, meta),
         );
         btn.addEventListener("click", () => this.loadPreset(p.id));
         return btn;
       }),
     );
+    this.watchPresetEdge();
+  }
+
+  /* The strip of examples fades at its right edge while there is more to scroll to. */
+  watchPresetEdge() {
+    const el = this.el.presets;
+    const mark = () => el.classList.toggle("is-end", el.scrollLeft + el.clientWidth >= el.scrollWidth - 4);
+    el.addEventListener("scroll", mark, { passive: true });
+    new ResizeObserver(mark).observe(el);
+    mark();
   }
 
   loadPreset(id) {

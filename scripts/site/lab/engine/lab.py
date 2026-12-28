@@ -577,11 +577,17 @@ def _week_plan(sc: Scenario, states: Mapping[str, CarState], now: datetime) -> d
             )
             target = max(week.soc_typical[h] for h in charged) / car.capacity * 100 if charged else state.soc
             whys = [week.why[h] for h in charged if week.why[h]]
+            deadline = hours[leave].start if leave is not None else None
+            if deadline is not None:
+                # The week plan has hours; the car leaves at its own time in or just before that hour (07:45, not 08:00).
+                own = _at(deadline, state.car.departure)
+                if deadline - HOUR <= own <= deadline:
+                    deadline = own
             out[car.vehicle_id].update(
                 {
                     "segments": laid.segments,
                     "target": min(100.0, target),
-                    "deadline": hours[leave].start if leave is not None else None,
+                    "deadline": deadline,
                     "why": next((why for why in weekplan.ORDER if why in whys), None),
                 }
             )

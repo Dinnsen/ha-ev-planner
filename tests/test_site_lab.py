@@ -156,7 +156,7 @@ def test_the_copies_are_the_released_modules() -> None:
         assert (package / name).read_bytes() == (CODE / name).read_bytes(), f"{name}: run bundle.py"
     assert (package / "__init__.py").read_text(encoding="utf-8") == bundle.INIT
     assert {path.name for path in package.glob("*.py")} == {"__init__.py", *bundle.MODULES}
-    listing = json.loads((ENGINE / "py" / "manifest.json").read_text(encoding="utf-8"))
+    listing = json.loads((ENGINE / "py" / "files.json").read_text(encoding="utf-8"))
     assert listing == bundle.manifest()
     # Nothing the browser fetches begins with "_" (GitHub Pages leaves such files out).
     assert not [f for f in listing["files"] if any(part.startswith("_") for part in f.split("/"))]
