@@ -2,6 +2,11 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
+## [2.5.2b40] - 2026-12-28
+
+### Fixed
+- **Two cars that start in the same minute each start at their share** (found by the twin of Frank's household): behind a fuse with the guard, two cars told to charge at midnight – the first was started at its full 16 A and turned down to 10 A a moment later, when the second started (a command too many for a Zaptec, which counts them, and a moment over the share). Each car's decision is now made before any is carried out, one at a time, so a car that starts leaves room for the others that start with it; with room for only one, the second waits as before.
+
 ## [2.5.2b39] - 2026-12-28
 
 ### Fixed
