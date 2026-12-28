@@ -147,8 +147,11 @@ from .const import (
     PLANNING_HORIZON,
     PROBLEM_BACKOFF,
     PROBLEM_RECHECK,
+    REASON_CHARGE_NOW,
     REASON_LOW_PRICE,
+    REASON_LOW_SOC,
     REASON_NO_ROOM,
+    REASON_PLANNED,
     REASON_PREHEAT,
     REASON_SOLAR,
     REASON_WAITING,
@@ -269,6 +272,8 @@ STEER_CLOSE = 1.0
 # A charge this small (kWh) is not said as "Ladet" (2.5.0b89).
 DONE_LEAST_KWH = 1.0
 _LOGGER = logging.getLogger(__name__)
+# The decisions that charge for the next departure, and so raise the car's own limit for its target (2.5.2b39).
+FOR_THIS_DEPARTURE = (REASON_PLANNED, REASON_CHARGE_NOW, REASON_LOW_SOC, REASON_LOW_PRICE)
 
 type EVPlannerConfigEntry = ConfigEntry[Household]
 
@@ -3443,8 +3448,8 @@ class Household(DataUpdateCoordinator[None]):
             )
             if apply and self._started:
                 # A low-price step over the car's own limit raises the limit while it charges, and puts it back
-                # afterwards, as for a trip (rules 11 and 18; 2.5.0b110).
-                await self._async_trip_limit(vehicle, now)
+                # afterwards, as for a trip (rules 11 and 18; 2.5.0b110). This minute's decision (2.5.2b39).
+                await self._async_trip_limit(vehicle, now, fresh=True)
                 # A limit set in the car for one departure goes back after it (rule 22; 12/12).
                 await self._async_limit_back(vehicle, now)
                 # The car's own limit at its level while it preconditions on the grid, and back after (rule 26).
@@ -5544,7 +5549,7 @@ class Household(DataUpdateCoordinator[None]):
         value = low + math.ceil(round((value - low) / step, 6)) * step
         return float(max(low, min(high, round(value, 6))))
 
-    async def _async_trip_limit(self, vehicle: Vehicle, now: datetime) -> None:
+    async def _async_trip_limit(self, vehicle: Vehicle, now: datetime, *, fresh: bool = False) -> None:
         """A trip's target above the car's own limit raises the limit; when the trip is over it is put back.
 
         Frank (2.5.0b65): Morgen at 100 % with the car's limit at 80 %: the car stopped at 80 % and the page said
@@ -5609,15 +5614,25 @@ class Household(DataUpdateCoordinator[None]):
         raised_by = raised.get("by") if isinstance(raised, Mapping) else source
         raised_at = dt_util.parse_datetime(str(raised.get("at"))) if isinstance(raised, Mapping) else None
         ahead = raised_at is not None and now < raised_at
-        # A trip's or a day's target raises the limit when the charge for it starts, not as soon as the departure is
-        # the next one (2.5.2b39: Tuesday 06.00 raised the limit to 90 for Wednesday, and the car drove all Tuesday
-        # with 90 in its own limit). Once raised it stays as before: until its departure has passed, between two
-        # periods of the plan, and on to the next departure when that one is above the limit as well.
-        if source in ("trip", "day") and before is None:
-            charging = vehicle.connected is True and (
-                vehicle.decision.control == CONTROL_CHARGE or vehicle.charging is True
+        # A trip's or a day's target is raised in the stay that ends with its departure, not in the one before it
+        # (2.5.2b39, the twin of Frank's household: Tuesday's departure at 80 %, Wednesday's at 90 %; at 06.00 on
+        # Tuesday, the car still plugged in from Monday evening, the limit went to 90 and the car drove all Tuesday with
+        # 90 in its own limit). Plugged in since before the last departure, it is raised only when a charge for this one
+        # starts (a plan's period, "Lad nu", a low battery or a low price; not a late charge for the last departure, nor
+        # the charger kept on or warmth from it). Once raised it stays as before. Meanwhile the warning that the car
+        # stops at its own limit is not given (vehicle.limit_pending): EV Planner raises it itself.
+        vehicle.limit_pending = False
+        if source in ("trip", "day") and before is None and wanted is not None:
+            stayed = (
+                vehicle.last_deadline is not None
+                and vehicle.connected_since is not None
+                and vehicle.connected_since < vehicle.last_deadline
             )
-            if not charging:
+            charge_for_it = fresh and (
+                vehicle.decision.control == CONTROL_CHARGE and vehicle.decision.reason in FOR_THIS_DEPARTURE
+            )
+            if vehicle.connected is not True or (stayed and not charge_for_it):
+                vehicle.limit_pending = limit is not None and self.car_target_value(vehicle, wanted) > limit + 0.5
                 wanted, source, by_day, target_at = None, None, False, None
         if wanted is None and before is not None and raised_by == "day" and vehicle.deadline is None and ahead:
             # Raised for a day's target whose departure is still ahead, and the ready-by time is not known for a

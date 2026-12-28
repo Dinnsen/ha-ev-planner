@@ -5,7 +5,7 @@ All notable changes to EV Planner. The version is the one in `custom_components/
 ## [2.5.2b39] - 2026-12-28
 
 ### Fixed
-- **The car's own limit is raised when the charge for the departure starts, not a day before** (found by the twin of Frank's household): Tuesday's departure at 80 %, Wednesday's at 90 % – at Tuesday's departure (06.00) the car's limit went to 90 at once, and the car drove all Tuesday with 90 in its own limit (charged elsewhere, it would have gone to 90). A trip's or a day's target now raises the limit when the charge for it starts. Once raised, it stays as before: until the departure has passed, between the plan's periods, and on to the next departure when that one is above the limit as well.
+- **The car's own limit is raised in the stay for its departure, not the day before** (found by the twin of Frank's household): Tuesday's departure at 80 %, Wednesday's at 90 % – at Tuesday's departure (06.00), the car still plugged in from Monday evening, the car's limit went to 90 at once, and the car drove all Tuesday with 90 in its own limit (charged elsewhere, it would have gone to 90). Now a car plugged in since before the last departure gets its limit raised when a charge for the new departure starts (a plan's period, "Lad nu", a low battery or a low price – not a late charge for the last departure, the charger kept on, or warmth); otherwise when it is plugged in. Once raised it stays as before. Meanwhile there is no warning that the car stops at its own limit, and the week plan plans a Fast day over the car's limit as it does a trip's.
 
 ## [2.5.2b38] - 2026-12-27
 

@@ -377,6 +377,9 @@ class Vehicle:
     # Battery capacity in kWh as the car reports it, when it does.
     capacity_from_car: float | None = None
     connected: bool | None = None
+    # Its own limit is under the next departure's target, and EV Planner raises it when that stay starts or a charge
+    # for it does (2.5.2b39): no warning that the car stops at its limit meanwhile.
+    limit_pending: bool = False
     # What the car's own plug sensor says; ``connected`` can also come from its charger's plug.
     connected_car: bool | None = None
     # The climate entity of the car's own device, when none is chosen.

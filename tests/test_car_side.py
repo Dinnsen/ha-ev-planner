@@ -272,9 +272,6 @@ async def test_a_trips_target_above_the_cars_limit_raises_it_until_the_trip_is_o
     await settle(hass, freezer)
     household = entry.runtime_data
     tesla = household.vehicles[TESLA]
-    # The car charges (the limit is raised when the charge for the trip starts, 2.5.2b39).
-    hass.states.async_set("binary_sensor.tesla_charging", "on")
-    await settle(hass, freezer)
     await household.async_set_trip(TESLA, "morning", target=100)
     await settle(hass, freezer)
     assert sent == [100] and tesla.target == 100
@@ -320,10 +317,6 @@ async def test_a_calendar_trips_target_above_the_cars_limit_raises_it_when_insig
     assert sent == []
     with patch.object(household.insight, "steers", return_value=True):
         await household._async_trip_limit(tesla, dt_util.now())
-        assert sent == [], "raised when the charge for it starts (2.5.2b39)"
-        tesla.connected, tesla.charging = True, True
-        await household._async_trip_limit(tesla, dt_util.now())
-        await hass.async_block_till_done()
         assert sent == [100] and tesla.settings.get("trip_limit_from") == 80
         tesla.calendar_event = tesla.calendar_target = None
         await household._async_trip_limit(tesla, dt_util.now())

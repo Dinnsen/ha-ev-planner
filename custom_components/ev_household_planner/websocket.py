@@ -541,6 +541,8 @@ def vehicle_state(household: Household, vehicle: Vehicle) -> dict[str, Any]:
         "pause_floor": vehicle.pause_floor,
         # The car's own charge limit, when it has one: it stops there, whatever the plan says.
         "car_limit": _r(vehicle.target_from_car, 1) if target_entity else None,
+        # EV Planner raises the car's limit to the target itself when the stay for the departure starts (2.5.2b39).
+        "limit_pending": vehicle.limit_pending,
         "day_target": vehicle.day_target,
         "capacity": vehicle.capacity,
         # What the charges show the battery to be (2.5.0b76): kWh and from how many charges, or None.

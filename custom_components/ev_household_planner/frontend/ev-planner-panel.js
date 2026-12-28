@@ -9242,7 +9242,7 @@ class EvPlannerPanel extends HTMLElement {
       const text = v.control_error === "no_control_entity" ? this._t("no_control_entity") : this._t("control_error", { error: v.control_error });
       notes.push(["bad", text]);
     }
-    if (isNum(v.car_limit) && isNum(v.target) && Number(v.car_limit) + 0.5 < Number(v.target)) {
+    if (isNum(v.car_limit) && isNum(v.target) && Number(v.car_limit) + 0.5 < Number(v.target) && !v.limit_pending) {
       // A limit EV Planner can only read: the target can follow it in one tap (a limit it sets, it raises itself).
       const readOnly = !Array.isArray(v.target_steps) && v.target_editable !== false;
       notes.push(["warn", this._t("note_car_limit", { limit: this._pct(v.car_limit), target: this._pct(v.target) }), ...(readOnly ? ["target-to-limit", this._t("note_car_limit_use", { limit: this._pct(v.car_limit) })] : [])]);

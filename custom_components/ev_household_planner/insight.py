@@ -1615,6 +1615,10 @@ class Insight:
                     required_at[index] = min(100.0, wanted) / 100 * capacity if wanted is not None else 0.0
                 elif name in day_fixed:
                     required_at[index] = min(100.0, number(day_targets.get(name)) or 0.0) / 100 * capacity
+                    if vehicle.limit_settable:
+                        # A Fast day's own target over the car's limit is planned as a trip's: EV Planner raises the
+                        # limit for it when that stay starts (rule 11; 2.5.2b37, 2.5.2b39), not before.
+                        lift[index] = True
             # The level an hour is filled to is that of the departure its stay ends with: a Fast day's target only
             # until its ready-by time (rule 11; 2.5.0b105). Saturday Fast 100 % topped the car up for Sunday.
             nxt: int | None = None

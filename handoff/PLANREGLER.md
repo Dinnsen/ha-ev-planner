@@ -289,13 +289,17 @@ for den afgang, og intet sættes tilbage over den. En genstart, mens grænsen er
 - Test: `tests/test_day_limit.py::test_after_a_trip_lowered_in_the_app_the_next_days_target_raises_from_the_apps_value`
 - Test: `tests/test_day_limit.py::test_on_the_second_raised_day_a_change_in_the_app_counts_as_well`
 
-Grænsen hæves først, når ladningen til afgangen begynder (brugeren 28/12; 2.5.2b39, Franks tvilling): ikke så snart
-afgangen er den næste. Tirsdag kl. 06.00 blev grænsen hævet til 90 for onsdag, og bilen kørte hele tirsdagen med 90 i
-sin egen grænse. Er grænsen først hævet, bliver den stående som før: til afgangen er forbi, mellem planens perioder, og
-videre til næste afgang, hvis også den står over grænsen. Gælder ture og dagens eget mål; et lav-pris-trin hæver stadig,
-mens trinnet lader.
+Grænsen hæves i det ophold, der slutter med afgangen (brugeren 28/12; 2.5.2b39, Franks tvilling): ikke i opholdet
+før. Tirsdag kl. 06.00 blev grænsen hævet til 90 for onsdag, mens bilen stadig var sat i fra mandag aften, og bilen
+kørte hele tirsdagen med 90 i sin egen grænse. Har bilen været sat i siden før sidste afgang, hæves grænsen først, når
+en ladning til denne afgang begynder (planens periode, "Lad nu", lavt batteri eller lav pris; ikke en forsinket ladning
+til sidste afgang, laderen holdt tændt eller varme fra laderen). Ellers hæves den, når bilen sættes i. Er grænsen først
+hævet, bliver den stående som før. Imens advares der ikke om, at bilen stopper ved sin grænse: EV Planner hæver den
+selv. Ugeplanen planlægger en Fast-dags mål over bilens grænse som en turs, når EV Planner kan sætte grænsen.
 
-- Test: `tests/test_day_limit.py::test_the_next_days_target_is_not_raised_before_the_charge_for_it`
+- Test: `tests/test_day_limit.py::test_the_next_days_target_is_raised_in_its_own_stay`
+- Test: `tests/test_day_limit.py::test_a_late_charge_for_the_last_departure_does_not_raise_for_the_next`
+- Test: `tests/test_insight.py::test_the_evening_which_car_and_the_hold`
 
 ## Regel 12 – Før Insight kender bilens dage, er kun det sat krav
 

@@ -34,6 +34,7 @@ def car(**extra: Any) -> SimpleNamespace:
         "plan": None,
         "earliest_start": None,
         "connected": True,
+        "limit_pending": False,
     }
     values.update(extra)
     return SimpleNamespace(**values)
@@ -63,6 +64,8 @@ def test_a_limit_below_the_target_is_found_with_its_fix() -> None:
     assert check_limit(house(), car(target=80.0), NOW) == []
     assert check_limit(house(), car(target_from_car=None), NOW) == []
     assert check_limit(house(), car(mode="off"), NOW) == []
+    # EV Planner raises the limit itself when the stay for the departure starts (2.5.2b39): no finding meanwhile.
+    assert check_limit(house(), car(limit_pending=True), NOW) == []
 
 
 def test_a_window_too_short_for_the_earliest_start() -> None:

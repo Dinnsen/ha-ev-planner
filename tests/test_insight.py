@@ -562,6 +562,12 @@ async def test_the_evening_which_car_and_the_hold(
     await insight.async_week(now)
     assert tesla.day_fixed and tesla.week_target is not None and tesla.week_target >= 77 - 0.1
     assert tesla.target == tesla.week_target
+    # A Fast day over the car's own limit (80 %), which EV Planner can set: planned as a trip's target, before the
+    # limit is raised (it is raised when the stay for that departure starts; the review of 2.5.2b39).
+    tesla.settings["day_targets"] = {day: 90}
+    await insight.async_week(now)
+    assert tesla.target_from_car == 80
+    assert tesla.week_target is not None and tesla.week_target >= 90 - 0.1
     tesla.settings["day_targets"], tesla.settings["day_fixed"] = {}, []
     tesla.settings["min_soc"] = 20
     await insight.async_week(now)

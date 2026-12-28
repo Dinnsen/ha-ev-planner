@@ -112,8 +112,8 @@ def _settable(entity: str | None) -> bool:
 def check_limit(household: Household, vehicle: Vehicle, now: datetime) -> list[Finding]:
     """The car's own limit is below what EV Planner aims for: the car stops at its limit."""
     limit, target = vehicle.target_from_car, vehicle.target
-    if limit is None or vehicle.mode == MODE_OFF or target <= limit + 0.5:
-        return []
+    if limit is None or vehicle.mode == MODE_OFF or target <= limit + 0.5 or vehicle.limit_pending:
+        return []  # (raised by EV Planner itself when the stay for the departure starts: 2.5.2b39)
     values = {"car": vehicle.name, "limit": round(limit), "target": round(target)}
     if not _settable(vehicle.target_entity) or not household.car_target_steps(vehicle):
         return [finding("limit_low", vehicle.vehicle_id, values)]
