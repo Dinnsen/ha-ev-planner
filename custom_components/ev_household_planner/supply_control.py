@@ -1383,6 +1383,8 @@ class SupplyControl:
             raw = self.current_entity(other)
             tier = 0 if other.settings.get(SET_PRIORITY) == PRIORITY_FIRST else 1
             if raw is None:
+                if other.vehicle_id in getattr(self.household, "told_before", set()):
+                    continue  # told before this minute and draws nothing yet: not one that starts now (as before)
                 # Only switched: it starts at all it draws, so all of it is kept (the review of 2.5.2b40).
                 need = self.start_need(other)
                 out.append(Channel(None, WHO_CAR, other.name, other, None, 0.0, need, need, need, need, True, tier))

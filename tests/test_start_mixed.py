@@ -4,7 +4,7 @@ must see the room the first was given: with room for one, the second waits, whic
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.config_entries import ConfigSubentryDataWithId
@@ -29,7 +29,9 @@ from .conftest import (
 from .test_finish_begun import GARAGE, GUARD, METER, SKODA, SKODA_CABLE, SKODA_CHARGING, _zaptec
 
 
-async def _mixed(hass: HomeAssistant, now: datetime, freezer: FrozenDateTimeFactory) -> MockConfigEntry:
+async def _mixed(
+    hass: HomeAssistant, now: datetime, freezer: FrozenDateTimeFactory, limit: float = 25
+) -> MockConfigEntry:
     """The Tesla's charger has a current (carport), the Skoda's can only be switched (garage); 16 A each, a 25 A
     fuse, 3 A in the house, the meter and the guard."""
 
@@ -67,7 +69,7 @@ async def _mixed(hass: HomeAssistant, now: datetime, freezer: FrozenDateTimeFact
         ),
         vehicle_sub(TESLA, "Tesla", tesla_data(control="charger", control_entity=None, charge_power=11.0)),
         vehicle_sub(SKODA, "Skoda", skoda),
-        options=GUARD,
+        options={**GUARD, "supply_limit": limit},
     )
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
@@ -100,10 +102,42 @@ async def test_a_switched_car_and_a_set_car_at_once_with_room_for_one(
         await household.async_set_vehicle(vid, {"mode": "charge_now"})
     household.async_recalculate = real  # type: ignore[method-assign]
     await household.async_recalculate(force=True)
-    await settle(hass, freezer)
+    await hass.async_block_till_done()
     told = {vid: vehicle.decision.control for vid, vehicle in household.vehicles.items()}
     assert told[first] == "charge"
     assert sorted(told.values()) == ["charge", "pause"], told
     tesla = float(hass.states.get("input_number.carport_current").state) if told[TESLA] == "charge" else 0.0
     skoda = 16.0 if told[SKODA] == "charge" else 0.0
     assert tesla + skoda + 3 <= 25
+    # The meter then shows the car that started (its own sensor may say so later): the other still waits.
+    hass.states.async_set(METER, str(3 + skoda), {"unit_of_measurement": "A"})
+    await settle(hass, freezer)
+    assert {vid: vehicle.decision.control for vid, vehicle in household.vehicles.items()} == told
+
+
+@pytest.mark.parametrize(("limit", "meter"), [(40, 19), (25, 3)])
+async def test_a_car_told_before_that_draws_nothing_yet_keeps_no_room(
+    hass: HomeAssistant,
+    now: datetime,
+    freezer: FrozenDateTimeFactory,
+    switches: SwitchCalls,
+    limit: float,
+    meter: float,
+) -> None:
+    """The second review of 2.5.2b40: the switched Skoda was told to charge minutes before, and its own sensor does
+    not say it charges (its cloud is behind, with the meter showing its 16 A; or it draws nothing). The Tesla told
+    now starts at once, as before: only a car told in the same minute has its room kept."""
+    entry = await _mixed(hass, now, freezer, limit)
+    household = entry.runtime_data
+    hass.states.async_set(SKODA_CABLE, "on")
+    await settle(hass, freezer)
+    hass.states.async_set("input_number.carport_current", "0", {"min": 0, "max": 16})
+    await household.async_set_vehicle(SKODA, {"mode": "charge_now"})
+    await settle(hass, freezer)
+    assert household.vehicles[SKODA].decision.control == "charge"
+    hass.states.async_set(METER, str(meter), {"unit_of_measurement": "A"})
+    freezer.tick(timedelta(minutes=2))
+    await settle(hass, freezer)
+    await household.async_set_vehicle(TESLA, {"mode": "charge_now"})
+    await settle(hass, freezer)
+    assert household.vehicles[TESLA].decision.control == "charge", household.vehicles[TESLA].decision

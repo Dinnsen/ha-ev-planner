@@ -840,6 +840,9 @@ class Household(DataUpdateCoordinator[None]):
         self._control_lock = asyncio.Lock()
         # This minute's decision for each car, made before any is carried out (supply_control._coming).
         self.coming: dict[str, Decision] = {}
+        # The cars told to charge before this minute's decisions (the second review of 2.5.2b40): a car only switched
+        # that was told before, and draws nothing yet, is not one that starts now.
+        self.told_before: set[str] = set()
         self._save_due: float | None = None
         # The states each plug sensor has shown, and when last (2.5.2b30): a state EV Planner does not know is said.
         self.plug_seen: dict[str, dict[str, str]] = {}
@@ -3433,6 +3436,11 @@ class Household(DataUpdateCoordinator[None]):
         # minute, and leaves them their share (2.5.2b39: the first was started at 16 A and turned down a moment later).
         # One at a time, so a car decided later sees the earlier ones start (with room for only one, the second waits:
         # the review of 2.5.2b40).
+        self.told_before = {
+            vid
+            for vid, vehicle in self.vehicles.items()
+            if vehicle.decision and vehicle.decision.control == CONTROL_CHARGE
+        }
         self.coming = {}
         for vehicle in self.vehicles.values():
             self.coming[vehicle.vehicle_id] = self._decision(vehicle, now, price_now)
