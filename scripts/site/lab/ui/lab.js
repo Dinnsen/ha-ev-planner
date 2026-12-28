@@ -1,208 +1,198 @@
-/* EV Planner's Lab: build a household (cars, chargers, the fuse, the house) on a drawn driveway, and see what EV
-   Planner plans for it tonight and this week, without and with Insight, plus the app itself in a phone.
+/* "Prøv det med jeres hjem": EV Planner's calculator on the GitHub page.
 
-   mountLab(root, engine, {theme})
-     root:   an element (the page's <div id="lab-root">).
-     engine: the engine from engine/engine.js (createEngine), or a promise of it (the Lab draws itself at once and
-             waits). An engine made with `wait: false` starts on its presets and goes live in the background: the
-             Lab shows the presets at once, says it is fetching the calculator, and plans live when it is there.
-     theme:  "light" | "dark" for the phone; the page's `evp:theme` event changes it. The language follows the
-             page (body.lang-da / lang-en, the `evp:lang` event).
-   Every number shown comes from the engine's Result (see site-contract.md). The development page (dev.html) can
-   hand it the stand-in engine (mock-engine.js); the Lab itself never picks it. */
+   A few friendly questions (cars, chargers, main fuse, a meter, how much you drive, the battery tonight), each with
+   a default, so there is an answer at once. Then one result: the week without and with Insight side by side, what
+   it saves, when the cars charge, tonight in plain words and a night chart, and the app itself in a phone.
+
+   mountLab(root, engine, {theme, lang})
+     root:   the page's <div id="lab-root">.
+     engine: the engine (Engine API v2, site-contract-v2.md), or a promise of it:
+               engine.cars, engine.chargers, engine.choices
+               engine.snap(setup)  -> {key, notes:[{da,en}]}
+               await engine.result(key) -> Result
+     The language follows the page (body.lang-da / lang-en, the `evp:lang` event); the theme the page's `evp:theme`
+     event and html[data-theme].
+   Every number shown comes from the engine's Result. The development page can hand it the stand-in engine
+   (mock-engine-v2.js); the Lab itself never picks it. */
 
 const NS = "http://www.w3.org/2000/svg";
 const DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
-const CAR_IDS = ["a", "b", "c"];
-const CHARGER_IDS = ["c1", "c2"];
-const FUSES = [16, 20, 25, 35, 50, 63];
-const PRICE_PROFILES = ["winter-dk1", "spring-dk2", "flat", "spiky"];
-/* A pictogram of each price profile (its shape, not its numbers). */
-const PROFILE_SHAPE = {
-  "winter-dk1": [5, 4, 4, 5, 8, 9, 8, 8, 9, 13, 15, 12, 8],
-  "spring-dk2": [4, 3, 3, 4, 7, 6, 3, 1, 2, 5, 9, 10, 6],
-  flat: [7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7],
-  spiky: [2, 0, 0, 1, 9, 14, 9, 7, 8, 14, 16, 10, 4],
-};
+const IDS = ["a", "b", "c"];
+const CAR_VARS = ["var(--car-a, #14988b)", "var(--car-b, #5263e8)", "var(--lab-car-c)"];
+const DRIVE_KM = { little: 15, normal: 45, much: 90 }; // shown as "ca. … km om dagen"
+const DAY_LEVELS = [0, 15, 45, 90, 200]; // per-day kilometres: hjemme, lidt, normalt, meget, lang tur
 
+/* ------------------------------------------------------------------ words */
 const T = {
-  presets: ["Eksempler", "Examples"],
-  changed: ["ændret", "changed"],
-  board: ["Indkørslen", "The driveway"],
-  boardHelp: [
-    "Tryk på en bil, en lader eller eltavlen for at ændre den. Træk en bil hen til en lader for at sætte den i, eller væk for at tage den ud.",
-    "Tap a car, a charger or the fuse box to change it. Drag a car to a charger to plug it in, or away to unplug it.",
-  ],
-  addCar: ["Tilføj bil", "Add car"],
-  addCharger: ["Tilføj lader", "Add charger"],
-  remove: ["Fjern", "Remove"],
-  fusebox: ["Eltavlen", "The fuse box"],
+  intro: ["Svar på seks små spørgsmål. Svaret står der allerede, og det ændrer sig, mens I vælger.", "Answer six small questions. The answer is already there, and it changes as you choose."],
+  step: ["Trin", "Step"],
+  of: ["af", "of"],
+  next: ["Næste", "Next"],
+  back: ["Tilbage", "Back"],
+  seeResult: ["Se resultatet", "See the result"],
+  q1: ["Hvor mange elbiler har I?", "How many electric cars do you have?"],
+  q1car: ["Hvilken bil er det?", "Which car is it?"],
+  q2: ["Hvor mange ladere har I?", "How many chargers do you have?"],
+  q2ch: ["Hvilken lader?", "Which charger?"],
+  q3: ["Hvor stor er husets hovedsikring?", "How big is the house's main fuse?"],
+  q3help: ["Den står på jeres elregning eller på tavlen ved elmåleren, fx \"3 × 25 A\". De fleste danske huse har 25 A. Hovedsikringen er grænsen for, hvor meget strøm hele huset må bruge på én gang, så bilerne skal dele med resten af huset.", "It is on your electricity bill or on the board by the meter, e.g. \"3 × 25 A\". Most Danish houses have 25 A. The main fuse is the limit for how much power the whole house may use at once, so the cars share it with the rest of the house."],
+  q4: ["Kan EV Planner se, hvor meget strøm huset bruger lige nu?", "Can EV Planner see how much power the house uses right now?"],
+  q4help: ["Det kræver en lille måler, fx en læser på elmåleren eller en måler i tavlen. Med den kan bilerne bruge den strøm, huset ikke bruger lige nu. Uden den holder EV Planner altid plads til husets travleste tidspunkt, så bilerne lader lidt langsommere.", "It takes a small meter, e.g. a reader on the electricity meter or a meter in the fuse board. With it, the cars can use the power the house is not using right now. Without it, EV Planner always keeps room for the house's busiest moment, so the cars charge a little slower."],
+  meterYes: ["Ja, vi har en måler", "Yes, we have a meter"],
+  meterNo: ["Nej, eller ved ikke", "No, or don't know"],
+  q5: ["Hvor meget kører I?", "How much do you drive?"],
+  q6one: ["Hvor meget strøm har bilen i aften?", "How much charge does the car have tonight?"],
+  q6many: ["Hvor meget strøm har bilerne i aften?", "How much charge do the cars have tonight?"],
+  little: ["Lidt", "A little"],
+  normal: ["Normalt", "Normal"],
+  much: ["Meget", "A lot"],
+  kmDay: ["ca. {n} km om dagen", "about {n} km a day"],
+  perDay: ["Tilpas dagene", "Adjust the days"],
+  perDayHelp: ["Tryk på en dag for at skifte, eller brug piletasterne.", "Tap a day to change it, or use the arrow keys."],
+  lvl0: ["Hjemme", "Home"], lvl1: ["Lidt", "Little"], lvl2: ["Normal", "Normal"], lvl3: ["Meget", "A lot"], lvl4: ["Lang tur", "Long trip"],
+  socLow: ["Næsten tom", "Nearly empty"], socHalf: ["Cirka halv", "About half"], socHigh: ["Næsten fuld", "Nearly full"],
+  genericCar: ["En typisk elbil", "A typical electric car"],
+  genericCarSub: ["ca. 64 kWh · 11 kW, hvis I ikke kan finde jeres", "about 64 kWh · 11 kW, if you can't find yours"],
+  genericCh: ["En almindelig lader", "An ordinary charger"],
+  genericChSub: ["11 kW, som de fleste hjemmeladere", "11 kW, like most home chargers"],
+  carSearch: ["Søg, fx \"model 3\" eller \"enyaq\"", "Search, e.g. \"model 3\" or \"enyaq\""],
+  chSearch: ["Søg, fx \"easee\" eller \"zaptec\"", "Search, e.g. \"easee\" or \"zaptec\""],
+  noCar: ["Ingen bil passer. Prøv fx \"ioniq\", eller vælg en typisk elbil.", "No car matches. Try e.g. \"ioniq\", or pick a typical electric car."],
+  noCh: ["Ingen lader passer. Vælg en almindelig lader.", "No charger matches. Pick an ordinary charger."],
+  results: ["{n} resultater", "{n} results"],
+  share: ["Bilerne deler laderen. EV Planner skiftes til at lade dem.", "The cars share the charger. EV Planner takes turns charging them."],
+  shareSome: ["To biler deler en lader. EV Planner skiftes til at lade dem.", "Two cars share a charger. EV Planner takes turns charging them."],
   car: ["Bil", "Car"],
   charger: ["Lader", "Charger"],
-  name: ["Navn", "Name"],
-  model: ["Model", "Model"],
-  modelSearch: ["Søg model", "Search model"],
-  modelHelp: [
-    "Opslag på nummerplade kræver en privat nøgle og kan ikke bruges på en offentlig side, så her vælger du modellen. Batteri og ladeeffekt følger med modellen.",
-    "A number plate lookup needs a private key and cannot be used on a public page, so pick the model here. Battery and charging power come with the model.",
-  ],
-  noMatch: ["Ingen model passer", "No model matches"],
-  battery: ["Batteri nu", "Battery now"],
-  target: ["Mål", "Target"],
-  departure: ["Afgang", "Departure"],
-  plugged: ["Sat i", "Plugged into"],
-  none: ["Ingen", "None"],
-  week: ["Kørsel i ugen", "Driving this week"],
-  weekHelp: [
-    "Kilometer pr. dag. Motoren regner dem om til kWh med et typisk forbrug for modellen. Insight bruger ugen til at lade på de billigste nætter.",
-    "Kilometres per day. The engine turns them into kWh with a typical consumption for the model. Insight uses the week to charge on the cheapest nights.",
-  ],
-  km: ["km", "km"],
-  chargerModel: ["Ladermodel", "Charger model"],
-  controls: ["styrer strømmen", "sets the current"],
-  onOff: ["kun tænd/sluk", "on/off only"],
-  phases: ["faser", "phases"],
-  phase1: ["fase", "phase"],
-  fuse: ["Hovedsikring", "Main fuse"],
-  fuseHelp: ["Sikringen pr. fase. Alt i huset og alle biler deles om den.", "The fuse per phase. Everything in the house and all cars share it."],
-  meter: ["Måler på huset", "Meter on the house"],
-  meterHelp: [
-    "Med en måler ser EV Planner husets forbrug hvert minut og deler resten mellem bilerne. Uden holdes husets forventede top fri.",
-    "With a meter EV Planner sees the house's use every minute and shares the rest between the cars. Without one, the house's expected peak is kept free.",
-  ],
-  guard: ["Vagten", "The guard"],
-  guardHelp: [
-    "Vagten skruer ned for bilerne, når huset topper, så sikringen aldrig springer. Den kræver en måler.",
-    "The guard turns the cars down when the house peaks, so the fuse never blows. It needs a meter.",
-  ],
-  heatPump: ["Varmepumpe", "Heat pump"],
-  houseBase: ["Huset om natten", "The house at night"],
-  houseEvening: ["Huset om aftenen", "The house in the evening"],
-  insight: ["Insight", "Insight"],
-  insightHelp: [
-    "Insight lærer husstandens uge og lægger én plan for hele ugen. Uden Insight lades hver bil til sit mål hver nat. Begge planer vises herunder.",
-    "Insight learns the household's week and makes one plan for the whole week. Without Insight each car is charged to its target every night. Both plans are shown below.",
-  ],
-  prices: ["Priser", "Prices"],
-  "p-winter-dk1": ["Vinter, DK1", "Winter, DK1"],
-  "p-spring-dk2": ["Forår, DK2", "Spring, DK2"],
-  "p-flat": ["Fast pris", "Flat price"],
-  "p-spiky": ["Store udsving", "Big swings"],
-  tonight: ["I nat", "Tonight"],
-  tonightHelp: [
-    "Fra kl. 16 til kl. 10. Farvebåndet er prisen, det grå er huset, og bilerne ligger ovenpå. Den røde streg er sikringen.",
-    "From 16:00 to 10:00. The coloured band is the price, the grey is the house, and the cars sit on top. The red line is the fuse.",
-  ],
-  price: ["Pris", "Price"],
-  lowest: ["laveste", "lowest"],
   house: ["Huset", "The house"],
-  peak: ["Top", "Peak"],
-  time: ["Tid", "Time"],
-  scrub: ["Gå gennem natten", "Step through the night"],
-  charges: ["Lader", "Charges"],
-  noCharge: ["Lader ikke i nat", "No charge tonight"],
-  notPlugged: ["Ikke sat i en lader", "Not plugged in"],
-  ready: ["Klar", "Ready"],
-  notReady: ["Ikke klar", "Not ready"],
-  by: ["kl.", "by"],
-  weekPlans: ["Ugen", "The week"],
-  weekPlansHelp: [
-    "Uden Insight: hver bil til sit mål før hver afgang, i de billigste kvarter, under sikringen. Med Insight: ugeplanen ud fra bilernes kørsel.",
-    "Without Insight: each car to its target before every departure, in the cheapest quarters, under the fuse. With Insight: the week plan from the cars' driving.",
-  ],
+  fuseShort: ["Hovedsikring", "Main fuse"],
+  meter: ["Måler", "Meter"],
+  // the result
+  resultH: ["Jeres uge med EV Planner", "Your week with EV Planner"],
+  howH: ["Sådan har vi regnet", "How we worked it out"],
   without: ["Uden Insight", "Without Insight"],
   with: ["Med Insight", "With Insight"],
-  inUse: ["Valgt", "Chosen"],
-  total: ["I alt", "Total"],
-  saves: ["Insight sparer", "Insight saves"],
-  costsMore: ["Insight koster", "Insight costs"],
-  more: ["mere", "more"],
-  same: ["Samme pris med og uden Insight", "The same price with and without Insight"],
-  notes: ["Værd at vide", "Worth knowing"],
-  app: ["Appen", "The app"],
-  appHelp: [
-    "Det er EV Planners rigtige app, tegnet med opsætningen her. Intet sendes nogen steder hen; knapperne gør ingenting.",
-    "This is EV Planner's real app, drawn with the setup here. Nothing is sent anywhere; the buttons do nothing.",
-  ],
-  appWait: ["Henter appen …", "Loading the app …"],
-  appTitle: ["EV Planner-appen med din opsætning", "The EV Planner app with your setup"],
-  classic: ["Classic", "Classic"],
-  futuristic: ["Futuristic", "Futuristic"],
-  "tab-front": ["Forside", "Front"],
+  withoutSub: ["Lader hver nat, så bilen er klar næste morgen.", "Charges every night, so the car is ready next morning."],
+  withSub: ["Kender jeres uge og lader de billigste nætter.", "Knows your week and charges on the cheapest nights."],
+  perWeek: ["for en uges strøm til bilerne", "for a week's power for the cars"],
+  perKwh: ["{p} kr pr. kWh i snit", "{p} kr per kWh on average"],
+  save: ["Med Insight sparer I {kr} på en uge", "With Insight you save {kr} in a week"],
+  saveSub: ["Det er {pct} % mindre. Ca. {year} om året, hvis alle uger var som denne.", "That is {pct} % less. About {year} a year, if every week were like this one."],
+  saveNone: ["Her er der ikke meget at spare", "There is little to save here"],
+  saveNoneSub: ["Bilerne lader allerede i de billigste timer hver nat.", "The cars already charge in the cheapest hours every night."],
+  bothReady: ["Begge planer har bilerne klar hver morgen.", "Both plans have the cars ready every morning."],
+  weekH: ["Hvornår bilerne lader", "When the cars charge"],
+  weekSub: ["Hver søjle er en nat. Jo højere, jo mere strøm.", "Each column is a night. The taller, the more power."],
+  noCharge: ["lader ikke", "no charging"],
+  nightOf: ["{d} nat", "{d} night"],
+  tonightH: ["I nat", "Tonight"],
+  chartLabel: ["Nattens plan fra kl. 16 til 10: strømprisen som farve, og hvor meget strøm huset og bilerne bruger under hovedsikringen.", "Tonight's plan from 16:00 to 10:00: the price as colour, and how much power the house and the cars use under the main fuse."],
+  cheap: ["billig strøm", "cheap power"],
+  dear: ["dyr strøm", "expensive power"],
+  ready: ["klar", "ready"],
+  tonightOk: ["{car} lader kl. {s}–{e} og er klar kl. {dep} med {soc} %.", "{car} charges {s}–{e} and is ready at {dep} with {soc} %."],
+  tonightShort: ["{car} lader kl. {s}–{e} og når {soc} % til kl. {dep}.", "{car} charges {s}–{e} and reaches {soc} % by {dep}."],
+  tonightNone: ["{car} har strøm nok og skal ikke lade i nat.", "{car} has enough and does not need to charge tonight."],
+  tonightLess: ["Med Insight lader {car} kun {kwh} kWh i nat og tager resten {day} nat, hvor strømmen er billigere.", "With Insight, {car} only charges {kwh} kWh tonight and takes the rest on {day} night, when power is cheaper."],
+  tonightLessNone: ["Med Insight venter {car} til {day} nat, hvor strømmen er billigere. Der er strøm nok til i morgen.", "With Insight, {car} waits until {day} night, when power is cheaper. There is enough for tomorrow."],
+  tonightMore: ["Med Insight lader {car} {kwh} kWh i nat, fordi strømmen er billigere nu end senere på ugen.", "With Insight, {car} charges {kwh} kWh tonight, because power is cheaper now than later in the week."],
+  tonightLessNoneAll: ["Med Insight venter {cars} til {day} nat, hvor strømmen er billigere. Der er strøm nok til i morgen.", "With Insight, {cars} wait until {day} night, when power is cheaper. There is enough for tomorrow."],
+  tonightMoreAll: ["Med Insight lader {cars} mere i nat, fordi strømmen er billigere nu end senere på ugen.", "With Insight, {cars} charge more tonight, because power is cheaper now than later in the week."],
+  whatInsight: ["Hvad er Insight?", "What is Insight?"],
+  insightHelp: ["Insight er den del af EV Planner, der lærer jeres uge at kende: hvornår bilerne kører, og hvor langt. Så lægger den én plan for hele ugen og køber strømmen de billigste nætter i stedet for hver nat, og bilerne er stadig klar, når I skal af sted. Deler bilerne en lader, vælger den, hvilken bil der skal i laderen i aften. Uden Insight lader EV Planner hver bil til næste morgen, som altid.", "Insight is the part of EV Planner that gets to know your week: when the cars drive, and how far. It then makes one plan for the whole week and buys the power on the cheapest nights instead of every night, and the cars are still ready when you leave. When the cars share a charger, it picks which car goes on the charger tonight. Without Insight, EV Planner charges each car for the next morning, as always."],
+  factsH: ["Det gjorde Insight anderledes", "What Insight did differently"],
+  fNights: ["Lader {n} nætter", "Charges {n} nights"],
+  fNightsWas: ["i stedet for {n}", "instead of {n}"],
+  fPrice: ["{p} kr pr. kWh", "{p} kr per kWh"],
+  fPriceWas: ["i stedet for {p} kr", "instead of {p} kr"],
+  fReserve: ["Mindst {n} % på batteriet", "At least {n} % in the battery"],
+  fReserveSub: ["hver gang bilen kører hjemmefra", "every time the car leaves home"],
+  fCable: ["{car} får laderen i nat", "{car} gets the charger tonight"],
+  fCableSub: ["den bil, der har mest brug for den", "the car that needs it most"],
+  nightsN: ["{n} nætter", "{n} nights"],
+  bothCars: ["begge biler", "both cars"],
+  allCars: ["alle bilerne", "all the cars"],
+  fuseLine: ["Hovedsikring {a} A", "Main fuse {a} A"],
+  details: ["Vis detaljer", "Show details"],
+  hideDetails: ["Skjul detaljer", "Hide details"],
+  dEnergy: ["Strøm til bilerne", "Power for the cars"],
+  dAvg: ["Pris pr. kWh i snit", "Price per kWh on average"],
+  dEnd: ["Batteri efter ugen", "Battery after the week"],
+  dPeak: ["Højeste forbrug i nat", "Highest use tonight"],
+  dPeakV: ["{a} A af {f} A", "{a} A of {f} A"],
+  wait: ["Regner …", "Working it out …"],
+  sticky: ["Med Insight: {kr} på en uge", "With Insight: {kr} a week"],
+  stickySave: ["spar {kr}", "save {kr}"],
+  test: ["Testtal", "Test numbers"],
+  // the app
+  app: ["Sådan ser det ud i appen", "This is how it looks in the app"],
+  appSub: ["Det er EV Planners rigtige app med jeres valg. Tryk rundt i den.", "It is EV Planner's real app with your choices. Tap around in it."],
+  appTitle: ["EV Planners app med jeres valg", "EV Planner's app with your choices"],
+  appWait: ["Appen hentes …", "Getting the app …"],
+  classic: ["Klassisk", "Classic"],
+  futuristic: ["Futuristisk", "Futuristic"],
+  "tab-front": ["Forside", "Home"],
   "tab-cars": ["Biler", "Cars"],
   "tab-home": ["Hjem", "Home"],
   "tab-house": ["Huset", "House"],
-  "tab-learning": ["Læring", "Learning"],
-  loading: ["Henter beregneren …", "Loading the calculator …"],
-  running: ["Beregner …", "Calculating …"],
-  connectingBanner: [
-    "Eksemplerne er klar. Beregneren hentes i baggrunden, så du også kan prøve dine egne ændringer.",
-    "The examples are ready. The calculator loads in the background, so you can try your own changes too.",
-  ],
-  liveBanner: ["Beregneren er klar: alt, du ændrer, regnes med EV Planners egen kode.", "The calculator is ready: everything you change is planned by EV Planner's own code."],
-  offlineBanner: [
-    "Beregneren kunne ikke hentes her, så kun eksemplerne kan vises.",
-    "The calculator could not be loaded here, so only the examples can be shown.",
-  ],
-  offlineResult: ["Den her opsætning kræver beregneren, som ikke kunne hentes.", "This setup needs the calculator, which could not be loaded."],
-  waitResult: ["Beregneren hentes. Din ændring regnes, så snart den er klar.", "The calculator is loading. Your change is calculated as soon as it is ready."],
-  backToPreset: ["Tilbage til eksemplet", "Back to the example"],
-  failed: ["Beregningen fejlede", "The calculation failed"],
-  mock: ["Mock: testtal", "Mock: test numbers"],
-  help: ["Forklaring", "Explanation"],
-  close: ["Luk", "Close"],
   mon: ["Man", "Mon"], tue: ["Tir", "Tue"], wed: ["Ons", "Wed"], thu: ["Tor", "Thu"], fri: ["Fre", "Fri"], sat: ["Lør", "Sat"], sun: ["Søn", "Sun"],
-  dragHint: ["Slip ved en lader", "Drop at a charger"],
-  unplug: ["Slip for at tage ud", "Drop to unplug"],
-  carsN: ["biler", "cars"],
-  car1: ["bil", "car"],
-  chargersN: ["ladere", "chargers"],
-  charger1: ["lader", "charger"],
-  kwhDay: ["kWh pr. nat", "kWh per night"],
-  noCars: ["Ingen biler på indkørslen endnu.", "No cars on the driveway yet."],
-  unpluggedPill: ["Ikke sat i", "Not plugged in"],
-  unpluggedHint: ["Træk bilen hen til en lader, eller vælg en under \u201dSat i\u201d.", "Drag the car to a charger, or pick one under \u201cPlugged into\u201d."],
+  monL: ["mandag", "Monday"], tueL: ["tirsdag", "Tuesday"], wedL: ["onsdag", "Wednesday"], thuL: ["torsdag", "Thursday"], friL: ["fredag", "Friday"], satL: ["lørdag", "Saturday"], sunL: ["søndag", "Sunday"],
+  help: ["Forklaring", "Explanation"],
 };
 
-const COLORS = { a: "var(--lab-ca)", b: "var(--lab-cb)", c: "var(--lab-cc)" };
-const CONNECT_MS = 45000; // how long the Lab says the calculator is coming, before it says it could not be had
-const HEX = { a: "#33cdbf", b: "#93a0ff", c: "#f08cc0" }; // the page's night colours (--na, --nb) and a third
-
 /* ------------------------------------------------------------------ small helpers */
-const clone = (x) => JSON.parse(JSON.stringify(x));
-const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-const fold = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-/* The engine's sentences, with "80 %" and "25 A" kept on one line. */
-const tidy = (text) => String(text || "").replace(/(\d) (%|A\b|kr\b|kWh\b|km\b)/g, "$1\u00a0$2").replace(/(\d\u00a0A)-/g, "$1\u2011");
+const fold = (s) => String(s ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/ø/g, "o").replace(/æ/g, "ae").replace(/å/g, "a").toLowerCase();
+const compact = (s) => fold(s).replace(/[^a-z0-9]/g, "");
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const ease = (t) => 1 - Math.pow(1 - t, 3);
 let uid = 0;
-const nextId = (p) => `${p}-${++uid}`;
+const nextId = (p) => `lab-${p}-${++uid}`;
 
 function h(tag, attrs = {}, ...kids) {
   const el = document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs)) {
+  for (const [k, v] of Object.entries(attrs || {})) {
     if (v === null || v === undefined || v === false) continue;
     if (k === "class") el.className = v;
     else if (k === "html") el.innerHTML = v;
-    else if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
+    else if (k === "text") el.textContent = v;
+    else if (k.startsWith("on") && typeof v === "function") el.addEventListener(k.slice(2), v);
     else el.setAttribute(k, v === true ? "" : v);
   }
-  for (const kid of kids.flat()) if (kid !== null && kid !== undefined && kid !== false) el.append(kid instanceof Node ? kid : document.createTextNode(kid));
+  for (const kid of kids.flat()) if (kid !== null && kid !== undefined && kid !== false) el.append(kid instanceof Node ? kid : String(kid));
   return el;
 }
 function s(tag, attrs = {}, parent) {
   const el = document.createElementNS(NS, tag);
   for (const [k, v] of Object.entries(attrs)) if (v !== null && v !== undefined) el.setAttribute(k, v);
-  if (parent) parent.appendChild(el);
+  if (parent) parent.append(el);
   return el;
 }
-
-/* "2026-01-12T22:15:00+01:00" -> minutes since the start's midnight, in the scenario's own time (not the visitor's). */
+/* "2026-01-12T22:15:00+01:00" -> minutes after midnight, in the result's own time. */
 function wall(iso) {
-  if (!iso) return null;
-  const m = /T(\d\d):(\d\d)/.exec(iso);
+  const m = /T(\d\d):(\d\d)/.exec(iso || "");
   return m ? +m[1] * 60 + +m[2] : null;
+}
+
+/* Search: every word typed must be found (accents and case do not matter; "id4" finds "ID.4"). */
+export function searchItems(items, query, text) {
+  const words = fold(query).split(/[\s,/]+/).filter(Boolean);
+  if (!words.length) return items.slice();
+  const scored = [];
+  items.forEach((item, i) => {
+    const hay = fold(text(item));
+    const hayWords = hay.split(/[^a-z0-9.+]+/).filter(Boolean);
+    const hayCompact = compact(text(item));
+    let score = 0;
+    for (const w of words) {
+      const wc = compact(w);
+      const starts = hayWords.some((x) => x.startsWith(w) || compact(x).startsWith(wc));
+      const numeric = /^\d/.test(w);
+      if (starts) score += 3;
+      else if (!numeric && (hay.includes(w) || (wc && hayCompact.includes(wc)))) score += 1;
+      else return;
+    }
+    scored.push([score, i, item]);
+  });
+  return scored.sort((a, b) => b[0] - a[0] || a[1] - b[1]).map((x) => x[2]);
 }
 
 /* ------------------------------------------------------------------ the Lab */
@@ -210,1639 +200,1180 @@ export function mountLab(root, engineOrPromise, options = {}) {
   const lab = new Lab(root, options);
   Promise.resolve(engineOrPromise)
     .then((engine) => lab.start(engine))
-    .catch((err) => lab.fail(err));
+    .catch((err) => {
+      console.warn("EV Planner calculator:", err);
+      root.dataset.result = "none";
+    });
   return lab;
 }
 
 class Lab {
   constructor(root, options = {}) {
     this.root = root;
-    this.theme = options.theme === "dark" ? "dark" : options.theme === "light" ? "light" : this.pageTheme();
-    this.engine = null;
-    this.scenario = null;
-    this.presetId = null;
-    this.sel = { kind: "house", id: null };
-    this.result = null;
-    this.shown = null; // what the charts show now (for the tweening)
-    this.seq = 0;
-    this.timer = null;
+    this.options = options;
+    this.lang = options.lang === "en" || options.lang === "da" ? options.lang : this.pageLang();
+    this.theme = options.theme === "dark" || options.theme === "light" ? options.theme : this.pageTheme();
     this.reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    this.lang = this.pageLang();
+    this.engine = null;
+    this.result = null;
+    this.key = null;
+    this.notes = [];
+    this.seq = 0;
+    this.stepAt = 0;
     this.appMode = "futuristic";
     this.appTab = "front";
-    this.scrubAt = null;
+    this.el = {};
+    this.setup = {
+      cars: [{ item: null }],
+      chargers: [{ item: null }],
+      fuse_a: 25,
+      meter: true,
+      driving: "normal",
+      week: null, // {mon: km, …} when the days are adjusted
+      soc: "half",
+      perDay: false,
+    };
     root.classList.add("lab");
     root.dataset.state = "loading";
-    this.drawShell();
-    this.watchLang();
-    document.addEventListener("evp:theme", (e) => {
-      const theme = e.detail?.theme === "light" ? "light" : "dark";
-      if (theme !== this.theme) {
-        this.theme = theme;
-        this.sendApp();
-      }
-    });
-    matchMedia("(prefers-reduced-motion: reduce)").addEventListener?.("change", (e) => { this.reduced = e.matches; });
+    this.watch();
   }
 
-  t(key) {
+  /* ---------- language, theme, motion ---------- */
+  t(key, vars) {
     const v = T[key];
-    return v ? v[this.lang === "en" ? 1 : 0] : key;
+    let text = v ? v[this.lang === "en" ? 1 : 0] : key;
+    if (vars) for (const [k, x] of Object.entries(vars)) text = text.split(`{${k}}`).join(x);
+    return text;
   }
-
   pageLang() {
-    const html = document.documentElement;
     if (document.body?.classList.contains("lang-en")) return "en";
     if (document.body?.classList.contains("lang-da")) return "da";
-    return String(html.lang || "da").toLowerCase().startsWith("en") ? "en" : "da";
+    return String(document.documentElement.lang || "da").toLowerCase().startsWith("en") ? "en" : "da";
   }
-
   pageTheme() {
     const set = document.documentElement.dataset.theme;
     if (set === "dark" || set === "light") return set;
     return matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
   }
-
-  watchLang() {
+  watch() {
     const check = () => {
       const l = this.pageLang();
       if (l !== this.lang) {
         this.lang = l;
-        this.redraw();
+        if (this.engine) this.draw();
       }
     };
     document.addEventListener("evp:lang", () => queueMicrotask(check));
     const mo = new MutationObserver(check);
-    mo.observe(document.documentElement, { attributes: true, attributeFilter: ["lang", "class"] });
+    mo.observe(document.documentElement, { attributes: true, attributeFilter: ["lang"] });
     if (document.body) mo.observe(document.body, { attributes: true, attributeFilter: ["class"] });
+    const themed = () => {
+      const t = this.pageTheme();
+      if (t !== this.theme) {
+        this.theme = t;
+        this.sendApp();
+      }
+    };
+    document.addEventListener("evp:theme", (e) => {
+      const t = e.detail?.theme;
+      if (t === "dark" || t === "light") {
+        if (t !== this.theme) {
+          this.theme = t;
+          this.sendApp();
+        }
+      } else themed();
+    });
+    new MutationObserver(themed).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+    matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", themed);
+    matchMedia("(prefers-reduced-motion: reduce)").addEventListener?.("change", (e) => {
+      this.reduced = e.matches;
+      this.root.classList.toggle("lab-still", e.matches);
+    });
+    this.root.classList.toggle("lab-still", this.reduced);
   }
 
-  /* ---------- numbers ---------- */
+  /* ---------- numbers and times ---------- */
   num(v, d = 0) {
     if (v === null || v === undefined || Number.isNaN(+v)) return "–";
     return (+v).toLocaleString(this.lang === "en" ? "en-GB" : "da-DK", { minimumFractionDigits: d, maximumFractionDigits: d });
   }
   kr(v) {
-    return `${this.num(v, 2)} kr`;
+    return `${this.num(Math.round(+v || 0))}\u00a0kr`;
   }
-  clock(min) {
+  /* 60 -> "1", 90 -> "1.30" in Danish; "01:00", "01:30" in English */
+  clock(min, short = true) {
     if (min === null || min === undefined) return "–";
     const m = ((Math.round(min) % 1440) + 1440) % 1440;
-    const hh = String(Math.floor(m / 60)).padStart(2, "0");
-    const mm = String(m % 60).padStart(2, "0");
-    return this.lang === "en" ? `${hh}:${mm}` : `${hh}.${mm}`;
+    const hh = Math.floor(m / 60);
+    const mm = m % 60;
+    if (this.lang === "en") return `${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}`;
+    return short && !mm ? String(hh) : `${String(hh).padStart(2, "0")}.${String(mm).padStart(2, "0")}`;
   }
-  dayName(date) {
+  weekday(date, long = false) {
     const [y, m, d] = String(date).split("-").map(Number);
     const wd = (new Date(Date.UTC(y, m - 1, d)).getUTCDay() + 6) % 7;
-    return this.t(DAYS[wd]);
+    return this.t(DAYS[wd] + (long ? "L" : ""));
+  }
+  carName(i) {
+    return `${this.t("car")} ${i + 1}`;
+  }
+  chargerName(i) {
+    return `${this.t("charger")} ${i + 1}`;
   }
 
-  /* A "?" with its explanation. */
-  q(key) {
-    const id = nextId("lab-tip");
-    const wrap = h("span", { class: "lab-qwrap" });
-    const btn = h("button", { type: "button", class: "lab-q", "aria-expanded": "false", "aria-controls": id, "aria-label": `${this.t("help")}` }, "?");
-    const tip = h("span", { class: "lab-tip", id, role: "note", hidden: true }, this.t(key));
-    btn.addEventListener("click", (e) => {
-      e.stopPropagation();
-      const open = btn.getAttribute("aria-expanded") !== "true";
-      this.root.querySelectorAll(".lab-q[aria-expanded=true]").forEach((b) => b !== btn && this.closeTip(b));
-      btn.setAttribute("aria-expanded", String(open));
-      tip.hidden = !open;
-      if (open) {
-        tip.style.marginLeft = "";
-        const r = tip.getBoundingClientRect();
-        const vw = document.documentElement.clientWidth;
-        let dx = 0;
-        if (r.right > vw - 10) dx = vw - 10 - r.right;
-        if (r.left + dx < 10) dx = 10 - r.left;
-        if (dx) tip.style.marginLeft = `${Math.round(dx)}px`;
-      }
-    });
-    wrap.append(btn, tip);
-    return wrap;
-  }
-  closeTip(btn) {
-    btn.setAttribute("aria-expanded", "false");
-    const tip = this.root.querySelector(`#${btn.getAttribute("aria-controls")}`);
-    if (tip) tip.hidden = true;
-  }
-
-  /* ------------------------------------------------------------------ the frame */
-  drawShell() {
-    const r = this.root;
-    r.innerHTML = "";
-    r.setAttribute("lang", this.lang);
-    this.el = {};
-    const E = this.el;
-    E.banner = h("div", { class: "lab-banner", role: "status", hidden: true });
-    E.presets = h("div", { class: "lab-presets", role: "list", "aria-label": this.t("presets") });
-    E.presetsHead = h("div", { class: "lab-presets-head" }, h("h3", { class: "lab-h" }, this.t("presets")), h("span", { class: "lab-mock", hidden: true }, this.t("mock")));
-    // the board
-    E.stage = h("div", { class: "lab-stage" });
-    E.ground = s("svg", { class: "lab-ground", "aria-hidden": "true" });
-    E.cables = s("svg", { class: "lab-cables", "aria-hidden": "true" });
-    E.tokens = h("div", { class: "lab-tokens" });
-    E.dragHint = h("div", { class: "lab-draghint", "aria-hidden": "true" });
-    E.stage.append(E.ground, E.cables, E.tokens, E.dragHint);
-    E.boardLive = h("div", { class: "lab-sr", "aria-live": "polite" });
-    E.strip = h("div", { class: "lab-strip" });
-    E.board = h(
-      "div",
-      { class: "lab-board" },
-      h("div", { class: "lab-board-head" }, h("h3", { class: "lab-h lab-h-night" }, this.t("board")), this.q("boardHelp")),
-      E.stage,
-      E.strip,
-      E.boardLive,
-    );
-    E.insp = h("div", { class: "lab-insp", "aria-live": "off" });
-    E.build = h("div", { class: "lab-build" }, E.board, E.insp);
-    // results
-    E.progress = h("div", { class: "lab-progress", "aria-hidden": "true" });
-    E.status = h("span", { class: "lab-status", role: "status" });
-    E.night = h("div", { class: "lab-night" });
-    E.chips = h("div", { class: "lab-chips" });
-    E.week = h("div", { class: "lab-week" });
-    E.notes = h("ul", { class: "lab-notes" });
-    E.offline = h("div", { class: "lab-offline", hidden: true });
-    E.results = h(
-      "div",
-      { class: "lab-results" },
-      E.progress,
-      h("div", { class: "lab-res-head" }, h("h3", { class: "lab-h" }, this.t("tonight")), this.q("tonightHelp"), E.status),
-      E.night,
-      E.chips,
-      h("div", { class: "lab-res-head" }, h("h3", { class: "lab-h" }, this.t("weekPlans")), this.q("weekPlansHelp")),
-      E.week,
-      E.notes,
-      E.offline,
-    );
-    E.app = h("div", { class: "lab-app" });
-    E.out = h("div", { class: "lab-out" }, E.results, E.app);
-    r.append(E.banner, h("div", { class: "lab-top" }, E.presetsHead, E.presets), E.build, E.out);
-    this.drawSkeleton();
-    // closing a "?" with Escape or by tapping elsewhere
-    if (!this.docWired) {
-      this.docWired = true;
-      document.addEventListener("click", (e) => {
-        if (!this.root.contains(e.target) || !e.target.closest(".lab-qwrap")) this.root.querySelectorAll(".lab-q[aria-expanded=true]").forEach((b) => this.closeTip(b));
-      });
-      this.root.addEventListener("keydown", (e) => {
-        if (e.key === "Escape") this.root.querySelectorAll(".lab-q[aria-expanded=true]").forEach((b) => { this.closeTip(b); b.focus(); });
-      });
-      new ResizeObserver(() => this.layout()).observe(this.root);
-    }
-  }
-
-  drawSkeleton() {
-    const E = this.el;
-    E.status.textContent = this.t("loading");
-    this.root.dataset.state = "loading";
-    E.presets.replaceChildren(...[0, 1, 2].map(() => h("div", { class: "lab-preset lab-skel", "aria-hidden": "true" })));
-    E.insp.replaceChildren(h("div", { class: "lab-skel lab-skel-block" }));
-    E.night.replaceChildren(h("div", { class: "lab-skel lab-skel-chart" }));
-  }
-
-  fail(err) {
-    console.warn("EV Planner Lab:", err);
-    this.root.dataset.state = "error";
-    this.el.status.textContent = this.t("failed");
-  }
-
+  /* ---------- the engine ---------- */
   start(engine) {
     this.engine = engine;
+    const C = engine.choices || {};
+    this.maxCars = Math.max(...(C.cars || [1, 2, 3]));
+    this.maxChargers = Math.max(...(C.chargers || [1, 2]));
+    this.fuses = C.fuse_a || [16, 20, 25, 35];
+    if (!this.fuses.includes(this.setup.fuse_a)) this.setup.fuse_a = this.fuses.includes(25) ? 25 : this.fuses[Math.floor(this.fuses.length / 2)];
+    this.drivings = C.driving || ["little", "normal", "much"];
+    this.socs = C.soc || ["low", "half", "high"];
     this.root.dataset.state = "ready";
-    this.mode = engine.mode || "live";
-    // An engine still fetching Python (createEngine with wait: false): the presets now, live when it is there.
-    if (this.mode !== "live" && engine.ready && typeof engine.ready.then === "function") {
-      this.mode = "connecting";
-      const settled = engine.ready.then((m) => m, () => "presets");
-      const giveUp = new Promise((done) => setTimeout(() => done("presets"), CONNECT_MS));
-      this.connecting = Promise.race([settled, giveUp]).then((m) => {
-        this.connecting = null;
-        this.setMode(m === "live" || engine.mode === "live" ? "live" : "presets");
-      });
-      // Python that comes after all (a slow network): live from then on.
-      settled.then((m) => { if (m === "live" && this.mode !== "live") this.setMode("live"); });
-    }
-    this.root.dataset.mode = this.mode;
-    const first = engine.presets?.[0];
-    this.scenario = first ? clone(first.scenario) : this.defaultScenario();
-    this.presetId = first ? first.id : null;
-    this.sel = this.scenario.cars.length ? { kind: "car", id: this.scenario.cars[0].id } : { kind: "house", id: null };
-    this.redraw();
-    this.run(true);
+    if (engine.mock) this.root.dataset.mock = "1";
+    this.draw();
+    this.compute();
   }
 
-  defaultScenario() {
-    const m = this.engine.cars[0];
-    const c = this.engine.chargers[0];
-    return {
-      start: "2026-01-12T16:00:00+01:00", insight: true, prices: "winter-dk1",
-      house: { base_a: 3, evening_a: 9, heat_pump: false },
-      supply: { fuse_a: 25, phases: 3, meter: true, guard: true },
-      chargers: c ? [{ id: "c1", name: "Carport", model: c.id, max_kw: c.max_kw, phases: c.phases, current_control: !!c.current_control }] : [],
-      cars: m ? [{ id: "a", name: this.shortName(m.name), model: m.id, capacity_kwh: m.capacity_kwh, max_ac_kw: m.max_ac_kw, phases: m.phases, soc: 35, target: 80, departure: "07:00", charger: c ? "c1" : null, week: { mon: 50, tue: 50, wed: 50, thu: 50, fri: 50, sat: 30, sun: 30 } }] : [],
+  /* What the engine is asked: model ids plus the numbers, so the nearest answer can be found either way. */
+  toSetup() {
+    const S = this.setup;
+    const car = (c) => {
+      const it = c.item;
+      return it
+        ? { model: it.id, capacity_kwh: it.capacity_kwh, max_ac_kw: it.max_ac_kw, phases: it.phases }
+        : { model: null, capacity_kwh: 64, max_ac_kw: 11, phases: 3 };
     };
-  }
-
-  /* Everything drawn again: on start and when the page's language changes. */
-  redraw() {
-    if (!this.engine) {
-      this.drawShell();
-      return;
-    }
-    const keepApp = this.el?.app;
-    const frame = this.frame;
-    this.drawShell();
-    this.root.dataset.state = "ready";
-    this.el.mock = this.root.querySelector(".lab-mock");
-    this.el.mock.hidden = !this.engine.mock;
-    this.drawBanner();
-    this.drawPresets();
-    this.tokens = new Map();
-    this.drawStrip();
-    this.layout();
-    this.drawInspector();
-    this.drawApp(frame);
-    if (this.result) this.showResult(this.result, true);
-    else this.el.status.textContent = this.t("running");
-    void keepApp;
-  }
-
-  /* "connecting" (the presets, Python on its way), "presets" (Python could not be had) or "live". */
-  setMode(mode) {
-    const was = this.mode;
-    this.mode = mode;
-    this.root.dataset.mode = mode;
-    if (!this.el) return;
-    this.drawBanner(was === "connecting" && mode === "live");
-    if (mode === "live" && this.problem === "offline") this.run(true);
-  }
-
-  drawBanner(justLive = false) {
-    const E = this.el;
-    clearTimeout(this.bannerTimer);
-    const key = { connecting: "connectingBanner", presets: "offlineBanner" }[this.mode] || (justLive ? "liveBanner" : null);
-    E.banner.hidden = !key;
-    E.banner.dataset.kind = this.mode;
-    if (!key) return;
-    E.banner.replaceChildren(h("span", { class: "lab-banner-dot", "aria-hidden": "true" }), h("span", {}, this.t(key)));
-    // "ready" is said once, then the banner goes
-    if (justLive) this.bannerTimer = setTimeout(() => { E.banner.classList.add("is-going"); setTimeout(() => { E.banner.hidden = true; E.banner.classList.remove("is-going"); }, 400); }, 4000);
-  }
-
-  /* ------------------------------------------------------------------ presets */
-  drawPresets() {
-    const list = this.engine.presets || [];
-    this.el.presets.replaceChildren(
-      ...list.map((p) => {
-        const sc = p.scenario;
-        const pic = s("svg", { viewBox: "0 0 120 36", class: "lab-preset-pic", "aria-hidden": "true" });
-        (sc.chargers || []).forEach((c, i) => s("rect", { x: 6 + i * 16, y: 4, width: 10, height: 13, rx: 2.5, class: "lab-pp-ch" }, pic));
-        (sc.cars || []).forEach((c, i) => {
-          const g = s("g", { transform: `translate(${44 + i * 24} 4)` }, pic);
-          s("rect", { x: 0, y: 0, width: 16, height: 28, rx: 6, fill: HEX[c.id] || HEX.a }, g);
-          s("rect", { x: 3, y: 6, width: 10, height: 6, rx: 2, fill: "rgba(0,0,0,.35)" }, g);
-        });
-        const n = (sc.cars || []).length;
-        const m = (sc.chargers || []).length;
-        const meta = `${n} ${n === 1 ? this.t("car1") : this.t("carsN")}, ${m} ${m === 1 ? this.t("charger1") : this.t("chargersN")}, ${sc.supply?.fuse_a ?? "–"} A`;
-        const btn = h(
-          "button",
-          { type: "button", class: "lab-preset", "data-preset": p.id, "aria-pressed": String(p.id === this.presetId), role: "listitem" },
-          pic,
-          h("b", {}, tidy(this.lang === "en" ? p.title_en : p.title_da)),
-          h("span", { class: "lab-preset-blurb" }, tidy(this.lang === "en" ? p.blurb_en : p.blurb_da)),
-          h("span", { class: "lab-preset-meta" }, meta),
-        );
-        btn.addEventListener("click", () => this.loadPreset(p.id));
-        return btn;
-      }),
-    );
-    this.watchPresetEdge();
-  }
-
-  /* The strip of examples fades at its right edge while there is more to scroll to. */
-  watchPresetEdge() {
-    const el = this.el.presets;
-    const mark = () => el.classList.toggle("is-end", el.scrollLeft + el.clientWidth >= el.scrollWidth - 4);
-    el.addEventListener("scroll", mark, { passive: true });
-    new ResizeObserver(mark).observe(el);
-    mark();
-  }
-
-  loadPreset(id) {
-    const p = (this.engine.presets || []).find((x) => x.id === id);
-    if (!p) return;
-    this.scenario = clone(p.scenario);
-    this.presetId = id;
-    this.sel = this.scenario.cars.length ? { kind: "car", id: this.scenario.cars[0].id } : { kind: "house", id: null };
-    this.markPreset();
-    this.drawStrip();
-    this.layout();
-    this.drawInspector();
-    this.run(true);
-  }
-
-  markPreset() {
-    const same = (this.engine.presets || []).find((p) => p.id === this.presetId);
-    const unchanged = same && JSON.stringify(same.scenario) === JSON.stringify(this.scenario);
-    this.el.presets.querySelectorAll(".lab-preset").forEach((b) => {
-      const mine = b.dataset.preset === this.presetId;
-      b.setAttribute("aria-pressed", String(mine && unchanged));
-      b.classList.toggle("is-changed", mine && !unchanged);
-      let tag = b.querySelector(".lab-preset-changed");
-      if (mine && !unchanged && !tag) b.append(h("span", { class: "lab-preset-changed" }, this.t("changed")));
-      if ((!mine || unchanged) && tag) tag.remove();
-    });
-  }
-
-  /* A change by the person: the board and the inspector follow, and the engine runs a moment later. */
-  changed({ board = true, inspector = false, strip = false } = {}) {
-    this.markPreset();
-    if (board) this.layout();
-    if (inspector) this.drawInspector();
-    if (strip) this.drawStrip();
-    this.run(false);
-  }
-
-  /* ------------------------------------------------------------------ the strip under the board: Insight and prices */
-  drawStrip() {
-    const sc = this.scenario;
-    const ins = h(
-      "label",
-      { class: "lab-switch lab-switch-night" },
-      h("input", { type: "checkbox", role: "switch", checked: !!sc.insight, onchange: (e) => { sc.insight = e.target.checked; this.changed({ board: false }); this.markWeek(); } }),
-      h("span", { class: "lab-switch-track", "aria-hidden": "true" }),
-      h("span", { class: "lab-switch-label" }, this.t("insight")),
-    );
-    const prices = h("div", { class: "lab-prices", role: "radiogroup", "aria-label": this.t("prices") });
-    const current = Array.isArray(sc.prices) ? null : sc.prices;
-    for (const id of PRICE_PROFILES) {
-      const shape = PROFILE_SHAPE[id];
-      const svg = s("svg", { viewBox: "0 0 48 18", class: "lab-spark", "aria-hidden": "true" });
-      s("polyline", { points: shape.map((v, i) => `${i * 4},${16 - v}`).join(" "), fill: "none", stroke: "currentColor", "stroke-width": 1.6, "stroke-linejoin": "round", "stroke-linecap": "round" }, svg);
-      const b = h("button", { type: "button", role: "radio", class: "lab-price", "aria-checked": String(current === id), tabindex: current === id || (!current && id === PRICE_PROFILES[0]) ? "0" : "-1", "data-profile": id }, svg, h("span", {}, this.t(`p-${id}`)));
-      b.addEventListener("click", () => {
-        sc.prices = id;
-        prices.querySelectorAll(".lab-price").forEach((x) => { x.setAttribute("aria-checked", String(x === b)); x.tabIndex = x === b ? 0 : -1; });
-        this.changed({ board: false });
-      });
-      prices.append(b);
-    }
-    this.radioKeys(prices, ".lab-price");
-    this.el.strip.replaceChildren(h("div", { class: "lab-strip-ins" }, ins, this.q("insightHelp")), h("div", { class: "lab-strip-prices" }, h("span", { class: "lab-strip-label" }, this.t("prices")), prices));
-  }
-
-  /* Arrow keys move between the radios of a group, as a radio group does. */
-  radioKeys(group, sel) {
-    group.addEventListener("keydown", (e) => {
-      const keys = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };
-      if (!(e.key in keys)) return;
-      const all = [...group.querySelectorAll(sel)].filter((b) => !b.disabled);
-      const i = all.indexOf(document.activeElement);
-      if (i < 0) return;
-      e.preventDefault();
-      const next = all[(i + keys[e.key] + all.length) % all.length];
-      next.focus();
-      next.click();
-    });
-  }
-
-  /* ------------------------------------------------------------------ the board */
-  geometry() {
-    const W = Math.max(280, this.el.stage.clientWidth || 600);
-    const narrow = W < 560;
-    const chH = narrow ? 52 : 62;
-    const wallH = chH + 6 + (narrow ? 34 : 40);
-    const carW = clamp(Math.round(W * 0.12), 50, 92);
-    const carH = Math.round(carW * 1.9);
-    const minH = wallH + 34 + carH + 46;
-    // the board may be stretched to the inspector's height beside it: the driveway gets longer
-    const H = Math.max(minH, Math.round(this.el.stage.getBoundingClientRect().height) || 0);
-    return { W, H, minH, wallH, carW, carH, chH, narrow };
-  }
-
-  /* Where each thing stands on the board. */
-  positions(g) {
-    const sc = this.scenario;
-    const pos = {};
-    const left = g.narrow ? 14 : 22;
-    const boxW = g.narrow ? 62 : 76;
-    pos.house = { x: left, y: Math.max(8, g.wallH - 26 - boxW * 1.16), w: boxW, h: Math.round(boxW * 1.16) };
-    const chFrom = left + boxW + (g.narrow ? 18 : 40);
-    const chSpan = g.W - chFrom - 16;
-    const nCh = sc.chargers.length + (sc.chargers.length < 2 ? 1 : 0);
-    const chW = g.narrow ? 42 : 50;
-    for (let i = 0; i < nCh; i++) {
-      const cx = chFrom + (chSpan * (i + 0.5)) / Math.max(nCh, 2) + (nCh === 1 ? chSpan / 4 : 0);
-      const key = i < sc.chargers.length ? sc.chargers[i].id : "+charger";
-      pos[key] = { x: Math.round(cx - chW / 2), y: g.wallH - g.chH - 6, w: chW, h: g.chH, cx };
-    }
-    const nCars = sc.cars.length + (sc.cars.length < 3 ? 1 : 0);
-    const slotW = (g.W - 24) / 3;
-    for (let i = 0; i < nCars; i++) {
-      const key = i < sc.cars.length ? sc.cars[i].id : "+car";
-      const cx = 12 + slotW * (i + 0.5);
-      pos[key] = { x: Math.round(cx - g.carW / 2), y: Math.round(g.wallH + 34 + (g.H - g.minH) * 0.4), w: g.carW, h: g.carH, cx };
-    }
-    return pos;
-  }
-
-  layout() {
-    if (!this.engine || !this.scenario || !this.el?.stage) return;
-    const g = this.geometry();
-    this.g = g;
-    const pos = this.positions(g);
-    this.pos = pos;
-    const E = this.el;
-    E.stage.style.minHeight = `${g.minH}px`;
-    this.drawGround(g, pos);
-    const want = new Set(["house", ...this.scenario.chargers.map((c) => `ch:${c.id}`), ...this.scenario.cars.map((c) => `car:${c.id}`)]);
-    if (this.scenario.chargers.length < 2) want.add("add:charger");
-    if (this.scenario.cars.length < 3) want.add("add:car");
-    // away with what is no longer there
-    for (const [key, el] of this.tokens) {
-      if (!want.has(key)) {
-        this.tokens.delete(key);
-        if (this.reduced) el.remove();
-        else {
-          el.classList.add("is-leaving");
-          el.disabled = true;
-          setTimeout(() => el.remove(), 260);
-        }
-      }
-    }
-    for (const key of want) {
-      let el = this.tokens.get(key);
-      const fresh = !el;
-      if (fresh) {
-        el = this.makeToken(key);
-        this.tokens.set(key, el);
-        E.tokens.append(el);
-        if (!this.reduced && this.drawnOnce) {
-          el.classList.add("is-entering");
-          requestAnimationFrame(() => requestAnimationFrame(() => el.classList.remove("is-entering")));
-        }
-      }
-      this.fillToken(key, el, g);
-      const p = this.posOf(key);
-      if (p && !el.classList.contains("is-dragging")) {
-        el.style.width = `${p.w}px`;
-        el.style.height = `${p.h}px`;
-        el.style.transform = `translate(${p.x}px, ${p.y}px)`;
-      }
-    }
-    // tab order follows the picture: fuse box, chargers, cars
-    const order = [...want].map((k) => this.tokens.get(k));
-    order.forEach((el) => E.tokens.append(el));
-    this.drawCables();
-    this.drawnOnce = true;
-  }
-
-  posOf(key) {
-    const [kind, id] = key.split(":");
-    if (kind === "house") return this.pos.house;
-    if (kind === "ch") return this.pos[id];
-    if (kind === "car") return this.pos[id];
-    if (kind === "add") return this.pos[id === "car" ? "+car" : "+charger"];
-    return null;
-  }
-
-  makeToken(key) {
-    const [kind, id] = key.split(":");
-    const el = h("button", { type: "button", class: `lab-token lab-token-${kind === "add" ? `add lab-token-add-${id}` : kind}`, "data-key": key });
-    if (kind === "car") {
-      el.style.setProperty("--c", COLORS[id]);
-      this.dragWire(el, id);
-    } else if (kind === "add") {
-      el.addEventListener("click", () => (id === "car" ? this.addCar() : this.addCharger()));
-    } else {
-      el.addEventListener("click", () => this.select(kind === "house" ? "house" : "charger", id || null));
-    }
-    el.addEventListener("keydown", (e) => {
-      if ((e.key === "Delete" || e.key === "Backspace") && (kind === "car" || kind === "ch")) {
-        e.preventDefault();
-        kind === "car" ? this.removeCar(id) : this.removeCharger(id);
-      }
-    });
-    return el;
-  }
-
-  fillToken(key, el, g) {
-    const [kind, id] = key.split(":");
-    const sc = this.scenario;
-    const selected = (kind === "house" && this.sel.kind === "house") || (kind === "car" && this.sel.kind === "car" && this.sel.id === id) || (kind === "ch" && this.sel.kind === "charger" && this.sel.id === id);
-    el.classList.toggle("is-selected", !!selected);
-    if (kind !== "add") el.setAttribute("aria-pressed", String(!!selected));
-    const sig = JSON.stringify([kind, id, this.lang, g.narrow, kind === "house" ? [sc.supply, sc.house.heat_pump] : kind === "car" ? sc.cars.find((c) => c.id === id) : kind === "ch" ? sc.chargers.find((c) => c.id === id) : null, this.liveOf(kind, id)]);
-    if (el.dataset.sig === sig) return;
-    el.dataset.sig = sig;
-    if (kind === "house") {
-      const sup = sc.supply;
-      el.setAttribute("aria-label", `${this.t("fusebox")}: ${sup.fuse_a} A, ${sup.phases} ${this.t("phases")}${sup.meter ? `, ${this.t("meter")}` : ""}${sup.meter && sup.guard ? `, ${this.t("guard")}` : ""}${sc.house.heat_pump ? `, ${this.t("heatPump")}` : ""}`);
-      el.innerHTML = `<svg viewBox="0 0 76 88" class="lab-fusebox" aria-hidden="true">
-        <rect x="3" y="3" width="70" height="82" rx="9" class="fb-body"/>
-        <rect x="11" y="11" width="54" height="30" rx="5" class="fb-face"/>
-        <text x="38" y="32" text-anchor="middle" class="fb-amps">${sup.fuse_a} A</text>
-        ${[0, 1, 2].slice(0, sup.phases === 1 ? 1 : 3).map((i) => `<rect x="${sup.phases === 1 ? 33 : 17 + i * 16}" y="48" width="10" height="16" rx="2" class="fb-breaker"/>`).join("")}
-        <g transform="translate(10 68)" class="fb-icons">
-          ${sup.meter ? `<g class="fb-on"><circle cx="7" cy="7" r="6.2"/><path d="M7 7 L10.5 3.8"/></g>` : `<g class="fb-off"><circle cx="7" cy="7" r="6.2"/></g>`}
-          ${sup.meter && sup.guard ? `<path class="fb-on" d="M28 1.5 L34 4 V8 C34 11 31.5 13 28 14 C24.5 13 22 11 22 8 V4 Z"/>` : ""}
-          ${sc.house.heat_pump ? `<g class="fb-on fb-fan"><circle cx="49" cy="7" r="6.2"/><path d="M49 7 L49 2 M49 7 L53.5 9.5 M49 7 L44.5 9.5"/></g>` : ""}
-        </g>
-      </svg><span class="lab-token-label">${esc(this.t("fusebox"))}</span>`;
-    } else if (kind === "ch") {
-      const c = sc.chargers.find((x) => x.id === id);
-      const live = this.liveOf("ch", id);
-      el.classList.toggle("is-live", live);
-      el.setAttribute("aria-label", `${this.t("charger")} ${c.name}, ${this.modelName("charger", c.model)}, ${this.num(c.max_kw, c.max_kw % 1 ? 1 : 0)} kW`);
-      el.innerHTML = `<svg viewBox="0 0 50 62" class="lab-wallbox" aria-hidden="true">
-        <rect x="4" y="2" width="42" height="52" rx="10" class="wb-body"/>
-        <rect x="12" y="10" width="26" height="4" rx="2" class="wb-led"/>
-        <circle cx="25" cy="34" r="9" class="wb-socket"/>
-        <circle cx="21.5" cy="32" r="1.6" class="wb-pin"/><circle cx="28.5" cy="32" r="1.6" class="wb-pin"/><circle cx="25" cy="37.5" r="1.6" class="wb-pin"/>
-        <rect x="21" y="54" width="8" height="6" rx="2" class="wb-body"/>
-      </svg><span class="lab-token-label">${esc(c.name)}<small>${this.num(c.max_kw, c.max_kw % 1 ? 1 : 0)} kW</small></span>`;
-    } else if (kind === "car") {
-      const c = sc.cars.find((x) => x.id === id);
-      const live = this.liveOf("car", id);
-      el.classList.toggle("is-live", live);
-      const ch = sc.chargers.find((x) => x.id === c.charger);
-      el.setAttribute("aria-label", `${c.name}, ${this.modelName("car", c.model)}, ${c.soc} % → ${c.target} %, ${this.t("departure")} ${this.clock(wall(`T${c.departure}`))}, ${ch ? `${this.t("plugged")} ${ch.name}` : this.t("notPlugged")}`);
-      const socY = 92 - (c.soc / 100) * 52;
-      const tgtY = 92 - (c.target / 100) * 52;
-      el.innerHTML = `<svg viewBox="0 0 60 114" class="lab-car" aria-hidden="true">
-        <defs><clipPath id="lab-cab-${id}"><rect x="13" y="40" width="34" height="52" rx="7"/></clipPath>
-        <linearGradient id="lab-body-${id}" x1="0" x2="1"><stop offset="0" stop-color="${HEX[id]}" stop-opacity=".75"/><stop offset=".5" stop-color="${HEX[id]}"/><stop offset="1" stop-color="${HEX[id]}" stop-opacity=".75"/></linearGradient></defs>
-        <rect x="2" y="20" width="6" height="16" rx="2" class="car-wheel"/><rect x="52" y="20" width="6" height="16" rx="2" class="car-wheel"/>
-        <rect x="2" y="80" width="6" height="16" rx="2" class="car-wheel"/><rect x="52" y="80" width="6" height="16" rx="2" class="car-wheel"/>
-        <path d="M14 4 C20 1 40 1 46 4 C52 7 54 14 54 24 L54 96 C54 106 50 112 40 112 L20 112 C10 112 6 106 6 96 L6 24 C6 14 8 7 14 4 Z" fill="url(#lab-body-${id})" class="car-body"/>
-        <path d="M2 34 L6 31 L6 37 Z M58 34 L54 31 L54 37 Z" class="car-mirror"/>
-        <path d="M12 30 C18 25 42 25 48 30 L47 40 L13 40 Z" class="car-glass"/>
-        <path d="M13 92 L47 92 L45 101 C38 104 22 104 15 101 Z" class="car-glass"/>
-        <rect x="13" y="40" width="34" height="52" rx="7" class="car-roof"/>
-        <g clip-path="url(#lab-cab-${id})"><rect x="13" y="${socY}" width="34" height="${92 - socY}" class="car-soc"/></g>
-        <line x1="15" x2="45" y1="${tgtY}" y2="${tgtY}" class="car-target"/>
-        <text x="30" y="70" text-anchor="middle" class="car-pct">${c.soc}%</text>
-        <path d="M11 6 L19 4 L18 8 Z M49 6 L41 4 L42 8 Z" class="car-lamp"/>
-        <circle cx="10" cy="44" r="2.4" class="car-port"/>
-      </svg><span class="lab-token-label">${esc(c.name)}</span>`;
-    } else if (kind === "add") {
-      const isCar = id === "car";
-      el.setAttribute("aria-label", this.t(isCar ? "addCar" : "addCharger"));
-      el.innerHTML = isCar
-        ? `<svg viewBox="0 0 60 114" aria-hidden="true"><path d="M14 4 C20 1 40 1 46 4 C52 7 54 14 54 24 L54 96 C54 106 50 112 40 112 L20 112 C10 112 6 106 6 96 L6 24 C6 14 8 7 14 4 Z" class="add-outline"/><path d="M30 46 V68 M19 57 H41" class="add-plus"/></svg><span class="lab-token-label">${esc(this.t("addCar"))}</span>`
-        : `<svg viewBox="0 0 50 62" aria-hidden="true"><rect x="4" y="2" width="42" height="52" rx="10" class="add-outline"/><path d="M25 17 V39 M14 28 H36" class="add-plus"/></svg><span class="lab-token-label">${esc(this.t("addCharger"))}</span>`;
-    }
-  }
-
-  /* Whether a car (or a charger's car) charges tonight, by the Result. */
-  liveOf(kind, id) {
-    const tn = this.result?.tonight;
-    if (!tn) return false;
-    if (kind === "car") return (tn[id]?.kwh || 0) > 0 && !!this.scenario.cars.find((c) => c.id === id)?.charger;
-    if (kind === "ch") return this.scenario.cars.some((c) => c.charger === id && (tn[c.id]?.kwh || 0) > 0);
-    return false;
-  }
-
-  drawGround(g, pos) {
-    const svg = this.el.ground;
-    svg.setAttribute("viewBox", `0 0 ${g.W} ${g.H}`);
-    svg.setAttribute("width", g.W);
-    svg.setAttribute("height", g.H);
-    svg.innerHTML = "";
-    const defs = s("defs", {}, svg);
-    const pat = s("pattern", { id: "lab-roof", width: 14, height: 10, patternUnits: "userSpaceOnUse" }, defs);
-    s("path", { d: "M0 10 L14 10 M7 0 L7 10", class: "gr-roofline" }, pat);
-    const asphalt = s("pattern", { id: "lab-asphalt", width: 6, height: 6, patternUnits: "userSpaceOnUse" }, defs);
-    s("circle", { cx: 1.5, cy: 1.5, r: 0.6, class: "gr-grain" }, asphalt);
-    s("circle", { cx: 4.5, cy: 4, r: 0.5, class: "gr-grain" }, asphalt);
-    // the house, seen from above: its roof and the wall facing the driveway
-    s("rect", { x: 0, y: 0, width: g.W, height: g.wallH, class: "gr-roof" }, svg);
-    s("rect", { x: 0, y: 0, width: g.W, height: g.wallH, fill: "url(#lab-roof)" }, svg);
-    s("line", { x1: 0, x2: g.W, y1: 10, y2: 10, class: "gr-ridge" }, svg);
-    s("rect", { x: 0, y: g.wallH - 8, width: g.W, height: 8, class: "gr-wall" }, svg);
-    // the driveway
-    s("rect", { x: 0, y: g.wallH, width: g.W, height: g.H - g.wallH, class: "gr-drive" }, svg);
-    s("rect", { x: 0, y: g.wallH, width: g.W, height: g.H - g.wallH, fill: "url(#lab-asphalt)" }, svg);
-    const slotW = (g.W - 24) / 3;
-    for (let i = 0; i <= 3; i++) {
-      const x = 12 + slotW * i;
-      s("line", { x1: x, x2: x, y1: g.wallH + 22, y2: g.H - 18, class: "gr-bay" }, svg);
-    }
-  }
-
-  /* The cables from each charger to its car; a car on a charger that charges tonight has current flowing. */
-  drawCables(drag = null) {
-    const svg = this.el.cables;
-    const g = this.g;
-    svg.setAttribute("viewBox", `0 0 ${g.W} ${g.H}`);
-    svg.setAttribute("width", g.W);
-    svg.setAttribute("height", g.H);
-    svg.innerHTML = "";
-    const cable = (x1, y1, x2, y2, id, cls) => {
-      const sag = Math.min(60, Math.abs(x2 - x1) * 0.25 + 26);
-      const d = `M${x1} ${y1} C${x1} ${y1 + sag}, ${x2} ${y2 - sag}, ${x2} ${y2}`;
-      s("path", { d, class: "cb-shadow" }, svg);
-      s("path", { d, class: `cb-wire ${cls}`, style: `--c:${COLORS[id] || "var(--lab-acc)"}` }, svg);
-      if (cls.includes("is-live") && !this.reduced) s("path", { d, class: "cb-flow", style: `--c:${COLORS[id]}` }, svg);
-      s("circle", { cx: x2, cy: y2, r: 3.4, class: "cb-plug", style: `--c:${COLORS[id] || "var(--lab-acc)"}` }, svg);
+    const ch = (c) => {
+      const it = c.item;
+      return it ? { model: it.id, max_kw: it.max_kw, phases: it.phases, current_control: it.current_control } : { model: null, max_kw: 11, phases: 3, current_control: true };
     };
-    for (const c of this.scenario.cars) {
-      if (drag && drag.id === c.id) continue;
-      const ch = this.pos[c.charger];
-      const car = this.pos[c.id];
-      if (!ch || !car) continue;
-      const port = this.portOf(car);
-      cable(ch.cx, ch.y + ch.h - 2, port.x, port.y, c.id, this.liveOf("car", c.id) ? "is-live" : "");
-    }
-    if (drag) {
-      const target = drag.hot ? this.pos[drag.hot] : null;
-      if (target) cable(target.cx, target.y + target.h - 2, drag.px, drag.py, drag.id, "is-drag");
-    }
+    const out = { cars: S.cars.map(car), chargers: S.chargers.map(ch), fuse_a: S.fuse_a, meter: S.meter, driving: S.driving, soc: S.soc };
+    if (S.perDay && S.week) out.week = { ...S.week };
+    return out;
   }
 
-  portOf(p) {
-    return { x: p.x + p.w * (10 / 60), y: p.y + p.h * (44 / 114) };
-  }
-
-  /* Dragging a car to a charger (pointer); a tap selects it. */
-  dragWire(el, id) {
-    let st = null;
-    el.addEventListener("pointerdown", (e) => {
-      if (e.button !== 0) return;
-      const r = this.el.stage.getBoundingClientRect();
-      const p = this.pos[id];
-      st = { x0: e.clientX, y0: e.clientY, ox: e.clientX - r.left - p.x, oy: e.clientY - r.top - p.y, moved: false, pid: e.pointerId };
-    });
-    el.addEventListener("pointermove", (e) => {
-      if (!st || e.pointerId !== st.pid) return;
-      const dist = Math.hypot(e.clientX - st.x0, e.clientY - st.y0);
-      if (!st.moved && dist < 7) return;
-      if (!st.moved) {
-        st.moved = true;
-        try { el.setPointerCapture(e.pointerId); } catch { /* fine */ }
-        el.classList.add("is-dragging");
-        this.el.stage.classList.add("is-dragging");
-      }
-      const r = this.el.stage.getBoundingClientRect();
-      const p = this.pos[id];
-      const x = clamp(e.clientX - r.left - st.ox, -10, this.g.W - p.w + 10);
-      const y = clamp(e.clientY - r.top - st.oy, 0, this.g.H - p.h);
-      el.style.transform = `translate(${x}px, ${y}px) rotate(${clamp((e.clientX - st.x0) / 30, -8, 8)}deg)`;
-      // the charger nearest the car's nose
-      const nose = { x: x + p.w / 2, y };
-      let hot = null;
-      let best = 1e9;
-      for (const c of this.scenario.chargers) {
-        const cp = this.pos[c.id];
-        const d = Math.hypot(cp.cx - nose.x, cp.y + cp.h - nose.y);
-        if (d < best) { best = d; hot = c.id; }
-      }
-      if (best > Math.max(110, p.h * 0.9)) hot = null;
-      st.hot = hot;
-      for (const [key, t] of this.tokens) if (key.startsWith("ch:")) t.classList.toggle("is-hot", key === `ch:${hot}`);
-      const port = this.portOf({ x, y, w: p.w, h: p.h });
-      this.drawCables({ id, hot, px: port.x, py: port.y });
-      const car = this.scenario.cars.find((c) => c.id === id);
-      this.el.dragHint.textContent = hot ? this.scenario.chargers.find((c) => c.id === hot).name : car.charger ? this.t("unplug") : this.t("dragHint");
-      this.el.dragHint.style.transform = `translate(${x + p.w / 2}px, ${y + p.h + 8}px) translateX(-50%)`;
-      this.el.dragHint.classList.add("is-on");
-    });
-    const end = (e, cancel) => {
-      if (!st || e.pointerId !== st.pid) return;
-      const was = st;
-      st = null;
-      el.classList.remove("is-dragging");
-      this.el.stage.classList.remove("is-dragging");
-      this.el.dragHint.classList.remove("is-on");
-      for (const [key, t] of this.tokens) if (key.startsWith("ch:")) t.classList.remove("is-hot");
-      if (!was.moved) {
-        if (!cancel) this.select("car", id);
-        return;
-      }
-      el.dataset.dragged = "1";
-      setTimeout(() => delete el.dataset.dragged, 0);
-      const car = this.scenario.cars.find((c) => c.id === id);
-      if (!cancel) {
-        const target = was.hot || null;
-        if (target !== car.charger) {
-          car.charger = target;
-          this.say(target ? `${car.name}: ${this.t("plugged")} ${this.scenario.chargers.find((c) => c.id === target).name}` : `${car.name}: ${this.t("notPlugged")}`);
-        }
-        this.sel = { kind: "car", id };
-      }
-      this.layout();
-      this.drawInspector();
-      if (!cancel) this.changed({ board: false });
-    };
-    el.addEventListener("pointerup", (e) => end(e, false));
-    el.addEventListener("pointercancel", (e) => end(e, true));
-    // a keyboard "click" (Enter/Space) has no pointer: it selects
-    el.addEventListener("click", (e) => {
-      if (e.detail === 0) this.select("car", id);
-    });
-  }
-
-  say(text) {
-    this.el.boardLive.textContent = text;
-  }
-
-  select(kind, id) {
-    this.sel = { kind, id };
-    this.layout();
-    this.drawInspector();
-  }
-
-  /* ------------------------------------------------------------------ adding and removing */
-  shortName(name) {
-    const parts = String(name).split(" ");
-    return parts.length > 1 ? parts.slice(1, 3).join(" ").replace(/\s+\d+.*$/, "") || parts[0] : parts[0];
-  }
-
-  modelName(kind, id) {
-    const list = kind === "car" ? this.engine.cars : this.engine.chargers;
-    return list.find((m) => m.id === id)?.name || id || "";
-  }
-
-  addCar() {
-    const sc = this.scenario;
-    const id = CAR_IDS.find((x) => !sc.cars.some((c) => c.id === x));
-    if (!id) return;
-    const used = new Set(sc.cars.map((c) => c.model));
-    const m = this.engine.cars.find((x) => !used.has(x.id)) || this.engine.cars[0];
-    const free = sc.chargers.find((ch) => !sc.cars.some((c) => c.charger === ch.id)) || sc.chargers[0];
-    sc.cars.push({
-      id, name: this.shortName(m.name), model: m.id, capacity_kwh: m.capacity_kwh, max_ac_kw: m.max_ac_kw, phases: m.phases,
-      soc: 40, target: 80, departure: "07:00", charger: free ? free.id : null,
-      week: { mon: 40, tue: 40, wed: 40, thu: 40, fri: 40, sat: 20, sun: 60 },
-    });
-    sc.cars.sort((a, b) => a.id.localeCompare(b.id));
-    this.sel = { kind: "car", id };
-    this.say(`${this.t("addCar")}: ${this.shortName(m.name)}`);
-    this.changed({ inspector: true });
-    this.focusToken(`car:${id}`);
-  }
-
-  addCharger() {
-    const sc = this.scenario;
-    const id = CHARGER_IDS.find((x) => !sc.chargers.some((c) => c.id === x));
-    if (!id) return;
-    const m = this.engine.chargers.find((c) => c.id === sc.chargers[0]?.model) || this.engine.chargers[0];
-    const name = this.lang === "en" ? ["Carport", "Driveway"][CHARGER_IDS.indexOf(id)] : ["Carport", "Indkørsel"][CHARGER_IDS.indexOf(id)];
-    sc.chargers.push({ id, name, model: m.id, max_kw: m.max_kw, phases: m.phases, current_control: !!m.current_control });
-    sc.chargers.sort((a, b) => a.id.localeCompare(b.id));
-    this.sel = { kind: "charger", id };
-    this.say(`${this.t("addCharger")}: ${name}`);
-    this.changed({ inspector: true });
-    this.focusToken(`ch:${id}`);
-  }
-
-  removeCar(id) {
-    const sc = this.scenario;
-    const car = sc.cars.find((c) => c.id === id);
-    sc.cars = sc.cars.filter((c) => c.id !== id);
-    this.sel = sc.cars.length ? { kind: "car", id: sc.cars[0].id } : { kind: "house", id: null };
-    this.say(`${this.t("remove")}: ${car?.name || ""}`);
-    this.changed({ inspector: true });
-    this.focusToken(sc.cars.length ? `car:${sc.cars[0].id}` : "add:car");
-  }
-
-  removeCharger(id) {
-    const sc = this.scenario;
-    const ch = sc.chargers.find((c) => c.id === id);
-    sc.chargers = sc.chargers.filter((c) => c.id !== id);
-    for (const c of sc.cars) if (c.charger === id) c.charger = sc.chargers[0]?.id || null;
-    this.sel = sc.chargers.length ? { kind: "charger", id: sc.chargers[0].id } : { kind: "house", id: null };
-    this.say(`${this.t("remove")}: ${ch?.name || ""}`);
-    this.changed({ inspector: true });
-    this.focusToken(sc.chargers.length ? `ch:${sc.chargers[0].id}` : "add:charger");
-  }
-
-  focusToken(key) {
-    requestAnimationFrame(() => this.tokens.get(key)?.focus({ preventScroll: true }));
-  }
-
-  /* ------------------------------------------------------------------ the inspector */
-  drawInspector() {
-    const E = this.el;
-    const { kind, id } = this.sel;
-    let body;
-    if (kind === "car" && this.scenario.cars.some((c) => c.id === id)) body = this.carInspector(id);
-    else if (kind === "charger" && this.scenario.chargers.some((c) => c.id === id)) body = this.chargerInspector(id);
-    else body = this.houseInspector();
-    // keep the focus where it was, if that control is drawn again
-    const focusKey = document.activeElement?.closest?.(".lab-insp") ? document.activeElement.dataset.k : null;
-    E.insp.replaceChildren(body);
-    E.insp.dataset.kind = kind;
-    if (focusKey) E.insp.querySelector(`[data-k="${focusKey}"]`)?.focus({ preventScroll: true });
-  }
-
-  /* The name, written right in the inspector's title. */
-  nameInput(thing, fallback) {
-    const input = h("input", { type: "text", class: "lab-name", value: thing.name, maxlength: 18, "data-k": "name", "aria-label": this.t("name"), autocomplete: "off", spellcheck: "false" });
-    input.addEventListener("input", () => {
-      thing.name = input.value.trim() || fallback();
-      this.changed({});
-    });
-    input.addEventListener("blur", () => { input.value = thing.name; });
-    return input;
-  }
-
-  head(title, color, onRemove, label, kind = null) {
-    const row = h("div", { class: "lab-insp-head" });
-    if (kind === "charger") row.append(h("span", { class: "lab-insp-ic", "aria-hidden": "true", html: '<svg viewBox="0 0 50 62"><rect x="4" y="2" width="42" height="52" rx="10" fill="currentColor"/><circle cx="25" cy="34" r="9" fill="var(--lab-bg)"/></svg>' }));
-    else if (color) row.append(h("span", { class: "lab-dot", style: `--c:${color}`, "aria-hidden": "true" }));
-    row.append(typeof title === "string" ? h("h4", {}, title) : h("h4", { class: "lab-h4-edit" }, title));
-    if (onRemove) row.append(h("button", { type: "button", class: "lab-remove", "data-k": "remove", onclick: onRemove, "aria-label": `${this.t("remove")} ${label}` }, h("span", { "aria-hidden": "true", html: "&times;" }), h("span", {}, this.t("remove"))));
-    return row;
-  }
-
-  field(label, control, help, extra) {
-    const f = h("div", { class: "lab-field" });
-    const lab = h("div", { class: "lab-field-label" }, h("span", {}, label));
-    if (help) lab.append(this.q(help));
-    if (extra) lab.append(extra);
-    f.append(lab, control);
-    return f;
-  }
-
-  range({ k, min, max, step = 1, value, fmt, label, oninput, cls = "" }) {
-    const id = nextId("lab-r");
-    const out = h("output", { for: id, class: "lab-out-val" }, fmt(value));
-    const input = h("input", { type: "range", id, min, max, step, value, "data-k": k, class: `lab-range ${cls}`, "aria-label": label, "aria-valuetext": fmt(value) });
-    const paint = () => input.style.setProperty("--p", `${((input.value - min) / (max - min)) * 100}%`);
-    paint();
-    input.addEventListener("input", () => {
-      const v = +input.value;
-      out.textContent = fmt(v);
-      input.setAttribute("aria-valuetext", fmt(v));
-      paint();
-      oninput(v);
-    });
-    return { input, out };
-  }
-
-  carInspector(id) {
-    const sc = this.scenario;
-    const car = sc.cars.find((c) => c.id === id);
-    const wrap = h("div", { class: "lab-insp-body", style: `--c:${COLORS[id]}` });
-    wrap.append(this.head(this.nameInput(car, () => this.shortName(this.modelName("car", car.model))), COLORS[id], () => this.removeCar(id), car.name));
-    // model
-    wrap.append(this.field(this.t("model"), this.modelPicker(car), "modelHelp"));
-    // battery: now and target
-    const fmtPct = (v) => `${v} %`;
-    const soc = this.range({ k: "soc", min: 0, max: 100, value: car.soc, fmt: fmtPct, label: this.t("battery"), oninput: (v) => { car.soc = v; if (car.target < v) { car.target = v; tgt.input.value = v; tgt.out.textContent = fmtPct(v); } this.changed({}); } });
-    const tgt = this.range({ k: "target", min: 20, max: 100, step: 5, value: car.target, fmt: fmtPct, label: this.t("target"), oninput: (v) => { car.target = v; this.changed({}); } });
-    const batt = h("div", { class: "lab-trio" },
-      h("label", { class: "lab-mini" }, h("span", {}, this.t("battery")), soc.out, soc.input),
-      h("label", { class: "lab-mini" }, h("span", {}, this.t("target")), tgt.out, tgt.input));
-    wrap.append(batt);
-    // departure
-    const dep = wall(`T${car.departure}`) ?? 420;
-    const depR = this.range({ k: "departure", min: 240, max: 720, step: 15, value: dep, fmt: (v) => this.clock(v), label: this.t("departure"), oninput: (v) => { car.departure = `${String(Math.floor(v / 60)).padStart(2, "0")}:${String(v % 60).padStart(2, "0")}`; this.changed({}); } });
-    batt.append(h("label", { class: "lab-mini" }, h("span", {}, this.t("departure")), depR.out, depR.input));
-    // charger
-    const seg = h("div", { class: "lab-seg", role: "radiogroup", "aria-label": this.t("plugged") });
-    const opts = [...sc.chargers.map((c) => [c.id, c.name]), [null, this.t("none")]];
-    for (const [cid, name] of opts) {
-      const on = (car.charger || null) === cid;
-      const b = h("button", { type: "button", role: "radio", "aria-checked": String(on), tabindex: on ? "0" : "-1", "data-k": `plug-${cid}` }, name);
-      b.addEventListener("click", () => {
-        car.charger = cid;
-        seg.querySelectorAll("button").forEach((x) => { x.setAttribute("aria-checked", String(x === b)); x.tabIndex = x === b ? 0 : -1; });
-        this.changed({});
-      });
-      seg.append(b);
-    }
-    this.radioKeys(seg, "button");
-    wrap.append(this.field(this.t("plugged"), seg));
-    // the week
-    const weekBox = h("div", { class: "lab-weekin" });
-    for (const d of DAYS) {
-      const v = car.week?.[d] ?? 0;
-      const id2 = nextId("lab-w");
-      const out = h("output", { for: id2 }, String(v));
-      const input = h("input", { type: "range", id: id2, min: 0, max: 400, step: 10, value: v, class: "lab-vrange", "data-k": `week-${d}`, "aria-label": `${this.t(d)}, ${this.t("km")}`, "aria-valuetext": `${v} ${this.t("km")}` });
-      const paint = () => input.style.setProperty("--p", `${(input.value / 400) * 100}%`);
-      paint();
-      input.addEventListener("input", () => {
-        car.week = car.week || {};
-        car.week[d] = +input.value;
-        out.textContent = input.value;
-        input.setAttribute("aria-valuetext", `${input.value} ${this.t("km")}`);
-        paint();
-        this.changed({ board: false });
-      });
-      weekBox.append(h("label", { class: "lab-day" }, out, input, h("span", {}, this.t(d))));
-    }
-    wrap.append(this.field(`${this.t("week")} (${this.t("km")})`, weekBox, "weekHelp"));
-    return wrap;
-  }
-
-  modelPicker(car) {
-    const list = this.engine.cars;
-    const id = nextId("lab-lb");
-    const box = h("div", { class: "lab-combo" });
-    const input = h("input", {
-      type: "text", class: "lab-text", role: "combobox", "aria-autocomplete": "list", "aria-expanded": "false", "aria-controls": id,
-      placeholder: this.t("modelSearch"), value: this.modelName("car", car.model), "data-k": "model", autocomplete: "off", spellcheck: "false", "aria-label": this.t("model"),
-    });
-    const lb = h("ul", { class: "lab-listbox", id, role: "listbox", hidden: true, "aria-label": this.t("model") });
-    const spec = h("div", { class: "lab-spec" });
-    const paintSpec = () => {
-      spec.replaceChildren(
-        h("span", {}, `${this.num(car.capacity_kwh, car.capacity_kwh % 1 ? 1 : 0)} kWh`),
-        h("span", {}, `${this.num(car.max_ac_kw, car.max_ac_kw % 1 ? 1 : 0)} kW`),
-        h("span", {}, `${car.phases} ${car.phases === 1 ? this.t("phase1") : this.t("phases")}`),
-      );
-    };
-    paintSpec();
-    let active = -1;
-    let shown = [];
-    const open = (q) => {
-      const f = fold(q);
-      const words = f.split(/\s+/).filter(Boolean);
-      shown = list.filter((m) => words.every((w) => fold(m.name).includes(w))).slice(0, 40);
-      if (fold(q) === fold(this.modelName("car", car.model))) shown = list.slice(0, 40);
-      lb.replaceChildren(
-        ...(shown.length
-          ? shown.map((m, i) => h("li", { role: "option", id: `${id}-${i}`, "aria-selected": String(m.id === car.model), "data-i": i },
-              h("b", {}, m.name), h("span", {}, `${this.num(m.capacity_kwh, m.capacity_kwh % 1 ? 1 : 0)} kWh · ${this.num(m.max_ac_kw, m.max_ac_kw % 1 ? 1 : 0)} kW`)))
-          : [h("li", { class: "lab-nomatch", role: "presentation" }, this.t("noMatch"))]),
-      );
-      lb.hidden = false;
-      input.setAttribute("aria-expanded", "true");
-      active = Math.max(0, shown.findIndex((m) => m.id === car.model));
-      mark();
-    };
-    const close = () => {
-      lb.hidden = true;
-      input.setAttribute("aria-expanded", "false");
-      input.removeAttribute("aria-activedescendant");
-    };
-    const mark = () => {
-      lb.querySelectorAll("[role=option]").forEach((li, i) => li.classList.toggle("is-active", i === active));
-      if (active >= 0 && shown[active]) {
-        input.setAttribute("aria-activedescendant", `${id}-${active}`);
-        lb.querySelector(`#${CSS.escape(`${id}-${active}`)}`)?.scrollIntoView({ block: "nearest" });
-      }
-    };
-    const pick = (m) => {
-      const oldAuto = car.name === this.shortName(this.modelName("car", car.model));
-      Object.assign(car, { model: m.id, capacity_kwh: m.capacity_kwh, max_ac_kw: m.max_ac_kw, phases: m.phases });
-      if (oldAuto) car.name = this.shortName(m.name);
-      input.value = m.name;
-      close();
-      paintSpec();
-      this.changed({ inspector: true });
-    };
-    input.addEventListener("focus", () => input.select());
-    input.addEventListener("input", () => open(input.value));
-    input.addEventListener("click", () => open(input.value));
-    input.addEventListener("keydown", (e) => {
-      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-        e.preventDefault();
-        if (lb.hidden) open(input.value);
-        else active = clamp(active + (e.key === "ArrowDown" ? 1 : -1), 0, shown.length - 1);
-        mark();
-      } else if (e.key === "Enter") {
-        if (!lb.hidden && shown[active]) { e.preventDefault(); pick(shown[active]); }
-      } else if (e.key === "Escape") {
-        if (!lb.hidden) { e.preventDefault(); e.stopPropagation(); close(); input.value = this.modelName("car", car.model); }
-      }
-    });
-    input.addEventListener("blur", () => setTimeout(() => { if (!box.contains(document.activeElement)) { close(); input.value = this.modelName("car", car.model); } }, 150));
-    lb.addEventListener("pointerdown", (e) => e.preventDefault());
-    lb.addEventListener("click", (e) => {
-      const li = e.target.closest("[role=option]");
-      if (li) pick(shown[+li.dataset.i]);
-    });
-    box.append(input, lb, spec);
-    return box;
-  }
-
-  chargerInspector(id) {
-    const sc = this.scenario;
-    const ch = sc.chargers.find((c) => c.id === id);
-    const wrap = h("div", { class: "lab-insp-body" });
-    wrap.append(this.head(this.nameInput(ch, () => this.t("charger")), "var(--lab-nmuted)", () => this.removeCharger(id), ch.name, "charger"));
-    const listEl = h("div", { class: "lab-models", role: "radiogroup", "aria-label": this.t("chargerModel") });
-    for (const m of this.engine.chargers) {
-      const on = m.id === ch.model;
-      const b = h("button", { type: "button", role: "radio", class: "lab-model", "aria-checked": String(on), tabindex: on ? "0" : "-1", "data-k": `cm-${m.id}` },
-        h("b", {}, m.name),
-        h("span", {}, `${this.num(m.max_kw, m.max_kw % 1 ? 1 : 0)} kW · ${m.phases} ${m.phases === 1 ? this.t("phase1") : this.t("phases")} · ${m.current_control ? this.t("controls") : this.t("onOff")}`));
-      b.addEventListener("click", () => {
-        Object.assign(ch, { model: m.id, max_kw: m.max_kw, phases: m.phases, current_control: !!m.current_control });
-        listEl.querySelectorAll("button").forEach((x) => { x.setAttribute("aria-checked", String(x === b)); x.tabIndex = x === b ? 0 : -1; });
-        this.changed({});
-      });
-      listEl.append(b);
-    }
-    this.radioKeys(listEl, "button");
-    wrap.append(this.field(this.t("chargerModel"), listEl));
-    return wrap;
-  }
-
-  houseInspector() {
-    const sc = this.scenario;
-    const wrap = h("div", { class: "lab-insp-body" });
-    wrap.append(this.head(this.t("fusebox"), null, null));
-    const seg = h("div", { class: "lab-seg lab-seg-fuse", role: "radiogroup", "aria-label": this.t("fuse") });
-    for (const f of FUSES) {
-      const on = sc.supply.fuse_a === f;
-      const b = h("button", { type: "button", role: "radio", "aria-checked": String(on), tabindex: on ? "0" : "-1", "data-k": `fuse-${f}` }, `${f} A`);
-      b.addEventListener("click", () => {
-        sc.supply.fuse_a = f;
-        seg.querySelectorAll("button").forEach((x) => { x.setAttribute("aria-checked", String(x === b)); x.tabIndex = x === b ? 0 : -1; });
-        this.changed({});
-      });
-      seg.append(b);
-    }
-    this.radioKeys(seg, "button");
-    wrap.append(this.field(this.t("fuse"), seg, "fuseHelp"));
-    const ph = h("div", { class: "lab-seg", role: "radiogroup", "aria-label": this.t("phases") });
-    for (const n of [1, 3]) {
-      const on = (sc.supply.phases || 3) === n;
-      const b = h("button", { type: "button", role: "radio", "aria-checked": String(on), tabindex: on ? "0" : "-1", "data-k": `ph-${n}` }, `${n} ${n === 1 ? this.t("phase1") : this.t("phases")}`);
-      b.addEventListener("click", () => {
-        sc.supply.phases = n;
-        ph.querySelectorAll("button").forEach((x) => { x.setAttribute("aria-checked", String(x === b)); x.tabIndex = x === b ? 0 : -1; });
-        this.changed({});
-      });
-      ph.append(b);
-    }
-    this.radioKeys(ph, "button");
-    wrap.append(this.field(this.t("phases").replace(/^./, (c) => c.toUpperCase()), ph));
-    const sw = (k, label, help, checked, onchange, disabled = false) => {
-      const input = h("input", { type: "checkbox", role: "switch", checked, disabled, "data-k": k });
-      input.addEventListener("change", () => onchange(input.checked));
-      const row = h("div", { class: `lab-swrow${disabled ? " is-disabled" : ""}` }, h("label", { class: "lab-switch" }, input, h("span", { class: "lab-switch-track", "aria-hidden": "true" }), h("span", { class: "lab-switch-label" }, label)));
-      if (help) row.append(this.q(help));
-      return row;
-    };
-    wrap.append(
-      h("div", { class: "lab-switches" },
-        sw("meter", this.t("meter"), "meterHelp", !!sc.supply.meter, (v) => { sc.supply.meter = v; if (!v) sc.supply.guard = false; this.changed({ inspector: true }); }),
-        sw("guard", this.t("guard"), "guardHelp", !!(sc.supply.meter && sc.supply.guard), (v) => { sc.supply.guard = v; this.changed({}); }, !sc.supply.meter),
-        sw("heat", this.t("heatPump"), null, !!sc.house.heat_pump, (v) => { sc.house.heat_pump = v; this.changed({}); }),
-      ),
-    );
-    const fmtA = (v) => `${this.num(v)} A`;
-    const base = this.range({ k: "base", min: 1, max: 12, value: sc.house.base_a ?? 3, fmt: fmtA, label: this.t("houseBase"), oninput: (v) => { sc.house.base_a = v; this.changed({ board: false }); } });
-    const eve = this.range({ k: "evening", min: 2, max: 24, value: sc.house.evening_a ?? 9, fmt: fmtA, label: this.t("houseEvening"), oninput: (v) => { sc.house.evening_a = v; this.changed({ board: false }); } });
-    wrap.append(h("div", { class: "lab-pair" },
-      h("label", { class: "lab-mini" }, h("span", {}, this.t("houseBase")), base.out, base.input),
-      h("label", { class: "lab-mini" }, h("span", {}, this.t("houseEvening")), eve.out, eve.input)));
-    return wrap;
-  }
-
-  /* ------------------------------------------------------------------ running the engine */
-  run(now) {
-    clearTimeout(this.timer);
-    const go = () => this.runNow();
-    if (now) go();
-    else this.timer = setTimeout(go, 280);
-  }
-
-  async runNow() {
-    // one run at a time (Pyodide is one thread): a change meanwhile runs when this one is done
-    if (this.inflight) {
-      this.pending = true;
-      return;
-    }
-    this.inflight = true;
-    this.pending = false;
-    const seq = ++this.seq;
-    const E = this.el;
-    this.root.dataset.running = "1";
-    E.status.textContent = this.t("running");
-    let res;
+  async compute() {
+    if (!this.engine) return;
+    let snapped;
     try {
-      res = await this.engine.run(clone(this.scenario));
+      snapped = this.engine.snap(this.toSetup());
     } catch (err) {
-      res = { error: String(err?.message || err) };
-    }
-    // A change while Python is still on its way: it is calculated when Python is there.
-    if (res?.error === "offline" && this.connecting) {
-      this.waiting = true;
-      E.status.textContent = this.t("loading");
-      this.showWaiting();
-      await this.connecting;
-      this.waiting = false;
-      this.inflight = false;
-      this.pending = false;
-      this.runNow();
+      console.warn("EV Planner calculator:", err);
       return;
     }
-    this.inflight = false;
-    if (this.pending) {
-      this.runNow();
-      return;
+    this.notes = snapped?.notes || [];
+    this.drawNotes();
+    if (!snapped?.key || snapped.key === this.key) return;
+    this.key = snapped.key;
+    const seq = (this.seq += 1);
+    this.root.dataset.running = "1";
+    let result = null;
+    try {
+      result = await this.engine.result(snapped.key);
+    } catch (err) {
+      console.warn("EV Planner calculator:", err);
     }
     if (seq !== this.seq) return;
     delete this.root.dataset.running;
-    if (!res || res.error) {
-      this.showProblem(res?.error || "unknown");
+    if (!result || result.error) {
+      // Keep what is shown; the next choice tries again.
+      this.key = null;
+      if (!this.result) this.root.dataset.result = "none";
       return;
     }
-    this.result = res;
-    this.problem = null;
-    this.showResult(res, false);
-  }
-
-  showWaiting() {
-    const E = this.el;
-    this.root.dataset.result = "waiting";
-    E.offline.hidden = false;
-    E.offline.replaceChildren(h("span", { class: "lab-offline-spin", "aria-hidden": "true" }), h("p", {}, this.t("waitResult")));
-  }
-
-  showProblem(code) {
-    const E = this.el;
-    this.problem = code;
-    this.root.dataset.result = code === "offline" ? "offline" : "error";
-    E.status.textContent = code === "offline" ? "" : `${this.t("failed")}: ${code}`;
-    E.offline.hidden = false;
-    const back = h("button", { type: "button", class: "lab-btn", onclick: () => this.loadPreset(this.presetId || this.engine.presets?.[0]?.id) }, this.t("backToPreset"));
-    E.offline.replaceChildren(h("p", {}, code === "offline" ? this.t("offlineResult") : `${this.t("failed")}.`), code === "offline" && (this.engine.presets || []).length ? back : null);
-  }
-
-  showResult(res, instant) {
-    const E = this.el;
+    this.result = result;
+    this.drawResult(true);
     this.root.dataset.result = "ok";
-    E.offline.hidden = true;
-    E.status.textContent = "";
-    this.layout(); // the cables' current follows the Result
-    this.drawNight(res, instant);
-    this.drawChips(res, instant);
-    this.drawWeek(res, instant);
-    this.drawNotes(res);
+  }
+
+  /* ------------------------------------------------------------------ the frame */
+  draw() {
+    const E = this.el;
+    const active = document.activeElement && this.root.contains(document.activeElement) ? document.activeElement.dataset.focus : null;
+    E.scene = h("div", { class: "lab-scene", "aria-hidden": "true" });
+    E.steps = h("div", { class: "lab-steps" });
+    E.nav = h("div", { class: "lab-nav" });
+    E.progress = h("div", { class: "lab-progress", "aria-hidden": "true" });
+    E.sticky = h("button", { type: "button", class: "lab-sticky", hidden: true });
+    E.sticky.addEventListener("click", () => E.result.scrollIntoView({ behavior: this.reduced ? "auto" : "smooth", block: "start" }));
+    const setup = h("form", { class: "lab-setup", "aria-label": this.lang === "en" ? "Your home" : "Jeres hjem", novalidate: true, onsubmit: (e) => e.preventDefault() },
+      E.scene,
+      h("p", { class: "lab-intro" }, this.t("intro")),
+      E.progress,
+      E.steps,
+      E.nav,
+      E.sticky,
+    );
+    E.result = h("div", { class: "lab-result", "aria-busy": "true" });
+    E.app = h("section", { class: "lab-app", "aria-labelledby": "lab-app-h" });
+    this.root.replaceChildren(h("div", { class: "lab-grid" }, setup, h("div", { class: "lab-main" }, E.result, E.app)));
+    this.drawSteps();
+    this.drawScene();
+    if (this.result) this.drawResult(false);
+    else this.drawResultShell();
+    this.drawApp();
+    this.watchSticky();
+    if (active) this.root.querySelector(`[data-focus="${active}"]`)?.focus();
+  }
+
+  /* ---------- the questions ---------- */
+  drawSteps() {
+    const E = this.el;
+    const S = this.setup;
+    const steps = [];
+    const many = S.cars.length > 1;
+
+    // 1. cars
+    const cars = h("div", { class: "lab-pickers" });
+    S.cars.forEach((c, i) => cars.append(this.picker("car", i)));
+    steps.push(this.step("cars", this.t("q1"), this.radios("cars", this.range(this.maxCars), S.cars.length, (n) => this.setCount("cars", n), (n) => String(n)), cars));
+
+    // 2. chargers
+    const chs = h("div", { class: "lab-pickers" });
+    S.chargers.forEach((c, i) => chs.append(this.picker("charger", i)));
+    const share = S.cars.length > S.chargers.length ? h("p", { class: "lab-hint" }, this.t(S.chargers.length === 1 ? "share" : "shareSome")) : null;
+    steps.push(this.step("chargers", this.t("q2"), this.radios("chargers", this.range(this.maxChargers), S.chargers.length, (n) => this.setCount("chargers", n), (n) => String(n)), chs, share));
+
+    // 3. the main fuse
+    steps.push(this.step("fuse", this.t("q3"), this.radios("fuse", this.fuses, S.fuse_a, (v) => this.set({ fuse_a: v }), (v) => `${v}\u00a0A`), null, null, "q3help"));
+
+    // 4. a meter
+    steps.push(this.step("meter", this.t("q4"), this.radios("meter", [true, false], S.meter, (v) => this.set({ meter: v }), (v) => this.t(v ? "meterYes" : "meterNo"), { wide: true, icon: (v) => (v ? ICON.meter : ICON.nometer) }), null, null, "q4help"));
+
+    // 5. driving
+    const drive = this.radios("driving", this.drivings, S.perDay ? null : S.driving, (v) => this.set({ driving: v, perDay: false, week: null }), (v) => this.t(v), {
+      sub: (v) => this.t("kmDay", { n: DRIVE_KM[v] ?? "" }),
+      icon: (v) => ICON.road[v] || "",
+    });
+    const perDay = h("button", { type: "button", class: "lab-link", "aria-expanded": String(S.perDay), "data-focus": "perday" }, this.t("perDay"));
+    perDay.addEventListener("click", () => {
+      S.perDay = !S.perDay;
+      if (S.perDay && !S.week) {
+        const base = { little: 1, normal: 2, much: 3 }[S.driving] ?? 2;
+        S.week = Object.fromEntries(DAYS.map((d, i) => [d, DAY_LEVELS[i === 5 ? Math.min(4, base + 1) : base]]));
+      }
+      this.drawSteps();
+      this.root.querySelector('[data-focus="perday"]')?.focus();
+      this.compute();
+    });
+    steps.push(this.step("driving", this.t("q5"), drive, h("div", { class: "lab-perday" }, perDay, S.perDay ? this.weekBars() : null)));
+
+    // 6. the battery tonight
+    steps.push(this.step("soc", this.t(many ? "q6many" : "q6one"), this.radios("soc", this.socs, S.soc, (v) => this.set({ soc: v }), (v) => this.t({ low: "socLow", half: "socHalf", high: "socHigh" }[v] || v), { icon: (v) => ICON.battery(v) })));
+
+    this.stepCount = steps.length;
+    this.stepAt = clamp(this.stepAt, 0, steps.length - 1);
+    steps.forEach((st, i) => {
+      st.dataset.index = String(i);
+      const num = st.querySelector(".lab-q-n");
+      if (num) num.textContent = String(i + 1);
+      if (i === this.stepAt) st.classList.add("is-on");
+    });
+    const focused = document.activeElement && E.steps.contains(document.activeElement) ? document.activeElement.dataset.focus : null;
+    E.steps.replaceChildren(...steps);
+    this.drawNav();
+    if (focused) E.steps.querySelector(`[data-focus="${focused}"]`)?.focus({ preventScroll: true });
+  }
+
+  range(n) {
+    return Array.from({ length: n }, (_, i) => i + 1);
+  }
+
+  step(name, title, control, extra = null, extra2 = null, help = null) {
+    const id = nextId(name);
+    const legend = h("legend", { class: "lab-q", id, tabindex: "-1" }, h("span", { class: "lab-q-n", "aria-hidden": "true" }), h("span", { class: "lab-q-t" }, title));
+    const fs = h("fieldset", { class: "lab-step", "data-step": name }, legend);
+    if (help) {
+      const qa = h("p", { class: "lab-qa", id: `${id}-qa`, hidden: true }, this.t(help));
+      const q = h("button", { type: "button", class: "lab-qbtn", "aria-expanded": "false", "aria-controls": `${id}-qa`, "aria-label": `${this.t("help")}: ${title}`, "data-focus": `q-${name}` }, "?");
+      q.addEventListener("click", () => {
+        const open = q.getAttribute("aria-expanded") !== "true";
+        q.setAttribute("aria-expanded", String(open));
+        qa.hidden = !open;
+      });
+      legend.append(q);
+      fs.append(control, qa);
+    } else fs.append(control);
+    if (extra) fs.append(extra);
+    if (extra2) fs.append(extra2);
+    return fs;
+  }
+
+  /* A group of native radio buttons, drawn as tiles. */
+  radios(name, values, current, onPick, label, opts = {}) {
+    const group = h("div", { class: `lab-tiles${opts.wide ? " lab-tiles-wide" : ""}`, "data-n": String(values.length) });
+    const gname = nextId(name);
+    for (const v of values) {
+      const input = h("input", { type: "radio", name: gname, value: String(v), class: "lab-tile-in", "data-focus": `${name}-${v}` });
+      input.checked = v === current;
+      input.addEventListener("change", () => input.checked && onPick(v));
+      const kids = [];
+      if (opts.icon) kids.push(h("span", { class: "lab-tile-ic", "aria-hidden": "true", html: opts.icon(v) }));
+      kids.push(h("span", { class: "lab-tile-t" }, label(v)));
+      if (opts.sub) kids.push(h("span", { class: "lab-tile-s" }, opts.sub(v)));
+      group.append(h("label", { class: "lab-tile" }, input, ...kids));
+    }
+    return group;
+  }
+
+  set(patch) {
+    Object.assign(this.setup, patch);
+    this.drawSteps();
+    this.drawScene();
+    this.compute();
+  }
+
+  setCount(kind, n) {
+    const list = this.setup[kind];
+    while (list.length < n) list.push({ item: null });
+    list.length = n;
+    this.drawSteps();
+    this.drawScene();
+    this.compute();
+  }
+
+  /* ---------- the search field (a combobox) ---------- */
+  picker(kind, i) {
+    const S = this.setup;
+    const slot = (kind === "car" ? S.cars : S.chargers)[i];
+    const isCar = kind === "car";
+    const items = isCar ? this.engine.cars || [] : this.engine.chargers || [];
+    const generic = { generic: true };
+    const titleOf = (it) => (it.generic ? this.t(isCar ? "genericCar" : "genericCh") : isCar ? [it.brand, it.model].filter(Boolean).join(" ") || it.name : it.name);
+    const variantOf = (it) => (isCar && !it.generic ? it.variant || (it.brand || it.model ? "" : "") : "");
+    const subOf = (it) => {
+      if (it.generic) return this.t(isCar ? "genericCarSub" : "genericChSub");
+      if (isCar) return [`${this.num(it.capacity_kwh, it.capacity_kwh % 1 ? 1 : 0)} kWh`, `${this.num(it.max_ac_kw, it.max_ac_kw % 1 ? 1 : 0)} kW`, it.years || null].filter(Boolean).join(" · ");
+      return `${this.lang === "en" ? "up to" : "op til"} ${this.num(it.max_kw, it.max_kw % 1 ? 1 : 0)} kW`;
+    };
+    const textOf = (it) => (isCar ? `${it.brand || ""} ${it.model || ""} ${it.variant || ""} ${it.name || ""} ${it.capacity_kwh} kWh` : `${it.brand || ""} ${it.name || ""} ${it.max_kw} kW`);
+    const shown = (it) => (it ? (isCar ? [titleOf(it), it.variant].filter(Boolean).join(" ") : it.name) : this.t(isCar ? "genericCar" : "genericCh"));
+    const name = isCar ? this.carName(i) : this.chargerName(i);
+    const listId = nextId(`${kind}-list`);
+    const inputId = nextId(`${kind}-in`);
+    const input = h("input", {
+      id: inputId, type: "text", class: "lab-combo-in", role: "combobox", "aria-autocomplete": "list", "aria-expanded": "false",
+      "aria-controls": listId, autocomplete: "off", spellcheck: "false", placeholder: this.t(isCar ? "carSearch" : "chSearch"), "data-focus": `${kind}-${i}`,
+      enterkeyhint: "done",
+    });
+    input.value = shown(slot.item);
+    const list = h("ul", { class: "lab-combo-list", id: listId, role: "listbox", "aria-label": name, hidden: true });
+    const status = h("span", { class: "lab-sr", role: "status" });
+    const sub = h("span", { class: "lab-combo-sub" }, subOf(slot.item || generic));
+    const dot = isCar ? h("span", { class: "lab-dot", style: `--c:${CAR_VARS[i]}`, "aria-hidden": "true" }) : h("span", { class: "lab-dot lab-dot-ch", "aria-hidden": "true", html: ICON.plug });
+    const clear = h("button", { type: "button", class: "lab-combo-btn", tabindex: "-1", "aria-hidden": "true", html: ICON.chevron });
+    let matches = [];
+    let active = -1;
+    let open = false;
+
+    const render = () => {
+      const q = input.value === shown(slot.item) ? "" : input.value;
+      const found = searchItems(items, q, textOf);
+      matches = q ? found : [generic, ...found];
+      if (q && !found.length) matches = [generic];
+      list.replaceChildren();
+      if (q && !found.length) list.append(h("li", { class: "lab-combo-none", role: "presentation" }, this.t(isCar ? "noCar" : "noCh")));
+      matches.forEach((it, k) => {
+        const chosen = it.generic ? !slot.item : slot.item?.id === it.id;
+        const li = h("li", { id: `${listId}-${k}`, role: "option", class: "lab-opt", "aria-selected": String(k === active), "data-chosen": chosen ? "1" : null },
+          h("span", { class: "lab-opt-t" }, titleOf(it), variantOf(it) ? h("b", {}, ` ${variantOf(it)}`) : null),
+          h("span", { class: "lab-opt-s" }, subOf(it)));
+        li.addEventListener("pointerdown", (e) => e.preventDefault());
+        li.addEventListener("click", () => pick(it));
+        list.append(li);
+      });
+      status.textContent = this.t("results", { n: found.length });
+      setActive(active);
+    };
+    const setActive = (k) => {
+      active = matches.length ? clamp(k, 0, matches.length - 1) : -1;
+      list.querySelectorAll(".lab-opt").forEach((li, j) => li.setAttribute("aria-selected", String(j === active)));
+      const li = list.querySelector(`#${CSS.escape(listId)}-${active}`);
+      if (li) {
+        input.setAttribute("aria-activedescendant", li.id);
+        li.scrollIntoView?.({ block: "nearest" });
+      } else input.removeAttribute("aria-activedescendant");
+    };
+    const show = (on) => {
+      open = on;
+      list.hidden = !on;
+      input.setAttribute("aria-expanded", String(on));
+      wrap.classList.toggle("is-open", on);
+      if (on) {
+        active = Math.max(0, matches.findIndex((it) => (it.generic ? !slot.item : slot.item?.id === it.id)));
+        render();
+      } else input.removeAttribute("aria-activedescendant");
+    };
+    const pick = (it) => {
+      slot.item = it.generic ? null : it;
+      input.value = shown(slot.item);
+      sub.textContent = subOf(slot.item || generic);
+      show(false);
+      this.drawScene();
+      this.compute();
+    };
+    input.addEventListener("focus", () => {
+      input.select();
+      show(true);
+    });
+    input.addEventListener("click", () => !open && show(true));
+    input.addEventListener("input", () => {
+      active = 0;
+      if (!open) show(true);
+      render();
+    });
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        if (!open) show(true);
+        else setActive(active + 1);
+      } else if (e.key === "ArrowUp") {
+        e.preventDefault();
+        setActive(active - 1);
+      } else if (e.key === "Home" && open && e.ctrlKey) setActive(0);
+      else if (e.key === "Enter") {
+        e.preventDefault();
+        if (open && matches[active]) pick(matches[active]);
+      } else if (e.key === "Escape") {
+        if (open) {
+          e.preventDefault();
+          input.value = shown(slot.item);
+          show(false);
+        }
+      } else if (e.key === "Tab" && open) {
+        input.value = shown(slot.item);
+        show(false);
+      }
+    });
+    input.addEventListener("blur", () => {
+      input.value = shown(slot.item);
+      show(false);
+    });
+    clear.addEventListener("pointerdown", (e) => e.preventDefault());
+    clear.addEventListener("click", () => {
+      if (open) {
+        input.value = shown(slot.item);
+        show(false);
+      } else input.focus();
+    });
+    const wrap = h("div", { class: "lab-combo" },
+      h("label", { class: "lab-combo-l", for: inputId }, dot, h("span", {}, name), h("span", { class: "lab-combo-ask" }, ` · ${this.t(isCar ? "q1car" : "q2ch")}`)),
+      h("div", { class: "lab-combo-box" }, input, clear),
+      sub, list, status);
+    return wrap;
+  }
+
+  /* ---------- per-day driving: seven small bars ---------- */
+  weekBars() {
+    const S = this.setup;
+    const box = h("div", { class: "lab-days", role: "group", "aria-label": this.t("perDay") });
+    DAYS.forEach((d, i) => {
+      const level = () => Math.max(0, DAY_LEVELS.indexOf(nearestLevel(S.week[d])));
+      const name = this.t(`${d}L`);
+      const bar = h("button", { type: "button", class: "lab-day", role: "slider", "aria-valuemin": "0", "aria-valuemax": "4", "data-focus": `day-${d}` });
+      const paint = () => {
+        const l = level();
+        bar.setAttribute("aria-valuenow", String(l));
+        bar.setAttribute("aria-valuetext", `${name}: ${this.t(`lvl${l}`)}`);
+        bar.setAttribute("aria-label", name);
+        bar.style.setProperty("--l", String(l / 4));
+        bar.querySelector(".lab-day-v").textContent = this.t(`lvl${l}`);
+      };
+      bar.append(h("span", { class: "lab-day-col", "aria-hidden": "true" }, h("i")), h("span", { class: "lab-day-d", "aria-hidden": "true" }, this.t(d)), h("span", { class: "lab-day-v", "aria-hidden": "true" }));
+      const setLevel = (l) => {
+        S.week[d] = DAY_LEVELS[clamp(l, 0, 4)];
+        paint();
+        clearTimeout(this.dayTimer);
+        this.dayTimer = setTimeout(() => this.compute(), 120);
+      };
+      bar.addEventListener("click", () => setLevel((level() + 1) % 5));
+      bar.addEventListener("keydown", (e) => {
+        const map = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 };
+        if (e.key in map) {
+          e.preventDefault();
+          setLevel(level() + map[e.key]);
+        } else if (e.key === "Home" || e.key === "End") {
+          e.preventDefault();
+          setLevel(e.key === "Home" ? 0 : 4);
+        }
+      });
+      box.append(bar);
+      paint();
+      void i;
+    });
+    return h("div", {}, h("p", { class: "lab-hint" }, this.t("perDayHelp")), box);
+  }
+
+  /* ---------- the phone's one-question-at-a-time ---------- */
+  drawNav() {
+    const E = this.el;
+    const n = this.stepCount;
+    const at = this.stepAt;
+    E.progress.replaceChildren(...Array.from({ length: n }, (_, i) => h("i", { class: i <= at ? "on" : "" })));
+    const back = h("button", { type: "button", class: "lab-btn lab-btn-ghost", "data-focus": "back", disabled: at === 0 }, this.t("back"));
+    const count = h("span", { class: "lab-nav-n" }, `${this.t("step")} ${at + 1} ${this.t("of")} ${n}`);
+    const last = at === n - 1;
+    const next = h("button", { type: "button", class: "lab-btn", "data-focus": "next" }, this.t(last ? "seeResult" : "next"));
+    back.addEventListener("click", () => this.go(at - 1));
+    next.addEventListener("click", () => {
+      if (last) {
+        this.el.result.scrollIntoView({ behavior: this.reduced ? "auto" : "smooth", block: "start" });
+        this.el.result.querySelector(".lab-r-h")?.focus({ preventScroll: true });
+      } else this.go(at + 1);
+    });
+    E.nav.replaceChildren(back, count, next);
+  }
+
+  go(i) {
+    const from = this.stepAt;
+    this.stepAt = clamp(i, 0, this.stepCount - 1);
+    if (from === this.stepAt) return;
+    const steps = [...this.el.steps.children];
+    steps.forEach((st, k) => {
+      st.classList.toggle("is-on", k === this.stepAt);
+      st.dataset.dir = k === this.stepAt ? (this.stepAt > from ? "fwd" : "back") : "";
+    });
+    this.drawNav();
+    steps[this.stepAt]?.querySelector(".lab-q")?.focus({ preventScroll: true });
+    const top = this.el.steps.getBoundingClientRect().top;
+    if (top < 0) this.el.steps.scrollIntoView({ block: "start", behavior: this.reduced ? "auto" : "smooth" });
+  }
+
+  /* On a phone the questions come before the answer: a small button at the bottom shows the answer and leads to it. */
+  watchSticky() {
+    this.stickyIO?.disconnect();
+    if (!("IntersectionObserver" in window)) return;
+    let resultSeen = false;
+    let setupSeen = false;
+    const update = () => {
+      const on = setupSeen && !resultSeen && !!this.result;
+      this.el.sticky.hidden = !on;
+    };
+    this.stickyIO = new IntersectionObserver((entries) => {
+      for (const e of entries) {
+        if (e.target === this.el.result) resultSeen = e.isIntersecting;
+        else setupSeen = e.isIntersecting;
+      }
+      update();
+    }, { threshold: 0 });
+    this.stickyIO.observe(this.el.result);
+    this.stickyIO.observe(this.el.steps);
+    this.stickyUpdate = update;
+  }
+
+  drawSticky() {
+    const W = this.result?.week;
+    if (!W) return;
+    const save = (W.without?.cost ?? 0) - (W.with?.cost ?? 0);
+    this.el.sticky.replaceChildren(
+      h("span", {}, this.t("sticky", { kr: this.kr(W.with?.cost) })),
+      save >= 1 ? h("b", {}, this.t("stickySave", { kr: this.kr(save) })) : null,
+      h("span", { class: "lab-sticky-ar", "aria-hidden": "true", html: ICON.down }),
+    );
+    this.stickyUpdate?.();
+  }
+
+  /* ------------------------------------------------------------------ the driveway */
+  drawScene() {
+    const S = this.setup;
+    const nCars = S.cars.length;
+    const nCh = S.chargers.length;
+    let svg = this.el.scene.querySelector("svg");
+    if (!svg) {
+      svg = s("svg", { viewBox: "0 0 544 172", class: "lab-drive", role: "presentation" });
+      s("rect", { x: 0, y: 150, width: 544, height: 22, class: "sc-ground" }, svg);
+      s("path", { d: "M0 150 H544", class: "sc-groundline" }, svg);
+      // the house
+      const house = s("g", { class: "sc-house" }, svg);
+      s("path", { d: "M14 150 V82 L72 40 L130 82 V150 Z", class: "sc-wall" }, house);
+      s("path", { d: "M6 86 L72 36 L138 86", class: "sc-roof" }, house);
+      s("rect", { x: 30, y: 98, width: 26, height: 22, rx: 3, class: "sc-win" }, house);
+      s("rect", { x: 86, y: 112, width: 24, height: 38, rx: 3, class: "sc-door" }, house);
+      const fuse = s("g", { class: "sc-fuse", transform: "translate(30 126)" }, house);
+      s("rect", { x: 0, y: 0, width: 40, height: 18, rx: 4 }, fuse);
+      this.el.fuseText = s("text", { x: 20, y: 13, "text-anchor": "middle" }, fuse);
+      const meter = s("g", { class: "sc-meter", transform: "translate(60 60)" }, house);
+      s("circle", { cx: 12, cy: 12, r: 11 }, meter);
+      s("path", { d: "M12 12 L18 6", class: "sc-needle" }, meter);
+      s("circle", { cx: 12, cy: 12, r: 2, class: "sc-pin" }, meter);
+      this.el.meter = meter;
+      this.el.chargers = [];
+      this.el.cars = [];
+      this.el.cables = [];
+      for (let i = 0; i < 3; i++) {
+        const cable = s("path", { class: "sc-cable", d: this.cablePath(i) }, svg);
+        this.el.cables.push(cable);
+      }
+      for (let i = 0; i < 2; i++) {
+        const g = s("g", { class: "sc-charger", transform: `translate(${150 + i * 124} 84)` }, svg);
+        s("rect", { x: 0, y: 0, width: 16, height: 66, rx: 4, class: "sc-post" }, g);
+        s("rect", { x: 3, y: 8, width: 10, height: 13, rx: 2, class: "sc-screen" }, g);
+        s("circle", { cx: 8, cy: 30, r: 2.5, class: "sc-led" }, g);
+        this.el.chargers.push(g);
+      }
+      for (let i = 0; i < 3; i++) {
+        const g = s("g", { class: "sc-car", style: `--c:${CAR_VARS[i]}`, transform: `translate(${this.carX(i)} 0)` }, svg);
+        const body = s("g", { class: "sc-car-in" }, g);
+        s("path", { class: "sc-body", d: "M4 136 C4 128 9 125 17 124 L31 111 C35 107.5 40 106 46 106 L74 106 C80 106 84 108 88 112 L97 123 C103 124 108 127 108 133 L108 139 C108 141 106 142 104 142 L8 142 C6 142 4 140 4 138 Z" }, body);
+        s("path", { class: "sc-glass", d: "M36 112 C38 110.5 41 110 45 110 L57 110 L57 123 L24 123 Z M61 110 L73 110 C77 110 80 111.5 82 114 L89 123 L61 123 Z" }, body);
+        for (const cx of [26, 86]) {
+          s("circle", { cx, cy: 142, r: 9.5, class: "sc-tyre" }, body);
+          s("circle", { cx, cy: 142, r: 4, class: "sc-hub" }, body);
+        }
+        const bat = s("g", { class: "sc-bat", transform: "translate(34 88)" }, body);
+        s("rect", { x: 0, y: 0, width: 40, height: 12, rx: 3.5, class: "sc-bat-box" }, bat);
+        s("rect", { x: 40.5, y: 3.5, width: 2.5, height: 5, rx: 1, class: "sc-bat-tip" }, bat);
+        const fill = s("rect", { x: 2, y: 2, width: 36, height: 8, rx: 2, class: "sc-bat-fill" }, bat);
+        const label = s("text", { x: 56, y: 166, "text-anchor": "middle", class: "sc-name" }, g);
+        this.el.cars.push({ g, fill, label });
+      }
+      this.el.scene.replaceChildren(svg);
+    }
+    this.el.fuseText.textContent = `${S.fuse_a} A`;
+    this.el.meter.classList.toggle("is-on", !!S.meter);
+    this.el.chargers.forEach((g, i) => g.classList.toggle("is-on", i < nCh));
+    const socW = { low: 0.2, half: 0.5, high: 0.85 }[S.soc] ?? 0.5;
+    this.el.cars.forEach((c, i) => {
+      const on = i < nCars;
+      c.g.classList.toggle("is-on", on);
+      c.fill.setAttribute("width", String(Math.max(3, 36 * socW)));
+      c.fill.classList.toggle("is-low", S.soc === "low");
+      c.label.textContent = this.carName(i);
+    });
+    // plugged: each car on its own charger; a third car (or a second on one charger) waits its turn
+    this.el.cables.forEach((p, i) => {
+      p.classList.toggle("is-on", i < nCars && i < nCh);
+    });
+  }
+  carX(i) {
+    return 172 + i * 124;
+  }
+  cablePath(i) {
+    const x0 = 150 + i * 124 + 8;
+    const x1 = this.carX(i) + 14;
+    return `M${x0} 116 C${x0} 140 ${x1 - 4} 142 ${x1} 128`;
+  }
+
+  /* ------------------------------------------------------------------ the result */
+  drawResultShell() {
+    const E = this.el;
+    E.result.replaceChildren(h("div", { class: "lab-r-wait" }, h("i", { "aria-hidden": "true" }), h("span", {}, this.t("wait"))));
+  }
+
+  drawNotes() {
+    const box = this.el.notes;
+    if (!box) return;
+    const notes = [...(this.notes || []), ...(this.result?.notes || [])];
+    const seen = new Set();
+    box.replaceChildren(...notes.filter((n) => {
+      const k = n.da + n.en;
+      if (seen.has(k)) return false;
+      seen.add(k);
+      return true;
+    }).map((n) => h("li", {}, this.lang === "en" ? n.en : n.da)));
+  }
+
+  drawResult(animate) {
+    const E = this.el;
+    const R = this.result;
+    const W = R.week || {};
+    const wo = W.without || {};
+    const wi = W.with || {};
+    const ids = this.carIds();
+    const prev = this.shownCost;
+    E.result.removeAttribute("aria-busy");
+
+    // header with "how we worked it out"
+    const qaId = nextId("how");
+    const q = h("button", { type: "button", class: "lab-qbtn", "aria-expanded": "false", "aria-controls": qaId, "aria-label": this.t("howH"), "data-focus": "how" }, "?");
+    E.notes = h("ul", { class: "lab-notes" });
+    const qa = h("div", { class: "lab-qa", id: qaId, hidden: true }, h("b", {}, this.t("howH")), E.notes);
+    q.addEventListener("click", () => {
+      const open = q.getAttribute("aria-expanded") !== "true";
+      q.setAttribute("aria-expanded", String(open));
+      qa.hidden = !open;
+    });
+    const head = h("div", { class: "lab-r-head" }, h("h3", { class: "lab-r-h", tabindex: "-1" }, this.t("resultH")), R.mock ? h("span", { class: "lab-badge" }, this.t("test")) : null, q);
+
+    // the two plans
+    const plan = (kind, P) => {
+      const big = h("span", { class: "lab-big", "data-plan": kind }, this.kr(P.cost));
+      return h("article", { class: `lab-plan lab-plan-${kind}` },
+        h("h4", { class: "lab-plan-h" }, kind === "with" ? h("span", { class: "lab-spark", "aria-hidden": "true", html: ICON.spark }) : null, this.t(kind)),
+        h("p", { class: "lab-plan-sub" }, this.t(`${kind}Sub`)),
+        big,
+        h("span", { class: "lab-plan-per" }, this.t("perWeek")),
+        P.avg_price !== undefined ? h("span", { class: "lab-plan-avg" }, this.t("perKwh", { p: this.num(P.avg_price, 2) })) : null);
+    };
+    const duo = h("div", { class: "lab-duo" }, plan("without", wo), plan("with", wi));
+
+    // the saving
+    const save = (wo.cost ?? 0) - (wi.cost ?? 0);
+    const pct = wo.cost > 0 ? Math.round((save / wo.cost) * 100) : 0;
+    const short = [wo, wi].some((P) => P.short_kwh && Object.values(P.short_kwh).some((v) => v > 0.5));
+    const insightQ = this.qButton("whatInsight", "insightHelp", "insight");
+    const saving = h("section", { class: `lab-save${save >= 1 ? "" : " is-none"}`, "aria-label": this.t("whatInsight") },
+      h("div", { class: "lab-save-top" },
+        save >= 1 ? h("span", { class: "lab-save-ic", "aria-hidden": "true", html: ICON.coin }) : null,
+        h("div", { class: "lab-save-txt", role: "status" },
+          h("p", { class: "lab-save-h" }, save >= 1 ? this.t("save", { kr: this.kr(save) }) : this.t("saveNone")),
+          h("p", { class: "lab-save-s" }, save >= 1 ? this.t("saveSub", { pct, year: this.kr(Math.round((save * 52) / 100) * 100) }) : this.t("saveNoneSub"), short ? null : ` ${this.t("bothReady")}`)),
+        insightQ.button),
+      insightQ.box,
+      this.insightFacts(ids));
+
+    // the week
+    const week = this.weekStrip(ids);
+
+    // tonight
+    const tonight = h("section", { class: "lab-tonight", "aria-labelledby": "lab-tonight-h" },
+      h("h4", { class: "lab-sec-h", id: "lab-tonight-h" }, this.t("tonightH")),
+      this.tonightList(ids),
+      this.nightChart(ids, animate));
+
+    // details
+    const det = this.details(ids);
+
+    E.result.replaceChildren(head, qa, duo, saving, week, tonight, det);
+    this.el.tonight = tonight;
+    if (!this.resultRO) {
+      let last = 0;
+      this.resultRO = new ResizeObserver(() => {
+        const w = this.el.result.clientWidth;
+        if (!this.result || !this.el.tonight || Math.abs(w - last) < 16) return;
+        last = w;
+        if (this.chartW && Math.abs(clamp(w - 34, 280, 900) - this.chartW) < 16) return;
+        const old = this.el.tonight.querySelector(".lab-chart");
+        old?.replaceWith(this.nightChart(this.carIds(), false));
+      });
+      this.resultRO.observe(E.result);
+    }
+    this.drawNotes();
+    this.drawSticky();
+    if (animate && !this.reduced && prev) this.tween(prev);
+    this.shownCost = { without: wo.cost ?? 0, with: wi.cost ?? 0 };
     this.sendApp();
   }
 
-  /* ------------------------------------------------------------------ tonight's timeline */
-  drawNight(res, instant) {
-    const E = this.el;
-    const slots = res.slots || [];
-    const cars = this.scenario.cars.filter((c) => slots.some((s2) => s2.cars && c.id in s2.cars));
-    const ids = cars.map((c) => c.id);
-    const target = {
-      price: slots.map((x) => +x.price || 0),
-      house: slots.map((x) => +x.house_a || 0),
-      cars: Object.fromEntries(ids.map((id) => [id, slots.map((x) => +(x.cars?.[id] || 0))])),
-      fuse: +res.fuse_a || this.scenario.supply.fuse_a,
-    };
-    if (!E.nightSvg || !E.night.contains(E.nightSvg)) {
-      E.night.replaceChildren();
-      E.nightSvg = s("svg", { class: "lab-night-svg", role: "img" }, E.night);
-      E.nightTip = h("div", { class: "lab-night-tip", "aria-hidden": "true" });
-      E.scrub = h("input", { type: "range", class: "lab-scrub", min: 0, max: Math.max(0, slots.length - 1), value: 0, "aria-label": this.t("scrub") });
-      E.scrubOut = h("div", { class: "lab-sr", "aria-live": "polite" });
-      E.legend = h("div", { class: "lab-legend" });
-      E.night.append(E.nightTip, E.scrub, E.legend, E.scrubOut);
-      E.scrub.addEventListener("input", () => { this.scrubAt = +E.scrub.value; this.paintNight(); this.say2(); });
-      E.scrub.addEventListener("blur", () => { this.scrubAt = null; this.paintNight(); });
-      E.nightSvg.addEventListener("pointermove", (e) => {
-        const r = E.nightSvg.getBoundingClientRect();
-        const n = this.shownNight?.price.length || 0;
-        if (!n) return;
-        const x = e.clientX - r.left - this.nightBox.l;
-        this.scrubAt = clamp(Math.floor((x / this.nightBox.w) * n), 0, n - 1);
-        E.scrub.value = this.scrubAt;
-        this.paintNight();
-      });
-      E.nightSvg.addEventListener("pointerleave", () => { if (document.activeElement !== E.scrub) { this.scrubAt = null; this.paintNight(); } });
-      new ResizeObserver(() => this.paintNight()).observe(E.night);
+  /* A "?" and the explanation it opens. */
+  qButton(labelKey, textKey, focus) {
+    const id = nextId("qa");
+    const button = h("button", { type: "button", class: "lab-qbtn", "aria-expanded": "false", "aria-controls": id, "aria-label": this.t(labelKey), "data-focus": focus }, "?");
+    const box = h("div", { class: "lab-qa", id, hidden: true }, h("b", {}, this.t(labelKey)), h("span", {}, this.t(textKey)));
+    button.addEventListener("click", () => {
+      const open = button.getAttribute("aria-expanded") !== "true";
+      button.setAttribute("aria-expanded", String(open));
+      box.hidden = !open;
+    });
+    return { button, box };
+  }
+
+  nights(plan, ids) {
+    return (plan?.days || []).slice(0, 7).filter((d) => ids.some((id) => (d.cars?.[id]?.kwh || 0) >= 0.5)).length;
+  }
+
+  /* What Insight did differently in this result, from the Result's own numbers. */
+  insightFacts(ids) {
+    const W = this.result.week || {};
+    const wo = W.without || {};
+    const wi = W.with || {};
+    const facts = [];
+    const n0 = this.nights(wo, ids);
+    const n1 = this.nights(wi, ids);
+    if (wo.days && wi.days && n1 !== n0) facts.push([ICON.moon, this.t("fNights", { n: n1 }), this.t("fNightsWas", { n: n0 })]);
+    if (wo.avg_price !== undefined && wi.avg_price !== undefined && wi.avg_price < wo.avg_price - 0.005) facts.push([ICON.tag, this.t("fPrice", { p: this.num(wi.avg_price, 2) }), this.t("fPriceWas", { p: this.num(wo.avg_price, 2) })]);
+    const leaves = wi.leaves && typeof wi.leaves === "object" ? ids.flatMap((id) => (wi.leaves[id] || []).map((x) => x.soc)).filter((v) => typeof v === "number") : [];
+    if (leaves.length) facts.push([ICON.battery("half"), this.t("fReserve", { n: this.num(Math.min(...leaves)) }), this.t("fReserveSub")]);
+    if (ids.length > this.setup.chargers.length) {
+      const tonight = ids.map((id, i) => [wi.days?.[0]?.cars?.[id]?.kwh || 0, i]).sort((a, b) => b[0] - a[0]);
+      if (tonight[0] && tonight[0][0] >= 0.5) facts.push([ICON.plug, this.t("fCable", { car: this.carName(tonight[0][1]) }), this.t("fCableSub")]);
     }
-    E.scrub.max = Math.max(0, slots.length - 1);
-    this.nightSlots = slots;
-    this.nightIds = ids;
-    E.legend.replaceChildren(
-      h("span", { style: "--c:linear-gradient(90deg,#1fbf75,#f0c419,#e8553e)" }, this.t("price")),
-      h("span", { style: "--c:var(--lab-house)" }, this.t("house")),
-      ...cars.map((c) => h("span", { style: `--c:${COLORS[c.id]}` }, c.name)),
-      h("span", { class: "lab-legend-fuse" }, `${this.t("fuse")} ${target.fuse} A`),
-      h("span", { class: "lab-legend-peak" }, `${this.t("peak")} ${this.num(res.peak_a, 1)} A`),
-    );
-    E.nightSvg.setAttribute("aria-label", `${this.t("tonight")}: ${this.t("fuse")} ${target.fuse} A, ${this.t("peak")} ${this.num(res.peak_a, 1)} A. ${cars.map((c) => this.chipText(c, res.tonight?.[c.id])).join(". ")}`);
-    // tween from what is shown to the new numbers
-    const from = this.shownNight && this.shownNight.price.length === target.price.length ? this.shownNight : null;
-    cancelAnimationFrame(this.nightRaf);
-    if (!from || instant || this.reduced) {
-      this.shownNight = target;
-      this.paintNight();
-      return;
-    }
-    const t0 = performance.now();
-    const dur = 650;
-    const lerp = (a, b, k) => a.map((v, i) => v + ((b[i] ?? 0) - v) * k);
-    const fromCars = Object.fromEntries(ids.map((id) => [id, from.cars[id] || target.cars[id].map(() => 0)]));
-    const step = (now) => {
-      const k = ease(clamp((now - t0) / dur, 0, 1));
-      this.shownNight = {
-        price: lerp(from.price, target.price, k),
-        house: lerp(from.house, target.house, k),
-        cars: Object.fromEntries(ids.map((id) => [id, lerp(fromCars[id], target.cars[id], k)])),
-        fuse: from.fuse + (target.fuse - from.fuse) * k,
+    if (!facts.length) return null;
+    return h("ul", { class: "lab-facts", "aria-label": this.t("factsH") },
+      ...facts.map(([icon, big, small]) => h("li", {}, h("span", { class: "lab-fact-ic", "aria-hidden": "true", html: icon }), h("span", {}, h("b", {}, big), h("span", {}, small)))));
+  }
+
+  carIds() {
+    const R = this.result;
+    const have = new Set([...Object.keys(R.tonight || {}), ...Object.keys(R.week?.without?.days?.[0]?.cars || {})]);
+    const ids = IDS.filter((id) => have.has(id));
+    return ids.length ? ids : IDS.slice(0, this.setup.cars.length);
+  }
+
+  /* The big numbers count from what was shown to the new ones. */
+  tween(prev) {
+    for (const el of this.el.result.querySelectorAll(".lab-big")) {
+      const kind = el.dataset.plan;
+      const to = this.result.week?.[kind]?.cost ?? 0;
+      const from = prev[kind] ?? to;
+      if (Math.abs(from - to) < 1) continue;
+      const t0 = performance.now();
+      const step = (now) => {
+        const k = Math.min(1, (now - t0) / 650);
+        const e = 1 - Math.pow(1 - k, 3);
+        el.textContent = this.kr(from + (to - from) * e);
+        if (k < 1 && el.isConnected) requestAnimationFrame(step);
       };
-      this.paintNight();
-      if (k < 1) this.nightRaf = requestAnimationFrame(step);
-      else this.shownNight = target;
-    };
-    this.nightRaf = requestAnimationFrame(step);
-  }
-
-  say2() {
-    const i = this.scrubAt;
-    const sl = this.nightSlots?.[i];
-    if (!sl) return;
-    const parts = [this.clock(wall(sl.t)), `${this.t("price")} ${this.num(sl.price, 2)} kr`, `${this.t("house")} ${this.num(sl.house_a, 1)} A`];
-    for (const id of this.nightIds) {
-      const c = this.scenario.cars.find((x) => x.id === id);
-      if (c) parts.push(`${c.name} ${this.num(sl.cars?.[id] || 0)} A`);
+      requestAnimationFrame(step);
     }
-    this.el.scrubOut.textContent = parts.join(", ");
   }
 
-  paintNight() {
-    const E = this.el;
-    const d = this.shownNight;
-    if (!d || !E.nightSvg) return;
-    const W = Math.max(300, E.night.clientWidth || 600);
-    const narrow = W < 560;
-    const H = narrow ? 250 : 300;
-    const l = narrow ? 30 : 40;
-    const r = 12;
-    const bandY = 10;
-    const bandH = narrow ? 22 : 28;
-    const top = bandY + bandH + 18;
-    const bottom = H - 26;
-    const w = W - l - r;
-    this.nightBox = { l, w };
-    const n = d.price.length;
-    const svg = E.nightSvg;
-    svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
-    svg.setAttribute("width", W);
-    svg.setAttribute("height", H);
-    svg.innerHTML = "";
-    if (!n) return;
-    const dx = w / n;
-    const X = (i) => l + i * dx;
-    // price band
-    const lo = Math.min(...d.price);
-    const hi = Math.max(...d.price);
+  weekStrip(ids) {
+    const W = this.result.week || {};
+    const plans = ["without", "with"].filter((p) => W[p]?.days?.length);
+    let max = 1;
+    for (const p of plans) for (const d of W[p].days) for (const id of ids) max = Math.max(max, d.cars?.[id]?.kwh || 0);
+    const sec = h("section", { class: "lab-week", "aria-labelledby": "lab-week-h" },
+      h("div", { class: "lab-sec-top" }, h("h4", { class: "lab-sec-h", id: "lab-week-h" }, this.t("weekH")), h("p", { class: "lab-sec-sub" }, this.t("weekSub"))));
+    const legend = ids.length > 1 ? h("p", { class: "lab-legend" }, ...ids.map((id, i) => h("span", {}, h("i", { style: `--c:${CAR_VARS[i]}` }), this.carName(i)))) : null;
+    for (const p of plans) {
+      const days = W[p].days.slice(0, 7);
+      const row = h("div", { class: `lab-wrow lab-wrow-${p}`, role: "list", "aria-label": this.t(p) });
+      days.forEach((d, k) => {
+        const parts = ids.map((id, i) => ({ i, kwh: d.cars?.[id]?.kwh || 0, cost: d.cars?.[id]?.cost || 0 }));
+        const kr = parts.reduce((a, x) => a + x.cost, 0);
+        const kwh = parts.reduce((a, x) => a + x.kwh, 0);
+        const label = `${this.t("nightOf", { d: this.weekday(d.date, true) })}: ${kwh < 0.5 ? this.t("noCharge") : parts.filter((x) => x.kwh >= 0.5).map((x) => `${this.carName(x.i)} ${this.num(x.kwh)} kWh`).join(", ") + `, ${this.kr(kr)}`}`;
+        const bars = h("span", { class: "lab-wbars", "aria-hidden": "true" }, ...parts.map((x) => h("i", { style: `--c:${CAR_VARS[x.i]};--v:${(x.kwh / max).toFixed(3)};--k:${k}`, class: x.kwh < 0.5 ? "is-zero" : "" })));
+        row.append(h("div", { class: `lab-wday${kwh < 0.5 ? " is-off" : ""}`, role: "listitem", "aria-label": label, title: label },
+          bars,
+          h("span", { class: "lab-wkr", "aria-hidden": "true" }, kwh < 0.5 ? "–" : this.kr(kr)),
+        ));
+      });
+      sec.append(h("div", { class: "lab-wplan" }, h("span", { class: `lab-wname lab-wname-${p}` }, this.t(p), h("small", {}, this.t("nightsN", { n: this.nights(W[p], ids) }))), row));
+    }
+    const days = (W.without || W.with)?.days?.slice(0, 7) || [];
+    sec.append(h("div", { class: "lab-wplan lab-wdays", "aria-hidden": "true" }, h("span", { class: "lab-wname" }), h("div", { class: "lab-wrow" }, ...days.map((d) => h("span", {}, this.weekday(d.date))))));
+    if (legend) sec.append(legend);
+    return sec;
+  }
+
+  /* Tonight in plain words, one line a car; what Insight does differently, once for all cars when it is the same. */
+  tonightList(ids) {
+    const rows = ids.map((id, i) => this.tonightLine(id, i));
+    const same = rows.length > 1 && rows.every((r) => r.extra && r.extra.kind === rows[0].extra?.kind && r.extra.day === rows[0].extra.day && r.extra.kind !== "less");
+    const ul = h("ul", { class: "lab-sentences" });
+    rows.forEach((r, i) => {
+      const extra = !same && r.extra ? this.t(r.extra.key, { car: this.carName(i), kwh: r.extra.kwh, day: r.extra.day }) : null;
+      ul.append(h("li", { style: `--c:${CAR_VARS[i]}` }, h("span", { class: "lab-sent" }, r.line), extra ? h("span", { class: "lab-sent-with" }, h("span", { class: "lab-spark", "aria-hidden": "true", html: ICON.spark }), extra) : null));
+    });
+    if (same) {
+      const e = rows[0].extra;
+      const all = this.t(rows.length === 2 ? "bothCars" : "allCars");
+      ul.append(h("li", { class: "lab-sent-all" }, h("span", { class: "lab-sent-with" }, h("span", { class: "lab-spark", "aria-hidden": "true", html: ICON.spark }), this.t(`${e.key}All`, { cars: all, day: e.day }))));
+    }
+    return ul;
+  }
+
+  tonightLine(id, i) {
+    const R = this.result;
+    const T0 = R.tonight?.[id];
+    const car = this.carName(i);
+    let line = "";
+    if (T0) {
+      const dep = this.clock(wall(T0.deadline));
+      if (!T0.kwh || T0.kwh < 0.5 || !T0.start) line = this.t("tonightNone", { car });
+      else {
+        const a = wall(T0.start);
+        const b = wall(T0.end);
+        const whole = a % 60 === 0 && b % 60 === 0;
+        line = this.t(T0.ready === false ? "tonightShort" : "tonightOk", { car, s: this.clock(a, whole), e: this.clock(b, whole), dep, soc: this.num(T0.end_soc) });
+      }
+    }
+    // with Insight, tonight can be different: say so in plain words
+    const W = R.week || {};
+    const a = W.without?.days?.[0]?.cars?.[id]?.kwh ?? null;
+    const b = W.with?.days?.[0]?.cars?.[id]?.kwh ?? null;
+    let extra = null;
+    if (a !== null && b !== null && Math.abs(a - b) >= 1) {
+      if (b < a) {
+        const later = (W.with.days || []).slice(1, 7).map((d, k) => [d.cars?.[id]?.kwh || 0, k + 1]).sort((x, y) => y[0] - x[0])[0];
+        const day = later && later[0] > 0.5 ? this.weekday(W.with.days[later[1]].date, true) : null;
+        if (day) extra = b < 0.5 ? { key: "tonightLessNone", kind: "wait", day } : { key: "tonightLess", kind: "less", day, kwh: this.num(b) };
+      } else extra = { key: "tonightMore", kind: "more", day: "", kwh: this.num(b) };
+    }
+    return { line, extra };
+  }
+
+  /* ---------- the night chart: price as colour, the house and the cars under the fuse ---------- */
+  nightChart(ids, animate) {
+    const R = this.result;
+    const slots = R.slots || [];
+    const wrap = h("figure", { class: "lab-chart" });
+    if (!slots.length) return wrap;
+    // drawn at the size it is shown, so the words stay readable on a phone
+    const W = Math.round(clamp((this.el.result.clientWidth || 640) - 34, 280, 900));
+    const H = W < 520 ? 220 : 240;
+    this.chartW = W;
+    const pad = { l: 8, r: 8, t: 30, b: 30 };
+    const fuse = R.fuse_a || this.setup.fuse_a;
+    const peak = Math.max(fuse, ...slots.map((x) => (x.house_a || 0) + ids.reduce((a, id) => a + (x.cars?.[id] || 0), 0)));
+    const ymax = Math.ceil((peak * 1.12) / 5) * 5;
+    const n = slots.length;
+    const x = (i) => pad.l + ((W - pad.l - pad.r) * i) / n;
+    const y = (a) => H - pad.b - ((H - pad.t - pad.b) * a) / ymax;
+    const svg = s("svg", { viewBox: `0 0 ${W} ${H}`, width: W, height: H, class: "lab-night", role: "img", "aria-label": this.t("chartLabel") });
+    const clipId = nextId("clip");
     const defs = s("defs", {}, svg);
-    const pc = (p) => {
-      const k = hi > lo ? (p - lo) / (hi - lo) : 0.5;
-      const stops = [[31, 191, 117], [240, 196, 25], [232, 85, 62]];
-      const a = k < 0.5 ? stops[0] : stops[1];
-      const b = k < 0.5 ? stops[1] : stops[2];
-      const kk = k < 0.5 ? k * 2 : (k - 0.5) * 2;
-      return `rgb(${a.map((v, j) => Math.round(v + (b[j] - v) * kk)).join(",")})`;
-    };
-    const grad = s("linearGradient", { id: "lab-pg", x1: 0, x2: 1 }, defs);
-    d.price.forEach((p, i) => s("stop", { offset: `${((i + 0.5) / n) * 100}%`, "stop-color": pc(p) }, grad));
-    // the band's height follows the price
-    const bandPath = [`M${X(0)} ${bandY + bandH}`];
-    d.price.forEach((p, i) => {
-      const k = hi > lo ? (p - lo) / (hi - lo) : 0.5;
-      const y = bandY + bandH - (0.25 + 0.75 * k) * bandH;
-      bandPath.push(`L${X(i)} ${y} L${X(i + 1)} ${y}`);
-    });
-    bandPath.push(`L${X(n)} ${bandY + bandH} Z`);
-    s("path", { d: bandPath.join(" "), fill: "url(#lab-pg)", class: "nt-band" }, svg);
-    const pmin = d.price.indexOf(lo);
-    s("text", { x: clamp(X(pmin + 0.5), l + 18, W - r - 18), y: bandY + bandH + 12, class: "nt-pricelbl", "text-anchor": "middle" }, svg).textContent = `${this.t("lowest")} ${this.num(lo, 2)} kr`;
-    // amps scale
-    const stackMax = Math.max(...d.house.map((v, i) => v + this.nightIds.reduce((a, id) => a + (d.cars[id]?.[i] || 0), 0)));
-    const yMax = Math.max(d.fuse * 1.12, stackMax * 1.05, 10);
-    const Y = (a) => bottom - (a / yMax) * (bottom - top);
-    for (const a of [0, 10, 20, 30, 40, 50, 60].filter((a) => a < yMax)) {
-      s("line", { x1: l, x2: W - r, y1: Y(a), y2: Y(a), class: "nt-grid" }, svg);
-      s("text", { x: l - 6, y: Y(a) + 4, class: "nt-axis", "text-anchor": "end" }, svg).textContent = a;
-    }
-    s("text", { x: l - 6, y: top - 4, class: "nt-axis", "text-anchor": "end" }, svg).textContent = "A";
-    // stacked areas, the house at the bottom
-    const area = (lower, upper) => {
-      let p = `M${X(0)} ${Y(upper[0])}`;
-      for (let i = 0; i < n; i++) p += ` L${X(i)} ${Y(upper[i])} L${X(i + 1)} ${Y(upper[i])}`;
-      for (let i = n - 1; i >= 0; i--) p += ` L${X(i + 1)} ${Y(lower[i])} L${X(i)} ${Y(lower[i])}`;
-      return `${p} Z`;
-    };
-    let base = d.house.map(() => 0);
-    let upper = d.house.slice();
-    s("path", { d: area(base, upper), class: "nt-house" }, svg);
-    for (const id of this.nightIds) {
-      base = upper;
-      upper = base.map((v, i) => v + (d.cars[id]?.[i] || 0));
-      const pat = s("pattern", { id: `lab-flow-${id}`, width: 10, height: 10, patternUnits: "userSpaceOnUse", patternTransform: "rotate(-35)" }, defs);
-      s("rect", { width: 10, height: 10, fill: HEX[id] }, pat);
-      s("rect", { width: 4, height: 10, fill: "rgba(255,255,255,.22)" }, pat);
-      if (!this.reduced) s("animateTransform", { attributeName: "patternTransform", type: "translate", from: "0 0", to: "10 0", dur: "0.9s", repeatCount: "indefinite", additive: "sum" }, pat);
-      s("path", { d: area(base, upper), fill: `url(#lab-flow-${id})`, class: "nt-car" }, svg);
-    }
-    // the fuse
-    s("line", { x1: l, x2: W - r, y1: Y(d.fuse), y2: Y(d.fuse), class: "nt-fuse" }, svg);
-    s("text", { x: W - r - 2, y: Y(d.fuse) - 6, class: "nt-fuselbl", "text-anchor": "end" }, svg).textContent = `${Math.round(d.fuse)} A`;
-    // hours
-    const slots = this.nightSlots || [];
+    const clip = s("clipPath", { id: clipId }, defs);
+    s("rect", { x: 0, y: 0, width: W, height: H, class: animate && !this.reduced ? "lab-reveal" : "", style: `--w:${W}px` }, clip);
+
+    // price: a band of colour across the top, and a soft wash behind the plot
+    const prices = slots.map((x) => x.price ?? 0);
+    const pmin = Math.min(...prices);
+    const pmax = Math.max(...prices);
+    const level = (p) => (pmax - pmin < 0.01 ? 0.5 : (p - pmin) / (pmax - pmin));
+    const band = s("g", { class: "lab-price" }, svg);
     slots.forEach((sl, i) => {
-      const m = wall(sl.t);
-      if (m === null || m % 60 !== 0) return;
-      const hr = m / 60;
-      if (hr % (narrow ? 4 : 2) !== 0) return;
-      s("line", { x1: X(i), x2: X(i), y1: bottom, y2: bottom + 4, class: "nt-tick" }, svg);
-      s("text", { x: X(i), y: H - 8, class: "nt-axis", "text-anchor": "middle" }, svg).textContent = this.lang === "en" ? `${String(hr).padStart(2, "0")}` : `${String(hr).padStart(2, "0")}`;
+      const l = level(sl.price);
+      s("rect", { x: x(i), y: pad.t - 16, width: x(i + 1) - x(i) + 0.4, height: 10, style: `--p:${l.toFixed(3)}`, class: "lab-pcell" }, band);
+      s("rect", { x: x(i), y: pad.t, width: x(i + 1) - x(i) + 0.4, height: H - pad.t - pad.b, style: `--p:${l.toFixed(3)}`, class: "lab-pwash" }, band);
     });
-    // departures
-    for (const c of this.scenario.cars) {
-      const dep = wall(`T${c.departure}`);
-      if (dep === null || !slots.length) continue;
-      const startM = wall(slots[0].t);
-      let rel = dep - startM;
-      if (rel <= 0) rel += 1440;
+    const iMin = prices.indexOf(pmin);
+    const iMax = prices.indexOf(pmax);
+    const tag = (i, text, cls) => {
+      const cx = clamp((x(i) + x(i + 1)) / 2, 40, W - 40);
+      s("text", { x: cx, y: pad.t - 20, "text-anchor": "middle", class: `lab-ptag ${cls}` }, svg).textContent = text;
+    };
+    tag(iMin, this.t("cheap"), "is-cheap");
+    if (Math.abs(iMax - iMin) > 6) tag(iMax, this.t("dear"), "is-dear");
+
+    // the stacked areas: the house, then each car
+    const plot = s("g", { "clip-path": `url(#${clipId})` }, svg);
+    const layers = [{ key: "house", vals: slots.map((x) => x.house_a || 0), cls: "lab-a-house" }, ...ids.map((id, k) => ({ key: id, vals: slots.map((x) => x.cars?.[id] || 0), color: CAR_VARS[k], k }))];
+    const base = Array(n).fill(0);
+    const placed = [];
+    for (const L of layers) {
+      const top = base.map((b0, i) => b0 + L.vals[i]);
+      let d = "";
+      for (let i = 0; i < n; i++) d += `${i ? "L" : "M"}${x(i).toFixed(1)} ${y(top[i]).toFixed(1)} L${x(i + 1).toFixed(1)} ${y(top[i]).toFixed(1)} `;
+      for (let i = n - 1; i >= 0; i--) d += `L${x(i + 1).toFixed(1)} ${y(base[i]).toFixed(1)} L${x(i).toFixed(1)} ${y(base[i]).toFixed(1)} `;
+      const area = s("path", { d: `${d}Z`, class: `lab-area ${L.cls || "lab-a-car"}` }, plot);
+      if (L.color) area.style.setProperty("--c", L.color);
+      // a label where the layer is thickest
+      let best = -1;
+      let bi = 0;
+      L.vals.forEach((v, i) => {
+        if (v > best) {
+          best = v;
+          bi = i;
+        }
+      });
+      if (best > 2.5) {
+        // find the run around the thickest point for a centred label
+        let a = bi;
+        let b = bi;
+        while (a > 0 && L.vals[a - 1] >= best * 0.8) a -= 1;
+        while (b < n - 1 && L.vals[b + 1] >= best * 0.8) b += 1;
+        const cx = clamp((x(a) + x(b + 1)) / 2, 30, W - 30);
+        placed.push({ x: cx, y: y(base[bi] + L.vals[bi] / 2) + 4, text: L.key === "house" ? this.t("house") : this.carName(L.k), cls: L.key === "house" ? "is-house" : "is-car" });
+      }
+      for (let i = 0; i < n; i++) base[i] = top[i];
+    }
+    for (const p of placed) s("text", { x: p.x, y: p.y, "text-anchor": "middle", class: `lab-alabel ${p.cls}` }, plot).textContent = p.text;
+
+    // the main fuse
+    const fy = y(fuse);
+    s("line", { x1: pad.l, x2: W - pad.r, y1: fy, y2: fy, class: "lab-fuse" }, svg);
+    const ft = s("text", { x: pad.l + 4, y: fy - 6, "text-anchor": "start", class: "lab-fuse-t" }, svg);
+    ft.textContent = this.t("fuseLine", { a: this.num(fuse) });
+
+    // hours along the bottom, and when each car must be ready
+    const t0 = wall(slots[0].t) ?? 16 * 60;
+    const ax = s("g", { class: "lab-axis" }, svg);
+    s("line", { x1: pad.l, x2: W - pad.r, y1: H - pad.b, y2: H - pad.b, class: "lab-base" }, ax);
+    for (let i = 0; i <= n; i++) {
+      const m = t0 + i * 15;
+      if (m % (W < 520 ? 240 : 120) !== 0) continue;
+      s("text", { x: x(i), y: H - pad.b + 16, "text-anchor": i === 0 ? "start" : i === n ? "end" : "middle" }, ax).textContent = this.clock(m, true);
+    }
+    ids.forEach((id, k) => {
+      const dl = wall(R.tonight?.[id]?.deadline);
+      if (dl === null) return;
+      let rel = dl - t0;
+      if (rel < 0) rel += 1440;
       const i = rel / 15;
-      if (i > n) continue;
-      const g = s("g", { class: "nt-dep", style: `--c:${COLORS[c.id]}` }, svg);
-      s("line", { x1: X(i), x2: X(i), y1: top - 4, y2: bottom, class: "nt-depline" }, g);
-      s("path", { d: `M${X(i)} ${top - 10} l7 3.5 l-7 3.5 Z`, class: "nt-depflag" }, g);
-    }
-    // the cursor
-    if (this.scrubAt !== null && this.scrubAt < n) {
-      const i = this.scrubAt;
-      s("rect", { x: X(i), y: bandY, width: Math.max(2, dx), height: bottom - bandY, class: "nt-cursor" }, svg);
-      const sl = slots[i];
-      if (sl) {
-        const rows = [`<b>${this.clock(wall(sl.t))}</b> <span>${this.num(sl.price, 2)} kr/kWh</span>`, `<i style="--c:var(--lab-house)"></i>${this.t("house")} ${this.num(sl.house_a, 1)} A`];
-        for (const id of this.nightIds) {
-          const c = this.scenario.cars.find((x) => x.id === id);
-          if (c) rows.push(`<i style="--c:${COLORS[id]}"></i>${esc(c.name)} ${this.num(sl.cars?.[id] || 0)} A`);
-        }
-        E.nightTip.innerHTML = rows.map((x) => `<div>${x}</div>`).join("");
-        E.nightTip.classList.add("is-on");
-        const tx = X(i) + dx / 2;
-        E.nightTip.style.transform = `translate(${tx > W * 0.6 ? tx - 12 : tx + 12}px, ${top}px) translateX(${tx > W * 0.6 ? "-100%" : "0"})`;
-      }
-    } else E.nightTip.classList.remove("is-on");
-  }
-
-  /* ------------------------------------------------------------------ the cars' chips */
-  chipText(c, tn) {
-    if (!tn) return `${c.name}: –`;
-    if (!c.charger) return `${c.name}: ${this.t("notPlugged")}`;
-    const when = tn.start ? `${this.clock(wall(tn.start))}–${this.clock(wall(tn.end))}` : this.t("noCharge");
-    return `${c.name}: ${when}, ${this.num(tn.kwh, 1)} kWh, ${this.kr(tn.cost)}, ${tn.ready ? this.t("ready") : this.t("notReady")} ${this.t("by")} ${this.clock(wall(`T${c.departure}`))}`;
-  }
-
-  drawChips(res, instant) {
-    const E = this.el;
-    const prev = this.prevChips || {};
-    const now = {};
-    if (!this.scenario.cars.length) {
-      E.chips.replaceChildren(h("div", { class: "lab-empty" }, h("span", {}, this.t("noCars")), h("button", { type: "button", class: "lab-btn", onclick: () => this.addCar() }, `+ ${this.t("addCar")}`)));
-      this.prevChips = now;
-      return;
-    }
-    E.chips.replaceChildren(
-      ...this.scenario.cars.map((c) => {
-        const tn = res.tonight?.[c.id];
-        const chip = h("article", { class: "lab-chip", style: `--c:${COLORS[c.id]}`, "data-car": c.id, "aria-label": this.chipText(c, tn) });
-        if (!tn) return chip;
-        if (!c.charger) {
-          chip.classList.add("is-off");
-          chip.append(
-            h("div", { class: "lab-chip-top" }, h("span", { class: "lab-dot", "aria-hidden": "true" }), h("b", {}, c.name), h("span", { class: "lab-pill" }, this.t("unpluggedPill"))),
-            h("div", { class: "lab-chip-when" }, this.t("noCharge")),
-            h("p", { class: "lab-chip-why" }, this.t("unpluggedHint")),
-          );
-          return chip;
-        }
-        now[c.id] = tn;
-        const ready = !!tn.ready;
-        const plugged = !!c.charger;
-        const when = !plugged ? this.t("notPlugged") : tn.start ? `${this.clock(wall(tn.start))}–${this.clock(wall(tn.end))}` : this.t("noCharge");
-        const kwh = h("b", { class: "lab-count", "data-to": tn.kwh, "data-d": 1 }, this.num(tn.kwh, 1));
-        const cost = h("b", { class: "lab-count", "data-to": tn.cost, "data-d": 2 }, this.num(tn.cost, 2));
-        chip.append(
-          h("div", { class: "lab-chip-top" }, h("span", { class: "lab-dot", "aria-hidden": "true" }), h("b", {}, c.name),
-            h("span", { class: `lab-pill ${ready ? "is-ok" : "is-bad"}` }, `${ready ? "✓ " + this.t("ready") : this.t("notReady")} ${this.t("by")} ${this.clock(wall(`T${c.departure}`))}`)),
-          h("div", { class: `lab-chip-when${plugged && tn.start ? "" : " is-text"}` }, when),
-          h("div", { class: "lab-chip-nums" },
-            h("span", {}, kwh, " kWh"),
-            h("span", {}, cost, " kr"),
-            h("span", { class: "lab-chip-soc" }, `${c.soc} % → `, h("b", {}, `${this.num(tn.end_soc)} %`))),
-          h("p", { class: "lab-chip-why" }, tidy(this.lang === "en" ? tn.reason_en : tn.reason_da)),
-        );
-        if (!instant && !this.reduced && prev[c.id]) {
-          this.countUp(kwh, prev[c.id].kwh, tn.kwh, 1);
-          this.countUp(cost, prev[c.id].cost, tn.cost, 2);
-        }
-        return chip;
-      }),
-    );
-    this.prevChips = now;
-  }
-
-  countUp(el, from, to, d, suffix = "") {
-    if (from === to || this.reduced) { el.textContent = this.num(to, d) + suffix; return; }
-    const t0 = performance.now();
-    const step = (now) => {
-      const k = ease(clamp((now - t0) / 700, 0, 1));
-      el.textContent = this.num(from + (to - from) * k, d) + suffix;
-      if (k < 1) requestAnimationFrame(step);
-    };
-    requestAnimationFrame(step);
-  }
-
-  /* ------------------------------------------------------------------ the week, without and with Insight */
-  drawWeek(res, instant) {
-    const E = this.el;
-    const wk = res.week || {};
-    const cars = this.scenario.cars;
-    if (!cars.length) {
-      E.week.replaceChildren(h("div", { class: "lab-empty lab-empty-quiet" }, this.t("noCars")));
-      this.weekSig = null;
-      this.prevWeek = null;
-      return;
-    }
-    const max = Math.max(1, ...["without", "with"].flatMap((k) => (wk[k]?.days || []).flatMap((d) => Object.values(d.cars || {}).map((x) => +x.kwh || 0))));
-    const panel = (key) => {
-      const plan = wk[key] || { days: [], cost: 0 };
-      const chosen = (key === "with") === !!this.scenario.insight;
-      const grid = h("div", { class: "lab-wgrid", style: `--n:${plan.days.length || 7}`, role: "table", "aria-label": this.t(key) });
-      grid.append(h("div", { class: "lab-wrow lab-whead", role: "row" }, h("span", { role: "columnheader", class: "lab-wname" }, ""), ...plan.days.map((d) => h("span", { role: "columnheader" }, this.dayName(d.date)))));
-      for (const c of cars) {
-        const row = h("div", { class: "lab-wrow", role: "row", style: `--c:${COLORS[c.id]}` }, h("span", { role: "rowheader", class: "lab-wname" }, h("i", { class: "lab-dot", "aria-hidden": "true" }), h("span", {}, c.name)));
-        plan.days.forEach((d, i) => {
-          const x = d.cars?.[c.id] || { kwh: 0, cost: 0, charges: [] };
-          const k = (+x.kwh || 0) / max;
-          const times = (x.charges || []).map(([a, b]) => `${this.clock(wall(a))}–${this.clock(wall(b))}`).join(", ");
-          const label = `${this.dayName(d.date)}: ${this.num(x.kwh, 1)} kWh, ${this.kr(x.cost)}${times ? `, ${times}` : ""}`;
-          row.append(h("span", { role: "cell", class: `lab-wcell${x.kwh > 0 ? "" : " is-zero"}${k > 0.72 ? " is-tall" : ""}`, title: label, "aria-label": label, style: `--k:${k.toFixed(3)};--i:${i}` },
-            h("i", { class: "lab-wbar", "aria-hidden": "true" }), h("small", { "aria-hidden": "true" }, x.kwh > 0 ? this.num(x.kwh, 0) : "")));
-        });
-        grid.append(row);
-      }
-      const total = h("b", { class: "lab-count" }, this.kr(plan.cost));
-      const box = h("section", { class: `lab-wplan lab-wplan-${key}${chosen ? " is-chosen" : ""}`, "data-plan": key },
-        h("header", {}, h("h4", {}, this.t(key)), chosen ? h("span", { class: "lab-chosen" }, this.t("inUse")) : null),
-        grid,
-        h("footer", {}, h("span", {}, this.t("total"), plan.avg_price ? h("small", { class: "lab-avg" }, ` · ${this.num(plan.avg_price, 2)} kr/kWh`) : null), total));
-      const prev = this.prevWeek?.[key];
-      if (prev !== undefined && !instant && !this.reduced) this.countUp(total, prev, plan.cost, 2, " kr");
-      return box;
-    };
-    const a = wk.without?.cost ?? 0;
-    const b = wk.with?.cost ?? 0;
-    const diff = a - b;
-    const pct = a > 0 ? Math.round((diff / a) * 100) : 0;
-    const diffEl = h("div", { class: `lab-diff ${diff > 0.005 ? "is-save" : diff < -0.005 ? "is-cost" : "is-same"}`, role: "status" });
-    const amount = h("b", { class: "lab-count" }, this.kr(Math.abs(diff)));
-    if (Math.abs(diff) < 0.005) diffEl.append(h("span", {}, this.t("same")));
-    else if (diff > 0) diffEl.append(h("span", {}, this.t("saves")), amount, h("span", { class: "lab-diff-pct" }, `${pct} %`));
-    else diffEl.append(h("span", {}, this.t("costsMore")), amount, h("span", {}, this.t("more")));
-    if (this.prevWeek && !instant && !this.reduced) this.countUp(amount, Math.abs(this.prevWeek.without - this.prevWeek.with), Math.abs(diff), 2, " kr");
-    if (!instant && !this.reduced && this.prevWeek && Math.abs(this.prevWeek.without - this.prevWeek.with - diff) > 0.01) {
-      diffEl.classList.add("is-bump");
-    }
-    const sig = JSON.stringify([this.lang, cars.map((c) => [c.id, c.name]), (wk.without?.days || []).map((d) => d.date), (wk.with?.days || []).map((d) => d.date)]);
-    if (sig === this.weekSig && !instant && E.week.querySelector(".lab-wplans")) {
-      // the same cars and days: the bars move to their new heights
-      for (const key of ["without", "with"]) {
-        const plan = wk[key] || { days: [], cost: 0 };
-        const fresh = panel(key);
-        const old = E.week.querySelector(`.lab-wplan-${key}`);
-        const oldCells = old.querySelectorAll(".lab-wcell");
-        fresh.querySelectorAll(".lab-wcell").forEach((cell, i) => {
-          const o = oldCells[i];
-          if (!o) return;
-          o.style.setProperty("--k", cell.style.getPropertyValue("--k"));
-          o.className = cell.className;
-          o.title = cell.title;
-          o.setAttribute("aria-label", cell.getAttribute("aria-label"));
-          o.querySelector("small").textContent = cell.querySelector("small").textContent;
-        });
-        old.querySelector("footer").replaceWith(fresh.querySelector("footer"));
-        void plan;
-      }
-      E.week.querySelector(".lab-diff").replaceWith(diffEl);
-      this.markWeek();
-    } else {
-      E.week.replaceChildren(h("div", { class: "lab-wplans is-new" }, panel("without"), panel("with")), diffEl);
-    }
-    this.weekSig = sig;
-    this.prevWeek = { without: a, with: b };
-  }
-
-  markWeek() {
-    this.el.week.querySelectorAll(".lab-wplan").forEach((p) => {
-      const chosen = (p.dataset.plan === "with") === !!this.scenario.insight;
-      p.classList.toggle("is-chosen", chosen);
-      const head = p.querySelector("header");
-      const tag = head.querySelector(".lab-chosen");
-      if (chosen && !tag) head.append(h("span", { class: "lab-chosen" }, this.t("inUse")));
-      if (!chosen && tag) tag.remove();
+      if (i <= 0 || i >= n) return;
+      const g = s("g", { class: "lab-dep", style: `--c:${CAR_VARS[k]}` }, svg);
+      s("line", { x1: x(i), x2: x(i), y1: pad.t + 4 + k * 14, y2: H - pad.b, class: "lab-dep-l" }, g);
+      s("circle", { cx: x(i), cy: pad.t + 4 + k * 14, r: 3.5 }, g);
+      s("text", { x: x(i) - 6, y: pad.t + 8 + k * 14, "text-anchor": "end", class: "lab-dep-t" }, g).textContent = `${this.carName(k)} ${this.t("ready")}`;
     });
+
+    // hover and keys: a line and a small box with the quarter's numbers
+    const cross = s("line", { class: "lab-cross", y1: pad.t - 6, y2: H - pad.b, x1: 0, x2: 0, style: "visibility:hidden" }, svg);
+    const tip = h("div", { class: "lab-tip", hidden: true });
+    const showAt = (i) => {
+      i = clamp(i, 0, n - 1);
+      this.chartAt = i;
+      const sl = slots[i];
+      const cx = (x(i) + x(i + 1)) / 2;
+      cross.setAttribute("x1", cx);
+      cross.setAttribute("x2", cx);
+      cross.style.visibility = "visible";
+      const rows = [h("b", {}, `${this.lang === "en" ? "" : "kl. "}${this.clock(t0 + i * 15, false)}`), h("span", {}, `${this.num(sl.price, 2)} kr/kWh`), h("span", {}, `${this.t("house")}: ${this.num(sl.house_a, 0)} A`)];
+      ids.forEach((id, k) => {
+        if ((sl.cars?.[id] || 0) > 0) rows.push(h("span", {}, h("i", { style: `--c:${CAR_VARS[k]}` }), `${this.carName(k)}: ${this.num(sl.cars[id], 0)} A`));
+      });
+      tip.replaceChildren(...rows);
+      tip.hidden = false;
+      const box = svg.getBoundingClientRect();
+      const px = (cx / W) * box.width;
+      tip.style.left = `${clamp(px, 70, box.width - 70)}px`;
+      svg.setAttribute("aria-valuetext", tip.textContent);
+    };
+    const hide = () => {
+      tip.hidden = true;
+      cross.style.visibility = "hidden";
+    };
+    const fromEvent = (e) => {
+      const box = svg.getBoundingClientRect();
+      const vx = ((e.clientX - box.left) / box.width) * W;
+      return Math.floor(((vx - pad.l) / (W - pad.l - pad.r)) * n);
+    };
+    svg.addEventListener("pointermove", (e) => showAt(fromEvent(e)));
+    svg.addEventListener("pointerdown", (e) => showAt(fromEvent(e)));
+    svg.addEventListener("pointerleave", hide);
+    svg.setAttribute("tabindex", "0");
+    svg.dataset.focus = "chart";
+    svg.addEventListener("keydown", (e) => {
+      const step = { ArrowRight: 1, ArrowLeft: -1, PageDown: 4, PageUp: -4 }[e.key];
+      if (step) {
+        e.preventDefault();
+        showAt((this.chartAt ?? -1) + step);
+      } else if (e.key === "Escape") hide();
+    });
+    svg.addEventListener("blur", hide);
+    wrap.append(h("div", { class: "lab-chart-in" }, svg, tip));
+    return wrap;
   }
 
-  drawNotes(res) {
-    const notes = res.notes || [];
-    this.el.notes.hidden = !notes.length;
-    this.el.notes.replaceChildren(...notes.map((n) => h("li", {}, tidy(this.lang === "en" ? n.en : n.da))));
-    if (notes.length) this.el.notes.setAttribute("aria-label", this.t("notes"));
+  details(ids) {
+    const R = this.result;
+    const W = R.week || {};
+    const id = nextId("det");
+    const btn = h("button", { type: "button", class: "lab-link lab-more", "aria-expanded": String(!!this.detailsOpen), "aria-controls": id, "data-focus": "details" }, this.t(this.detailsOpen ? "hideDetails" : "details"));
+    const row = (label, a, b) => h("tr", {}, h("th", { scope: "row" }, label), h("td", {}, a), h("td", {}, b));
+    const tbody = h("tbody", {},
+      row(this.t("dEnergy"), `${this.num(W.without?.kwh, 0)} kWh`, `${this.num(W.with?.kwh, 0)} kWh`),
+      row(this.t("dAvg"), `${this.num(W.without?.avg_price, 2)} kr`, `${this.num(W.with?.avg_price, 2)} kr`),
+      ...ids.map((cid, i) => row(`${this.t("dEnd")} · ${this.carName(i)}`, `${this.num(W.without?.end_soc?.[cid])} %`, `${this.num(W.with?.end_soc?.[cid])} %`)),
+    );
+    const table = h("table", { class: "lab-table" }, h("thead", {}, h("tr", {}, h("td"), h("th", { scope: "col" }, this.t("without")), h("th", { scope: "col" }, this.t("with")))), tbody);
+    const peak = R.peak_a !== undefined ? h("p", { class: "lab-peak" }, `${this.t("dPeak")}: `, h("b", {}, this.t("dPeakV", { a: this.num(R.peak_a, 0), f: this.num(R.fuse_a ?? this.setup.fuse_a) }))) : null;
+    const notes = h("ul", { class: "lab-notes" }, ...(R.notes || []).map((n) => h("li", {}, this.lang === "en" ? n.en : n.da)));
+    const body = h("div", { class: "lab-details", id, hidden: !this.detailsOpen }, table, peak, notes);
+    btn.addEventListener("click", () => {
+      this.detailsOpen = !this.detailsOpen;
+      btn.setAttribute("aria-expanded", String(this.detailsOpen));
+      btn.textContent = this.t(this.detailsOpen ? "hideDetails" : "details");
+      body.hidden = !this.detailsOpen;
+    });
+    return h("div", { class: "lab-detwrap" }, btn, body);
   }
 
   /* ------------------------------------------------------------------ the app in a phone */
-  drawApp(frame) {
+  drawApp() {
     const E = this.el;
-    E.appCtl = h("div", { class: "lab-app-ctl" });
+    let frame = this.frame;
     if (!frame) {
-      frame = h("iframe", { class: "lab-frame", title: this.t("appTitle"), tabindex: "0" });
+      frame = h("iframe", { class: "lab-frame", title: this.t("appTitle"), tabindex: "0", loading: "lazy" });
       this.frame = frame;
       this.appReady = false;
-      if (!this.msgWired) {
-        this.msgWired = true;
-        addEventListener("message", (e) => {
-          if (e.source !== this.frame?.contentWindow) return;
-          if (e.data?.type === "evp-app-ready") { this.appReady = true; this.sendApp(); }
-          if (e.data?.type === "evp-app-shown") { this.root.dataset.app = `${e.data.mode}:${e.data.tab}:${e.data.lang}`; this.el.phone?.classList.add("is-shown"); }
-        });
-      }
+      addEventListener("message", (e) => {
+        if (!this.frame || e.source !== this.frame.contentWindow) return;
+        if (e.data?.type === "evp-app-ready") {
+          this.appReady = true;
+          this.sendApp();
+        }
+        if (e.data?.type === "evp-app-shown") {
+          this.root.dataset.app = `${e.data.mode}:${e.data.tab}:${e.data.lang}`;
+          this.el.phone?.classList.add("is-shown");
+        }
+      });
     } else frame.title = this.t("appTitle");
-    // the app's code is big: it is fetched when the phone comes near the screen
     const load = () => {
       if (frame.getAttribute("src")) return;
       const url = new URL("./app.html", import.meta.url);
-      // where the app's files are, when not at ../../app/ (the development page and the tests)
       if (this.root.dataset.appBase) url.searchParams.set("app", this.root.dataset.appBase);
       frame.src = url.href;
     };
-    if ("IntersectionObserver" in window) {
-      const io = new IntersectionObserver((es) => { if (es.some((x) => x.isIntersecting)) { io.disconnect(); load(); } }, { rootMargin: "600px 0px" });
-      io.observe(E.app);
-    } else load();
     const wait = h("div", { class: "lab-phone-wait" }, h("i", { "aria-hidden": "true" }), h("span", {}, this.t("appWait")));
     E.phoneClock = h("span", {}, this.phoneClock());
     const bar = h("div", { class: "lab-phone-status", "aria-hidden": "true" }, E.phoneClock,
       h("span", { class: "lab-phone-icons", html: '<svg viewBox="0 0 18 12"><rect x="0" y="8" width="3" height="4" rx="1"/><rect x="5" y="5.5" width="3" height="6.5" rx="1"/><rect x="10" y="3" width="3" height="9" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1"/></svg><svg viewBox="0 0 27 12"><rect x=".5" y=".5" width="22" height="11" rx="3.2" fill="none" stroke="currentColor" opacity=".5"/><rect x="2.5" y="2.5" width="14" height="7" rx="1.6"/><rect x="24" y="4" width="2" height="4" rx="1" opacity=".5"/></svg>' }));
     const screen = h("div", { class: "lab-phone-screen" }, bar, wait, frame);
-    const phone = h("div", { class: "lab-phone", "data-shown": this.root.dataset.app ? "1" : null }, h("span", { class: "lab-phone-notch", "aria-hidden": "true" }), screen);
-    if (this.root.dataset.app) phone.classList.add("is-shown");
+    const phone = h("div", { class: `lab-phone${this.root.dataset.app ? " is-shown" : ""}`, "data-theme": this.theme }, h("span", { class: "lab-phone-notch", "aria-hidden": "true" }), screen);
     E.phone = phone;
+    E.appCtl = h("div", { class: "lab-app-ctl" });
     E.app.replaceChildren(
-      h("div", { class: "lab-res-head" }, h("h3", { class: "lab-h" }, this.t("app")), this.q("appHelp")),
-      E.appCtl,
-      phone,
+      h("div", { class: "lab-app-text" },
+        h("h3", { class: "lab-app-h", id: "lab-app-h" }, this.t("app")),
+        h("p", { class: "lab-app-sub" }, this.t("appSub")),
+        E.appCtl),
+      h("div", { class: "lab-app-phone" }, phone),
     );
     this.drawAppCtl();
-    if (!this.phoneRO) this.phoneRO = new ResizeObserver(() => this.scalePhone());
-    this.phoneRO.disconnect();
+    if ("IntersectionObserver" in window) {
+      const io = new IntersectionObserver((es) => {
+        if (es.some((x) => x.isIntersecting)) {
+          io.disconnect();
+          load();
+        }
+      }, { rootMargin: "600px 0px" });
+      io.observe(E.app);
+    } else load();
+    this.phoneRO?.disconnect();
+    this.phoneRO = new ResizeObserver(() => this.scalePhone());
     this.phoneRO.observe(screen);
     this.scalePhone();
   }
 
-  /* Classic or Futuristic, and the app's main pages. */
   drawAppCtl() {
-    const modes = h("div", { class: "lab-seg lab-seg-sm", role: "radiogroup", "aria-label": "Layout" });
-    for (const [m, key] of [["simple", "classic"], ["futuristic", "futuristic"]]) {
-      const on = this.appMode === m;
-      const b = h("button", { type: "button", role: "radio", "aria-checked": String(on), tabindex: on ? "0" : "-1", "data-mode": m }, this.t(key));
-      b.addEventListener("click", () => {
-        if (this.appMode === m) return;
-        this.appMode = m;
-        if (m === "simple" && this.appTab === "front") this.appTab = "cars";
-        this.drawAppCtl();
-        this.el.appCtl.querySelector(`[data-mode="${m}"]`)?.focus();
-        this.sendApp();
+    const seg = (label, list, current, onPick, keyOf) => {
+      const g = h("div", { class: "lab-seg", role: "radiogroup", "aria-label": label });
+      for (const [v, key] of list) {
+        const on = current === v;
+        const b = h("button", { type: "button", role: "radio", "aria-checked": String(on), tabindex: on ? "0" : "-1", [`data-${keyOf}`]: v, "data-focus": `${keyOf}-${v}` }, this.t(key));
+        b.addEventListener("click", () => onPick(v));
+        g.append(b);
+      }
+      g.addEventListener("keydown", (e) => {
+        const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+        if (!d) return;
+        e.preventDefault();
+        const bs = [...g.querySelectorAll("button")];
+        const i = (bs.indexOf(document.activeElement) + d + bs.length) % bs.length;
+        bs[i].focus();
+        bs[i].click();
       });
-      modes.append(b);
-    }
-    this.radioKeys(modes, "button");
-    const tabs = h("div", { class: "lab-tabs", role: "radiogroup", "aria-label": this.t("app") });
-    // the app's own pages and names: Classic has Biler and Hjem; Futuristic has Forside, Biler, Huset and Læring
-    const list = this.appMode === "simple" ? [["cars", "tab-cars"], ["home", "tab-home"]] : [["front", "tab-front"], ["cars", "tab-cars"], ["home", "tab-house"], ["history", "tab-learning"]];
-    if (!list.some(([tab]) => tab === this.appTab)) this.appTab = list[0][0];
-    for (const [tab, key] of list) {
-      const on = this.appTab === tab;
-      const b = h("button", { type: "button", role: "radio", "aria-checked": String(on), tabindex: on ? "0" : "-1", "data-tab": tab }, this.t(key));
-      b.addEventListener("click", () => {
-        this.appTab = tab;
-        tabs.querySelectorAll("button").forEach((x) => { x.setAttribute("aria-checked", String(x === b)); x.tabIndex = x === b ? 0 : -1; });
-        this.sendApp();
-      });
-      tabs.append(b);
-    }
-    this.radioKeys(tabs, "button");
+      return g;
+    };
+    const modes = seg("Layout", [["simple", "classic"], ["futuristic", "futuristic"]], this.appMode, (m) => {
+      if (m === this.appMode) return;
+      this.appMode = m;
+      if (m === "simple" && !["cars", "home"].includes(this.appTab)) this.appTab = "cars";
+      if (m === "futuristic" && this.appTab === "home") this.appTab = "front";
+      this.drawAppCtl();
+      this.el.appCtl.querySelector(`[data-mode="${m}"]`)?.focus();
+      this.sendApp();
+    }, "mode");
+    const list = this.appMode === "simple" ? [["cars", "tab-cars"], ["home", "tab-home"]] : [["front", "tab-front"], ["cars", "tab-cars"], ["home", "tab-house"]];
+    if (!list.some(([t]) => t === this.appTab)) this.appTab = list[0][0];
+    const tabs = seg(this.t("app"), list, this.appTab, (t) => {
+      this.appTab = t;
+      this.drawAppCtl();
+      this.el.appCtl.querySelector(`[data-tab="${t}"]`)?.focus();
+      this.sendApp();
+    }, "tab");
     this.el.appCtl.replaceChildren(modes, tabs);
   }
 
   phoneClock() {
-    return this.clock(wall(this.result?.app?.now) ?? 16 * 60);
+    return this.clock(wall(this.result?.app?.now) ?? 16 * 60, false);
   }
 
   scalePhone() {
@@ -1852,16 +1383,63 @@ class Lab {
     if (k > 0) screen.style.setProperty("--k", k.toFixed(4));
   }
 
-  sendApp() {
+  /* The app's state with neutral names, whatever the engine sent. */
+  appState() {
     const state = this.result?.app;
-    if (!state || !this.frame?.contentWindow || !this.appReady) return;
+    if (!state) return null;
+    const out = JSON.parse(JSON.stringify(state));
+    const chNames = new Map();
+    (out.chargers || []).forEach((c, i) => {
+      chNames.set(c.id, this.chargerName(i));
+      c.name = this.chargerName(i);
+    });
+    const carNames = new Map();
+    (out.vehicles || []).forEach((v, i) => {
+      carNames.set(v.name, this.carName(i));
+      v.name = this.carName(i);
+      if (v.charger && typeof v.charger === "object") v.charger.name = chNames.get(v.charger.id) || v.charger.name;
+    });
+    (out.chargers || []).forEach((c) => {
+      if (c.holder && carNames.has(c.holder)) c.holder = carNames.get(c.holder);
+    });
+    return out;
+  }
+
+  sendApp() {
+    if (this.el.phone) this.el.phone.dataset.theme = this.theme;
+    const state = this.appState();
+    if (!state || !this.frame?.contentWindow || !this.appReady || !this.frame.src) return;
     if (this.el.phoneClock) this.el.phoneClock.textContent = this.phoneClock();
     const target = new URL(this.frame.src, location.href).origin;
-    const insight = this.result?.app_insight || null;
-    const dark = this.theme !== "light";
-    this.el.phone?.setAttribute("data-theme", dark ? "dark" : "light");
-    this.frame.contentWindow.postMessage({ type: "evp-lab-state", state, insight, lang: this.lang, mode: this.appMode, tab: this.appTab, dark }, target);
+    this.root.dataset.appSent = String((+this.root.dataset.appSent || 0) + 1);
+    this.frame.contentWindow.postMessage({ type: "evp-lab-state", state, insight: this.result?.app_insight || null, lang: this.lang, mode: this.appMode, tab: this.appTab, dark: this.theme !== "light" }, target);
   }
 }
+
+function nearestLevel(km) {
+  return DAY_LEVELS.reduce((a, b) => (Math.abs(b - (km ?? 0)) < Math.abs(a - (km ?? 0)) ? b : a));
+}
+
+/* ------------------------------------------------------------------ icons (generic shapes) */
+const ICON = {
+  moon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/></svg>',
+  tag: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12V4.5A1.5 1.5 0 0 1 4.5 3H12l9 9-9 9z"/><circle cx="7.5" cy="7.5" r="1.4"/></svg>',
+  chevron: '<svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8l4 4 4-4"/></svg>',
+  down: '<svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 4v12M5 11l5 5 5-5"/></svg>',
+  plug: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 2v4M13 2v4M5 6h10v3a5 5 0 0 1-10 0zM10 14v4"/></svg>',
+  spark: '<svg viewBox="0 0 20 20" fill="currentColor"><path d="M10 1.5l1.9 5.1 5.1 1.9-5.1 1.9L10 15.5l-1.9-5.1L3 8.5l5.1-1.9z"/><path d="M16 13l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z" opacity=".7"/></svg>',
+  coin: '<svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="14" cy="14" r="11"/><path d="M17.5 10.2c-.8-1-2-1.5-3.5-1.5-2 0-3.5 1-3.5 2.6 0 3.6 7.3 1.8 7.3 5.4 0 1.7-1.6 2.7-3.8 2.7-1.6 0-2.9-.6-3.7-1.6M14 6.5v2.2M14 19.4v2.1"/></svg>',
+  meter: '<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="5" y="4" width="22" height="24" rx="5"/><path d="M10 16a6 6 0 0 1 12 0"/><path d="M16 16l3-3.5"/><path d="M11 22h10"/></svg>',
+  nometer: '<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="5" y="4" width="22" height="24" rx="5" stroke-dasharray="3 3.2"/><path d="M13 13.5a3 3 0 1 1 4.2 2.8c-.8.4-1.2 1-1.2 1.9v.6M16 22.3v.2"/></svg>',
+  road: {
+    little: '<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="25" r="2"/><path d="M7.5 25H8.5" stroke-dasharray="0.1 3.6"/><path d="M11 24c-3-3.4-4.6-5.8-4.6-7.8a4.6 4.6 0 0 1 9.2 0c0 2-1.6 4.4-4.6 7.8z"/><circle cx="11" cy="16.2" r="1.3" fill="currentColor"/></svg>',
+    normal: '<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="25" r="2"/><path d="M7.5 25H15.5" stroke-dasharray="0.1 3.6"/><path d="M18 24c-3-3.4-4.6-5.8-4.6-7.8a4.6 4.6 0 0 1 9.2 0c0 2-1.6 4.4-4.6 7.8z"/><circle cx="18" cy="16.2" r="1.3" fill="currentColor"/></svg>',
+    much: '<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="25" r="2"/><path d="M7.5 25H24.5" stroke-dasharray="0.1 3.6"/><path d="M27 24c-3-3.4-4.6-5.8-4.6-7.8a4.6 4.6 0 0 1 9.2 0c0 2-1.6 4.4-4.6 7.8z"/><circle cx="27" cy="16.2" r="1.3" fill="currentColor"/></svg>',
+  },
+  battery(level) {
+    const w = { low: 3.5, half: 8, high: 13.5 }[level] ?? 8;
+    return `<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="5" y="10" width="20" height="12" rx="3"/><path d="M27.5 14v4" stroke-linecap="round"/><rect x="8" y="13" width="${w}" height="6" rx="1.2" fill="currentColor" stroke="none" class="${level === "low" ? "is-low" : ""}"/></svg>`;
+  },
+};
 
 export default mountLab;

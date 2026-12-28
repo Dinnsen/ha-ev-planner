@@ -3,39 +3,64 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>EV Planner Lab – development page</title>
-<!-- Development and tests only: the Lab on its own, with the page's colours. Open with ?mock for the stand-in engine. -->
+<title>EV Planner – the calculator (development page)</title>
+<!-- Development and tests only: the calculator on its own, with the page's tokens. ?mock uses the stand-in engine
+     (mock-engine-v2.js, test numbers); without it the real engine (../engine/engine.js). ?lang=en, ?theme=dark. -->
 <style>
-:root{--bg:#f6f7f9;--card:#fff;--ink:#14202b;--muted:#5d6975;--line:#e2e6eb;--accent:#00b894;--accent2:#08866c;--soft:#e4f6f0;--code:#eef1f4;
---elroq:#00c2a0;--epiq:#4f8cff;--house:#9aa6b2;--fuse:#ff5a5f;--bad:#e0483e;--night1:#081521;--night2:#0f2a3d;--nink:#e7f0f6;--nmuted:#8fa6b6;--nline:#1f3a4e}
-@media (prefers-color-scheme:dark){:root{--bg:#0d1217;--card:#151c23;--ink:#e6ecf1;--muted:#97a4b0;--line:#25303a;--accent:#2fd4ae;--accent2:#6fe3c7;--soft:#12302a;--code:#1d262e;--house:#6f7d8a}}
+:root{
+  --font-display:"Charter","Bitstream Charter","Sitka Text",Cambria,"Iowan Old Style","Palatino Linotype",Georgia,serif;
+  --font-ui:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --bg:#f3f6fa;--surface:#fff;--sunken:#e8edf4;--ink:#0e1c33;--muted:#4e5d75;--line:#d5dde8;--line-2:#c1ccdb;
+  --accent:#f5a524;--accent-ink:#8a4f00;--on-accent:#1d1300;--accent-soft:#fdf0d9;
+  --car-a:#14988b;--car-b:#5263e8;--house:#7b889c;--fuse:#df3d43;--good:#0d8159;--bad:#c9302f;
+  --r-lg:22px;--r-md:14px;--r-sm:8px;
+  --shadow:0 1px 0 rgba(14,28,51,.04),0 12px 32px -18px rgba(14,28,51,.28);
+  --ease:cubic-bezier(.22,.8,.24,1);
+}
+:root[data-theme=dark]{
+  --bg:#09121f;--surface:#0f1b30;--sunken:#0c1627;--ink:#e6ecf6;--muted:#9eaec6;--line:#1e2f4c;--line-2:#2b4066;
+  --accent-ink:#ffc46b;--accent-soft:#2a2112;--car-a:#33cdbf;--car-b:#93a0ff;--house:#8a97ab;--fuse:#ff6065;--good:#3fd48e;--bad:#ff6b6b;
+  --shadow:0 1px 0 rgba(0,0,0,.3),0 16px 40px -22px rgba(0,0,0,.8);color-scheme:dark;
+}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:hidden}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 var(--font-ui);overflow-x:hidden;-webkit-font-smoothing:antialiased}
 .lang-da .en,.lang-en .da{display:none!important}
-.wrap{max-width:1160px;margin:auto;padding:24px 20px 80px}
-.bar{display:flex;align-items:center;gap:10px;margin-bottom:18px}
-.bar h2{margin:0;flex:1;font-size:clamp(24px,3.4vw,34px);letter-spacing:-.02em}
-.bar button{border:1px solid var(--line);background:transparent;color:inherit;padding:3px 9px;border-radius:6px;cursor:pointer}
-.bar button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:#fff}
+.wrap{max-width:1180px;margin:auto;padding:24px 20px 80px}
+.bar{display:flex;align-items:center;gap:8px;margin-bottom:22px;flex-wrap:wrap}
+.bar h2{margin:0;flex:1;font:700 clamp(26px,4vw,40px)/1.15 var(--font-display);letter-spacing:-.015em;min-width:220px}
+.bar button{border:1px solid var(--line);background:transparent;color:inherit;padding:4px 10px;border-radius:999px;cursor:pointer;font:inherit;font-size:14px}
+.bar button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
 </style>
 <link rel="stylesheet" href="./lab.css">
 </head>
 <body class="lang-da">
 <main class="wrap">
-  <div class="bar"><h2><span class="da">Prøv din egen husstand</span><span class="en">Try your own household</span></h2>
-    <button data-l="da" aria-pressed="true">DA</button><button data-l="en" aria-pressed="false">EN</button></div>
+  <div class="bar"><h2><span class="da">Prøv det med jeres hjem</span><span class="en">Try it with your home</span></h2>
+    <button data-l="da" aria-pressed="true">DA</button><button data-l="en" aria-pressed="false">EN</button>
+    <button id="theme" aria-pressed="false">Mørk / Dark</button></div>
   <section id="lab"><div id="lab-root" data-app-base="/custom_components/ev_household_planner/frontend/"></div></section>
 </main>
 <script type="module">
 import { mountLab } from "./lab.js";
-const setLang = (l) => { document.body.className = "lang-" + l; document.documentElement.lang = l; document.querySelectorAll(".bar button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.l === l))); };
-document.querySelectorAll(".bar button").forEach((b) => (b.onclick = () => setLang(b.dataset.l)));
-if (new URLSearchParams(location.search).get("lang") === "en") setLang("en");
 const params = new URLSearchParams(location.search);
-// ?mock (or ?mock=presets): the stand-in engine with test numbers. Only this page offers it; the public page never does.
+const setLang = (l) => {
+  document.body.className = "lang-" + l; document.documentElement.lang = l;
+  document.querySelectorAll(".bar [data-l]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.l === l)));
+  document.dispatchEvent(new CustomEvent("evp:lang", { detail: { lang: l } }));
+};
+const setTheme = (t) => {
+  document.documentElement.dataset.theme = t;
+  document.getElementById("theme").setAttribute("aria-pressed", String(t === "dark"));
+  document.dispatchEvent(new CustomEvent("evp:theme", { detail: { theme: t } }));
+};
+document.querySelectorAll(".bar [data-l]").forEach((b) => (b.onclick = () => setLang(b.dataset.l)));
+document.getElementById("theme").onclick = () => setTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark");
+if (params.get("lang") === "en") setLang("en");
+setTheme(params.get("theme") === "dark" || (!params.get("theme") && matchMedia("(prefers-color-scheme: dark)").matches) ? "dark" : "light");
+// ?mock: the stand-in engine with test numbers. Only this page offers it; the public page never does.
 const engine = params.has("mock")
-  ? import("./mock-engine.js").then((m) => m.createMockEngine({ mode: params.get("mock") === "presets" ? "presets" : "live" }))
-  : import("../engine/engine.js").then((m) => m.createEngine({ base: "../", wait: false }));
+  ? import("./mock-engine-v2.js").then((m) => m.createMockEngine())
+  : import("../engine/engine.js").then((m) => m.createEngine({ base: "../" }));
 window.lab = mountLab(document.getElementById("lab-root"), engine);
 </script>
 </body>
