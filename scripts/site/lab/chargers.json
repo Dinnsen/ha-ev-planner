@@ -1,0 +1,142 @@
+[
+ {
+  "id": "zaptec_go",
+  "name": "Zaptec Go",
+  "catalog": "zaptec_go",
+  "max_kw": 22,
+  "phases": 3,
+  "current_control": true,
+  "style": "slim",
+  "note": "approx. 11 kW on a typical Danish home connection; current set at most every 15 min."
+ },
+ {
+  "id": "zaptec_pro",
+  "name": "Zaptec Pro",
+  "catalog": "zaptec_pro",
+  "max_kw": 22,
+  "phases": 3,
+  "current_control": true,
+  "style": "slim",
+  "note": "approx."
+ },
+ {
+  "id": "easee_home",
+  "name": "Easee Home",
+  "catalog": "easee_home",
+  "max_kw": 22,
+  "phases": 3,
+  "current_control": true,
+  "style": "slim",
+  "note": "approx. Current set through Easee's cloud."
+ },
+ {
+  "id": "easee_charge",
+  "name": "Easee Charge Up / Charge",
+  "catalog": "easee_charge",
+  "max_kw": 22,
+  "phases": 3,
+  "current_control": true,
+  "style": "slim",
+  "note": "approx. Current set through Easee's cloud."
+ },
+ {
+  "id": "wallbox_pulsar_plus",
+  "name": "Wallbox Pulsar Plus",
+  "catalog": "wallbox_pulsar_plus",
+  "max_kw": 22,
+  "phases": 3,
+  "current_control": true,
+  "style": "box",
+  "note": "approx."
+ },
+ {
+  "id": "tesla_wall_connector",
+  "name": "Tesla Wall Connector (Gen 3)",
+  "catalog": "tesla_wall_connector",
+  "max_kw": 11,
+  "phases": 3,
+  "current_control": false,
+  "style": "slim",
+  "note": "approx. On and off; the current through a Tesla car."
+ },
+ {
+  "id": "ctek_chargestorm",
+  "name": "CTEK Chargestorm Connected 3",
+  "catalog": "ctek_chargestorm",
+  "max_kw": 22,
+  "phases": 3,
+  "current_control": true,
+  "style": "box",
+  "note": "approx. Through OCPP."
+ },
+ {
+  "id": "defa_power",
+  "name": "DEFA Power",
+  "catalog": "defa_power",
+  "max_kw": 22,
+  "phases": 3,
+  "current_control": true,
+  "style": "slim",
+  "note": "approx."
+ },
+ {
+  "id": "clever",
+  "name": "Clever box",
+  "catalog": "generic_box",
+  "max_kw": 11,
+  "phases": 3,
+  "current_control": false,
+  "style": "box",
+  "note": "approx. Started and stopped through the car."
+ },
+ {
+  "id": "monta",
+  "name": "Monta-connected charger",
+  "catalog": "ocpp_charger",
+  "max_kw": 22,
+  "phases": 3,
+  "current_control": false,
+  "style": "box",
+  "note": "approx. Started and stopped through Monta."
+ },
+ {
+  "id": "go_e_gemini",
+  "name": "go-e Charger Gemini",
+  "catalog": "go_e_gemini",
+  "max_kw": 22,
+  "phases": 3,
+  "current_control": true,
+  "style": "round",
+  "note": "approx."
+ },
+ {
+  "id": "schuko",
+  "name": "Household socket (portable cable)",
+  "catalog": "generic_socket",
+  "max_kw": 2.3,
+  "phases": 1,
+  "current_control": false,
+  "style": "socket",
+  "note": "approx. 10 A on one phase."
+ },
+ {
+  "id": "portable",
+  "name": "Portable charger",
+  "catalog": "generic_portable",
+  "max_kw": 11,
+  "phases": 3,
+  "current_control": false,
+  "style": "portable",
+  "note": "approx."
+ },
+ {
+  "id": "other",
+  "name": "Other charger",
+  "catalog": "other",
+  "max_kw": 11,
+  "phases": 3,
+  "current_control": false,
+  "style": "box",
+  "note": "approx. On and off only."
+ }
+]
