@@ -1,142 +1,475 @@
 [
  {
   "id": "zaptec_go",
+  "brand": "Zaptec",
   "name": "Zaptec Go",
   "catalog": "zaptec_go",
   "max_kw": 22,
   "phases": 3,
   "current_control": true,
   "style": "slim",
-  "note": "approx. 11 kW on a typical Danish home connection; current set at most every 15 min."
+  "note": "ca."
+ },
+ {
+  "id": "zaptec_go2",
+  "brand": "Zaptec",
+  "name": "Zaptec Go 2",
+  "catalog": "zaptec_go2",
+  "max_kw": 22,
+  "phases": 3,
+  "current_control": true,
+  "style": "slim",
+  "note": "ca."
  },
  {
   "id": "zaptec_pro",
+  "brand": "Zaptec",
   "name": "Zaptec Pro",
   "catalog": "zaptec_pro",
   "max_kw": 22,
   "phases": 3,
   "current_control": true,
   "style": "slim",
-  "note": "approx."
+  "note": "ca."
  },
  {
   "id": "easee_home",
+  "brand": "Easee",
   "name": "Easee Home",
   "catalog": "easee_home",
   "max_kw": 22,
   "phases": 3,
   "current_control": true,
   "style": "slim",
-  "note": "approx. Current set through Easee's cloud."
+  "note": "ca. Strømmen sættes via Easees sky."
  },
  {
   "id": "easee_charge",
-  "name": "Easee Charge Up / Charge",
+  "brand": "Easee",
+  "name": "Easee Charge / Charge Up / Core / Lite",
   "catalog": "easee_charge",
   "max_kw": 22,
   "phases": 3,
   "current_control": true,
   "style": "slim",
-  "note": "approx. Current set through Easee's cloud."
+  "note": "ca. Strømmen sættes via Easees sky."
+ },
+ {
+  "id": "easee_one",
+  "brand": "Easee",
+  "name": "Easee One",
+  "catalog": "easee_one",
+  "max_kw": 22,
+  "phases": 3,
+  "current_control": true,
+  "style": "slim",
+  "note": "ca. Strømmen sættes via Easees sky."
  },
  {
   "id": "wallbox_pulsar_plus",
+  "brand": "Wallbox",
   "name": "Wallbox Pulsar Plus",
   "catalog": "wallbox_pulsar_plus",
   "max_kw": 22,
   "phases": 3,
   "current_control": true,
   "style": "box",
-  "note": "approx."
+  "note": "ca."
+ },
+ {
+  "id": "wallbox_pulsar_max",
+  "brand": "Wallbox",
+  "name": "Wallbox Pulsar Max",
+  "catalog": "wallbox_pulsar_max",
+  "max_kw": 22,
+  "phases": 3,
+  "current_control": true,
+  "style": "box",
+  "note": "ca."
+ },
+ {
+  "id": "wallbox_pulsar_pro",
+  "brand": "Wallbox",
+  "name": "Wallbox Pulsar Pro",
+  "catalog": "wallbox_pulsar_pro",
+  "max_kw": 22,
+  "phases": 3,
+  "current_control": true,
+  "style": "box",
+  "note": "ca."
+ },
+ {
+  "id": "wallbox_commander_2",
+  "brand": "Wallbox",
+  "name": "Wallbox Commander 2",
+  "catalog": "wallbox_commander_2",
+  "max_kw": 22,
+  "phases": 3,
+  "current_control": true,
+  "style": "box",
+  "note": "ca."
+ },
+ {
+  "id": "wallbox_copper_sb",
+  "brand": "Wallbox",
+  "name": "Wallbox Copper SB",
+  "catalog": "wallbox_copper_sb",
+  "max_kw": 22,
+  "phases": 3,
+  "current_control": true,
+  "style": "round",
+  "note": "ca."
  },
  {
   "id": "tesla_wall_connector",
+  "brand": "Tesla",
   "name": "Tesla Wall Connector (Gen 3)",
   "catalog": "tesla_wall_connector",
   "max_kw": 11,
   "phases": 3,
   "current_control": false,
   "style": "slim",
-  "note": "approx. On and off; the current through a Tesla car."
+  "note": "ca. Tændes og slukkes; strømmen styres gennem en Tesla."
  },
  {
-  "id": "ctek_chargestorm",
-  "name": "CTEK Chargestorm Connected 3",
-  "catalog": "ctek_chargestorm",
-  "max_kw": 22,
-  "phases": 3,
-  "current_control": true,
-  "style": "box",
-  "note": "approx. Through OCPP."
- },
- {
-  "id": "defa_power",
-  "name": "DEFA Power",
-  "catalog": "defa_power",
-  "max_kw": 22,
-  "phases": 3,
-  "current_control": true,
-  "style": "slim",
-  "note": "approx."
- },
- {
-  "id": "clever",
-  "name": "Clever box",
-  "catalog": "generic_box",
+  "id": "tesla_universal",
+  "brand": "Tesla",
+  "name": "Tesla Universal Wall Connector",
+  "catalog": "tesla_universal",
   "max_kw": 11,
   "phases": 3,
   "current_control": false,
-  "style": "box",
-  "note": "approx. Started and stopped through the car."
- },
- {
-  "id": "monta",
-  "name": "Monta-connected charger",
-  "catalog": "ocpp_charger",
-  "max_kw": 22,
-  "phases": 3,
-  "current_control": false,
-  "style": "box",
-  "note": "approx. Started and stopped through Monta."
+  "style": "slim",
+  "note": "ca. Tændes og slukkes."
  },
  {
   "id": "go_e_gemini",
+  "brand": "go-e",
   "name": "go-e Charger Gemini",
   "catalog": "go_e_gemini",
   "max_kw": 22,
   "phases": 3,
   "current_control": true,
   "style": "round",
-  "note": "approx."
+  "note": "ca."
  },
  {
-  "id": "schuko",
-  "name": "Household socket (portable cable)",
-  "catalog": "generic_socket",
-  "max_kw": 2.3,
+  "id": "go_e_gemini_flex",
+  "brand": "go-e",
+  "name": "go-e Charger Gemini flex",
+  "catalog": "go_e_gemini_flex",
+  "max_kw": 22,
+  "phases": 3,
+  "current_control": true,
+  "style": "portable",
+  "note": "ca."
+ },
+ {
+  "id": "go_e_homefix",
+  "brand": "go-e",
+  "name": "go-e Charger HOMEfix",
+  "catalog": "go_e_homefix",
+  "max_kw": 11,
+  "phases": 3,
+  "current_control": true,
+  "style": "round",
+  "note": "ca."
+ },
+ {
+  "id": "ohme_home_pro",
+  "brand": "Ohme",
+  "name": "Ohme Home Pro",
+  "catalog": "ohme_home_pro",
+  "max_kw": 7.4,
   "phases": 1,
   "current_control": false,
-  "style": "socket",
-  "note": "approx. 10 A on one phase."
+  "style": "box",
+  "note": "ca. Én fase. Tændes og slukkes."
+ },
+ {
+  "id": "ohme_epod",
+  "brand": "Ohme",
+  "name": "Ohme ePod",
+  "catalog": "ohme_epod",
+  "max_kw": 7.4,
+  "phases": 1,
+  "current_control": false,
+  "style": "slim",
+  "note": "ca. Én fase. Tændes og slukkes."
+ },
+ {
+  "id": "peblar_home",
+  "brand": "Peblar",
+  "name": "Peblar Home",
+  "catalog": "peblar_home",
+  "max_kw": 11,
+  "phases": 3,
+  "current_control": true,
+  "style": "box",
+  "note": "ca."
+ },
+ {
+  "id": "peblar_business",
+  "brand": "Peblar",
+  "name": "Peblar Business",
+  "catalog": "peblar_business",
+  "max_kw": 22,
+  "phases": 3,
+  "current_control": true,
+  "style": "box",
+  "note": "ca."
+ },
+ {
+  "id": "peblar_ok",
+  "brand": "OK",
+  "name": "OK Hjemmelader (Peblar)",
+  "catalog": "peblar_ok",
+  "max_kw": 11,
+  "phases": 3,
+  "current_control": true,
+  "style": "box",
+  "note": "ca."
+ },
+ {
+  "id": "alfen_eve_single",
+  "brand": "Alfen",
+  "name": "Alfen Eve Single Pro-line",
+  "catalog": "alfen_eve_single",
+  "max_kw": 22,
+  "phases": 3,
+  "current_control": true,
+  "style": "box",
+  "note": "ca."
+ },
+ {
+  "id": "alfen_eve_double",
+  "brand": "Alfen",
+  "name": "Alfen Eve Double",
+  "catalog": "alfen_eve_double",
+  "max_kw": 22,
+  "phases": 3,
+  "current_control": true,
+  "style": "post",
+  "note": "ca."
+ },
+ {
+  "id": "charge_amps_halo",
+  "brand": "Charge Amps",
+  "name": "Charge Amps Halo",
+  "catalog": "charge_amps_halo",
+  "max_kw": 11,
+  "phases": 3,
+  "current_control": true,
+  "style": "slim",
+  "note": "ca."
+ },
+ {
+  "id": "charge_amps_aura",
+  "brand": "Charge Amps",
+  "name": "Charge Amps Aura",
+  "catalog": "charge_amps_aura",
+  "max_kw": 22,
+  "phases": 3,
+  "current_control": true,
+  "style": "box",
+  "note": "ca."
+ },
+ {
+  "id": "charge_amps_dawn",
+  "brand": "Charge Amps",
+  "name": "Charge Amps Dawn",
+  "catalog": "charge_amps_dawn",
+  "max_kw": 22,
+  "phases": 3,
+  "current_control": true,
+  "style": "round",
+  "note": "ca."
+ },
+ {
+  "id": "myenergi_zappi",
+  "brand": "myenergi",
+  "name": "myenergi zappi",
+  "catalog": "myenergi_zappi",
+  "max_kw": 22,
+  "phases": 3,
+  "current_control": false,
+  "style": "box",
+  "note": "ca. Tændes og slukkes."
+ },
+ {
+  "id": "keba_p30",
+  "brand": "KEBA",
+  "name": "KEBA KeContact P30",
+  "catalog": "keba_p30",
+  "max_kw": 22,
+  "phases": 3,
+  "current_control": true,
+  "style": "box",
+  "note": "ca."
+ },
+ {
+  "id": "keba_p40",
+  "brand": "KEBA",
+  "name": "KEBA KeContact P40",
+  "catalog": "keba_p40",
+  "max_kw": 22,
+  "phases": 3,
+  "current_control": true,
+  "style": "box",
+  "note": "ca."
+ },
+ {
+  "id": "abb_terra_ac",
+  "brand": "ABB",
+  "name": "ABB Terra AC",
+  "catalog": "abb_terra_ac",
+  "max_kw": 22,
+  "phases": 3,
+  "current_control": true,
+  "style": "box",
+  "note": "ca. Via OCPP."
+ },
+ {
+  "id": "defa_power",
+  "brand": "DEFA",
+  "name": "DEFA Power",
+  "catalog": "defa_power",
+  "max_kw": 22,
+  "phases": 3,
+  "current_control": true,
+  "style": "slim",
+  "note": "ca."
+ },
+ {
+  "id": "ctek_chargestorm",
+  "brand": "CTEK",
+  "name": "CTEK Chargestorm Connected 3",
+  "catalog": "ctek_chargestorm",
+  "max_kw": 22,
+  "phases": 3,
+  "current_control": true,
+  "style": "box",
+  "note": "ca. Via OCPP."
+ },
+ {
+  "id": "elli_charger_2",
+  "brand": "Elli",
+  "name": "Elli Charger 2 Connect",
+  "catalog": "elli_charger_2",
+  "max_kw": 11,
+  "phases": 3,
+  "current_control": true,
+  "style": "box",
+  "note": "ca. Via OCPP."
+ },
+ {
+  "id": "mennekes_amtron",
+  "brand": "Mennekes",
+  "name": "Mennekes AMTRON",
+  "catalog": "mennekes_amtron",
+  "max_kw": 22,
+  "phases": 3,
+  "current_control": true,
+  "style": "box",
+  "note": "ca."
+ },
+ {
+  "id": "nrgkick_gen2",
+  "brand": "NRGkick",
+  "name": "NRGkick Gen2",
+  "catalog": "nrgkick_gen2",
+  "max_kw": 22,
+  "phases": 3,
+  "current_control": true,
+  "style": "portable",
+  "note": "ca."
+ },
+ {
+  "id": "autel_maxicharger",
+  "brand": "Autel",
+  "name": "Autel MaxiCharger AC",
+  "catalog": "autel_maxicharger",
+  "max_kw": 22,
+  "phases": 3,
+  "current_control": true,
+  "style": "box",
+  "note": "ca. Via OCPP."
+ },
+ {
+  "id": "amina_s",
+  "brand": "Amina",
+  "name": "Amina S",
+  "catalog": "amina_s",
+  "max_kw": 22,
+  "phases": 3,
+  "current_control": true,
+  "style": "box",
+  "note": "ca."
+ },
+ {
+  "id": "clever",
+  "brand": "Clever",
+  "name": "Clever Ladeboks",
+  "catalog": "generic_box",
+  "max_kw": 11,
+  "phases": 3,
+  "current_control": false,
+  "style": "box",
+  "note": "ca. Tændes og slukkes gennem bilen."
+ },
+ {
+  "id": "monta",
+  "brand": "Monta",
+  "name": "Monta Lader styret af Monta",
+  "catalog": "ocpp_charger",
+  "max_kw": 22,
+  "phases": 3,
+  "current_control": false,
+  "style": "box",
+  "note": "ca. Tændes og slukkes gennem Monta."
+ },
+ {
+  "id": "ocpp",
+  "brand": "OCPP",
+  "name": "OCPP Anden lader med OCPP",
+  "catalog": "ocpp_charger",
+  "max_kw": 22,
+  "phases": 3,
+  "current_control": true,
+  "style": "box",
+  "note": "ca."
  },
  {
   "id": "portable",
-  "name": "Portable charger",
+  "brand": "",
+  "name": "Bærbar lader",
   "catalog": "generic_portable",
   "max_kw": 11,
   "phases": 3,
   "current_control": false,
   "style": "portable",
-  "note": "approx."
+  "note": "ca. Tændes og slukkes."
+ },
+ {
+  "id": "schuko",
+  "brand": "",
+  "name": "Almindelig stikkontakt (2,3 kW)",
+  "catalog": "generic_socket",
+  "max_kw": 2.3,
+  "phases": 1,
+  "current_control": false,
+  "style": "socket",
+  "note": "ca. 10 A på én fase. Tændes og slukkes med en smart stikkontakt."
  },
  {
   "id": "other",
-  "name": "Other charger",
+  "brand": "",
+  "name": "Andet",
   "catalog": "other",
   "max_kw": 11,
   "phases": 3,
   "current_control": false,
   "style": "box",
-  "note": "approx. On and off only."
+  "note": "ca. Tændes og slukkes."
  }
 ]
