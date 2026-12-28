@@ -68,11 +68,13 @@ h3{font-size:18px;margin:0 0 6px}
 @keyframes up{to{background-position:0 -24px,0 0}}
 .batt .pct{position:absolute;inset:0;display:grid;place-items:center;font-weight:800;font-size:15px;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.7)}
 .carc .nm{font-weight:700;font-size:15px}
+.carc .hic{font-size:34px;text-align:center}
+#house{padding:10px 16px}
 .carc .amp{font:800 30px/1.1 ui-monospace,SFMono-Regular,Menlo,monospace}
 .carc .amp small{font-size:14px;font-weight:600;color:var(--nmuted)}
 .carc .amp small:first-child{font-size:13px}
 .carc .st{font-size:13px;color:var(--nmuted);min-height:1.3em}
-.caption{background:rgba(0,0,0,.22);border:1px solid var(--nline);border-radius:14px;padding:12px 14px;height:214px;display:flex;flex-direction:column;gap:7px;overflow:hidden}
+.caption{background:rgba(0,0,0,.22);border:1px solid var(--nline);border-radius:14px;padding:12px 14px;height:170px;display:flex;flex-direction:column;gap:7px;overflow:hidden}
 .caption .ev{font-size:13px;line-height:1.45;color:var(--nmuted);opacity:.75}
 .caption .ev:first-child{color:var(--nink);font-size:14.5px;opacity:1;animation:pop .45s ease}
 .caption .ev b{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--accent);margin-right:6px}
@@ -243,7 +245,7 @@ footer{max-width:1160px;margin:90px auto 0;padding:24px 20px 50px;color:var(--mu
       <svg id="night" viewBox="0 0 900 410" role="img" aria-label="A night of charging"></svg>
       <div class="legend">
         <span style="--c:var(--elroq)" id="lg-a"></span><span style="--c:var(--epiq)" id="lg-b"></span>
-        <span style="--c:var(--house)"><span class="da">Huset</span><span class="en">The house</span></span>
+        <span style="--c:var(--house)" id="lg-house"><span class="da">Huset</span><span class="en">The house</span></span>
         <span style="--c:var(--fuse)"><span class="da">Sikringen</span><span class="en">The fuse</span></span>
         <span style="--c:linear-gradient(90deg,#1fbf75,#f0c419,#e8553e)"><span class="da">Prisen</span><span class="en">The price</span></span>
       </div>
@@ -257,6 +259,7 @@ footer{max-width:1160px;margin:90px auto 0;padding:24px 20px 50px;color:var(--mu
     <div class="side">
       <div class="carc" id="car-a" style="--c:var(--elroq)"><div class="batt"><i></i><span class="pct"></span></div><div><div class="nm"></div><div class="amp"></div><div class="st"></div></div></div>
       <div class="carc" id="car-b" style="--c:var(--epiq)"><div class="batt"><i></i><span class="pct"></span></div><div><div class="nm"></div><div class="amp"></div><div class="st"></div></div></div>
+      <div class="carc" id="house" style="--c:#e0a02b"><div class="hic">🏠</div><div><div class="nm"><span class="da">Huset</span><span class="en">The house</span></div><div class="amp"></div><div class="st"></div></div></div>
       <div class="caption" id="caption" aria-live="polite"></div>
     </div>
   </div>
@@ -501,7 +504,12 @@ const area = (lo, hi) => { let d = ""; for (let i = 0; i < N; i++) d += (i ? "L"
 const zero = H.house.map(() => 0);
 const hA = H.house.map((h, i) => h + H.draw[CAR[0]][i]);
 const hB = hA.map((v, i) => v + (CAR[1] ? H.draw[CAR[1]][i] : 0));
-el("path", { d: area(zero, H.house), fill: "url(#gH)" }, lit);
+// The house by what draws (the tester's evening): each part on top of the one before.
+const PARTS = [["rest", "#7f8c99", "Huset i ro", "The house at rest", "🏠"], ["morning", "#f0c419", "Morgen", "Morning", "☕"], ["cooking", "#e8553e", "Madlavning", "Cooking", "🍲"], ["dishwasher", "#e0a02b", "Opvaskemaskine", "Dishwasher", "🍽️"], ["washer", "#a07fd6", "Vaskemaskine", "Washing machine", "🫧"]].filter(p => H.parts && H.parts[p[0]]);
+if (PARTS.length) {
+  let lo = zero;
+  PARTS.forEach(p => { const hi = lo.map((v, i) => v + (H.parts[p[0]][i] || 0)); el("path", { d: area(lo, hi), fill: p[1], opacity: 0.85 }, lit); lo = hi; });
+} else el("path", { d: area(zero, H.house), fill: "url(#gH)" }, lit);
 el("path", { d: area(H.house, hA), fill: "url(#gA)" }, lit);
 if (CAR[1]) el("path", { d: area(hA, hB), fill: "url(#gB)" }, lit);
 el("line", { x1: X0, x2: X1, y1: ya(H.fuse), y2: ya(H.fuse), stroke: "#ff5a5f", "stroke-width": 2, "stroke-dasharray": "7 5" }, night);
@@ -608,9 +616,20 @@ function render(i) {
     c.classList.toggle("live", drawA > 0.5);
   });
   if (!CAR[1]) cards[1].style.display = "none";
+  const hc = $("#house"), on = PARTS.filter(p => p[0] !== "rest" && (H.parts[p[0]][ii] || 0) > 0.05);
+  $(".amp", hc).innerHTML = num(H.house[ii], 1) + "<small> A</small>";
+  $(".st", hc).textContent = on.length ? on.map(p => `${p[4]} ${tr(p[2], p[3])} ${num(H.parts[p[0]][ii], 1)} A`).join(" · ") : tr("I ro: lys, køleskab, router", "At rest: lights, fridge, router");
+  $(".hic", hc).textContent = on.length ? on[0][4] : "🏠";
+  hc.classList.toggle("live", on.length > 0);
   renderCaption(ii);
   pos = i;
 }
+if (PARTS.length) {
+  const lg = $("#lg-house");
+  PARTS.forEach(p => { const sp = document.createElement("span"); sp.style.setProperty("--c", p[1]); sp.dataset.part = p[0]; lg.before(sp); });
+  lg.remove();
+}
+listeners.push(() => { document.querySelectorAll(".legend [data-part]").forEach(sp => { const p = PARTS.find(x => x[0] === sp.dataset.part); sp.textContent = tr(p[2], p[3]); }); });
 listeners.push(() => { $("#lg-a").textContent = name(CAR[0]); if (CAR[1]) $("#lg-b").textContent = name(CAR[1]); renderCaption(Math.floor(pos), true); render(pos); });
 const evAt = new Set(groups.map(g => g.i));
 function tick(t) {

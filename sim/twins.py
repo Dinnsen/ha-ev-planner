@@ -78,6 +78,7 @@ class Twin:
     ready_by: str = "07:00"
     until: str = "09:00"  # the night ends at this local time the next day
     price: Callable[[datetime], float] | None = None
+    house_parts: Callable[[datetime], dict[str, float]] | None = None  # the house by what draws, for the page
     household: dict[str, Any] = field(default_factory=dict)  # the household's own settings
     mode_sets: list[tuple[str, str, str]] = field(default_factory=list)  # (local time, car, mode)
 
@@ -207,6 +208,7 @@ async def run_twin(hass: HomeAssistant, freezer: FrozenDateTimeFactory, twin: Tw
         "cars": {car.key: {"name": car.name, "charger": car.charger} for car in twin.cars},
         "price": [],
         "house": [],
+        "parts": {},
         "set": {c.key: [] for c in twin.chargers},
         "draw": {car.key: [] for car in twin.cars},
         "soc": {car.key: [] for car in twin.cars},
@@ -360,6 +362,12 @@ async def run_twin(hass: HomeAssistant, freezer: FrozenDateTimeFactory, twin: Tw
                 evening[k] += wall
         trace["price"].append(round(price, 3))
         trace["house"].append(round(twin.house(local), 1))
+        if twin.house_parts is not None:
+            parts = twin.house_parts(local)
+            for name in set(trace["parts"]) | set(parts):
+                trace["parts"].setdefault(name, [0.0] * (len(trace["house"]) - 1)).append(
+                    round(parts.get(name, 0.0), 1)
+                )
         for c in twin.chargers:
             trace["set"][c.key].append(round(amps[c.key] if switch_on[c.key] else 0.0, 1))
         for car in twin.cars:
@@ -423,19 +431,25 @@ def _frank_house(local: datetime) -> float:
     return 2.5
 
 
-def _frank_evening_house(local: datetime) -> float:
-    """An ordinary weekday evening: cooking from 17, the dishwasher after dinner, the washing machine at nine, then
-    the house at rest (2-3 A on the busiest phase, Frank's meter at night)."""
+def _frank_evening_parts(local: datetime) -> dict[str, float]:
+    """An ordinary weekday evening, by what draws: the house at rest (2.5 A on the busiest phase, Frank's meter at
+    night), cooking from 17 (the hob and the oven, on and off), the dishwasher after dinner, the washing machine at
+    nine, and the morning (kettle, coffee)."""
     hour = local.hour + local.minute / 60
+    parts = {"rest": 2.5}
     if 17 <= hour < 18.5:
-        return 12.0 if local.minute % 15 < 9 else 5.0  # the hob and the oven, on and off
-    if 19.5 <= hour < 20.75:
-        return 9.5 if local.minute % 10 < 7 else 3.0  # the dishwasher heats its water
-    if 21 <= hour < 22.25:
-        return 8.0 if local.minute < 40 or hour >= 22 else 3.5  # the washing machine
-    if 6 <= hour < 9:
-        return 4.0  # the morning
-    return 2.5
+        parts["cooking"] = 9.5 if local.minute % 15 < 9 else 2.5
+    elif 19.5 <= hour < 20.75:
+        parts["dishwasher"] = 7.0 if local.minute % 10 < 7 else 0.5
+    elif 21 <= hour < 22.25:
+        parts["washer"] = 5.5 if local.minute < 40 or hour >= 22 else 1.0
+    elif 6 <= hour < 9:
+        parts["morning"] = 1.5
+    return parts
+
+
+def _frank_evening_house(local: datetime) -> float:
+    return sum(_frank_evening_parts(local).values())
 
 
 def _frank_price(local: datetime) -> float:
@@ -534,7 +548,9 @@ def frank_twins() -> list[Twin]:
                     settings={"day_targets": week, **low},
                 ),
             ],
-            **(common | {"day": date(2026, 12, 28), "house": _frank_evening_house}),
+            **(
+                common | {"day": date(2026, 12, 28), "house": _frank_evening_house, "house_parts": _frank_evening_parts}
+            ),
         ),
         # Sunday at 90 % with nothing else that raises the limit (no low price): the day target alone raises the
         # Elroq's own 80 % (2.5.2b37), and puts it back after the departure.

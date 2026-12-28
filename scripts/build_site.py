@@ -348,6 +348,7 @@ def page_data() -> dict[str, Any]:
             "cars": hero["cars"],
             "price": every(hero["price"], n),
             "house": every(hero["house"], n),
+            "parts": {k: every(v, n) for k, v in (hero.get("parts") or {}).items()},
             "set": {k: every(v, n) for k, v in hero["set"].items()},
             "draw": {k: every(v, n) for k, v in hero["draw"].items()},
             "soc": {k: every(v, n) for k, v in hero["soc"].items()},
