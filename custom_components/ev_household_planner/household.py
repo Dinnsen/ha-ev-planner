@@ -5609,6 +5609,16 @@ class Household(DataUpdateCoordinator[None]):
         raised_by = raised.get("by") if isinstance(raised, Mapping) else source
         raised_at = dt_util.parse_datetime(str(raised.get("at"))) if isinstance(raised, Mapping) else None
         ahead = raised_at is not None and now < raised_at
+        # A trip's or a day's target raises the limit when the charge for it starts, not as soon as the departure is
+        # the next one (2.5.2b39: Tuesday 06.00 raised the limit to 90 for Wednesday, and the car drove all Tuesday
+        # with 90 in its own limit). Once raised it stays as before: until its departure has passed, between two
+        # periods of the plan, and on to the next departure when that one is above the limit as well.
+        if source in ("trip", "day") and before is None:
+            charging = vehicle.connected is True and (
+                vehicle.decision.control == CONTROL_CHARGE or vehicle.charging is True
+            )
+            if not charging:
+                wanted, source, by_day, target_at = None, None, False, None
         if wanted is None and before is not None and raised_by == "day" and vehicle.deadline is None and ahead:
             # Raised for a day's target whose departure is still ahead, and the ready-by time is not known for a
             # moment (just after a restart, a sensor away): kept, not put back and raised again (2.5.2b37).

@@ -2,6 +2,11 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
+## [2.5.2b39] - 2026-12-28
+
+### Fixed
+- **The car's own limit is raised when the charge for the departure starts, not a day before** (found by the twin of Frank's household): Tuesday's departure at 80 %, Wednesday's at 90 % – at Tuesday's departure (06.00) the car's limit went to 90 at once, and the car drove all Tuesday with 90 in its own limit (charged elsewhere, it would have gone to 90). A trip's or a day's target now raises the limit when the charge for it starts. Once raised, it stays as before: until the departure has passed, between the plan's periods, and on to the next departure when that one is above the limit as well.
+
 ## [2.5.2b38] - 2026-12-27
 
 ### Fixed

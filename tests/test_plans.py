@@ -85,10 +85,14 @@ async def test_a_target_for_a_weekday(
     assert tesla.target == 100
     state = vehicle_state(household, tesla)
     assert state["day_target"] == 100
-    # The car's own limit was lower: it is raised for the day's own target (rule 11; 2.5.2b37), and put back after.
-    assert state["car_limit"] == 100
-    assert tesla.settings.get("trip_limit_from") == 80
+    # The car's own limit is lower: the plan is for 100 %, and the limit is raised for the day's own target when the
+    # charge for it starts (rule 11; 2.5.2b37, 2.5.2b39), and put back after.
     assert tesla.plan is not None and tesla.plan.end_soc == 100
+    assert state["car_limit"] == 80 and tesla.settings.get("trip_limit_from") is None
+    tesla.connected, tesla.charging = True, True
+    await household._async_trip_limit(tesla, now)
+    assert vehicle_state(household, tesla)["car_limit"] == 100
+    assert tesla.settings.get("trip_limit_from") == 80
 
 
 async def test_waiting_for_prices_charges_just_in_time_if_they_never_come(

@@ -289,6 +289,14 @@ for den afgang, og intet sættes tilbage over den. En genstart, mens grænsen er
 - Test: `tests/test_day_limit.py::test_after_a_trip_lowered_in_the_app_the_next_days_target_raises_from_the_apps_value`
 - Test: `tests/test_day_limit.py::test_on_the_second_raised_day_a_change_in_the_app_counts_as_well`
 
+Grænsen hæves først, når ladningen til afgangen begynder (brugeren 28/12; 2.5.2b39, Franks tvilling): ikke så snart
+afgangen er den næste. Tirsdag kl. 06.00 blev grænsen hævet til 90 for onsdag, og bilen kørte hele tirsdagen med 90 i
+sin egen grænse. Er grænsen først hævet, bliver den stående som før: til afgangen er forbi, mellem planens perioder, og
+videre til næste afgang, hvis også den står over grænsen. Gælder ture og dagens eget mål; et lav-pris-trin hæver stadig,
+mens trinnet lader.
+
+- Test: `tests/test_day_limit.py::test_the_next_days_target_is_not_raised_before_the_charge_for_it`
+
 ## Regel 12 – Før Insight kender bilens dage, er kun det sat krav
 
 Indtil bilens kørselsmønster er modent (28 dage), er kun minimum og Fast krav. Den hårde dag og reserven bruges først,
