@@ -331,6 +331,8 @@ SETTINGS_DEFAULTS: dict[str, Any] = {
     # Guests at the household's chargers (GitHub #46; 2.5.1b4): off hides the guest everywhere and the "A guest"
     # answer to "which car?".
     "guests": True,
+    # "Sparet" shown in the app (Anders, #62; 2.5.2b41): off hides every amount saved.
+    "show_savings": True,
     "quiet_from": "22:00",
     "quiet_to": "06:00",
     # What is held back in the quiet hours comes as one message when they end ("digest"), or not at all ("drop").

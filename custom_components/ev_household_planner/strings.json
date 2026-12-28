@@ -829,7 +829,7 @@
         "name": "Plan cost"
       },
       "savings": {
-        "name": "Savings"
+        "name": "Saved this month"
       },
       "energy_needed": {
         "name": "Energy needed"

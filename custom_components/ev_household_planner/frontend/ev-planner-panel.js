@@ -995,6 +995,8 @@ const TEXT = {
 
     // Settings
     settings_billing: "Afregning med gæster",
+    savings_on: "Vis besparelse",
+    savings_on_hint: "Hvad ladningerne sparede mod døgnets snitpris. Slået fra vises ingen besparelse i appen.",
     guests_on: "Gæster",
     guests_on_hint: "Slået fra er der ingen gæst: fanen, kortene og svaret \"En gæst\" forsvinder.",
     guests_off: "Gæster er slået fra.",
@@ -2247,6 +2249,8 @@ const TEXT = {
     by_rate: "Fixed price per kWh",
 
     settings_billing: "Billing guests",
+    savings_on: "Show savings",
+    savings_on_hint: "What the charges saved against the day's mean price. Turned off, no savings are shown in the app.",
     guests_on: "Guests",
     guests_on_hint: "Turned off there is no guest: the tab, the cards and the answer \"A guest\" go away.",
     guests_off: "Guests are turned off.",
@@ -7211,6 +7215,20 @@ class EvPlannerPanel extends HTMLElement {
     return this._state?.settings?.guests !== false;
   }
 
+  /* "Sparet" shown (2.5.2b41, Anders #62): one amount, against each day's mean price; off hides it everywhere. */
+  _savingsOn() {
+    return this._state?.settings?.show_savings !== false;
+  }
+
+  /* What one charge saved against the mean price of the days it charged on (the History's receipt, 2.5.2b13):
+     a charge from before has Insight's day price for its start day, where known. null: not known. */
+  _savedOf(e) {
+    if (!e || e.elsewhere || !isNum(e.cost) || !(Number(e.energy) > 0)) return null;
+    if (isNum(e.mean_cost)) return Number(e.mean_cost) - Number(e.cost);
+    const mean = (this._insight?.price_days || {})[dayKey(ZD(e.start))]?.mean;
+    return isNum(mean) ? Number(e.energy) * Number(mean) - Number(e.cost) : null;
+  }
+
   /* What the page was last built for: a change of it builds the page anew in the other mode. */
   _modeKey() {
     return `${this._mode()}/${this._isClassic()}/${this._isSimple()}`;
@@ -8998,7 +9016,6 @@ class EvPlannerPanel extends HTMLElement {
             ${v.deadline && isNum(v.soc) ? this._readyHtml(v, plan, next) : this._miniBatteryHtml(v)}
             <dl class="mini-facts">
               ${plan ? `<div><dt>${this._t("energy")}</dt><dd>${this._kwh(next && this._steered(v) ? next.kwh : plan.energy)}</dd></div>` : ""}
-              ${plan && !this._steered(v) && plan.savings > 0.005 ? `<div><dt>${this._t("savings")}</dt><dd class="good">${this._money(plan.savings)}</dd></div>` : ""}
               ${!plan && this._weekCharges(v).length ? `<div class="wide"><dt>${this._t("next_charge")}</dt><dd>${esc(this._t("next_charge_text", { when: this._whenSpan(this._weekRuns(v)[0]), kwh: this._kwh(this._weekRuns(v)[0].kwh) }))}</dd></div>` : ""}
               ${!plan && !this._weekCharges(v).length && v.plan_error && TEXT.en[`vstatus_${v.plan_error}`] ? `<div class="wide"><dd class="soft">${esc(this._t(`vstatus_${v.plan_error}`))}</dd></div>` : ""}
               ${this._cardLastHtml(v, plan)}
@@ -9697,12 +9714,10 @@ class EvPlannerPanel extends HTMLElement {
     if (!box) return;
     const prices = this._dayPrices();
     if (hasSegments(plan)) {
-      const savings = plan.savings;
       box.innerHTML = `
         ${plan.preview ? `<span class="tag">${this._t("preview")}</span>` : ""}
         <strong class="big">${this._money(plan.cost)}</strong>
-        <span class="range">${this._time(plan.segments[0].start)}–${this._time(plan.segments.at(-1).end)}</span>
-        ${savings > 0.005 ? `<span class="save">${this._t("save", { amount: this._money(savings) })}</span>` : ""}`;
+        <span class="range">${this._time(plan.segments[0].start)}–${this._time(plan.segments.at(-1).end)}</span>`;
       if (this._animatePlan && !plan.preview && !reducedMotion()) this._countUp(box.querySelector(".big"), plan.cost);
       return;
     }
@@ -9773,17 +9788,12 @@ class EvPlannerPanel extends HTMLElement {
           [this._t("duration"), this._duration(plan.minutes)],
           [this._t("energy"), this._kwh(plan.energy)],
           [this._t("cost"), this._money(plan.cost)],
-          [this._t("savings"), isNum(plan.savings) ? this._money(plan.savings) : "–"],
           [this._t("speed"), `${this._num(plan.speed)} %/${this._t("hours_short")}`],
           ...extra,
         ];
     box.innerHTML = `<dl class="${plan.preview ? "is-preview" : ""}${compact ? " three" : ""}">${items
       .map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`)
-      .join("")}</dl>${
-      plan.savings > 0.005 && !plan.preview && !compact
-        ? `<p class="save-note">${this._t("save", { amount: this._money(plan.savings) })}${compact ? "" : ` ${this._t("save_vs")}`}</p>`
-        : ""
-    }`;
+      .join("")}</dl>`;
   }
 
   /* The two-day price graph with the charging periods, the deadline, the ceiling and now. */
@@ -13399,7 +13409,7 @@ class EvPlannerPanel extends HTMLElement {
       ? this._histListHtml(sessions, { period, homeAvg: energy > 0.05 ? cost / energy : 0 })
       : scope === "house" ? "" : `<p class="hint">${esc(this._t("hist_none"))}</p>`;
     // What the plan saved at home, as a receipt, and day by day (2.5.2b13).
-    const saved = scope === "house" || scope === "guests" ? null : this._histSaved(sessions);
+    const saved = scope === "house" || scope === "guests" || !this._savingsOn() ? null : this._histSaved(sessions);
     const receipt = this._histReceiptHtml(saved, period, start, end);
     const daily = this._histDaysHtml(saved, buckets, period);
     const empty = scope === "house" && !house.rows.length ? `<p class="hint">${esc(this._t("hist_house_none"))}</p>` : "";
@@ -13617,7 +13627,7 @@ class EvPlannerPanel extends HTMLElement {
       if (isNum(e.charging_minutes) && e.charging_minutes > 0) line(t("rc_charged"), this._duration(e.charging_minutes));
       if (isNum(e.mean_cost) && e.mean_cost - e.cost >= 0.01) {
         line(t("rc_at_mean"), this._money(e.mean_cost), "s");
-        line(t("rc_saved"), this._money(e.mean_cost - e.cost));
+        if (this._savingsOn() && this._savedOf(e) !== null) line(t("rc_saved"), this._money(this._savedOf(e)));
       }
     } else line(e.car || t("unknown_car"), [e.plate, `${this._time(e.start)}–${this._time(e.end)}`].filter(Boolean).join(" · "));
     return `<div class="rc-paper">
@@ -14022,7 +14032,7 @@ class EvPlannerPanel extends HTMLElement {
         <dl>
           <div><dt>${this._t("total_energy")}</dt><dd>${this._kwh(totals.energy, 0)}</dd></div>
           <div><dt>${this._t("total_cost")}</dt><dd>${this._money(totals.cost)}</dd></div>
-          <div><dt>${this._t("total_saved")}</dt><dd class="good">${this._money(totals.saved)}</dd></div>
+          ${this._savingsOn() ? `<div><dt>${this._t("total_saved")}</dt><dd class="good">${this._money(totals.saved)}</dd></div>` : ""}
         </dl>
         <div class="spark" aria-hidden="true">${recent
           .map((e, i) => `<i style="height:${((energyOf(e) / peak) * 100).toFixed(1)}%;--d:${i * 40}ms" title="${this._kwh(energyOf(e))}"></i>`)
@@ -14268,6 +14278,7 @@ class EvPlannerPanel extends HTMLElement {
     return {
       lang: this._lang,
       dark: this.hasAttribute("dark"),
+      savings: this._savingsOn(),
       now: ZD().getTime(),
       wall,
       money: (value, digits = 2) => this._money(value, digits),
@@ -14776,7 +14787,8 @@ class EvPlannerPanel extends HTMLElement {
           Number(settings.price_add) ? this._t("price_add_sum", { price: this._money(settings.price_add) }) : "",
           settings.payment_text && this._t("payment_text"),
         ]),
-        body: `${this._ruleRow({ icon: "guest", title: this._t("guests_on"), hint: this._t("guests_on_hint"), off: !this._guestsOn(), control: `<button class="switch" role="switch" data-act="hh-toggle" data-key="guests" data-f="hh-guests" aria-checked="${this._guestsOn()}" aria-label="${esc(this._t("guests_on"))}"><i></i></button>` })}
+        body: `${this._ruleRow({ icon: "receipt", title: this._t("savings_on"), hint: this._t("savings_on_hint"), off: !this._savingsOn(), control: `<button class="switch" role="switch" data-act="hh-toggle" data-key="show_savings" data-f="hh-show_savings" aria-checked="${this._savingsOn()}" aria-label="${esc(this._t("savings_on"))}"><i></i></button>` })}
+        ${this._ruleRow({ icon: "guest", title: this._t("guests_on"), hint: this._t("guests_on_hint"), off: !this._guestsOn(), control: `<button class="switch" role="switch" data-act="hh-toggle" data-key="guests" data-f="hh-guests" aria-checked="${this._guestsOn()}" aria-label="${esc(this._t("guests_on"))}"><i></i></button>` })}
         <label class="field col"><span>${this._t("price_add")}</span>
           <div class="unit-input"><input id="price-add" type="number" min="-100" max="100" step="0.01" inputmode="decimal" value="${esc(settings.price_add ?? 0)}"><span>${esc(this._unit)}/kWh</span></div>
           <small>${this._t("price_add_hint")}</small></label>
@@ -15609,7 +15621,7 @@ class EvPlannerPanel extends HTMLElement {
       case "hh-toggle": {
         const key = button.dataset.key;
         const settings = this._state.settings || {};
-        const now = key === "notify_enabled" || key === "guests" ? settings[key] !== false : Boolean(settings[key]);
+        const now = key === "notify_enabled" || key === "guests" || key === "show_savings" ? settings[key] !== false : Boolean(settings[key]);
         this._saveSettings({ [key]: !now });
         break;
       }
@@ -18638,25 +18650,33 @@ Object.assign(EvPlannerPanel.prototype, {
     </div>`;
   },
 
-  /* What the last 30 days' charging at home saved against each day's mean price, as Learning's Charging page
-     counts it (2.5.0b55). Insight's own "saved" counts only the nights it chose to wait. */
+  /* The 30 days' amount saved, added up day by day: a line drawn from the charges, not a picture. */
+  _xSavedLine(days) {
+    let sum = 0;
+    const points = days.map((v) => (sum += v));
+    const top = Math.max(...points.map((p) => Math.abs(p)), 0.01);
+    const path = points.map((p, i) => `${i ? "L" : "M"}${(i / 29) * 120} ${(36 - (Math.max(0, p) / top) * 32).toFixed(1)}`).join(" ");
+    return `<svg width="120" height="40" viewBox="0 0 120 40" aria-hidden="true"><path d="${path}" fill="none" stroke="var(--x-acc-ink)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  },
+
+  /* What the last 30 days' charging at home saved against each day's mean price (2.5.0b55). */
   _xSaved30() {
-    const days = this._insight?.price_days || {};
+    // The same amount as the History's receipt (2.5.2b41): each charge at the mean price of the days it charged on.
+    if (!this._savingsOn()) return null;
     const since = znow() - 30 * 864e5;
-    const key = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    const days = new Array(30).fill(0);
     let saved = 0, n = 0;
     for (const v of this._cars) {
       for (const e of v.history || []) {
-        if (e.elsewhere || !isNum(e.energy) || !isNum(e.cost) || Number(e.energy) <= 0) continue;
         const at = ZD(e.start);
-        if (at.getTime() < since) continue;
-        const mean = days[key(at)]?.mean;
-        if (!isNum(mean)) continue;
-        saved += Number(e.energy) * Number(mean) - Number(e.cost);
+        const value = at.getTime() < since ? null : this._savedOf(e);
+        if (value === null) continue;
+        saved += value;
         n += 1;
+        days[Math.max(0, Math.min(29, 29 - Math.floor((znow() - at.getTime()) / 864e5)))] += value;
       }
     }
-    return n ? saved : null;
+    return n ? { saved, days } : null;
   },
 
   _xEditorTime(input) {
@@ -18980,7 +19000,7 @@ Object.assign(EvPlannerPanel.prototype, {
     const inMonth = history.filter((e) => { const d = ZD(e.start); return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear(); });
     const cost = isNum(month.cost) ? Number(month.cost) : inMonth.reduce((t, e) => t + (Number(e.cost) || 0), 0);
     const kwh = isNum(month.energy) ? Number(month.energy) : inMonth.reduce((t, e) => t + (Number(e.energy) || 0), 0);
-    const saved = isNum(month.saved) ? Number(month.saved) : null;
+    const saved = this._savingsOn() && isNum(month.saved) ? Number(month.saved) : null;
     const days = Array.from({ length: Math.min(20, now.getDate()) }, (_, i) => {
       const day = now.getDate() - Math.min(20, now.getDate()) + 1 + i;
       return inMonth.filter((e) => ZD(e.start).getDate() === day).reduce((t, e) => t + (Number(e.energy) || 0), 0);
@@ -19687,7 +19707,8 @@ Object.assign(EvPlannerPanel.prototype, {
         const text = c ? `${this._whenSpan(c)} → ${this._pct(c.soc ?? v.target)}${v.deadline ? ` · ${this._readyText(v.deadline)}` : ""}` : this._t("x_ins_waits", { pct: this._pct(v.soc) });
         return `<div class="x-insplan"><i style="background:${this._carColor(i)}"></i><b>${esc(v.name.split(" ")[0])}</b><span class="x-num">${esc(text)}</span><span class="x-pctpill small ${fast ? "fast" : "auto"}">${esc(fast ? this._t("x_fast_low") : `✦ ≈${Math.round(Number(v.target) || 0)} %`)}</span></div>`;
       }).join("");
-      const saved = this._xSaved30();
+      const won = this._xSaved30();
+      const saved = won ? won.saved : null;
       body = `<small class="x-over2 vio">${esc(this._t("x_ins_learned", { days }))}</small>
         <div class="x-ins3">
           <div><div class="x-ring" style="--p:${knows}%"><b class="x-num x-disp">${knows} %</b></div><small>${esc(this._t("x_ins_knows"))}</small></div>
@@ -19698,7 +19719,7 @@ Object.assign(EvPlannerPanel.prototype, {
         <small class="x-over2 vio">${esc(this._t("x_ins_tonight"))}</small>
         <div class="x-well x-insnight"><div class="x-insbars">${night}</div><div class="x-insticks x-num">${ticks}</div></div>
         <div class="x-insplans">${plans}</div>
-        ${saved !== null ? `<div class="x-saved"><div><b class="x-num x-disp">${esc(this._money(saved, 0))}</b><small>${esc(this._t("x_ins_saved"))}</small></div><svg width="120" height="40" viewBox="0 0 120 40" aria-hidden="true"><path d="M0 34 L12 30 L24 31 L36 24 L48 25 L60 18 L72 19 L84 12 L96 13 L108 6 L120 4" fill="none" stroke="var(--x-acc-ink)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></div>` : ""}`;
+        ${saved !== null ? `<div class="x-saved"><div><b class="x-num x-disp">${esc(this._money(saved, 0))}</b><small>${esc(this._t("x_ins_saved"))}</small></div>${this._xSavedLine(won.days)}</div>` : ""}`;
     }
     return `<div class="x-scrim" data-ins="close"></div>
       <section class="x-insight sheet-up" role="dialog" aria-modal="true" aria-label="Insight">

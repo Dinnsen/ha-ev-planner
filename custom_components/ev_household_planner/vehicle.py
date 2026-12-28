@@ -1188,6 +1188,9 @@ class Vehicle:
         month["cost"] = round(month["cost"] + cost, 4)
         if solar:
             month["solar"] = round(month.get("solar", 0.0) + solar, 4)
+        if mean is not None and price is not None:
+            # What was saved against the day's mean price (2.5.2b41: one "Sparet", the History's receipt's).
+            month["saved"] = round(month.get("saved", 0.0) + (kwh - solar) * (mean - price), 4)
         if self.session is not None:
             self.session.energy += kwh
             self.session.cost += cost
@@ -1198,6 +1201,28 @@ class Vehicle:
             self.session.sources[source] = round(self.session.sources.get(source, 0.0) + kwh, 4)
         for key in sorted(self.months)[:-MONTHS_KEPT]:
             self.months.pop(key, None)
+
+    def _seed_saved(self) -> None:
+        """A month from before 2.5.2b41 has no "saved": the charges in it, as the History's receipt counts them."""
+        for key, month in self.months.items():
+            if "saved" in month:
+                continue
+            total = 0.0
+            for entry in self.history:
+                start = str(entry.get("start") or "")
+                cost, mean = entry.get("cost"), entry.get("mean_cost")
+                if entry.get("elsewhere") or not start.startswith(key) or not isinstance(cost, int | float):
+                    continue
+                if isinstance(mean, int | float):
+                    total += float(mean) - float(cost)
+            if total:
+                month["saved"] = round(total, 4)
+
+    @property
+    def month_saved(self) -> float | None:
+        """Saved this month against each day's mean price (the History's receipt; 2.5.2b41)."""
+        month = self.months.get(month_key(dt_util.now()))
+        return None if month is None else round(float(month.get("saved", 0.0)), 2)
 
     @property
     def plug_sessions(self) -> bool:
@@ -1488,6 +1513,7 @@ class Vehicle:
         if isinstance(history, list):
             self.history = [item for item in history if isinstance(item, dict)][:HISTORY_LIMIT]
             self._mark_away_charges()
+        self._seed_saved()
         session = data.get("session")
         self.session = Session.from_dict(session) if isinstance(session, Mapping) else None
         last_sent = data.get("last_sent")

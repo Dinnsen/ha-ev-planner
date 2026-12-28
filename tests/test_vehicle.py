@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
+from freezegun.api import FrozenDateTimeFactory
 import pytest
 
 from custom_components.ev_household_planner.planner import PriceSlot
@@ -762,3 +763,23 @@ def test_a_charge_keeps_what_it_had_cost_at_the_days_mean() -> None:
     old = make()
     old.load({"session": {"start": NOW.isoformat(), "energy": 5, "cost": 7.5}})
     assert old.session is not None and old.session.mean_cost == pytest.approx(7.5)
+
+
+def test_one_saved_the_month_counts_as_the_receipt(freezer: FrozenDateTimeFactory) -> None:
+    """2.5.2b41 (Anders, #62): one "Sparet", the History's receipt's: what the kWh had cost at the day's mean price
+    against what they cost. The car's "Saved this month" sensor shows the month's; a month from before is counted
+    from its charges once."""
+    freezer.move_to(NOW)
+    vehicle = make()
+    vehicle.start_session(NOW, "planned")
+    vehicle.add_energy(NOW, 10, 1.0, mean=1.5)  # 5 kr. saved
+    vehicle.add_energy(NOW, 2, 2.0, mean=None)  # the day's mean not known: nothing
+    vehicle.add_energy(NOW, 4, 1.0, solar=4, solar_price=0.5, mean=1.5)  # the sun: the same either way
+    assert vehicle.month_saved == pytest.approx(5)
+    vehicle.end_session(NOW + timedelta(hours=1))
+    stored = vehicle.to_store()
+    for month in stored["months"].values():
+        month.pop("saved", None)  # as stored before 2.5.2b41
+    again = make()
+    again.load(stored)
+    assert again.month_saved == pytest.approx(5)

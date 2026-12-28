@@ -696,7 +696,7 @@ class CarCard extends EvPlannerCard {
     if (next) {
       const per = Number(next.kwh) > 0.05 && isNum(next.cost) ? ` · ${r._money(next.cost / next.kwh)}/kWh` : "";
       line = `<div class="evc-row"><span>${esc(r._whenSpan(next))}</span><b>${isNum(next.cost) ? r._money(next.cost) : ""}<small class="soft">${esc(per)}</small></b></div>
-        ${plan && !r._steered(v) && plan.savings > 0.005 ? `<div class="evc-row"><span class="soft">${esc(r._t("savings"))}</span><b class="good">${r._money(plan.savings)}</b></div>` : ""}`;
+`;
     } else if (v.plan_error) line = `<div class="evc-row"><span class="soft">${esc(r._t(`vstatus_${v.plan_error}`))}</span></div>`;
     return `<button class="evc" data-view="car/${esc(v.id)}" data-title="${esc(name)}" data-f="card" aria-label="${esc(r._t("open_car", { name }))}">
       <span class="evc-head">

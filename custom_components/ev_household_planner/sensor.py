@@ -118,7 +118,9 @@ VEHICLE_SENSORS: tuple[VehicleSensorDescription, ...] = (
         device_class=SensorDeviceClass.MONETARY,
         suggested_display_precision=2,
         monetary=True,
-        value_fn=_plan("savings"),
+        # Saved this month against each day's mean price, as the History's receipt (2.5.2b41; it was the plan against
+        # charging at once, and unknown whenever the week plan steered).
+        value_fn=lambda _household, vehicle: vehicle.month_saved,
     ),
     VehicleSensorDescription(
         key="energy_needed",
@@ -343,12 +345,6 @@ class VehicleSensor(VehicleEntity, SensorEntity):
             }
         if key == "charger_control":
             return {"reason": vehicle.decision.reason, "car_connected": vehicle.connected}
-        if key == "savings" and vehicle.plan is not None:
-            plan = vehicle.plan
-            return {
-                "charge_now_cost": None if plan.charge_now_cost is None else round(plan.charge_now_cost, 2),
-                "average_price": None if plan.average_price is None else round(plan.average_price, 4),
-            }
         if key == "plan_start" and vehicle.plan is not None:
             return {"segments": serialize_segments(vehicle.plan.segments)}
         if key == "month_energy":
