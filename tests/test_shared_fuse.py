@@ -460,8 +460,9 @@ async def test_each_cars_share_counts_the_cars_at_home_or_charging_the_house_the
     await household.async_update_settings({"insight": True, "insight_use": False})
     assert insight._supply_caps([[tesla], [skoda]], hours, now) == {}
     await household.async_update_settings({"insight": True, "insight_use": True})
-    # One charger for both: one car at a time, as before.
-    assert insight._supply_caps([[tesla, skoda]], hours, now) == {}
+    # One charger for both: one car at a time, with the room to itself (10 A, not its 16 A).
+    caps = insight._supply_caps([[tesla, skoda]], hours, now)
+    assert caps[TESLA] == pytest.approx([kw(10, 3)] * 4)
     # 16 A less the house's reserve of 6 A: 5 A each; the other car away, all 10 A (not more than the car's own).
     caps = insight._supply_caps([[tesla], [skoda]], hours, now)
     assert caps[TESLA] == pytest.approx([kw(5, 3), kw(5, 3), kw(10, 3), kw(5, 3)])
@@ -476,6 +477,25 @@ async def test_each_cars_share_counts_the_cars_at_home_or_charging_the_house_the
     caps = insight._supply_caps([[tesla], [skoda]], hours, now)
     assert caps[TESLA][0] == pytest.approx(kw(10 / 3, 3))
     household.guest.segments = []
+    await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+
+
+async def test_a_car_alone_on_one_phase_behind_16_a_is_planned_at_the_room_it_has(
+    hass: HomeAssistant, now: datetime, freezer: FrozenDateTimeFactory
+) -> None:
+    """A car of 16 A on one phase behind 16 A with the house's 6 A: 10 A on its phase (2.3 kW), not 3.7 kW."""
+    entry = _entry(supply_limit=16, supply_reserve=6, supply_margin=1)
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    household = entry.runtime_data
+    await household.async_set_vehicle(TESLA, {"phases": "1"})
+    await household.async_update_settings({"insight": True, "insight_use": True})
+    hours = [Hour(now + timedelta(hours=h), 1.0) for h in range(2)]
+    car = replace(_car(TESLA, [True] * 2), power=kw(16, 1))
+    caps = household.insight._supply_caps([[car]], hours, now)
+    assert caps[TESLA] == pytest.approx([kw(10, 1)] * 2)
     await hass.config_entries.async_unload(entry.entry_id)
     await hass.async_block_till_done()
 

@@ -1842,11 +1842,11 @@ class Insight:
                     keep=bool(self.household.settings.get(SET_INSIGHT_USE)),
                 )
 
-            # Cars at different chargers behind one supply limit: each has its share of the room in each hour,
-            # the cars that charge then counted (rule 0's supply paragraph). First as if every car at home charged,
-            # then with the cars that do.
+            # Cars behind a supply limit: each has its share of the room in each hour, the cars at the other chargers
+            # that charge then counted (rule 0's supply paragraph). First as if every car at home charged, then with
+            # the cars that do.
             caps = self._supply_caps([cars for cars, _plugged in built], hours, now)
-            if caps:
+            if caps and len(built) > 1:
                 first: dict[str, CarWeek] = {}
                 for cars, plugged in built:
                     first.update(plan([replace(car, supply=caps.get(car.vehicle_id)) for car in cars], plugged))
@@ -1944,8 +1944,9 @@ class Insight:
         now: datetime,
         charging: Mapping[str, Sequence[bool]] | None = None,
     ) -> dict[str, list[float]]:
-        """Each car's share of a supply limit it shares with a car at another charger: what it can charge at in each
-        hour (kW), when the week plan steers (rule 0's supply paragraph). Empty: no such car, the plan is as before.
+        """Each car's share of the supply limit it is behind: what it can charge at in each hour (kW), when the week plan
+        steers (rule 0's supply paragraph). A car alone behind a tight limit, too: a car of 16 A on one phase behind
+        16 A with the house on it does not get its 16 A. Empty: no limit, the plan is as before.
 
         The room is the limit, less the margin the joint plan leaves and the house as the joint plan has it (the
         meter's forecast, else the reserve), less a guest charging then. It is shared by the car and, from each other
@@ -1964,8 +1965,6 @@ class Insight:
                     places.setdefault(id(supply), (supply, []))[1].append((index, car))
         out: dict[str, list[float]] = {}
         for supply, members in places.values():
-            if len({index for index, _car in members}) < 2:
-                continue  # one charger: as before
             limit = supply.limit - (max(supply.margin, PLAN_MARGIN) if supply.guard else 0.0)
             slots = [
                 PriceSlot(hour.start, hour.start + timedelta(hours=1), hour.price if hour.price is not None else 0.0)
