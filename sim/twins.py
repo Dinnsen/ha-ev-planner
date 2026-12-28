@@ -423,6 +423,21 @@ def _frank_house(local: datetime) -> float:
     return 2.5
 
 
+def _frank_evening_house(local: datetime) -> float:
+    """An ordinary weekday evening: cooking from 17, the dishwasher after dinner, the washing machine at nine, then
+    the house at rest (2-3 A on the busiest phase, Frank's meter at night)."""
+    hour = local.hour + local.minute / 60
+    if 17 <= hour < 18.5:
+        return 12.0 if local.minute % 15 < 9 else 5.0  # the hob and the oven, on and off
+    if 19.5 <= hour < 20.75:
+        return 9.5 if local.minute % 10 < 7 else 3.0  # the dishwasher heats its water
+    if 21 <= hour < 22.25:
+        return 8.0 if local.minute < 40 or hour >= 22 else 3.5  # the washing machine
+    if 6 <= hour < 9:
+        return 4.0  # the morning
+    return 2.5
+
+
 def _frank_price(local: datetime) -> float:
     """Frank's night of 26-27 December (kr/kWh): 1.0-1.8 in the evening, 0.40-0.44 at night."""
     by_hour = {17: 1.55, 18: 1.02, 19: 1.0, 20: 0.95, 21: 0.8, 22: 0.62, 23: 0.44, 0: 0.41, 1: 0.40, 2: 0.39, 3: 0.37,
@@ -486,6 +501,40 @@ def frank_twins() -> list[Twin]:
                 ),
             ],
             **common,
+        ),
+        # An ordinary Monday: both cars home from work with a low battery, cooking, dishes and washing in the evening,
+        # 80 % by 06.00 on Tuesday. The night they must share the fuse for hours (the page's night).
+        Twin(
+            name="frank-ordinary-evening",
+            cars=[
+                TwinCar(
+                    "elroq",
+                    "Elroq",
+                    "garage",
+                    "17:10",
+                    "07:30",
+                    soc=32,
+                    limit=80,
+                    soc_every=5,
+                    charging_lag=3,
+                    settings={"day_targets": week, **low},
+                ),
+                TwinCar(
+                    "epiq",
+                    "Epiq",
+                    "gavl",
+                    "17:55",
+                    "07:40",
+                    soc=41,
+                    limit=80,
+                    cap=80,
+                    capacity=55,
+                    soc_every=5,
+                    charging_lag=3,
+                    settings={"day_targets": week, **low},
+                ),
+            ],
+            **(common | {"day": date(2026, 12, 28), "house": _frank_evening_house}),
         ),
         # Sunday at 90 % with nothing else that raises the limit (no low price): the day target alone raises the
         # Elroq's own 80 % (2.5.2b37), and puts it back after the departure.

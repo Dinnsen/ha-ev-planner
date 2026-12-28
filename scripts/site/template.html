@@ -236,7 +236,7 @@ footer{max-width:1160px;margin:90px auto 0;padding:24px 20px 50px;color:var(--mu
 <div class="wrap" style="position:relative">
   <span class="kicker"><span class="da">EV Planner til Home Assistant</span><span class="en">EV Planner for Home Assistant</span></span>
   <h1><span class="da">Sådan virker EV Planner</span><span class="en">How EV Planner works</span></h1>
-  <p class="lead"><span class="da">Det lyder enkelt: lad bilerne, når strømmen er billigst, og bliv under sikringen. Herunder er <b>en rigtig nat</b> fra en testers hjem: to elbiler, to ladere og én 25 A-sikring, kørt minut for minut i simulatoren på den nyeste version.</span><span class="en">It sounds simple: charge the cars when power is cheapest, and stay under the fuse. Below is <b>a real night</b> from a tester's home: two electric cars, two chargers and one 25 A fuse, run minute by minute in the simulator on the latest version.</span></p>
+  <p class="lead"><span class="da">Det lyder enkelt: lad bilerne, når strømmen er billigst, og bliv under sikringen. Herunder er <b>en helt almindelig mandag</b> i en testers hjem: begge biler kommer hjem fra arbejde med lavt batteri, der laves mad, vaskes op og vaskes tøj, og begge skal have 80 % kl. 06.00. To ladere og én 25 A-sikring, kørt minut for minut i simulatoren på den nyeste version.</span><span class="en">It sounds simple: charge the cars when power is cheapest, and stay under the fuse. Below is <b>an ordinary Monday</b> in a tester's home: both cars come home from work with a low battery, dinner is cooked, the dishes and the laundry are done, and both must have 80 % by 06:00. Two chargers and one 25 A fuse, run minute by minute in the simulator on the latest version.</span></p>
   <div class="player">
     <div class="stage">
       <svg id="night" viewBox="0 0 900 410" role="img" aria-label="A night of charging"></svg>
@@ -259,7 +259,7 @@ footer{max-width:1160px;margin:90px auto 0;padding:24px 20px 50px;color:var(--mu
       <div class="caption" id="caption" aria-live="polite"></div>
     </div>
   </div>
-  <p class="note"><span class="da">Bilerne: en Škoda Elroq og en Epiq, hvis sky melder flere minutter for sent; Epiq stopper selv ved 80 % (bilens batteripleje). Laderne: to Zaptec Go 2, der skal pauses med 0 A, fordi et stop afslutter ladningen. Søndagens mål er 90 %, og bilerne skal lade, når prisen er under 0,42 kr.</span><span class="en">The cars: a Škoda Elroq and an Epiq whose cloud reports minutes late; the Epiq stops at 80 % by itself (the car's battery care). The chargers: two Zaptec Go 2 that must be paused at 0 A, because a stop ends the session. Sunday's target is 90 %, and the cars should charge when the price is under 0.42 kr.</span></p>
+  <p class="note"><span class="da">Bilerne: en Škoda Elroq og en Epiq, hvis sky melder flere minutter for sent; Epiq stopper selv ved 80 % (bilens batteripleje). Laderne: to Zaptec Go 2, der skal pauses med 0 A, fordi et stop afslutter ladningen. Bilerne skal lade, når prisen er under 0,42 kr. Huset er testerens egen måler: 2–3 A om natten, op til 12 A når der laves mad.</span><span class="en">The cars: a Škoda Elroq and an Epiq whose cloud reports minutes late; the Epiq stops at 80 % by itself (the car's battery care). The chargers: two Zaptec Go 2 that must be paused at 0 A, because a stop ends the session. The cars should charge when the price is under 0.42 kr. The house is the tester's own meter: 2–3 A at night, up to 12 A while cooking.</span></p>
   <div class="stats">
     <div class="stat"><div class="v" data-count="{{rules_count}}">0</div><div class="l"><span class="da">planregler, hver med sin test</span><span class="en">planning rules, each with its test</span></div></div>
     <div class="stat"><div class="v" data-count="{{tests_n}}">0</div><div class="l"><span class="da">automatiske tests</span><span class="en">automated tests</span></div></div>
@@ -277,7 +277,7 @@ footer{max-width:1160px;margin:90px auto 0;padding:24px 20px 50px;color:var(--mu
 <section id="flow">
 <span class="kicker reveal"><span class="da">Hvert minut, for hver bil</span><span class="en">Every minute, for every car</span></span>
 <h2 class="reveal"><span class="da">Ét minut i EV Planner</span><span class="en">One minute in EV Planner</span></h2>
-<p class="sub reveal"><span class="da">EV Planner har ingen egen hardware. Alt det ved, kommer fra Home Assistant, og alt det gør, sker gennem de samme entiteter. Denne runde kører hvert minut, og igen, så snart noget ændrer sig. Eksemplerne er fra kl. 23:59 i natten ovenfor. Tryk på et trin.</span><span class="en">EV Planner has no hardware of its own. All it knows comes from Home Assistant, and all it does goes through the same entities. This round runs every minute, and again as soon as something changes. The examples are from 23:59 in the night above. Tap a step.</span></p>
+<p class="sub reveal"><span class="da">EV Planner har ingen egen hardware. Alt det ved, kommer fra Home Assistant, og alt det gør, sker gennem de samme entiteter. Denne runde kører hvert minut, og igen, så snart noget ændrer sig. Eksemplerne er fra natten ovenfor, da bilerne starter. Tryk på et trin.</span><span class="en">EV Planner has no hardware of its own. All it knows comes from Home Assistant, and all it does goes through the same entities. This round runs every minute, and again as soon as something changes. The examples are from the night above, as the cars start. Tap a step.</span></p>
 <div class="flowwrap reveal">
   <div class="card" style="padding:10px"><svg id="flowsvg" viewBox="0 0 640 470" role="img" aria-label="The decision loop"></svg></div>
   <div class="card explain" id="explain"></div>
@@ -297,7 +297,7 @@ footer{max-width:1160px;margin:90px auto 0;padding:24px 20px 50px;color:var(--mu
       <div class="chargers2" id="chs"></div>
     </div>
     <div class="verdict" id="verdict"></div>
-    <p style="font-size:12.5px;color:var(--muted);margin:12px 0 0"><span class="da">Forenklet billede. Den rigtige vagt regner hver fase for sig, skruer ned på sekunder, venter før den skruer op igen, og sætter strømmen, før en bil starter.</span><span class="en">A simplified picture. The real guard counts each phase on its own, turns down within seconds, waits before turning up again, and sets the current before a car starts.</span></p>
+    <p style="font-size:12.5px;color:var(--muted);margin:12px 0 0"><span class="da">Forenklet billede. Den rigtige vagt regner hver fase for sig, skruer ned ved næste måling og venter, før den skruer op igen.</span><span class="en">A simplified picture. The real guard counts each phase on its own, turns down on the next reading and waits before turning up again.</span></p>
   </div>
 </div>
 </section>
@@ -316,8 +316,8 @@ footer{max-width:1160px;margin:90px auto 0;padding:24px 20px 50px;color:var(--mu
 <!-- ============ TESTS ============ -->
 <section id="tests">
 <span class="kicker reveal"><span class="da">Før noget udgives</span><span class="en">Before anything is released</span></span>
-<h2 class="reveal"><span class="da">{{tests}} tests i en rigtig Home Assistant</span><span class="en">{{tests}} tests in a real Home Assistant</span></h2>
-<p class="sub reveal"><span class="da">Hver test starter Home Assistant, sætter en husstand op og spoler tiden frem. Alle skal bestå, mindst 95 % af koden skal køres, og typerne kontrolleres strengt.</span><span class="en">Each test starts Home Assistant, sets a household up and moves the clock forward. All must pass, at least 95 % of the code must run, and the types are strictly checked.</span></p>
+<h2 class="reveal"><span class="da">{{tests}} tests, de fleste i en rigtig Home Assistant</span><span class="en">{{tests}} tests, most in a real Home Assistant</span></h2>
+<p class="sub reveal"><span class="da">De fleste tests starter Home Assistant, sætter en husstand op og spoler tiden frem. Alle skal bestå, mindst 95 % af koden skal køres, og typerne kontrolleres strengt.</span><span class="en">Most tests start Home Assistant, set a household up and move the clock forward. All must pass, at least 95 % of the code must run, and the types are strictly checked.</span></p>
 <div class="card bars reveal" style="margin-bottom:16px">
 {{tests_html}}
 </div>
@@ -522,7 +522,7 @@ function say(e) {
   const p = num(H.price[e.i], 2);
   if (e.kind === "plug") return tr(`${name(e.car)} sættes i ${chName(CH(e.car))} med ${num(socAt(e.car, e.i))} %.`, `The ${name(e.car)} is plugged in at ${chName(CH(e.car))} at ${num(socAt(e.car, e.i))} %.`);
   if (e.kind === "limit") return e.to > e.from
-    ? tr(`Søndagens mål er ${e.to} %, over ${name(e.car)}s egen grænse: den hæves fra ${e.from} til ${e.to} %.`, `Sunday's target is ${e.to} %, above the ${name(e.car)}'s own limit: it is raised from ${e.from} to ${e.to} %.`)
+    ? tr(`Næste afgangs mål er ${e.to} %, over ${name(e.car)}s egen grænse: den hæves fra ${e.from} til ${e.to} %.`, `The next departure's target is ${e.to} %, above the ${name(e.car)}'s own limit: it is raised from ${e.from} to ${e.to} %.`)
     : tr(`Afgang: ${name(e.car)}s grænse sættes tilbage til ${e.to} %.`, `Departure: the ${name(e.car)}'s limit is put back to ${e.to} %.`);
   const k = carOf(e.charger), c = name(k), ch = chName(e.charger);
   if (e.to < 0.5 && e.from >= 0.5) {
@@ -540,7 +540,7 @@ function sayGroup(list) {
   const out = [], used = new Set();
   const same = f => { const m = list.filter(f); return m.length > 1 && m.every(e => e.to === m[0].to) ? m : null; };
   const up = same(e => e.kind === "limit" && e.to > e.from);
-  if (up) { up.forEach(e => used.add(e)); out.push(tr(`Søndagens mål er ${up[0].to} %, over bilernes egen grænse på ${up[0].from} %: begge hæves til ${up[0].to} %.`, `Sunday's target is ${up[0].to} %, above the cars' own limit of ${up[0].from} %: both are raised to ${up[0].to} %.`)); }
+  if (up) { up.forEach(e => used.add(e)); out.push(tr(`Næste afgangs mål er ${up[0].to} %, over bilernes egen grænse på ${up[0].from} %: begge hæves til ${up[0].to} %.`, `The next departure's target is ${up[0].to} %, above the cars' own limit of ${up[0].from} %: both are raised to ${up[0].to} %.`)); }
   const down = same(e => e.kind === "limit" && e.to < e.from);
   if (down) { down.forEach(e => used.add(e)); out.push(tr(`Afgang: begge bilers grænse sættes tilbage til ${down[0].to} %.`, `Departure: both cars' limit is put back to ${down[0].to} %.`)); }
   const go = same(e => e.kind === "amps" && e.from < 0.5 && e.to >= 0.5);
@@ -622,10 +622,32 @@ const FLOW = [
   { ic: "🔎", s: ["Genkend", "Recognise"], hd: ["Hvilken bil, hvilken lader?", "Which car, which charger?"], tx: ["Med to biler og to ladere skal EV Planner vide, hvem der står hvor. Stik, \"lader nu\", effekt og sted vejes sammen. Ukendt er ukendt: i tvivl rører EV Planner ingenting og siger hvorfor.", "With two cars and two chargers EV Planner must know who is where. Plug, \"charging\", power and place are weighed together. Unknown is unknown: in doubt EV Planner touches nothing and says why."], ex: ["Elroq står i Garagelader, Epiq i Gavllader", "The Elroq is at Garagelader, the Epiq at Gavllader"] },
   { ic: "🗓️", s: ["Planlæg", "Plan"], hd: ["Planen, i kvarterer", "The plan, in quarters"], tx: ["De billigste kvarterer, der når målet før afgang, med bilens rigtige ladefart, dens egen grænse, lav pris i trin, ture og dagsmål. Ugeplanen fordeler syv døgn mellem bilerne, krav før ønsker. Flere biler bag én sikring planlægges sammen.", "The cheapest quarters that reach the target before departure, with the car's real charging speed, its own limit, low-price steps, trips and day targets. The week plan shares seven days between the cars, needs before wishes. Several cars behind one fuse are planned together."], ex: ["Under 0,42 kr skal begge lade. Søndag: 90 %", "Under 0.42 kr both should charge. Sunday: 90 %"] },
   { ic: "⚖️", s: ["Beslut", "Decide"], hd: ["Lad, pause eller slip", "Charge, pause or release"], tx: ["For hver bil, hvert minut: skal den lade nu? En periode, der er begyndt, køres færdig. Hver beslutning skrives på tidslinjen med sin grund.", "For each car, every minute: should it charge now? A period that has begun runs to its end. Each decision goes on the timeline with its reason."], ex: ["Elroq → lad (lav pris) · Epiq → lad (lav pris)", "Elroq → charge (low price) · Epiq → charge (low price)"] },
-  { ic: "🛡️", s: ["Vagten", "Guard"], hd: ["Er der plads under sikringen?", "Is there room under the fuse?"], tx: ["Huset først. Så deles resten: efter behov eller i kø, aldrig under 6 A. Strømmen sættes, før en bil starter, og skrues ned på sekunder, når huset trækker mere.", "The house first. Then the rest is shared: by need or in a queue, never under 6 A. The current is set before a car starts, and turned down within seconds when the house draws more."], ex: ["25 A − huset 2,5 A − margin → 10 A til hver", "25 A − house 2.5 A − margin → 10 A each"] },
-  { ic: "🎛️", s: ["Styr", "Act"], hd: ["Træk i håndtagene", "Pull the levers"], tx: ["Laderens kontakt eller strøm, bilens egen kontakt eller grænse. Hver lader har sin måde: en Zaptec pauses med 0 A, en Easee kun hvert kvarter, en OCPP-lader må ikke stoppes. Kun det nødvendige sendes.", "The charger's switch or current, the car's own switch or limit. Each charger has its way: a Zaptec pauses at 0 A, an Easee only every quarter, an OCPP charger must not be stopped. Only what is needed is sent."], ex: ["Garagelader 0 → 10 A · Gavllader 0 → 10 A", "Garagelader 0 → 10 A · Gavllader 0 → 10 A"] },
+  { ic: "🛡️", s: ["Vagten", "Guard"], hd: ["Er der plads under sikringen?", "Is there room under the fuse?"], tx: ["Huset først. Så deles resten mellem bilerne, aldrig under 6 A. Trækker huset mere, skrues bilerne ned ved næste måling, og der ventes, før de skrues op igen.", "The house first. Then the rest is shared between the cars, never under 6 A. When the house draws more, the cars are turned down on the next reading, and it waits before turning them up again."], ex: ["25 A − huset 2,5 A − margin → 10 A til hver", "25 A − house 2.5 A − margin → 10 A each"] },
+  { ic: "🎛️", s: ["Styr", "Act"], hd: ["Træk i håndtagene", "Pull the levers"], tx: ["Laderens kontakt eller strøm, bilens egen kontakt eller grænse. Hver lader har sin måde: en Zaptec pauses med 0 A og må kun skrues op hvert kvarter, en Easee skal have strømmen sendt igen, før den falder tilbage. Kun det nødvendige sendes.", "The charger's switch or current, the car's own switch or limit. Each charger has its way: a Zaptec pauses at 0 A and may only be turned up every quarter, an Easee must have its current sent again before it falls back. Only what is needed is sent."], ex: ["Garagelader 0 → 10 A · Gavllader 0 → 10 A", "Garagelader 0 → 10 A · Gavllader 0 → 10 A"] },
   { ic: "✅", s: ["Tjek", "Verify"], hd: ["Skete det?", "Did it happen?"], tx: ["Laderen, bilen og måleren skal sige det samme. Ellers prøves igen, med længere og længere ventetid, og det siges i appen. Et øjeblik efter begynder runden forfra.", "The charger, the car and the meter must agree. Otherwise it tries again, waiting longer and longer, and says so in the app. A moment later the round starts over."], ex: ["Begge trækker 10 A. Kl. 00:30 er Epiq fuld → Elroq får 15 A", "Both draw 10 A. At 00:30 the Epiq is full → the Elroq gets 15 A"] },
 ];
+// The examples come from the night above: its first start, and the first car that draws nothing.
+const startG = groups.find(g => g.list.some(e => e.kind === "amps" && e.from < 0.5 && e.to >= 0.5)) || groups[0];
+const idleG = groups.find(g => g.list.some(e => e.kind === "amps" && e.to < e.from && e.to >= 0.5 && H.draw[carOf(e.charger)][e.i] < 0.5));
+function flowEx(j) {
+  const t1 = clockAt(startG.i), q0 = num(H.price[Math.max(0, startG.i - 2)], 2), q1 = num(H.price[Math.min(N - 1, startG.i + 1)], 2);
+  const starts = startG.list.filter(e => e.kind === "amps" && e.from < 0.5);
+  const a = starts.length ? starts[starts.length - 1].to : 0;
+  const house = num(H.house[startG.i], 1);
+  const c0 = name(CAR[0]), c1 = CAR[1] ? name(CAR[1]) : "";
+  const idle = idleG ? idleG.list.find(e => e.to < e.from) : null, up = idleG ? idleG.list.find(e => e.to > e.from) : null;
+  const ex = [
+    [`Prisen falder fra ${q0} til ${q1} kr`, `The price drops from ${q0} to ${q1} kr`],
+    [`${c0} står i ${chName(CH(CAR[0]))}${c1 ? `, ${c1} i ${chName(CH(CAR[1]))}` : ""}`, `The ${c0} is at ${chName(CH(CAR[0]))}${c1 ? `, the ${c1} at ${chName(CH(CAR[1]))}` : ""}`],
+    [`Prisen er under lav-pris-grænsen: begge skal lade`, `The price is under the low-price limit: both should charge`],
+    [`${c0} → lad${c1 ? ` · ${c1} → lad` : ""}`, `${c0} → charge${c1 ? ` · ${c1} → charge` : ""}`],
+    [`${H.fuse} A − huset ${house} A − margin → ${a} A til hver`, `${H.fuse} A − house ${house} A − margin → ${a} A each`],
+    [starts.map(e => `${chName(e.charger)} 0 → ${e.to} A`).join(" · "), starts.map(e => `${chName(e.charger)} 0 → ${e.to} A`).join(" · ")],
+    idle && up ? [`Kl. ${clockAt(idleG.i)} trækker ${name(carOf(idle.charger))} intet → ${name(carOf(up.charger))} får ${up.to} A`, `At ${clockAt(idleG.i)} the ${name(carOf(idle.charger))} draws nothing → the ${name(carOf(up.charger))} gets ${up.to} A`]
+      : [`Begge trækker ${a} A`, `Both draw ${a} A`],
+  ];
+  return { at: t1, ex: tr(...ex[j]) };
+}
 const fsvg = $("#flowsvg");
 const CX = 320, CY = 236, R = 178, M = FLOW.length;
 const ang = j => -Math.PI / 2 + j * 2 * Math.PI / M;
@@ -653,9 +675,10 @@ function flowAt(j) {
   nodes.forEach((n, k) => { n.g.classList.toggle("on", k === j); n.t.textContent = tr(...n.f.s); });
   wires.forEach((w, k) => w.classList.toggle("on", k < j));
   const f = FLOW[j];
-  cTime.textContent = j < 6 ? "23:59:0" + j : "23:59:30";
+  const fx = flowEx(j);
+  cTime.textContent = fx.at;
   cSub.textContent = tr(`trin ${j + 1} af ${M}`, `step ${j + 1} of ${M}`);
-  exp.innerHTML = `<div class="body"><div class="num">${String(j + 1).padStart(2, "0")}</div><h3>${f.ic} ${tr(...f.hd)}</h3><p class="muted" style="margin:.4em 0 .8em">${tr(...f.tx)}</p><div class="ex">${tr("Kl. 23:59 i natten ovenfor", "At 23:59 in the night above")}: <b>${tr(...f.ex)}</b></div></div><div class="dots">${FLOW.map((_, k) => `<button aria-label="${k + 1}" class="${k === j ? "on" : ""}" data-k="${k}"></button>`).join("")}</div>`;
+  exp.innerHTML = `<div class="body"><div class="num">${String(j + 1).padStart(2, "0")}</div><h3>${f.ic} ${tr(...f.hd)}</h3><p class="muted" style="margin:.4em 0 .8em">${tr(...f.tx)}</p><div class="ex">${tr(`Kl. ${fx.at} i natten ovenfor`, `At ${fx.at} in the night above`)}: <b>${fx.ex}</b></div></div><div class="dots">${FLOW.map((_, k) => `<button aria-label="${k + 1}" class="${k === j ? "on" : ""}" data-k="${k}"></button>`).join("")}</div>`;
   exp.querySelectorAll(".dots button").forEach(b => { b.onclick = () => { flowAuto = false; flowAt(+b.dataset.k); }; });
   pulseTo = ang(j); if (j < prev) pulseA = pulseTo - 0.0001 - (pulseA - pulseTo > 0 ? 0 : 0);
 }
@@ -709,7 +732,7 @@ function guard(bump) {
     verdict = tr(`Plads til bilerne: ${num(room)} A. Begge lader med ${each} A.`, `Room for the cars: ${num(room)} A. Both charge at ${each} A.`);
   } else if (room >= 6) {
     a.elroq = Math.min(16, Math.floor(room));
-    why.elroq = tr("Lader færdig først (tættest på målet)", "Finishes first (closest to its target)");
+    why.elroq = tr("Lader alene: der er kun plads til én", "Charges alone: there is room for one");
     why.epiq = tr("Pause med 0 A: under 6 A kan en bil ikke lade", "Paused at 0 A: a car cannot charge under 6 A");
     verdict = tr(`Kun ${num(room)} A til bilerne. To gange 6 A er for meget, så de lader efter hinanden.`, `Only ${num(room)} A for the cars. Twice 6 A is too much, so they take turns.`);
   } else {

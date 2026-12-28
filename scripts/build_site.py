@@ -24,7 +24,7 @@ from typing import Any
 ROOT = Path(__file__).resolve().parent.parent
 TEMPLATE = ROOT / "scripts" / "site" / "template.html"
 DATA = ROOT / "scripts" / "site" / "data"  # nights recorded on older versions (the twins, before each fix)
-NIGHTS = ("frank-26-december", "frank-both-charge-now", "frank-sunday-90")
+NIGHTS = ("frank-ordinary-evening", "frank-26-december", "frank-both-charge-now", "frank-sunday-90")
 OUT = ROOT / "docs" / "index.html"
 CODE = ROOT / "custom_components" / "ev_household_planner"
 REPO = "https://github.com/Dinnsen/ha-ev-planner"
@@ -44,8 +44,8 @@ RULES: dict[str, tuple[str, str]] = {
         "At a shared charger, the car that is in the charger has the charger.",
     ),
     "3": (
-        "Ingen ladning vises i timer, hvor den ikke kan ske; kan et mål ikke nås, siges det.",
-        "No charge is shown in hours it cannot happen; a target that cannot be reached is said so.",
+        "Ingen ladetid vises i timer, hvor ladningen ikke kan ske.",
+        "No charging time is shown in hours where the charge cannot happen.",
     ),
     "4": (
         "Krav før ønsker: minimum ved afgang, så faste mål og ture, så ugens øvrige ønsker.",
@@ -64,8 +64,8 @@ RULES: dict[str, tuple[str, str]] = {
         "When Insight chooses the messages, fewer and grouped messages come within the household's own hours.",
     ),
     "8": (
-        "Er bilen ude, regnes den ikke hjemme, før den plejer at være tilbage.",
-        "A car that is out is not counted home before it usually is back.",
+        "Hvor bilen faktisk er, går forud for det mønster, Insight har lært.",
+        "Where the car actually is comes before the pattern Insight has learned.",
     ),
     "9": (
         "Dagens kørsel tælles én gang: en tur senere i dag skal kun have resten.",
@@ -80,12 +80,12 @@ RULES: dict[str, tuple[str, str]] = {
         "The car's own limit is a ceiling; EV Planner raises it only for a trip, a day target or a low price, and puts it back.",
     ),
     "12": (
-        "Før Insight kender bilens dage (28 dage), er kun det, man selv har sat, et krav.",
-        "Until Insight knows the car's days (28 days), only what was set by hand is a need.",
+        "Før Insight kender bilens dage, er kun det, man selv har sat, et krav.",
+        "Until Insight knows the car's days, only what was set by hand is a need.",
     ),
     "13": (
-        "En bil på Pause eller slukket planlægges ikke og tager ingen nat fra den anden.",
-        "A car on Pause or turned off is not planned and takes no night from the other.",
+        "En bil på Pause eller slukket planlægges ikke.",
+        "A car on Pause or turned off is not planned.",
     ),
     "14": (
         "\u201dLad straks\u201d ved lavt batteri er en regel i ugeplanen, ikke et lag ovenpå.",
@@ -132,8 +132,8 @@ RULES: dict[str, tuple[str, str]] = {
         "The joint plan counts each car on the phases it actually charges on.",
     ),
     "25": (
-        "En bil, der skal lade i ét stræk, lades i ét stræk, også i den fælles plan.",
-        "A car set to charge in one go is charged in one go, also in the joint plan.",
+        "En bil, der skal lade i ét stræk, lades i ét stræk, også i den fælles plan, så langt grænsen tillader.",
+        "A car set to charge in one go is charged in one go, also in the joint plan, as far as the limit allows.",
     ),
     "26": (
         "Varme fra laderen, mens bilen forvarmer, så batteriet ikke tømmes.",
@@ -152,8 +152,8 @@ RULES: dict[str, tuple[str, str]] = {
         "A car in one go that has begun and has little left finishes first.",
     ),
     "30": (
-        "Bilen holdes ved målet omkring afgangen, ikke ved 100 %.",
-        "The car is kept at its target around the departure, not at 100 %.",
+        "Bilen er ved sit mål omkring afgangen.",
+        "The car is at its target around the departure.",
     ),
     "31": (
         "Ukendt er ukendt: en sensor, der ikke ved, tolkes ikke som \u201dingen bil\u201d.",
@@ -327,9 +327,9 @@ def events(night: dict[str, Any], n: int) -> list[dict[str, Any]]:
 
 def page_data() -> dict[str, Any]:
     now = twin_nights()
-    hero = now["frank-26-december"]
+    hero = now["frank-ordinary-evening"]
     n = 2  # a point a minute
-    fight_old, fight_new = old_night("frank-26-december"), hero
+    fight_old, fight_new = old_night("frank-26-december"), now["frank-26-december"]
     idle_old, idle_new = old_night("frank-both-charge-now"), now["frank-both-charge-now"]
     sun_old, sun_new = old_night("frank-sunday-90"), now["frank-sunday-90"]
 
