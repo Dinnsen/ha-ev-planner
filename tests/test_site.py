@@ -171,11 +171,11 @@ def test_no_person_is_named_anywhere_in_the_built_files() -> None:
 
 def test_no_preset_or_default_is_a_real_households_car() -> None:
     """The calculator lists real models for the visitor to pick from; nothing else in it (presets, defaults, the
-    app's state) names one as a household's own. The product's own code (lab/engine/py, app/) is not the page's."""
+    app's state) names one as a household's own. The product's own code (app/) is not the page's."""
     found = {
         name: sorted(set(MODELS.findall(text)))
         for name, text in _built().items()
-        if name.startswith("lab/") and name not in MODEL_LISTS and not name.startswith("lab/engine/py/")
+        if name.startswith("lab/") and name not in MODEL_LISTS
         and MODELS.search(text)
     }  # fmt: skip
     assert not found, found
@@ -245,7 +245,10 @@ def test_copy_assets_is_exact_and_repeatable(tmp_path: Path) -> None:
         lab = sorted(p.relative_to(site.LAB).as_posix() for p, _rel in site._tree(site.LAB, site.LAB_SOURCE_ONLY))
         assert lab == sorted(k.removeprefix("lab/") for k in first if k.startswith("lab/"))
         assert "lab/ui/lab.js" in first and "lab/engine/engine.js" in first
-        assert not [k for k in first if "mock" in k or k.endswith(("dev.html", "bundle.py", "make_presets.py"))]
+        assert not [k for k in first if "mock" in k or k.endswith(("dev.html", "bundle.py", "make_grid.py"))]
+        # The answers are planned ahead: no Python on the page (nor the planning code's comments).
+        assert not [k for k in first if k.endswith(".py") or k.startswith(("lab/engine/py/", "lab/engine/data/"))]
+        assert "lab/grid/index.json" in first and "lab/grid/shared.json" in first
     # GitHub Pages (Jekyll) leaves out files whose names begin with "_" or ".": none is needed.
     assert not [k for k in first if any(part.startswith(("_", ".")) for part in k.split("/"))]
     assert not [k for k in first if "__pycache__" in k or k.endswith(".pyc")]
@@ -256,3 +259,17 @@ def test_the_date_is_the_commits(monkeypatch) -> None:
     monkeypatch.setenv("SOURCE_DATE_EPOCH", "1767225600")
     assert site.built_on() == "2026-01-01"
     assert datetime.fromisoformat(site.NEUTRAL_DAY + "T00:00:00").weekday() == 0  # a Monday, like the twin's night
+
+
+def test_what_the_page_says_about_insight_is_what_the_calculator_shows() -> None:
+    """Insight does not save in every home: the page says how many of the calculator's homes it is cheaper, about the
+    same and dearer in, counted from the grid itself, and "mostly in homes with two chargers" only while that is so."""
+    homes = _site().grid_summary()
+    assert homes["cheaper"] + homes["same"] + homes["dearer"] == homes["homes"] > 100
+    assert homes["dearer_two_chargers"] > homes["dearer"] / 2
+    page = PAGE.read_text(encoding="utf-8")
+    assert f"I beregneren herunder er Insight billigere i {homes['cheaper']} af {homes['homes']} typiske hjem" in page
+    assert f"cirka det samme i {homes['same']} og dyrere i {homes['dearer']}, mest i hjem med to biler" in page
+    text = re.sub(r"<[^>]+>", " ", _text(page)).lower()
+    for claim in ("sparer altid", "altid billigere", "always saves", "always cheaper", "lader jer ikke stå uden strøm"):
+        assert claim not in text, claim

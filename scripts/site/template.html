@@ -336,6 +336,8 @@ section{position:relative}
 .saved{display:flex;align-items:center;gap:16px;flex-wrap:wrap;padding:16px 18px;border-radius:var(--r-md);background:color-mix(in srgb,var(--good) 11%,var(--surface));border:1px solid color-mix(in srgb,var(--good) 30%,var(--line))}
 .saved b{font:700 clamp(26px,3vw,36px)/1 var(--font-display);color:var(--good);font-variant-numeric:tabular-nums}
 .saved span{color:var(--ink);max-width:56ch}
+.inote{margin:14px 2px 0;max-width:var(--text);font-size:15px;line-height:1.55;color:var(--muted);text-wrap:pretty}
+.inote a{color:inherit;font-weight:650;text-underline-offset:.2em}
 .inot{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:clamp(20px,4vw,60px);margin-top:clamp(40px,5vw,64px);align-items:start}
 .inot ul{list-style:none;margin:0;padding:0;display:grid;gap:16px}
 .inot li{display:grid;grid-template-columns:30px minmax(0,1fr);gap:12px}
@@ -719,6 +721,7 @@ body>footer ul{list-style:none;margin:0;padding:0;display:grid;gap:6px}
       <div class="plan with"><h4><span><span class="da">Med Insight</span><span class="en">With Insight</span></span><small id="iw-n1"></small></h4><p class="sub"><span class="da">Kun de billigste nætter, der er brug for.</span><span class="en">Only the cheapest nights that are needed.</span></p><div class="wk" id="wk1"></div><div class="tot" id="tot1"></div></div>
     </div>
     <div class="saved" id="isaved"></div>
+    <p class="inote"><span class="da">Det er ét eksempel, og Insight sparer ikke i alle hjem. I beregneren herunder er Insight billigere i {{grid_cheaper}} af {{grid_homes}} typiske hjem, cirka det samme i {{grid_same}} og dyrere i {{grid_dearer}}, mest i hjem med to biler på hver sin lader. <a href="#lab">Se, hvad det giver hos jer</a>.</span><span class="en">This is one example, and Insight does not save in every home. In the calculator below, Insight is cheaper in {{grid_cheaper}} of {{grid_homes}} typical homes, about the same in {{grid_same}} and dearer in {{grid_dearer}}, mostly in homes with two cars on a charger each. <a href="#lab">See what it does for you</a>.</span></p>
   </div>
 
   <div class="inot">
@@ -728,7 +731,7 @@ body>footer ul{list-style:none;margin:0;padding:0;display:grid;gap:6px}
       <div class="qa" id="q-inot" hidden><p class="da">Vil I have færre beskeder på telefonen, kan Insight også samle dem til én om aftenen og én om natten. Fejl og spørgsmål kommer stadig med det samme.</p><p class="en">If you want fewer messages on your phone, Insight can also gather them into one in the evening and one at night. Faults and questions still come at once.</p></div>
     </div>
     <ul>
-      <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><div><b><span class="da">Den lader jer ikke stå uden strøm</span><span class="en">It does not leave you short</span></b><span class="t"><span class="da">Nok til en travl dag og lidt ekstra kommer altid først, og bilen planlægges aldrig under det minimum, I har sat.</span><span class="en">Enough for a busy day and a little extra always comes first, and the car is never planned below the minimum you set.</span></span></div></li>
+      <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><div><b><span class="da">Den sparer ikke på de travle dage</span><span class="en">It does not skimp on busy days</span></b><span class="t"><span class="da">Nok til en travl dag og lidt ekstra kommer altid først, og bilen planlægges aldrig under det minimum, I har sat.</span><span class="en">Enough for a busy day and a little extra always comes first, and the car is never planned below the minimum you set.</span></span></div></li>
       <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><div><b><span class="da">Den gætter ikke, før den ved det</span><span class="en">It does not guess before it knows</span></b><span class="t"><span class="da">De første fire uger, mens den lærer, er det kun det, I selv har sat, der skal nås.</span><span class="en">For the first four weeks, while it learns, only what you have set yourselves must be met.</span></span></div></li>
       <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><div><b><span class="da">Den går ikke forud for jer</span><span class="en">It does not overrule you</span></b><span class="t"><span class="da">En tur, I selv sætter ind, og en bil, der er ude lige nu, går forud for det, Insight har lært.</span><span class="en">A trip you add yourselves, and a car that is out right now, come before what Insight has learned.</span></span></div></li>
       <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><div><b><span class="da">Den ændrer intet, før I slår den til</span><span class="en">It changes nothing until you turn it on</span></b><span class="t"><span class="da">Uden Insight lader bilerne præcis, som de plejer.</span><span class="en">Without Insight, the cars charge exactly as they always have.</span></span></div></li>

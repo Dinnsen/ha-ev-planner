@@ -41,7 +41,7 @@ NIGHTS = {
     "day-target-above-limit": "frank-sunday-90",
 }
 OUT = ROOT / "docs" / "index.html"
-LAB = ROOT / "scripts" / "site" / "lab"  # the lab: engine (Python adapter + JS loader), UI, cars, chargers, presets
+LAB = ROOT / "scripts" / "site" / "lab"  # the calculator: engine (JS + the grid planned ahead), UI, cars, chargers
 FRONTEND = ROOT / "custom_components" / "ev_household_planner" / "frontend"
 CODE = ROOT / "custom_components" / "ev_household_planner"
 REPO = "https://github.com/Dinnsen/ha-ev-planner"
@@ -298,15 +298,26 @@ def unnamed(code: str) -> str:
     return "\n".join(out)
 
 
-# In the source, not on the page: the Lab's build scripts and its development page with the stand-in engine.
+# In the source, not on the page: the Lab's build scripts, its development page with the stand-in engine, and the
+# planning code it was made with. The page's answers were planned ahead (engine/make_grid.py -> lab/grid/), so the
+# browser needs no Python; the calculator offers no "live" mode, and the Python (whose comments are the developer's
+# own) stays in the repository. A path ending in "/" leaves out everything under it.
 LAB_SOURCE_ONLY = {
     "engine/bundle.py",
-    "engine/make_presets.py",
+    "engine/make_grid.py",
+    "engine/lab.py",
+    "engine/lab_app.py",
+    "engine/worker.js",
+    "engine/py/",
+    "engine/data/",
     "ui/dev.html",
-    "ui/mock-engine.js",
     "ui/mock-engine-v2.js",
     "ui/mock-app.json",
 }
+
+
+def _left_out(rel: str, leave: frozenset[str] | set[str]) -> bool:
+    return rel in leave or any(item.endswith("/") and rel.startswith(item) for item in leave)
 
 
 def _tree(base: Path, leave: frozenset[str] | set[str] = frozenset()) -> list[tuple[Path, Path]]:
@@ -318,7 +329,7 @@ def _tree(base: Path, leave: frozenset[str] | set[str] = frozenset()) -> list[tu
         rel = p.relative_to(base)
         if not p.is_file() or skip & set(rel.parts) or p.suffix in {".pyc", ".pyo"}:
             continue
-        if any(part.startswith(("_", ".")) for part in rel.parts) or rel.as_posix() in leave:
+        if any(part.startswith(("_", ".")) for part in rel.parts) or _left_out(rel.as_posix(), leave):
             continue
         found.append((p, rel))
     return found
@@ -552,6 +563,30 @@ def insight_example() -> dict[str, Any]:
     return {"cars": cars, "price": price, "total": total}
 
 
+def grid_summary() -> dict[str, int]:
+    """How Insight did in the calculator's households (the grid EV Planner's planning code worked out ahead,
+    scripts/site/lab/grid): cheaper, about the same, or dearer per kWh for the same power, as the calculator tells each
+    one (lab.js, saving()), and how many of the dearer ones have two chargers. The page's words about Insight say no
+    more than this."""
+    grid = LAB / "grid"
+    keys = json.loads((grid / "index.json").read_text(encoding="utf-8"))["keys"]
+    out = {"homes": len(keys), "cheaper": 0, "same": 0, "dearer": 0, "dearer_two_chargers": 0}
+    for key in keys:
+        result = json.loads((grid / f"{key}.json").read_text(encoding="utf-8"))
+        without, with_ = result["week"]["without"], result["week"]["with"]
+        per_kwh = result["saving"]["per_kwh"]
+        kr = per_kwh * with_["kwh"]
+        pct = per_kwh / without["avg_price"] * 100 if without["avg_price"] else 0.0
+        if kr >= 1 and pct >= 0.5:
+            out["cheaper"] += 1
+        elif kr <= -1 and pct <= -0.5:
+            out["dearer"] += 1
+            out["dearer_two_chargers"] += result["setup"]["chargers"] == 2
+        else:
+            out["same"] += 1
+    return out
+
+
 READY_BY = "06:00"  # the evening twin's ready-by time (sim/twins.py)
 
 
@@ -635,7 +670,12 @@ def build() -> str:
         for da, en in [RULES.get(n, (_title, _title))]
     ]
 
+    homes = grid_summary()
     values = {
+        "grid_homes": str(homes["homes"]),
+        "grid_cheaper": str(homes["cheaper"]),
+        "grid_same": str(homes["same"]),
+        "grid_dearer": str(homes["dearer"]),
         "version": manifest["version"],
         "built": built_on(),
         "ha_min": ".".join(json.loads((ROOT / "hacs.json").read_text())["homeassistant"].split(".")[:2]),
