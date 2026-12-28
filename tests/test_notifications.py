@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, PropertyMock, patch
 
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.const import ATTR_ENTITY_ID
@@ -628,6 +628,66 @@ async def test_the_message_centre_holds_a_kind_back_or_lets_it_through_and_sums_
     await planner.notifier.async_flush("EV Planner", "While you slept:")
     assert notify.calls[-1]["message"] == "While you slept:\nTesla: Not quite"
     assert planner.notifier.waiting == []
+
+
+async def test_what_is_for_tonight_is_not_kept_for_the_morning(
+    hass: HomeAssistant, household: MockConfigEntry, notify: NotifyCalls
+) -> None:
+    """2.5.2b42 (PLANREGLER, rule 0): "Sæt bilen i laderen i aften" held in the quiet hours is old news by the
+    morning: dropped, not put in "Mens du sov". What happened in the night is still told."""
+    planner = household.runtime_data
+    await planner.async_update_settings({"quiet_enabled": True, "quiet_from": "00:00", "quiet_to": "23:59"})
+    notify.calls.clear()
+    for tag in (f"evp_reminder_{TESLA}", f"evp_evening_{TESLA}", "evp_summary_evening", "ev_household_planner_insight"):
+        await planner.notifier.send(title="Tesla", message="Plug in tonight", tag=tag, icon="mdi:car")
+    await planner.notifier.send(title="Tesla", message="Charged", tag=f"evp_done_{TESLA}", icon="mdi:car")
+    assert not notify.calls
+    assert planner.notifier.waiting == [("Tesla", "Charged")]
+
+
+async def test_only_a_car_to_put_in_the_charger_tonight(
+    hass: HomeAssistant, household: MockConfigEntry, notify: NotifyCalls
+) -> None:
+    """2.5.2b42 (PLANREGLER, rules 0 and 7): one answer for the reminder, the evening and "I aften". Below
+    "remind below" (with the reminder on), or the week plan cannot reach its target before the car next leaves
+    without tonight. Not a car with what it aims for (Christian's evening, 28/12: "bør i laderen" at 100 %), not one
+    plugged in, not one whose charger a guest has tonight; nothing to do, no lines."""
+    planner = household.runtime_data
+    tesla = planner.vehicles[TESLA]
+    now = dt_util.now()
+    set_tesla(hass, soc=100, cable=False)
+    await hass.async_block_till_done()
+    tesla.week_target, tesla.week_deadline = 100.0, now + timedelta(hours=9)
+    assert not planner.plug_needed(tesla, now)
+    assert planner.curated_evening_lines(now) == []
+    set_tesla(hass, soc=81, cable=False)
+    await hass.async_block_till_done()
+    assert planner.plug_needed(tesla, now)
+    assert planner.curated_evening_lines(now) == [f"Tesla: {planner._evening_text(tesla)}"]
+    # Its departure is further off than tomorrow: another evening will do.
+    tesla.week_deadline = now + timedelta(hours=40)
+    assert not planner.plug_needed(tesla, now)
+    # Below "remind below", with the reminder on: always.
+    tesla.settings.update({"reminder": True, "reminder_soc": 90})
+    assert planner.plug_needed(tesla, now)
+    tesla.settings["reminder"] = False
+    assert not planner.plug_needed(tesla, now)
+    # A guest charges at its charger tonight: it is not asked to go in there, and the evening names the guest.
+    tesla.week_deadline = now + timedelta(hours=9)
+    charger = planner.chargers[tesla.charger_id]
+    guest = type(planner.guest)
+    with (
+        patch.object(guest, "charger", new_callable=PropertyMock, return_value=charger),
+        patch.object(guest, "plan_start", new_callable=PropertyMock, return_value=now + timedelta(hours=3)),
+        patch.object(guest, "plan_end", new_callable=PropertyMock, return_value=now + timedelta(hours=5)),
+        patch.object(planner.guest, "status", return_value="planned"),
+    ):
+        assert not planner.plug_needed(tesla, now)
+        assert planner._guest_tonight(now) is not None and charger.name in planner._guest_tonight(now)
+    # Plugged in: nothing to ask.
+    set_tesla(hass, soc=81, cable=True)
+    await hass.async_block_till_done()
+    assert not planner.plug_needed(tesla, now)
 
 
 async def test_the_evening_status_goes_at_its_time_also_when_the_car_is_plugged_in(

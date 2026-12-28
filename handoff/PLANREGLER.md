@@ -32,6 +32,16 @@ der er fra som standard for nye husstande, skrives ind med den værdi, en hussta
 - Test: `tests/test_messages_defaults.py::test_a_household_from_before_keeps_its_messages_and_a_car_added_later_gets_the_new_defaults`
 - Test: `tests/test_messages_defaults.py::test_a_household_with_learning_and_steering_keeps_them`
 
+Efter aftale med brugeren 28/12 (2.5.2b42) gælder beskedreglerne for alle husstande, også uden Insight: en bil
+får kun en aftenbesked eller en påmindelse, når den skal i laderen i aften: under "Påmind under" (når påmindelsen
+er slået til), eller når ugeplanen ikke når sit mål før bilens næste afgang uden at lade i nat. Ikke en bil, der er
+sat i, har sit mål, eller hvis lader en gæst har i nat. Valgt "kun biler, der er sat i" sendes som før. En "i
+aften"-besked, der blev holdt tilbage i de stille timer, smides væk og kommer ikke med i morgenbeskeden.
+
+- Test: `tests/test_notifications.py::test_only_a_car_to_put_in_the_charger_tonight`
+- Test: `tests/test_notifications.py::test_what_is_for_tonight_is_not_kept_for_the_morning`
+- Test: `tests/test_notifications.py::test_the_evening_status_goes_at_its_time_also_when_the_car_is_plugged_in`
+
 Med en forsyningsgrænse (load balancing) gælder det samme: uden Insight er den fælles plan under grænsen og den strøm,
 den sætter, som før. Med Insight holder grænsen altid, huset først (2.5.0b92).
 Undtagelse, godkendt af brugeren 1/12 (GitHub #33; 2.5.1b2): en bil med "Én periode" beholder sin ene periode i
@@ -197,6 +207,12 @@ huset, inden for brugerens tidsrum, højst tre om dagen, og en ny erstatter den 
 på (hvem holder ved laderen, Insights spørgsmål), og fejl sendes straks; "når ikke målet" også i de stille timer.
 Live-beskeder, mens bilen lader, røres ikke. Svaret "Behold" på Insights spørgsmål giver den bil nattens strækning i
 ugeplanen; ubesvaret gælder regel 2.
+
+Efter aftale med brugeren 28/12 (2.5.2b42): "I aften" og Insights aftenbesked nævner kun de biler, der skal i laderen
+i aften (som regel 0), og en gæst, der lader i nat; er der intet at gøre, sendes ingen. Insights aftenbesked siger
+ugeplanens egen grund (målet og hvornår), når ugeplanen styrer.
+
+- Test: `tests/test_insight.py::test_the_evening_which_car_and_the_hold`
 
 - Test: `tests/test_curator.py::test_yesterdays_five_messages_become_three`
 - Test: `tests/test_curator.py::test_jeg_vaelger_selv_is_unchanged`
