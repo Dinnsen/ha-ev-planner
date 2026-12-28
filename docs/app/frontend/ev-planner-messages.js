@@ -50,12 +50,12 @@ const ORDER = Object.keys(KINDS);
 
 const TEXT = {
   da: {
-    evening: ["Aftenstatus", "Fast tid, også når bilen sidder i"], reminder: ["Husk at sætte i", "Når bilen er lav og ikke sidder i"], plug: ["Sat i laderen", "Laderen, klar-tiden og planen"],
+    evening: ["Aftenstatus", "Når en bil skal i laderen i aften"], reminder: ["Husk at sætte i", "Når bilen er lav og ikke sidder i"], plug: ["Sat i laderen", "Laderen, klar-tiden og planen"],
     live: ["Lader nu", "Procent og tid, mens den lader"], done: ["Ladet eller pause", "Når ladningen stopper"], short: ["Når målet ikke nås", "Advarsel med «Lad nu»"],
     receipt: ["Morgenkvittering", "Ved klar-tiden: hvordan det gik"], outside: ["Ladet ude", "Hvad kostede den? Svar i beskeden"], guard: ["Vagten stoppede bilen", "Når en fase går over sikringen"], pick: ["Hvilken bil skal i", "Fra Læring, to biler om én lader"], problem: ["Når noget går galt", "Bilen eller laderen svarer ikke"],
     pair: ["Hvem holder ved laderen?", "Spørger med knapper"],
     when: { plug: "1 min efter tilslutning", live: "Mens den lader", done: "Når ladningen stopper", short: "Så snart planen viser det", receipt: "Ved klar-tiden", outside: "Når en ladning ude slutter", guard: "Højst én gang i timen pr. bil", problem: "Efter tre forsøg", pair: "Når en bil sættes i, og ingen ved hvilken" },
-    all: "Beskeder", quiet: "Stille", after: "Bagefter", digest: "Én samlet besked", drop: "Ingenting", away: "Også når bilen er ude", quietTip: "Kort mærket «Går igennem» kommer også i de stille timer. De andre samles i én besked, når de stille timer slutter, eller droppes. Ikon og farve vises som et rundt mærke på iPhone og Android.",
+    all: "Beskeder", quiet: "Stille", after: "Bagefter", digest: "Én samlet besked", drop: "Ingenting", away: "Også når bilen er ude", quietTip: "Kort mærket «Går igennem» kommer også i de stille timer. De andre samles i én besked, når de stille timer slutter, eller droppes. Ikonet viser, hvad beskeden handler om.",
     phoneHead: "Alle beskeder, der er slået til", phoneTip: "Ét eksempel på hver besked, der er slået til, i den rækkefølge de kommer. Tryk på en besked for at åbne dens kort.", cardsHead: "Dine beskeder", cardsTip: "Hvert kort er én besked. Slå til og fra, vælg hvornår, hvilke biler og hvilke mobiler. «Går igennem» betyder, at den også kommer i de stille timer.",
     tonight: "I aften", night: "I nat", tomorrow: "I morgen", afterQuiet: "Efter stille timer", slept: "Mens du sov", allOff: "Alle beskeder er slået fra.", noneOn: "Ingen beskeder er slået til.", held: "Holdt tilbage · ",
     newTag: "Ny", important: "Vigtig", liveTag: "Live", open: "Tilpas", close: "Luk", whenL: "Hvornår", days: "Dage", which: "Hvilke biler", allCars: "Alle", inCars: "Dem der sidder i", outCars: "Dem der ikke gør",
@@ -70,12 +70,12 @@ const TEXT = {
     pickB: "Sæt {car} i laderen i aften. {other} kan vente.", outsideT: "{car} har ladet ude", outsideB: "+32 kWh (27 → 70 %). Hvad kostede den?", outsideA: "Skriv prisen", outsideF: "Gratis", guardT: "Vagten stoppede {car}", guardB: "Fase L1 var på 28,7 A, over sikringens 25 A (huset 12,7 A + bilen 16 A). Den starter igen, når der er plads til bilen.", problemB: "Laderen svarer ikke. Tjek strøm og netværk.", pairB: "Hvilken bil holder ved laderen?", plugB: "Ugeplan – kl. {ready} · {target} %. {plan}", guest: "Gæst", chargeNow: "Lad nu", follow: "Følg planen", full: "fuld",
   },
   en: {
-    evening: ["Evening status", "At a set time, also when the car is plugged in"], reminder: ["Plug in reminder", "When the car is low and not plugged in"], plug: ["Plugged in", "The charger, the ready time and the plan"],
+    evening: ["Evening status", "When a car should be plugged in tonight"], reminder: ["Plug in reminder", "When the car is low and not plugged in"], plug: ["Plugged in", "The charger, the ready time and the plan"],
     live: ["Charging now", "Per cent and time while it charges"], done: ["Charged or paused", "When charging stops"], short: ["When the target is not reached", "A warning with «Charge now»"],
     receipt: ["Morning receipt", "At the ready time: how it went"], outside: ["Charged away", "What did it cost? Answer in the message"], guard: ["The guard stopped the car", "When a phase goes over the fuse"], pick: ["Which car to plug in", "From Learning, two cars sharing a charger"], problem: ["When something goes wrong", "The car or the charger does not answer"],
     pair: ["Who is at the charger?", "Asks with buttons"],
     when: { plug: "1 min after plugging in", live: "While it charges", done: "When charging stops", short: "As soon as the plan shows it", receipt: "At the ready time", outside: "When a charge away ends", guard: "At most once an hour for each car", problem: "After three tries", pair: "When a car is plugged in and nobody knows which" },
-    all: "Messages", quiet: "Quiet", after: "Afterwards", digest: "One message", drop: "Nothing", away: "Also when the car is away", quietTip: "Cards marked «Goes through» also come in the quiet hours. The others come together in one message when the quiet hours end, or are dropped. The icon and colour show as a round badge on iPhone and Android.",
+    all: "Messages", quiet: "Quiet", after: "Afterwards", digest: "One message", drop: "Nothing", away: "Also when the car is away", quietTip: "Cards marked «Goes through» also come in the quiet hours. The others come together in one message when the quiet hours end, or are dropped. The icon shows what the message is about.",
     phoneHead: "Every message that is on", phoneTip: "One example of each message that is on, in the order they come. Tap a message to open its card.", cardsHead: "Your messages", cardsTip: "Each card is one message. Turn it on and off, choose when, which cars and which phones. «Goes through» means it also comes in the quiet hours.",
     tonight: "Tonight", night: "Overnight", tomorrow: "Tomorrow", afterQuiet: "After the quiet hours", slept: "While you slept", allOff: "All messages are off.", noneOn: "No messages are on.", held: "Held back · ",
     newTag: "New", important: "Important", liveTag: "Live", open: "Adjust", close: "Close", whenL: "When", days: "Days", which: "Which cars", allCars: "All", inCars: "Those plugged in", outCars: "Those that are not",
@@ -262,7 +262,8 @@ export function mountMessages(el, first) {
     const night = st.insight_window ? String(st.insight_from || "21:00").slice(0, 5) : String(st.messages_to || "21:30").slice(0, 5);
     const at = fmt((toMin(night) - 30 + 1440) % 1440);
     const ev = rule("evening");
-    const lines = cars.map((c) => `${c.name}: ${c.connected === true ? [lvl(c), t.plugged, c.plan ? `${t.charges} ${c.plan}` : t.full].join(" · ") : [lvl(c), t.notPlugged].join(" · ")}`);
+    // Only a car to put in the charger tonight (2.5.2b42, rule 7): one not plugged in, below what it aims for.
+    const lines = cars.filter((c) => c.connected !== true && Number.isFinite(c.soc) && c.soc < (Number(c.target) || 80) - 0.5).map((c) => `${c.name}: ${[lvl(c), t.notPlugged].join(" · ")}`);
     if (lines.length) out.push({ time: at, title: t.eveningAll, body: lines.join("\n"), r: { ...ev, kind: "evening", icon: "moon", color: "#5B5BD6" } });
     const rc = rule("receipt");
     const first = cars[0];

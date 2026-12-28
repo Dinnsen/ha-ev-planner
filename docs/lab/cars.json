@@ -1,0 +1,236 @@
+[
+ {
+  "id": "tesla-model-y-lr",
+  "name": "Tesla Model Y Long Range",
+  "capacity_kwh": 75,
+  "max_ac_kw": 11,
+  "phases": 3,
+  "kwh_per_100km": 16.5,
+  "note": "approx."
+ },
+ {
+  "id": "tesla-model-y-rwd",
+  "name": "Tesla Model Y (RWD)",
+  "capacity_kwh": 57.5,
+  "max_ac_kw": 11,
+  "phases": 3,
+  "kwh_per_100km": 15.5,
+  "note": "approx."
+ },
+ {
+  "id": "tesla-model-3-lr",
+  "name": "Tesla Model 3 Long Range",
+  "capacity_kwh": 75,
+  "max_ac_kw": 11,
+  "phases": 3,
+  "kwh_per_100km": 14.5,
+  "note": "approx."
+ },
+ {
+  "id": "skoda-elroq-85",
+  "name": "Škoda Elroq 85",
+  "capacity_kwh": 77,
+  "max_ac_kw": 11,
+  "phases": 3,
+  "kwh_per_100km": 16.5,
+  "note": "approx."
+ },
+ {
+  "id": "skoda-enyaq-85",
+  "name": "Škoda Enyaq 85",
+  "capacity_kwh": 77,
+  "max_ac_kw": 11,
+  "phases": 3,
+  "kwh_per_100km": 17.5,
+  "note": "approx."
+ },
+ {
+  "id": "vw-id4-pro",
+  "name": "Volkswagen ID.4 Pro",
+  "capacity_kwh": 77,
+  "max_ac_kw": 11,
+  "phases": 3,
+  "kwh_per_100km": 18.0,
+  "note": "approx."
+ },
+ {
+  "id": "vw-id3-pro",
+  "name": "Volkswagen ID.3 Pro",
+  "capacity_kwh": 59,
+  "max_ac_kw": 11,
+  "phases": 3,
+  "kwh_per_100km": 15.5,
+  "note": "approx."
+ },
+ {
+  "id": "vw-id7-pro-s",
+  "name": "Volkswagen ID.7 Pro S",
+  "capacity_kwh": 86,
+  "max_ac_kw": 11,
+  "phases": 3,
+  "kwh_per_100km": 16.5,
+  "note": "approx."
+ },
+ {
+  "id": "kia-ev3-81",
+  "name": "Kia EV3 Long Range",
+  "capacity_kwh": 78,
+  "max_ac_kw": 11,
+  "phases": 3,
+  "kwh_per_100km": 16.0,
+  "note": "approx."
+ },
+ {
+  "id": "kia-ev6-84",
+  "name": "Kia EV6 Long Range",
+  "capacity_kwh": 84,
+  "max_ac_kw": 11,
+  "phases": 3,
+  "kwh_per_100km": 18.0,
+  "note": "approx."
+ },
+ {
+  "id": "hyundai-ioniq5-84",
+  "name": "Hyundai Ioniq 5 (84 kWh)",
+  "capacity_kwh": 80,
+  "max_ac_kw": 11,
+  "phases": 3,
+  "kwh_per_100km": 18.0,
+  "note": "approx."
+ },
+ {
+  "id": "hyundai-kona-65",
+  "name": "Hyundai Kona Electric 65",
+  "capacity_kwh": 64.8,
+  "max_ac_kw": 11,
+  "phases": 3,
+  "kwh_per_100km": 15.0,
+  "note": "approx."
+ },
+ {
+  "id": "volvo-ex30-ext",
+  "name": "Volvo EX30 Extended Range",
+  "capacity_kwh": 64,
+  "max_ac_kw": 11,
+  "phases": 3,
+  "kwh_per_100km": 16.5,
+  "note": "approx."
+ },
+ {
+  "id": "volvo-ex40",
+  "name": "Volvo EX40",
+  "capacity_kwh": 79,
+  "max_ac_kw": 11,
+  "phases": 3,
+  "kwh_per_100km": 19.0,
+  "note": "approx."
+ },
+ {
+  "id": "polestar-2-lr",
+  "name": "Polestar 2 Long Range",
+  "capacity_kwh": 79,
+  "max_ac_kw": 11,
+  "phases": 3,
+  "kwh_per_100km": 17.5,
+  "note": "approx."
+ },
+ {
+  "id": "mg4-lr",
+  "name": "MG4 Long Range",
+  "capacity_kwh": 61,
+  "max_ac_kw": 11,
+  "phases": 3,
+  "kwh_per_100km": 16.5,
+  "note": "approx."
+ },
+ {
+  "id": "byd-atto3",
+  "name": "BYD Atto 3",
+  "capacity_kwh": 60.5,
+  "max_ac_kw": 11,
+  "phases": 3,
+  "kwh_per_100km": 17.0,
+  "note": "approx."
+ },
+ {
+  "id": "renault-5-52",
+  "name": "Renault 5 E-Tech 52 kWh",
+  "capacity_kwh": 52,
+  "max_ac_kw": 11,
+  "phases": 3,
+  "kwh_per_100km": 15.0,
+  "note": "approx."
+ },
+ {
+  "id": "renault-zoe-r135",
+  "name": "Renault Zoe R135",
+  "capacity_kwh": 52,
+  "max_ac_kw": 22,
+  "phases": 3,
+  "kwh_per_100km": 17.0,
+  "note": "approx."
+ },
+ {
+  "id": "mercedes-eqa-250",
+  "name": "Mercedes EQA 250+",
+  "capacity_kwh": 70.5,
+  "max_ac_kw": 11,
+  "phases": 3,
+  "kwh_per_100km": 17.5,
+  "note": "approx."
+ },
+ {
+  "id": "audi-q4-45",
+  "name": "Audi Q4 e-tron 45",
+  "capacity_kwh": 77,
+  "max_ac_kw": 11,
+  "phases": 3,
+  "kwh_per_100km": 18.5,
+  "note": "approx."
+ },
+ {
+  "id": "cupra-born-58",
+  "name": "Cupra Born 58 kWh",
+  "capacity_kwh": 59,
+  "max_ac_kw": 11,
+  "phases": 3,
+  "kwh_per_100km": 16.0,
+  "note": "approx."
+ },
+ {
+  "id": "bmw-ix1-20",
+  "name": "BMW iX1 eDrive20",
+  "capacity_kwh": 64.7,
+  "max_ac_kw": 11,
+  "phases": 3,
+  "kwh_per_100km": 16.5,
+  "note": "approx."
+ },
+ {
+  "id": "ford-explorer-ev",
+  "name": "Ford Explorer Extended Range",
+  "capacity_kwh": 77,
+  "max_ac_kw": 11,
+  "phases": 3,
+  "kwh_per_100km": 17.0,
+  "note": "approx."
+ },
+ {
+  "id": "nissan-leaf-40",
+  "name": "Nissan Leaf 40 kWh",
+  "capacity_kwh": 39,
+  "max_ac_kw": 6.6,
+  "phases": 1,
+  "kwh_per_100km": 16.0,
+  "note": "approx."
+ },
+ {
+  "id": "phev-generic",
+  "name": "Plug-in hybrid (typical)",
+  "capacity_kwh": 14,
+  "max_ac_kw": 3.7,
+  "phases": 1,
+  "kwh_per_100km": 20.0,
+  "note": "approx."
+ }
+]

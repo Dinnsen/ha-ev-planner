@@ -1,0 +1,12 @@
+{
+ "presets": [
+  "one-car",
+  "two-cars-heat-pump",
+  "two-chargers-no-meter",
+  "busy-household",
+  "weekend-trip",
+  "cold-night",
+  "spring-week",
+  "small-fuse"
+ ]
+}
