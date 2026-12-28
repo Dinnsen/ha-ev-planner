@@ -780,6 +780,13 @@ def test_one_saved_the_month_counts_as_the_receipt(freezer: FrozenDateTimeFactor
     stored = vehicle.to_store()
     for month in stored["months"].values():
         month.pop("saved", None)  # as stored before 2.5.2b41
+    # A charge from before 2.5.2b13 has no mean price of its own: Insight's mean of its day, as the History counts it.
+    stored["history"].append(
+        {"id": "old", "start": NOW.replace(hour=1).isoformat(), "energy": 10.0, "cost": 10.0, "kind": "planned"}
+    )
     again = make()
     again.load(stored)
-    assert again.month_saved == pytest.approx(5)
+    assert again.month_saved == pytest.approx(0)  # not seeded before Insight's prices are there
+    assert again.seed_saved(lambda day: 1.6 if day == NOW.date().isoformat() else None)
+    assert again.month_saved == pytest.approx(5 + 10 * 1.6 - 10)
+    assert not again.seed_saved(lambda day: 1.6)  # once

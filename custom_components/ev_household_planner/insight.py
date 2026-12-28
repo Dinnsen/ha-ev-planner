@@ -362,6 +362,15 @@ class Insight:
     def enabled(self) -> bool:
         return bool(self.household.settings.get(SET_INSIGHT))
 
+    def day_mean(self, key: str) -> float | None:
+        """A day's mean price (YYYY-MM-DD), as the app's "price_days" has it: what a charge from before 2.5.2b13,
+        without its own mean price, is counted against (the History's receipt; 2.5.2b41)."""
+        prices = {**self.data["spot"], **self.data["prices"]}
+        if key not in prices or key not in sorted(prices)[-PRICE_DAYS_SHOWN:]:
+            return None
+        known = [price for price in prices[key] if price is not None]
+        return round(sum(known) / len(known), 4) if known else None
+
     async def async_load(self) -> None:
         try:
             stored = await self._store.async_load()

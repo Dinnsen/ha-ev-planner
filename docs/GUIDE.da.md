@@ -74,7 +74,7 @@ Billederne laves af testene fra selve appen, så de viser den, som den er.
 <tr>
 <td align="center" width="33%"><img src="images/tour/da/new-household.jpg" width="240" alt="En ny husstand"><br><sub><b>En ny husstand.</b> Kom i gang, trin for trin.</sub></td>
 <td align="center" width="33%"><img src="images/tour/da/classic-cars.jpg" width="240" alt="Biler i Classic"><br><sub><b>Biler.</b> Et kort pr. bil, og derunder bilernes uge.</sub></td>
-<td align="center" width="33%"><img src="images/tour/da/classic-car.jpg" width="240" alt="En bil i Classic"><br><sub><b>En bil.</b> Prisuret: hvornår den lader, for hvad, og hvad I sparer.</sub></td>
+<td align="center" width="33%"><img src="images/tour/da/classic-car.jpg" width="240" alt="En bil i Classic"><br><sub><b>En bil.</b> Prisuret: hvornår den lader, og for hvad.</sub></td>
 </tr>
 <tr>
 <td align="center"><img src="images/tour/da/classic-rules.jpg" width="240" alt="Regler"><br><sub><b>Regler.</b> Pris, batteri, tid, klima og beskeder, hver i sit eget ark.</sub></td>
@@ -136,7 +136,7 @@ Bag én sikring planlægges bilerne sammen under grænsen pr. fase, i kø eller 
 
 - **Så mange biler og ladepunkter, I har.** Biler og ladepunkter tilføjes på integrationens side. Biler på samme ladepunkt deler det: den, der skal være klar først, får det først, og en gæst har det under gæstesessionen.
 - **I vælger per bil, hvem der starter og stopper ladningen:** bilen (dens ladekontakt), laderen (dens kontakt) eller ingen – så planlægger EV Planner, minder jer om stikket og udsender en *Ladestyring*-sensor til egne automationer.
-- **Den billigste plan** ud fra kvarter- eller timepriser: i hele kvarterer (som EV Smart Charging), én periode eller de billigste perioder, med pris og besparelse. Bilen stopper selv ved sin grænse, så det kvarter, den ikke bruger helt, koster ingenting.
+- **Den billigste plan** ud fra kvarter- eller timepriser: i hele kvarterer (som EV Smart Charging), én periode eller de billigste perioder, med prisen. Bilen stopper selv ved sin grænse, så det kvarter, den ikke bruger helt, koster ingenting.
 - **Lærer hvor hurtigt hver bil lader.** Planen regnes ud fra den ladehastighed i % pr. time, bilen selv viser. En bil, der trækker mindre end indstillet, eller et batteri, der ikke har den størrelse, I troede, får stadig en plan, der er lang nok. Intet at indstille: ingen effektivitet, intet gætteri. En ladning tæller, når niveauet er steget mindst 30 %, og under ladningen følger planen den hastighed, bilen viser. Med bilens sensor for ladeeffekt lærer EV Planner også effekten og tæller energien med den.
 - **Klar kl.** et tidspunkt, per ugedag (gerne med sit eget mål, fx fredag 100 %), eller efter en tur i kalenderen ("Elroq 7:15 80% klima 21,5": klar kl. 7.15 med 80 %, bilen varmet op til 21,5° – se [Ture fra en kalender](#ture-fra-en-kalender)).
 - **Afgange** på bilens side: en rulleliste med *Morgen*, *Middag*, *Aften*, *I morgen eftermiddag*, *Weekend* (kun til de billigste priser, klar mandag morgen), *Ferie* (kun de billigste timer, klar den dag I er hjemme) og jeres egne – én gang, derefter ugeplanen igen. Listen er husstandens, under *Indstillinger → Afgange*.
@@ -208,7 +208,7 @@ EV Planner har tolv kort til jeres egne dashboards. De følger med integrationen
 | Kort | | Bredde |
 | --- | --- | --- |
 | **Husstand** `custom:ev-planner-household-card` | Alle biler, gæsten og laderne på én linje med ladeniveau og status. Til en forside med lidt plads. | Hel |
-| **Bil** `custom:ev-planner-car-card` | En bil: batteri, mål, hvornår den lader, pris og besparelse. | Halv |
+| **Bil** `custom:ev-planner-car-card` | En bil: batteri, mål, hvornår den lader og prisen. | Halv |
 | **Bil, stor** `custom:ev-planner-car-large-card` | Bilkortet fra EV Planners oversigt: lille prisur, batteri og tilstandsknapperne, som virker direkte på kortet. | Hel |
 | **Gæst** `custom:ev-planner-guest-card` | *Tilføj gæst*, når der ingen er, ellers nummerplade, bil, plan og pris – med *Stop ladning*, mens den lader, og *Afregn*, når den er færdig. | Halv |
 | **Lader** `custom:ev-planner-charger-card` | En lader: hvad den gør, for hvem, og hvem der er den næste. | Halv |

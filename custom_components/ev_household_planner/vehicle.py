@@ -6,7 +6,7 @@ the car's sensors, hands the values in, and acts on the decision.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, time, timedelta
 from typing import Any
@@ -1202,27 +1202,34 @@ class Vehicle:
         for key in sorted(self.months)[:-MONTHS_KEPT]:
             self.months.pop(key, None)
 
-    def _seed_saved(self) -> None:
-        """A month from before 2.5.2b41 has no "saved": the charges in it, as the History's receipt counts them."""
+    def seed_saved(self, day_mean: Callable[[str], float | None] | None = None) -> bool:
+        """A month from before 2.5.2b41 has no "saved": the charges in it, as the History's receipt counts them
+        (``mean_cost - cost``; a charge from before 2.5.2b13 at Insight's mean price of its day). Whether any was."""
+        seeded = False
         for key, month in self.months.items():
             if "saved" in month:
                 continue
             total = 0.0
             for entry in self.history:
                 start = str(entry.get("start") or "")
-                cost, mean = entry.get("cost"), entry.get("mean_cost")
+                cost, mean, energy = entry.get("cost"), entry.get("mean_cost"), entry.get("energy")
                 if entry.get("elsewhere") or not start.startswith(key) or not isinstance(cost, int | float):
                     continue
-                if isinstance(mean, int | float):
+                if not isinstance(mean, int | float) and day_mean is not None and isinstance(energy, int | float):
+                    price = day_mean(start[:10])
+                    mean = None if price is None else float(energy) * price
+                if isinstance(mean, int | float) and isinstance(energy, int | float) and energy > 0:
                     total += float(mean) - float(cost)
             if total:
                 month["saved"] = round(total, 4)
+                seeded = True
+        return seeded
 
     @property
     def month_saved(self) -> float | None:
         """Saved this month against each day's mean price (the History's receipt; 2.5.2b41)."""
         month = self.months.get(month_key(dt_util.now()))
-        return None if month is None else round(float(month.get("saved", 0.0)), 2)
+        return 0.0 if month is None else round(float(month.get("saved", 0.0)), 2)
 
     @property
     def plug_sessions(self) -> bool:
@@ -1513,7 +1520,6 @@ class Vehicle:
         if isinstance(history, list):
             self.history = [item for item in history if isinstance(item, dict)][:HISTORY_LIMIT]
             self._mark_away_charges()
-        self._seed_saved()
         session = data.get("session")
         self.session = Session.from_dict(session) if isinstance(session, Mapping) else None
         last_sent = data.get("last_sent")

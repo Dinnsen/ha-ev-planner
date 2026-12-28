@@ -3378,6 +3378,7 @@ Object.assign(TEXT.da, {
   insight_src_missing: "ikke fundet",
   insight_prices: "Priser: {own} dage fra prissensoren, {spot} dage hentet bagud · {fc} dages prognoser gemt",
   insight_score: "Ramt rigtigt {rate} % af {n} dage · at vente kunne have sparet {saved}",
+  insight_score_plain: "Ramt rigtigt {rate} % af {n} dage",
   insight_score_none: "Regnskabet begynder, når første aften er gået.",
   insight_trips: "{n} ture logget",
   insight_loading: "Henter …",
@@ -3533,6 +3534,7 @@ Object.assign(TEXT.en, {
   insight_src_missing: "not found",
   insight_prices: "Prices: {own} days from the price sensor, {spot} days fetched from before · {fc} days of forecasts kept",
   insight_score: "Right {rate} % of {n} days · waiting could have saved {saved}",
+  insight_score_plain: "Right {rate} % of {n} days",
   insight_score_none: "The ledger begins after the first evening.",
   insight_trips: "{n} trips logged",
   insight_loading: "Loading …",
@@ -13625,9 +13627,10 @@ class EvPlannerPanel extends HTMLElement {
     if (v) {
       if (soc) line(e.charger || v.name, soc.slice(3));
       if (isNum(e.charging_minutes) && e.charging_minutes > 0) line(t("rc_charged"), this._duration(e.charging_minutes));
-      if (isNum(e.mean_cost) && e.mean_cost - e.cost >= 0.01) {
+      // With "Vis besparelse" off neither the mean price nor the amount saved (2.5.2b41).
+      if (this._savingsOn() && isNum(e.mean_cost) && e.mean_cost - e.cost >= 0.01) {
         line(t("rc_at_mean"), this._money(e.mean_cost), "s");
-        if (this._savingsOn() && this._savedOf(e) !== null) line(t("rc_saved"), this._money(this._savedOf(e)));
+        line(t("rc_saved"), this._money(e.mean_cost - e.cost));
       }
     } else line(e.car || t("unknown_car"), [e.plate, `${this._time(e.start)}–${this._time(e.end)}`].filter(Boolean).join(" · "));
     return `<div class="rc-paper">
@@ -14176,7 +14179,7 @@ class EvPlannerPanel extends HTMLElement {
         })
         .join("");
       const sc = data.score || {};
-      const score = sc.scored ? t("score", { rate: Math.round((sc.rate || 0) * 100), n: sc.scored, saved: this._money ? this._money(sc.saved || 0) : num(sc.saved, 0) }) : t("score_none");
+      const score = sc.scored ? t(this._savingsOn() ? "score" : "score_plain", { rate: Math.round((sc.rate || 0) * 100), n: sc.scored, saved: this._money ? this._money(sc.saved || 0) : num(sc.saved, 0) }) : t("score_none");
       figures = `<h3 class="sheet-sub">${esc(this._t("next_charge"))}</h3>${groups || `<p class="hint">${esc(t("reason_learning"))}</p>`}
         <p class="hint">${esc(score)}</p>${cars}
         <p class="hint">${esc(t("prices", { own: data.prices || 0, spot: data.spot || 0, fc: data.forecasts || 0 }))}</p>`;

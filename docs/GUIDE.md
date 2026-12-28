@@ -136,7 +136,7 @@ Behind one fuse the cars are planned together under the limit per phase, shared 
 
 - **Any number of cars and chargers.** Cars and chargers are added on the integration's page. Cars on the same charger share it: the one that must be ready first gets it first, and a guest has it during the guest session.
 - **You choose who starts and stops charging, per car:** the car (its charge switch), the charger (its switch), or neither – then EV Planner plans, reminds and publishes a *Charger control* sensor for your own automations.
-- **The cheapest plan** from 15-minute or hourly prices: in whole quarters of an hour (like EV Smart Charging), one period or the cheapest periods, with cost and savings. A car stops by itself at its limit, so the quarter it does not need in full costs nothing.
+- **The cheapest plan** from 15-minute or hourly prices: in whole quarters of an hour (like EV Smart Charging), one period or the cheapest periods, with the cost. A car stops by itself at its limit, so the quarter it does not need in full costs nothing.
 - **Learns how fast each car charges.** Plans are made from the charging speed in % per hour that the car itself shows, so a car that draws less than its setting, or a battery that is not the size you expected, still gets a plan that is long enough. Nothing to set: no efficiency, no guessing.
 - **Ready by** a time, per weekday (with its own target if you like, e.g. Friday 100 %), or by a trip in a calendar ("Elroq 7:15 80% klima 21,5": ready at 7.15 with 80 %, the car warmed to 21.5° – see [Trips from a calendar](#trips-from-a-calendar)).
 - **Departures** on the car's page: a dropdown with *Morning*, *Midday*, *Evening*, *Tomorrow afternoon*, *Weekend* (only at the cheapest prices, ready Monday morning), *Holiday* (only the cheapest hours, ready the day you are home) and your own – once, then the week plan again. The list is the household's, under *Settings → Departures*.
@@ -255,7 +255,7 @@ EV Planner brings twelve cards for your own dashboards. They come with the integ
 | Card | | Size |
 | --- | --- | --- |
 | **Household** `custom:ev-planner-household-card` | All cars, the guest and the chargers on one line, each with its charge level and status. For a front page with little room. | Full width |
-| **Car** `custom:ev-planner-car-card` | One car: battery, target, when it charges, the cost and the savings. | Half width |
+| **Car** `custom:ev-planner-car-card` | One car: battery, target, when it charges and the cost. | Half width |
 | **Car, large** `custom:ev-planner-car-large-card` | The car card from EV Planner's overview: small price clock, battery and the mode buttons, which work on the card. | Full width |
 | **Guest** `custom:ev-planner-guest-card` | *Add guest* when there is none, then the plate, the car, the plan and the cost, with *Stop charging* while it charges and *Bill* when it is done. | Half width |
 | **Charger** `custom:ev-planner-charger-card` | One charger: what it is doing, for whom, and who is next. | Half width |
@@ -339,7 +339,7 @@ Per car (e.g. `tesla`):
 | `sensor.tesla_status` | Planned, charging, waiting for prices, not plugged in, charged … Attributes: reason, deadline, calendar trip, ceiling, limited, control error, and `charger`/`charger_id`: the charger the car is in (`other` at a charger EV Planner does not know; empty when it is in none; from 2.5.2b34). |
 | `sensor.tesla_charger_control` | `charge`, `pause` or `released`, for automations (see the blueprint). |
 | `binary_sensor.tesla_charge_now` | With `charging_schedule` and `raw_two_days` like EV Smart Charging, so ApexCharts cards keep working. |
-| `sensor.tesla_plan_start`, `_plan_end`, `_ready_by`, `_plan_cost`, `_savings`, `_energy_needed`, `_charging_time`, `_planned_level`, `_summary` | The plan. |
+| `sensor.tesla_plan_start`, `_plan_end`, `_ready_by`, `_plan_cost`, `_energy_needed`, `_charging_time`, `_planned_level`, `_summary` | The plan. `sensor.tesla_savings`: saved this month against each day's mean price, as the History's receipt. |
 | `sensor.tesla_energy_this_month`, `_cost_this_month` | Statistics. |
 | `binary_sensor.tesla_charging_problem` | On when the car should charge but does not. |
 | `number.tesla_target`, `_minimum_level`, `_price_ceiling`, `_low_price`, `_low_battery_level`, … | Settings. |

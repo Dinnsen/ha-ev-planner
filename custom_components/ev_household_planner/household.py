@@ -1002,6 +1002,10 @@ class Household(DataUpdateCoordinator[None]):
         await self.events.async_load()
         await self._async_load()
         await self.insight.async_load()
+        # "Sparet" for a month from before 2.5.2b41, from its charges (with Insight's day prices for the oldest).
+        seeded = [vehicle.seed_saved(self.insight.day_mean) for vehicle in self.vehicles.values()]  # every car
+        if any(seeded):
+            self.async_save()
         await self.selftest.async_load()
         await self.checks.async_load()
         await self._async_load_status_texts()

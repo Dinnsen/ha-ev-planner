@@ -674,7 +674,7 @@ class HouseholdCard extends EvPlannerCard {
   }
 }
 
-/* One car, small: battery, target, start, cost and savings. */
+/* One car, small: battery, target, when it charges and the cost. */
 class CarCard extends EvPlannerCard {
   setConfig(config) {
     // Without a car the card asks for one, and the editor stays open (#50): no refusal.
@@ -695,8 +695,7 @@ class CarCard extends EvPlannerCard {
     let line = "";
     if (next) {
       const per = Number(next.kwh) > 0.05 && isNum(next.cost) ? ` · ${r._money(next.cost / next.kwh)}/kWh` : "";
-      line = `<div class="evc-row"><span>${esc(r._whenSpan(next))}</span><b>${isNum(next.cost) ? r._money(next.cost) : ""}<small class="soft">${esc(per)}</small></b></div>
-`;
+      line = `<div class="evc-row"><span>${esc(r._whenSpan(next))}</span><b>${isNum(next.cost) ? r._money(next.cost) : ""}<small class="soft">${esc(per)}</small></b></div>`;
     } else if (v.plan_error) line = `<div class="evc-row"><span class="soft">${esc(r._t(`vstatus_${v.plan_error}`))}</span></div>`;
     return `<button class="evc" data-view="car/${esc(v.id)}" data-title="${esc(name)}" data-f="card" aria-label="${esc(r._t("open_car", { name }))}">
       <span class="evc-head">
