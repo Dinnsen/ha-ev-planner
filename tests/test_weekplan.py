@@ -902,6 +902,59 @@ def test_a_car_without_the_cable_charges_only_in_a_night_it_is_given() -> None:
     assert sum(kept["second"].charge[index] for index in night) == 0
 
 
+def test_waiting_for_the_answer_the_car_in_the_charger_keeps_tonight() -> None:
+    """PLANREGLER.md, rule 2 (proposal fix2, the owner 29/12). Until the evening question is answered, the car in the
+    charger keeps it, tonight too, and the other car gets no hour outside the night while it holds the cable: nothing
+    is planned that costs anything if the cable is not moved. Answered "I'll plug it in", tonight is the other car's."""
+    start = datetime(2026, 11, 20, 16)  # Friday
+
+    def prices(moment: datetime) -> float:
+        if 17 <= moment.hour < 21:
+            return 2.1
+        if moment.hour < 6 or moment.hour >= 21:
+            return 0.4 if moment < datetime(2026, 11, 21, 7) else 0.5  # Friday's night is the week's cheapest
+        return 1.4
+
+    hours = [Hour(start + timedelta(hours=index), prices(start + timedelta(hours=index))) for index in range(120)]
+    day_of = [(hour.start.date() - start.date()).days for hour in hours]
+    window = stretches(hours, (21, 7))
+    night = [index for index, key in enumerate(window) if key is not None and key == window[5]]
+    assert hours[night[0]].start.hour == 21 and hours[night[-1]].start.hour == 6
+
+    def away(day: int, begin: int, end: int):
+        return lambda moment: not (moment.weekday() == day and begin <= moment.hour < end)
+
+    first = replace(
+        car("first", hours, away(0, 7, 16), soc=0.6, power=11.0, hard=[0.0, 0.0, 0.0, 12.0, 12.0], typical=[0.0] * 5),
+        plugged=True,
+    )  # fmt: skip
+    second = replace(
+        car("second", hours, away(5, 8, 20), soc=0.3, power=11.0, hard=[0.0, 40.0, 5.0, 5.0, 5.0],
+            typical=[0.0, 34.0, 4.0, 4.0, 4.0]),
+        plugged=False,
+    )  # fmt: skip
+    leave = next(index for index, hour in enumerate(hours) if hour.start == datetime(2026, 11, 21, 8))
+    waiting = plan_week([first, second], hours, day_of, window=window, holder="first", keep=True, swap=19, wait=True)
+    assert sum(waiting["first"].charge[index] for index in night) > 0
+    assert sum(waiting["second"].charge[index] for index in night) == 0
+    assert sum(waiting["second"].charge[: night[0]]) == 0
+    assert sum(waiting["first"].charge[: night[0]]) == 0  # no dear evening hours for a hand-over not asked yet
+    assert leave in waiting["second"].short  # told, not hidden
+    answered = plan_week(
+        [first, second],
+        hours,
+        day_of,
+        window=window,
+        holder="first",
+        keep=True,
+        swap=19,
+        owners={window[night[0]]: "second"},
+    )
+    assert sum(answered["second"].charge[index] for index in night) > 20
+    assert leave not in answered["second"].short
+    assert sum(answered["first"].charge[index] for index in night) == 0
+
+
 def test_the_nights_in_turn_keep_rule_2s_cases(monkeypatch) -> None:
     """PLANREGLER.md, rule 2 (proposal fix2): with the evening question (``swap``), the nights in turn keep what rule 2
     already says: the car in the charger has the night it charges in (27/11), a night the other car requires is not
