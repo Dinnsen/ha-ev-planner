@@ -56,3 +56,31 @@ Uden Insight og uden en grænse på forsyningen er intet ændret; facit er uænd
 
 Når reglen er godkendt: et resumé i `RULES` i `scripts/build_site.py` (`tests/test_site.py`), og testene skrives ud for
 reglen som ovenfor (`tests/test_planregler.py`).
+
+## Tilføjelse til regel 41: ikke flere kommandoer med Insight end uden (grenen `fix12-cmd`)
+
+Kun et forslag. Med andelen fik en husstand bag 16 A flere kommandoer til laderne med Insight end uden (angriberens otte
+forløb: 520 mod 431 på main og 443 uden Insight). En lader, der tæller kommandoer, må ikke få flere. Årsagerne, fundet i
+kommandologgene: den fælles plan rundede en styret bils behov op til hele kvarterer ved bilens fulde effekt (op til
+2,75 kWh) og sigtede en time før klar-tiden, så ugeplanens timer aldrig rakte; resten blev lagt ved 6 A i den billigste
+time, ugeplanen ikke gav bilen (tit den anden bils), og flyttede tilbage, når rundingen faldt bort: et stop, en start og
+en strøm hver gang. Bilen blev desuden skruet ned hvert kvarter i sin sidste time (9, 8, 7, 6 A), og stoppet i en sådan
+time 15 minutter før sin næste.
+
+### Forslag til tekst (efter regel 41's første afsnit)
+
+Når ugeplanen styrer, sendes der ikke flere kommandoer til laderne end nødvendigt (brugeren dd/mm, 2.5.2bNN; en tester
+havde fejl fra for mange kommandoer til en lader, der tæller dem). Bag en grænse på forsyningen regner den fælles plan
+en styret bil ved det, den skal have, ikke rundet op til hele kvarterer, og til klar-tiden, ikke en time før (ugeplanen
+har sin egen lærte buffer, regel 11). Skal bilen have mere end ugeplanens timer rummer, lægges det først i timerne lige
+ved siden af dem, den har, så den lader længere i ét stræk, og først derefter i den billigste time. Lader bilen i sin
+time, beholder den sin strøm, til den er færdig, også når det, der mangler, bliver mindre, og den stoppes ikke i en time
+uden for ugeplanens timer, når mere af dens tid følger lige efter. Grænsen og vagten går altid først. Uden Insight, og
+med Insight slået til uden at styre, er intet ændret; facit er uændret.
+
+- Test: `tests/test_shared_commands.py::test_two_cars_behind_16_a_with_insight_send_no_more_commands_than_without`
+- Test: `tests/test_shared_commands.py::test_a_steered_cars_rest_goes_next_to_its_own_hours_not_into_a_new_time`
+- Test: `tests/test_shared_commands.py::test_a_steered_car_charging_keeps_its_current_in_the_slot_until_it_is_done`
+
+Henvisning i regel 23 (kun en tilføjelse), efter "Fra næste tidsrum deler den fælles plan som før.": "Styrer ugeplanen,
+beholder bilen sin strøm i tidsrummet, til den er færdig, og et tidsrum lige før mere af dens tid er dens (regel 41)."
