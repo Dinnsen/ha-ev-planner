@@ -1156,3 +1156,39 @@ def test_waiting_for_the_answer_tonight_stays_with_the_car_in_the_charger_also_w
         assert leave in waiting["second"].short
     asked = plan_week([first, second], hours, day_of, window=window, holder="first", keep=True, swap=20)
     assert sum(asked["second"].charge[index] for index in night) > 20  # what the question asks for
+
+
+def test_the_car_in_the_charger_keeps_the_cable_in_the_hour_it_leaves_in() -> None:
+    """PLANREGLER.md, rule 2 (the attacker 29/12). The car in the charger leaves at 07.30 (out from the hour of 07),
+    the other at 08.00, and 07-08 is the cheapest hour. The cable was counted as free from 07, so the other car was
+    planned 07-08 at its full share, nobody put it in, and it did not look short: no question, and it left with too
+    little. The hour the car in the charger leaves in is still its own: nothing for the other car then, unless it has
+    the cable."""
+    start = datetime(2026, 11, 20, 16)  # Friday
+
+    def prices(moment: datetime) -> float:
+        if moment.hour == 7:
+            return 0.1
+        return 2.1 if 17 <= moment.hour < 21 else (0.9 if moment.hour < 6 or moment.hour >= 21 else 1.4)
+
+    hours, day_of = _a_week(start, 120, prices)
+    window = stretches(hours, (21, 7))
+    first = replace(
+        car("first", hours, lambda m: not (7 <= m.hour < 16), soc=0.6, power=11.0, hard=[0.0, 8.0, 8.0, 8.0, 8.0],
+            typical=[0.0, 6.0, 6.0, 6.0, 6.0]),
+        plugged=True,
+    )  # fmt: skip
+    second = replace(
+        car("second", hours, lambda m: not (8 <= m.hour < 16), soc=0.3, power=11.0, hard=[0.0, 30.0, 8.0, 8.0, 8.0],
+            typical=[0.0, 25.0, 6.0, 6.0, 6.0]),
+        plugged=False,
+    )  # fmt: skip
+    morning = next(index for index, hour in enumerate(hours) if hour.start == datetime(2026, 11, 21, 7))
+    for swap, wait in ((20, True), (None, True), (20, False)):
+        plan = plan_week([first, second], hours, day_of, window=window, holder="first", keep=True, swap=swap, wait=wait)
+        tonight = [index for index, key in enumerate(window) if key == window[morning - 1]]
+        if sum(plan["second"].charge[index] for index in tonight) == 0:  # tonight is the first car's
+            assert plan["second"].charge[morning] == 0, (swap, wait)
+    waiting = plan_week([first, second], hours, day_of, window=window, holder="first", keep=True, swap=20, wait=True)
+    saturday = next(index for index, hour in enumerate(hours) if hour.start == datetime(2026, 11, 21, 8))
+    assert saturday in waiting["second"].short  # told, not hidden: the question can ask for the night

@@ -74,12 +74,12 @@ Tal: kr./kWh · kWh for lidt · kommandoer (· kvarterer over grænsen).
 | Almindelig kørsel | 0,821 · 0 · 39 | 1,257 · 0 · 22 | 0,596 · 0 · 28 |
 | Afgang kl. 4 og lang kørsel, 4 dage | 0,991 · 0 · 53 | 0,917 · 0 · 59 | 0,803 · 0 · 30 |
 | Huset med spidser, måler og vagt, 7 dage | 0,809 · 0 · 57 · 5 over | 1,068 · 0 · 55 · 2 over | 0,708 · 0 · 47 · 6 over |
-| EV Planner genstartet undervejs | 1,080 · 0 · 50 | 1,128 · 0 · 45 | 0,679 · 0 · 36 |
+| EV Planner genstartet undervejs | 1,080 · 0 · 50 | 1,128 · 0 · 45 | 0,710 · 0 · 36 |
 | En bil på én fase, en på tre, 4 dage | 1,207 · 0 · 51 | 1,101 · 0 · 31 | 0,792 · 0 · **53** |
 | 25 A, en lader, der kun kan tændes og slukkes, 7 dage | 0,722 · 0 · 70 | 0,680 · 33,4 · 50 | 0,671 · 0 · 44 |
 | Én bil på én fase, huset på samme fase, måler, 4 dage | 1,144 · 0 · 23 · 1 over | 1,130 · 0 · 18 · 1 over | 0,906 · 0 · 20 |
 | Meget kørsel | 1,080 · 0 · 48 | 1,129 · 3,5 · 36 | 0,689 · 0 · 35 |
-| **I alt** | **0,971 · 0 · 618 · 7 over** | **1,005 · 112,0 · 561 · 7 over** | **0,725 · 0,4 · 497 · 7 over** |
+| **I alt** | **0,971 · 0 · 618 · 7 over** | **1,005 · 112,0 · 561 · 7 over** | **0,727 · 0,4 · 497 · 7 over** |
 
 De tre forløb med måler er målt med en måler, der melder hele tiden (`ATK_METER_LIVE`). Med en måler, der kun melder
 hvert kvarter (som i de første målinger), er vagten blind det meste af tiden; dér koster den fælles plans 6 A for en
@@ -110,6 +110,68 @@ samme med og uden den ændring.
 | To biler | 0,678 · 0 | 0,679 · 0 | 0,655 · 0 |
 | To biler, den ene væk 2 dage | 0,653 · 0 | 0,652 · 0 | 0,611 · 0 |
 | To biler, almindelig kørsel | 0,692 · 0 | 0,599 · 0 | 0,598 · 0 |
+
+**Delt lader og aftenens spørgsmål – angriberens sidste runde (29/12), 7 dage**
+
+Tre biler, 16 A, måler, der melder hele tiden, meget kørsel (200 km lørdag); Bil 1 har sin egen lader, Bil 2 og Bil 3
+deler en. Husstanden sætter den tommeste bil i, når bilerne kommer hjem, og svarer "Jeg sætter X i" med det samme,
+medmindre andet står. Tal: kr./kWh · kWh for lidt · kommandoer (· flytninger af stikket). "Før" er grenen før de tre
+rettelser nedenfor (`insight-fixes` og måleren; samme tal på begge).
+
+| Husstand | Uden Insight | Main | Før | Nu |
+|---|---|---|---|---|
+| Som beskrevet | 0,849 · 0 · 107 | 0,910 · 48,0 · 93 | 0,811 · 0 · 102 | 0,860 · 0 · 98 · 1 |
+| Bil 2 sættes altid i (vane) | 0,792 · 80,1 · 87 | 0,831 · 97,4 · 95 | 0,811 · 0 · 99 · 3 | 0,812 · 0 · 104 · 3 |
+| – svarer ikke | | | 0,767 · 80,1 · 58 | 0,761 · 80,1 · 56 |
+| – svarer efter 4 t 40 min (efter midnat) | | | 0,892 · 0 · 91 · 3 | 0,848 · 0 · 88 · 3 |
+| – svarer først næste morgen | | | 0,794 · 80,1 · 84 | 0,761 · 80,1 · 56 |
+| – genstartet tirsdag 19.45 | | | 0,803 · 0 · 83 · 3 | 0,812 · 0 · 104 · 3 |
+| – Insights aftenbesked slået fra | | | 0,811 · 0 · 99 · 3 | 0,812 · 0 · 104 · 3 |
+| En gæst lader to nætter ved den delte lader | 1,318 · 0,2 · 95 | 1,127 · 40,9 · 76 | 1,047 · 3,8 · 109 · 2 | **1,092 · 16,6 · 118 · 3** |
+| Priserne mangler i 18 timer | 1,168 · 0,2 · 121 | 0,916 · 46,4 · 96 | 0,833 · 13,4 · 105 | 0,898 · 0,2 · 87 |
+| Bil 1 væk 2 dage | 0,801 · 0 · 81 | 0,863 · 33,2 · 70 | 0,794 · 0 · 69 | 0,794 · 0 · 69 |
+| 25 lærte dage | 0,849 · 0 · 107 | 0,920 · 51,9 · 110 | 0,849 · 0 · 97 | 0,857 · 0 · 89 |
+| Bil 3 uden fast lader ("findes hver gang") | 0,841 · 52,4 · 124 · 6 | 0,945 · 101,4 · 88 · 8 | 0,714 · 80,1 · 84 · 8 | 0,714 · 80,1 · 84 · 8 |
+| Opgraderet onsdag 19.45 fra main, 1 dag | | | 0,965 · 13,6 · 2 (intet spørgsmål onsdag) | 1,088 · 0 · 12 · 1 |
+
+Rettet i denne runde (regel 2 og 7, ordlyden nedenfor):
+
+- **Timen, bilen i laderen kører i** (kl. 7.30: timen 7-8), regnede ugeplanen som fri, så bilen uden kabel blev
+  planlagt kl. 7-8 ved sin fulde del, ingen satte den i, og den så ikke ud til at mangle noget: intet spørgsmål, og
+  den kørte med for lidt (priserne mangler: 13,4 kWh for lidt → 0,2, som uden Insight). Timen er nu bilen i laderens.
+- **Genstartet mellem 19.30 og 21:** den første ugeplan blev lavet, før aftenens biler var set, timen efter lavede
+  ingen ny plan (regel 6), og fra kl. 21 var det nat: spørgsmålet kom aldrig, og Bil 3 kørte torsdag med 0 %. Nu ses
+  aftenens biler først, og spørgsmålet kommer ved første tik efter starten (en genstart giver nu samme forløb som ingen
+  genstart). Det ændrer også, hvilke biler trinene på "Hvor forsigtig" tilpasses efter den første dag efter en start
+  (som de andre dage): derfor 0,679 → 0,710 kr./kWh i forløbet "EV Planner genstartet undervejs" ovenfor.
+- **Et svar næste morgen** gav næste nat væk: ingen satte bilen i, og bilen i laderen fik intet (kørte torsdag med
+  57 % mod 80 %). Et svar gælder nu kun den nat, der blev spurgt om (torsdag: 80 %).
+
+Ikke løst (målt, ikke rettet):
+
+- **Gæsten:** 3,8 → 16,6 kWh for lidt (Bil 3 lørdag; uden Insight 0,2). Rettelsen af morgentimen giver nætterne en
+  anden fordeling (torsdag til Bil 2), og fredag kan de to biler ikke begge nå lørdagens 200 km bag 16 A med en tredje
+  bil, der også skal bruge fredag nat. Torsdagens plan regnede med, at Bil 3 kunne lade fredag kl. 16-20, mens
+  laderen var "fri" (bilen i laderen var kørt om morgenen); i virkeligheden fik den 17 % (huset 7 A). Desuden fik Bil 2
+  torsdag nat 5,1 af de 13,6 kWh, ugeplanen gav den: den fælles plan lagde dens timer kl. 5-7 i stedet for 23-01. Det
+  sidste findes også i "Som beskrevet" (0,811 → 0,860). Begge dele er større ændringer (en fri lader om aftenen regnes
+  i dag for den bil, der har brug for den; den fælles plan følger ikke altid ugeplanens timer).
+- **En bil uden fast lader ved den delte lader** regnes som sin egen lader: regel 2 og spørgsmålet gælder ikke, og
+  dens påmindelse kl. 18 tager stikket fra Bil 2 hver aften (også uden Insight). Bil 2 mangler 80,1 kWh med Insight
+  mod 52,4 uden (main 68,0): ugeplanen lægger Bil 2 i nattens billige timer, som den aldrig får, hvor bilens egen plan
+  uden Insight tager lidt kl. 16-18. Uændret af denne runde; en rettelse kræver, at ugeplanen ved, hvilken lader bilen
+  bruger.
+- **En måler, der kun melder hvert kvarter** (3 biler, meget kørsel): uden Insight 1,212 · 10,8 · 96 og 8 beskeder
+  "kan ikke nå X %" (3 om natten), main 1,103 · 72,8 · 76 (8, 4 om natten), nu 1,254 · 2,0 · 133 (9, 5 om natten).
+  Beskederne kommer, når vagten holder laderne på 6 A; at sende dem om natten er en regel om beskeder, ikke rettet her.
+- **Modsigelsen 19.30 "… 64 % inden kl. 8" og 21.30 "kan ikke nå 68 %"** fandtes kun med en måler, der melder hvert
+  kvarter; med en måler, der melder, kommer den ikke i målingerne.
+- **Kommandoerne med gæst** (+43 % mod main): main mangler 40,9 kWh; mod uden Insight er det 118 mod 95. Bil 1 lader
+  i to blokke om natten også uden Insight (de to billigste timer).
+
+Tidligere målinger gentaget på grenen med de tre rettelser: to biler ved hver sin lader (18 forløb), biler ved én
+lader (9) og faste ugedage (5) giver nøjagtig samme tal som før; angriberens 12 kommandoforløb ligeså, undtagen
+genstarten (ovenfor). Simulatorens husstande uden Insight er uændrede.
 
 ## Det, husstanden mærker
 
@@ -222,8 +284,9 @@ den er færdig, og et tidsrum lige før mere af dens tid er dens (regel 41)."
 - **Bilen i laderen har laderen, også natten, til brugeren flytter stikket.** Indtil husstanden har svaret "Jeg sætter
   X i", er aftenens nat bilen i laderens, så længe den er hjemme i natten, også når den ikke lader i den: planen
   regner aldrig med et kabel, som ingen har sagt, de vil flytte. En bil, der er hjemme uden kabel, lader ikke, mens en
-  anden bil sidder i laderen og er hjemme. En dag, bilen i laderen er hjemme hele dagen, beholder den kablet over
-  midnat.
+  anden bil sidder i laderen og er hjemme. Timen, bilen i laderen kører i, er stadig dens: kablet sidder i den, til den
+  er kørt (kører den kl. 7.30, lader en anden bil ikke kl. 7-8, før nogen har sagt, de sætter den i). En dag, bilen i
+  laderen er hjemme hele dagen, beholder den kablet over midnat.
 - **Nætterne på skift (brugeren 29/12).** Kan aftenens spørgsmål sendes (Insight styrer, der er telefoner, beskeden er
   ikke slået fra, bilernes dage er lært, og spørgsmålets tid ligger før natten), regner ugeplanen de kommende nætter på
   skift: de næste tre nætter (to ved tre biler) prøves sammen, og ugeplanen vælger den fordeling, der giver færrest
@@ -241,7 +304,8 @@ den er færdig, og et tidsrum lige før mere af dens tid er dens (regel 41)."
   ikke til en bil, der har sit mål.
 - **Svaret.** "Jeg sætter X i": natten er X's fra svaret og flyttes ikke igen, hvad ugeplanen end finder senere; de
   følgende nætter regnes på skift (kablet flyttet fra spørgsmålets tid). "Behold Y": natten er Y's. Ubesvaret er
-  natten bilen i laderens (første punkt), så et ubesvaret spørgsmål koster intet ekstra.
+  natten bilen i laderens (første punkt), så et ubesvaret spørgsmål koster intet ekstra. Et svar gælder kun den nat,
+  der blev spurgt om, og kun til den er slut: et tryk på aftenens spørgsmål næste morgen gør intet.
 
 Punkterne "En bil uden kabel lader ikke nu" og "Kablet flyttes ikke i natten" er uændrede. Uden Insight er alt som før
 (regel 0). De otte tests, der står ud for regel 2 i dag, består uændret og bliver stående.
@@ -257,6 +321,8 @@ Punkterne "En bil uden kabel lader ikke nu" og "Kablet flyttes ikke i natten" er
 - Test: `tests/test_insight.py::test_the_evening_asks_about_the_swap_when_the_week_plan_gives_the_night_to_the_other_car`
 - Test: `tests/test_insight.py::test_the_swap_question_goes_also_with_the_evening_message_off_and_the_plan_waits_for_the_answer`
 - Test: `tests/test_insight.py::test_the_nights_are_shared_in_turn_only_when_the_question_can_be_asked`
+- Test: `tests/test_weekplan.py::test_the_car_in_the_charger_keeps_the_cable_in_the_hour_it_leaves_in`
+- Test: `tests/test_insight.py::test_a_late_answer_to_the_swap_question_is_not_the_next_nights`
 
 ### Regel 7, tilføjelse
 
@@ -266,6 +332,7 @@ eller EV Planner er startet igen. Højst ét om aftenen for en lader, aldrig i n
 ikke sidder i, og en anden bil gør, som i 2.5.2b41, men ikke til en bil, der har sit mål (2.5.2b42).
 
 - Test: `tests/test_insight.py::test_the_swap_question_is_asked_when_a_car_comes_home_after_its_time_once_an_evening`
+- Test: `tests/test_insight.py::test_the_swap_question_is_asked_after_a_restart_in_the_evening`
 
 ### Ny regel 42 – Ugedagens egne dage bestemmer dens hårde dag
 
@@ -284,7 +351,7 @@ kalenderen (regel 4). Uden Insight bruges det ikke (regel 0); facit er uændret.
 - Test: `tests/test_weekday_learning.py::test_alternate_weeks_are_still_learned_apart`
 - Test: `tests/test_weekday_learning.py::test_one_long_day_is_a_hard_day_only_at_the_careful_levels_and_not_for_long`
 
-Alle 34 tests ovenfor findes og består på grenen (29/12).
+Alle 37 tests ovenfor findes og består på grenen (29/12).
 
 ## Når reglerne er godkendt
 
@@ -315,8 +382,9 @@ Alle 34 tests ovenfor findes og består på grenen (29/12).
 - **One charger, two or three cars: the evening question is sent again** (rules 2 and 7; it was never sent since
   2.5.2b42). The week plan no longer counts on a cable nobody has said they will move: the car in the charger keeps
   the night until the household answers "Jeg sætter X i". The coming nights are tried in turn, and Insight asks in the
-  evening when another car should have the night – also with Insight's evening message off, at most once an evening
-  for a charger, never in the night. Unanswered, the plan is as without Insight. Before, a car without the cable could
+  evening when another car should have the night – also with Insight's evening message off, also after a restart in
+  the evening, at most once an evening for a charger, never in the night. An answer counts only for the night it was
+  asked about, and the hour the car in the charger leaves in is still its own. Unanswered, the plan is as without Insight. Before, a car without the cable could
   be planned for hours it could not have and leave for a long trip with too little.
 - **A long weekday every week is learned as that weekday** (rule 42): a weekday seen three times or more is learned
   from its own days (three quarters of the weight). A car that drives 200 km every Saturday was planned for an ordinary

@@ -1709,3 +1709,72 @@ async def test_the_swap_question_is_asked_when_a_car_comes_home_after_its_time_o
     await insight._async_ask_late(at(now, hour=22))
     await insight._async_ask_late(at(now, hour=19, minute=0))
     assert not notify.calls
+
+
+async def test_the_swap_question_is_asked_after_a_restart_in_the_evening(
+    hass: HomeAssistant, init_integration: MockConfigEntry, now: datetime, notify: NotifyCalls
+) -> None:
+    """PLANREGLER.md, rule 7 (the attacker 29/12): EV Planner started again between 19.30 and 21. The first week plan
+    is made at the start, before tonight's groups are known, so it had no question in it; the next hour's tick made no
+    new plan (rule 6), and from 21 the night had begun: the question was never sent, and the car without the cable
+    left at 0 %. Tonight's groups are looked at first, then the plan is made, and the question goes, once an evening."""
+    planner = init_integration.runtime_data
+    insight = insight_of(init_integration)
+    await planner.async_update_settings(
+        {"insight": True, "insight_notify": False, "insight_use": True, "phones": ["notify.mobile_app_phone"]}
+    )
+    seed(insight, now, kwh=20.0)
+    night_prices(hass, now, 1.0, 3.0)
+    set_tesla(hass, soc=80, cable=True)
+    await planner.async_set_vehicle(MERCEDES, {"manual_soc": 10})
+    await hass.async_block_till_done()
+    # Started again at 20.00: nothing known of tonight yet.
+    insight.tonight, insight.week, insight._seen, insight._price_hour = {}, {}, None, None
+    await insight.async_start(now)
+    assert [item["vehicle"] for item in insight.week.get("proposals") or []] == [MERCEDES]
+    notify.calls.clear()
+    with patch.object(insight, "_wants_backfill", return_value=False):
+        await insight.async_tick(now + timedelta(minutes=1))
+        asked = [call for call in notify.calls if (call.get("data") or {}).get("actions")]
+        assert len(asked) == 1 and "Mercedes" in asked[0]["message"]
+        # Once an evening, and only once after the start: the next hour makes no new plan for it.
+        made = insight.week.get("at")
+        notify.calls.clear()
+        await insight.async_tick(now + timedelta(minutes=40))
+        assert not notify.calls and insight.week.get("at") == made
+        # Started again in the night: no question.
+        insight.tonight, insight.week, insight._seen, insight._price_hour = {}, {}, None, None
+        insight.data.pop("asked", None)
+        await insight.async_start(at(now, hour=21, minute=30))
+        await insight.async_tick(at(now, hour=21, minute=31))
+        assert not [call for call in notify.calls if (call.get("data") or {}).get("actions")]
+
+
+async def test_a_late_answer_to_the_swap_question_is_not_the_next_nights(
+    hass: HomeAssistant, init_integration: MockConfigEntry, now: datetime, notify: NotifyCalls
+) -> None:
+    """PLANREGLER.md, rule 2 (the attacker 29/12). Monday evening's question was answered "I'll plug the Mercedes in"
+    on Tuesday at 08.30: that gave Tuesday's night to the Mercedes, nobody plugged it in, and the car in the charger
+    got nothing that night. An answer belongs to the night it was asked for: in that night it counts, after it is
+    ignored. So is a late "Keep"."""
+    planner = init_integration.runtime_data
+    insight = insight_of(init_integration)
+    await planner.async_update_settings(
+        {"insight": True, "insight_notify": False, "insight_use": True, "phones": ["notify.mobile_app_phone"]}
+    )
+    seed(insight, now, kwh=20.0)
+    night_prices(hass, now, 1.0, 3.0)
+    set_tesla(hass, soc=80, cable=True)
+    await planner.async_set_vehicle(MERCEDES, {"manual_soc": 10})
+    await hass.async_block_till_done()
+    notify.calls.clear()
+    await insight._async_decide(now, tell=True)
+    assert [call for call in notify.calls if (call.get("data") or {}).get("actions")]
+    tuesday = now + timedelta(hours=12, minutes=30)  # 08.30 the next morning
+    await insight.async_swap_night(MERCEDES, tuesday)
+    await insight.async_keep_night(TESLA, tuesday)
+    assert "swap" not in insight.data and "keep" not in insight.data
+    # In the night it was asked for, the answer counts.
+    await insight.async_swap_night(MERCEDES, now + timedelta(hours=6))  # 02.00
+    assert insight.data["swap"]["vehicle"] == MERCEDES
+    assert dt_util.parse_datetime(insight.data["swap"]["until"]) == now + timedelta(hours=11)  # 07.00

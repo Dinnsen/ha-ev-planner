@@ -509,7 +509,12 @@ def _keep_charger(
                 given[key] = min(fixed)[0]
                 kept = {index for index in range(until) if own.charge[index] > EPSILON and not another(index)}
         # Waiting for the answer: its hours at home outside the nights are its own as well.
-        day = {index for index in range(until) if window is None or window[index] is None} if wait else set()
+        # The hour it leaves in too: the cable is in it until it has actually left (rule 2).
+        day = (
+            {index for index in range(min(until + 1, len(hours))) if window is None or window[index] is None}
+            if wait
+            else set()
+        )
         if kept:
             # A night it charges in is its night: not given to another car by need (rule 2), which had the
             # car in the charger wait for the morning while the night stood unused (27/11, 2.5.0b103).
@@ -626,6 +631,13 @@ def _nights_in_turn(
             elif key is not None and key not in assigned and index >= under_way:
                 who = None
             if who is not None and (not by_id[who].home[index] or index in departs[who]):
+                if index and out[index - 1] == who:
+                    # The hour it leaves in is still its own: the cable is in it until it has actually left, and
+                    # nobody has said they will put another car in after it (rule 2; 29/12: the car without the
+                    # cable was planned 07-08 while the car in the cable left at 07.30, and looked not short).
+                    out[index] = who
+                    who = None
+                    continue
                 who = None  # it has left: the charger is free, and who is put in next is not known
             out[index] = who
         return out

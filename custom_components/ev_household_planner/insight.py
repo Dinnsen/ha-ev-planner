@@ -575,7 +575,13 @@ class Insight:
         except Exception:  # the recorder may not be ready: the next hour reads it
             _LOGGER.debug("The cars' hours at home could not be read at start", exc_info=True)
             self._home_read = None
-        await self._async_hold(now)
+        try:
+            # Tonight's groups first, then the week plan: made before them, the plan had no evening question in it,
+            # and after a start between 19.30 and 21 it was never asked (rule 7: "eller EV Planner er startet igen").
+            await self._async_decide(now)
+        except Exception:  # the week plan must never stop the charging
+            _LOGGER.exception("Tonight could not be looked at when EV Planner started")
+            await self._async_hold(now)
 
     async def async_tick(self, now: datetime) -> None:
         """Write down where the cars are and what they have used, and now and then the prices."""
@@ -2306,8 +2312,22 @@ class Insight:
             for vid in ids
         )
 
+    def _asked_tonight(self, vehicle_id: str, now: datetime) -> bool:
+        """The car's charger was asked about this evening's night (the night that is now, or the evening's to come).
+
+        An answer belongs to the night it was asked for: a late tap on yesterday's question is not tonight's answer
+        (rule 2; 29/12: "Jeg sætter X i" tapped at 08.30 gave the next night away, and nobody moved the cable)."""
+        asked = self.data.get("asked")
+        evening = self._evening(now)
+        return isinstance(asked, Mapping) and any(
+            vehicle_id in str(key).split(",") and value == evening for key, value in asked.items()
+        )
+
     async def async_keep_night(self, vehicle_id: str, now: datetime) -> None:
         """The answer "keep it plugged in" to the evening's question: tonight's night is that car's (2.5.0b83)."""
+        if not self._asked_tonight(vehicle_id, now):
+            _LOGGER.debug("An answer to an earlier evening's question is not tonight's: %s kept", vehicle_id)
+            return
         _start, end = self.window
         local = dt_util.as_local(now)
         until = local.replace(hour=end, minute=0, second=0, microsecond=0)
@@ -2404,7 +2424,10 @@ class Insight:
 
     async def async_swap_night(self, vehicle_id: str, now: datetime) -> None:
         """The answer "I'll plug it in" to the evening question: tonight's night is that car's, and the nights are
-        shared in turn from now (rule 2, fix2; the owner 29/12)."""
+        shared in turn from now (rule 2, fix2; the owner 29/12). Only for the night it was asked for."""
+        if not self._asked_tonight(vehicle_id, now):
+            _LOGGER.debug("An answer to an earlier evening's question is not tonight's: %s not swapped", vehicle_id)
+            return
         _start, end = self.window
         local = dt_util.as_local(now)
         until = local.replace(hour=end, minute=0, second=0, microsecond=0)
