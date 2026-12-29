@@ -1045,15 +1045,25 @@ class SupplyControl:
         running: tuple[tuple[datetime, datetime, float], ...] = ()
         if vehicle.decision.control == CONTROL_CHARGE and vehicle.plan is not None and self.plan is not None:
             until = next((seg["end"] for seg in vehicle.plan.segments if seg["start"] <= now < seg["end"]), None)
-            # Steered, the car's own plan is the week's hours: a slot the joint plan gave it besides them is its slot
-            # too while it charges in it, or it was stopped there and started again in the week's next hour (2.5.2bNN).
-            if until is not None or exact:
+            mine = [
+                (start, end, amps)
+                for start, end, amps in self.plan.amps.get(vehicle.vehicle_id, [])
+                if start <= now < end and amps > 0
+            ]
+            # Steered, the car's own plan is the week's hours: a slot the joint plan gave it besides them, right before
+            # more of its time (its own or the joint plan's next slot), is its slot too while it charges in it, or it
+            # was stopped there and started again in the next hour (2.5.2bNN). Not a slot apart from the rest: that
+            # is given again as before (the cheapest).
+            ahead = [seg["start"] for seg in vehicle.plan.segments] + [
+                start for start, _end, amps in self.plan.amps.get(vehicle.vehicle_id, []) if amps > 0
+            ]
+            continues = exact and any(
+                end in ahead or any(seg["start"] <= end < seg["end"] for seg in vehicle.plan.segments)
+                for _start, end, _amps in mine
+            )
+            if until is not None or continues:
                 # The slot it charges in now: from there on the joint plan shares as before.
-                running = tuple(
-                    (start, end, amps)
-                    for start, end, amps in self.plan.amps.get(vehicle.vehicle_id, [])
-                    if start <= now < end and amps > 0
-                )
+                running = tuple(mine)
         # The phases the car charges on, not the place's (2.5.2b26): a plug-in hybrid's 16 A on one phase are a third
         # of the kWh they are on three, so the joint plan gave it too little time.
         phases = self.car_phases(vehicle)

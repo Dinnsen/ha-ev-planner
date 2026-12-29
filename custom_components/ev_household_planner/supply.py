@@ -484,7 +484,8 @@ def _plan_supply(
         """The slot is next to one the car has: what it gets there makes a time it charges longer, not a new one."""
         mine = amps[car.vehicle_id]
         return any(
-            value > EPSILON and (start == slot.end or slot_ends.get(start) == slot.start) for start, value in mine.items()
+            value > EPSILON and (start == slot.end or slot_ends.get(start) == slot.start)
+            for start, value in mine.items()
         )
 
     slot_ends = {slot.start: slot.end for slot in usable}
