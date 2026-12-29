@@ -741,13 +741,23 @@ def plan_week(
     ``swap``: the hour of the day the household is asked to move the cable for a night (Insight's evening question):
     from then the cable is in the night's car (None: from the night's start).
     ``wait``: no answer to the evening question yet (the owner 29/12): the car in the charger keeps it, the night too,
-    and the other cars get no hour outside the nights while it is home (``_keep_charger``).
+    and the other cars get no hour outside the nights while it is home. With ``swap`` the nights after tonight are
+    shared in turn (each is asked about on its evening); without, ``_keep_charger``.
     """
     if keep and holder is not None and len(cars) > 1:
         # One charger, one cable: a car whose cable is not known is not in it, when another car is (2.5.0b104).
         cars = [
             replace(car, plugged=False) if car.vehicle_id != holder and car.plugged is None else car for car in cars
         ]
+        if swap is not None and wait and window is not None:
+            # Waiting for the answer (the owner 29/12): tonight is the car in the charger's, the cable is not moved
+            # for it; the nights after are shared in turn, as they will be asked about on their evenings.
+            tonight = next((key for key in window if key is not None), None)
+            mine = next((car for car in cars if car.vehicle_id == holder), None)
+            if tonight is not None and tonight not in (owners or {}) and mine is not None:
+                alone = plan_week([mine], hours, day_of, always=always)[holder]
+                if any(alone.charge[index] > EPSILON for index, key in enumerate(window) if key == tonight):
+                    owners = {**(owners or {}), tonight: holder}  # a night it charges in is its own (rule 2)
         if swap is not None and any(car.vehicle_id == holder for car in cars):
             # The nights in turn (rule 2, proposal fix2), when the household is asked in the evening (``swap``): the
             # car in the charger has it, also the night, until the plug is moved; the coming nights are shared so that

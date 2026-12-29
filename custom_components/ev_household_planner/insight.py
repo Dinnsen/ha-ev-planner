@@ -1850,7 +1850,7 @@ class Insight:
                     holder=plugged,
                     owners={**owners, **swapped} if answered else owners,
                     keep=steering,
-                    swap=dt_util.as_local(now).hour if answered else None,
+                    swap=dt_util.as_local(now).hour if answered else self._minute(SET_INSIGHT_NOTIFY_AT, "19:30")[0],
                     wait=steering and not answered,
                 )
 
