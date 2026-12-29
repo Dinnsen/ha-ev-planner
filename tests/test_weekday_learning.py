@@ -119,3 +119,30 @@ def test_alternate_weeks_are_still_learned_apart() -> None:
     # Together (the default), half the Saturdays are long: a hard Saturday is the long one, a typical one is not.
     both = CarOutlook("car", 40.0, 60.0, 60.0, history, TODAY)
     assert both.need((odd - TODAY).days, 0.7) == SATURDAY
+
+
+def test_one_long_day_is_a_hard_day_only_at_the_careful_levels_and_not_for_long() -> None:
+    """A single 250 km Tuesday (the household did not put it in as a trip): known trade-off of fix 3.
+
+    With 90 days logged it is never a hard day at the bold and middle levels, at 90 % only the week after, and at
+    95 % for as long as it is in the log (one Tuesday of 13 is more than 5 %). With only 28 days logged one Tuesday is a
+    quarter of the Tuesdays: from 80 % the week after, and at 90 % for weeks.
+    """
+    long_day = 250 * KWH_KM
+
+    def log(count: int, ago: int) -> list[tuple[date, float]]:
+        return [(TODAY - timedelta(days=a), long_day if a == ago else WEEKDAY) for a in range(count, 0, -1)]
+
+    tuesday = 1
+    assert [quantile(log(90, 3), tuesday, p, TODAY) for p in (0.6, 0.7, 0.8, 0.9, 0.95)] == [
+        WEEKDAY,
+        WEEKDAY,
+        WEEKDAY,
+        long_day,
+        long_day,
+    ]
+    assert quantile(log(90, 10), tuesday, 0.9, TODAY) == WEEKDAY
+    assert quantile(log(90, 45), tuesday, 0.95, TODAY) == long_day
+    assert quantile(log(28, 3), tuesday, 0.8, TODAY) == long_day
+    assert quantile(log(28, 10), tuesday, 0.8, TODAY) == WEEKDAY
+    assert quantile(log(28, 24), tuesday, 0.9, TODAY) == long_day
