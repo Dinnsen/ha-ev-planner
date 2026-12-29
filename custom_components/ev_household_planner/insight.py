@@ -1847,6 +1847,8 @@ class Insight:
                 ids = [car.vehicle_id for car in cars]
                 swapped = self._swapped_night(hours, window, now, ids)
                 answered = bool(steering and plugged is not None and len(cars) > 1 and swapped)
+                # Answered, the cable is moved now for tonight; the nights after are asked about at the question's time.
+                ask = self._handover_hour(ids)
                 return plan_week(
                     cars,
                     hours,
@@ -1856,7 +1858,7 @@ class Insight:
                     holder=plugged,
                     owners={**owners, **swapped} if answered else owners,
                     keep=steering,
-                    swap=dt_util.as_local(now).hour if answered else self._handover_hour(ids),
+                    swap=(dt_util.as_local(now).hour if ask is None else ask) if answered else ask,
                     wait=steering and not answered,
                 )
 
