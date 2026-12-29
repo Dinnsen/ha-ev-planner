@@ -67,15 +67,32 @@ ikke sidder i, og en anden bil gør, som i 2.5.2b41, men ikke til en bil, der ha
 - Test: `tests/test_insight.py::test_the_swap_question_is_asked_when_a_car_comes_home_after_its_time_once_an_evening`
   (regel 7)
 
-## Målt
+## Målt (29/12, efter angriberens gennemgang)
 
-Rigtig integration, to biler ved én lader, 25 A, meget kørsel (200 km lørdag), en uge (kr./kWh, kWh for lidt):
+Rigtig integration, to biler ved én lader, 25 A, meget kørsel (200 km lørdag), en uge (kr./kWh · kWh for lidt). "Før"
+er kandidat (c); "nu" er denne gren (med fix1's andel). De ca. 17 kWh for lidt med Insight er lørdagens tur, som
+Insight lærer som en almindelig dag (svaghed 3): med svaghed 3's udkast lagt på er de væk (sidste to kolonner).
 
-| Husstand | Uden Insight | I dag med Insight | Forslaget, svarer | Forslaget, svarer ikke |
+| Husstand | Uden Insight | Før, svarer | Før, svarer ikke | Nu, svarer | Nu, svarer ikke | Nu + svaghed 3, svarer / svarer ikke |
+|---|---|---|---|---|---|---|
+| Sætter den tommeste bil i | 0,72 · 0 | 0,77 · 15 | 0,76 · 0 | 0,70 · 18 | 0,66 · 17 | 0,67 · 0 / 0,67 · 0 |
+| Sætter altid den samme bil i | 0,68 · 80 | 0,76 · 15 | 0,67 · 80 | 0,70 · 18 | 0,64 · 80 | 0,67 · 0 / 0,64 · 80 |
+
+Før + svaghed 3: den tommeste 0,73 · 0; altid den samme, svarer 0,77 · 36 (nu 0,67 · 0).
+
+Normal kørsel, 25 A: uden Insight 0,73 · 0, nu 0,60 · 0 (før 0,70 · 0). 16 A, meget kørsel: uden Insight 0,77 · 0,
+nu svarer 0,76 · 4, svarer ikke 0,71 · 16 (svaghed 3). Tre biler ved én lader, meget kørsel (kan ikke nås uden
+Insight heller: 21 kWh for lidt): nu 0,74 · 26, før 0,73 · 28.
+
+Laboratoriet (prognosefejl, hjemmetider ikke lært, husstanden flytter kun stikket, når den bliver bedt om det;
+324 husstande, kr./kWh · kWh for lidt):
+
+| Husstande | Uden Insight | Før, svarer | Nu, svarer | Nu, svarer ikke |
 |---|---|---|---|---|
-| Sætter den tommeste bil i | 0,72 · 0 | 0,71 · 34 | 0,77 · 16 | 0,76 · 0 |
-| Sætter altid den samme bil i | 0,68 · 80 | 0,67 · 80 | 0,76 · 16 | 0,67 · 80 |
+| To biler, én lader (108) | 0,71 · 3.115 | 0,74 · 1.824 | 0,73 · 247 | 0,67 · 3.115 |
+| Tre biler, én lader (18) | 0,66 · 1.014 | 0,79 · 607 | 0,72 · 257 | 0,67 · 1.014 |
+| Tre biler, to ladere (36) | 0,68 · 1.014 | 0,66 · 676 | 0,65 · 6 | 0,61 · 1.014 |
+| To biler, hver sin lader (162) | 0,81 · 0 | 0,82 · 44 | 0,82 · 44 | 0,82 · 44 |
 
-Laboratoriet med prognosefejl, hjemmetider ikke lært og en husstand, der kun flytter stikket, når den bliver bedt om
-det (324 husstande): i dag 0,85 kr./kWh og 5.186 kWh for lidt; forslaget sammen med fix1 0,71 og 3.078; svares der
-aldrig, 0,68 og som uden Insight.
+Svares der aldrig, er det som uden Insight (planen regner ikke med et kabel, ingen har lovet at flytte).
+Ugeplanen tager lige så lang tid som før (ca. 50 ms pr. plan for to biler).
