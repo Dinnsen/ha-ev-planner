@@ -91,6 +91,9 @@ EASEE_TTL_MINUTES = 30
 EASEE_RENEW = timedelta(minutes=15)
 # A meter that has not reported for this long has stopped: its last value is no reading.
 METER_STALE = timedelta(minutes=5)
+# A meter seen silent counts as gone for the joint plan this long after (a meter that reports every quarter is silent
+# most of each one): the plan does not go back and forth with each reading (2.5.2bNN).
+METER_GONE_HOLD = timedelta(minutes=30)
 # A cut the guard has sent counts as done for this long, while the charger and the meter catch up.
 GUARD_SETTLE = timedelta(seconds=60)
 # A small overload (up to this share above the limit) must last this long before the guard cuts:
@@ -237,6 +240,8 @@ class SupplyControl:
         # The meter had no reading at the guard's last check, and when it last had none.
         self._blind = False
         self._blind_at: datetime | None = None
+        # When the meter was last seen silent for METER_STALE or more (meter_gone).
+        self._gone_at: datetime | None = None
         # A Zaptec charger's own current setting, set back to full once EV Planner turns its installation's.
         self._unclamped: dict[str, datetime] = {}
         # The cars that wait for room on the supply before they are started.
@@ -1068,6 +1073,12 @@ class SupplyControl:
         # of the kWh they are on three, so the joint plan gave it too little time.
         phases = self.car_phases(vehicle)
         max_amps = self.full_amps(vehicle) if self.current_entity(vehicle) else min(MAX_AMPS, amps_for(power, phases))
+        # Steered, with the guard and a meter that has gone silent: the guard holds the charger at its least current
+        # until the meter is back (_async_blind), so the joint plan counts the car at that, and its hours are long
+        # enough. The week's exact need has no hour's slack: a meter gone the night before a long trip left the car
+        # short (2.5.2bNN). Without Insight nothing changes (rule 0).
+        if exact and (raw := self.current_entity(vehicle)) and self.meter_gone(now):
+            max_amps = min(max_amps, self.bounds(self.knob(raw))[0])
         # In one stretch and charging now: with a little left it finishes before the other car takes the room (rule
         # 29; 2.5.2b28), as far as no car ends shorter for it. How little is the joint plan's to say (this slot and a
         # short while). A split plan stops for a cheaper hour, as chosen.
@@ -1166,6 +1177,18 @@ class SupplyControl:
 
     # ------------------------------------------------------------------
     # The current
+
+    def meter_gone(self, now: datetime) -> bool:
+        """The guard's meter has been silent for METER_STALE or more, now or within METER_GONE_HOLD: the guard holds
+        the chargers at their least current while it has no reading. Not a meter that is only starting up."""
+        if not self.guard or not self.meters:
+            return False
+        if self._meter_reading() is None:
+            states = [self.hass.states.get(entity) for entity in self.meters]
+            # A meter with no state yet (Home Assistant starting) is not counted: the plan is as before.
+            if all(state is not None and elapsed(now, state.last_reported) > METER_STALE for state in states):
+                self._gone_at = now
+        return self._gone_at is not None and elapsed(now, self._gone_at) < METER_GONE_HOLD
 
     def _meter_reading(self) -> float | None:
         """The busiest phase as the meter shows it, the cars included (None without a reading)."""

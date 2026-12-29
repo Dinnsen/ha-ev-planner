@@ -43,14 +43,23 @@ målt). "Main" er 2.5.2b43 med Insight. Med Insight lades der tit lidt færre kW
 | 16 A, meget kørsel (200 km lørdag) | 0,979 · 0 | 1,043 · 33,9 | 0,740 · 0 |
 | 25 A, almindelig kørsel | 0,697 · 0 | 0,601 · 0 | 0,586 · 0 |
 | 25 A, meget kørsel | 0,691 · 0 | 0,667 · 34,9 | 0,645 · 0 |
-| 16 A, måler, almindelig | 0,884 · 0 | 1,209 · 0 | 0,707 · 0 |
-| 16 A, måler, meget | 1,089 · 0 | 1,162 · 37,6 | 0,882 · 0 |
-| **25 A, måler, meget** | 0,810 · 0 | 0,881 · 42,1 | **0,755 · 15,2** |
-| 16 A, måler, gæst, almindelig | 0,801 · 0 · 24 over | 1,142 · 0 · 20 over | 0,742 · 0 · 6 over |
+| 16 A, måler, almindelig | 0,869 · 0 · 2 over | 0,824 · 0 | 0,589 · 0 |
+| 16 A, måler, meget | 0,957 · 0 | 0,981 · 33,5 · 2 over | 0,688 · 0 |
+| 25 A, måler, meget | 0,739 · 0 · 1 over | 0,775 · 34,4 · 2 over | 0,695 · 0 · 1 over |
+| 16 A, måler, gæst, almindelig | 0,841 · 0 · 10 over | 1,009 · 0 · 10 over | 0,748 · 0 · 3 over |
+| 25 A, måler, gæst, meget | 0,807 · 0 · 4 over | 0,766 · 33,5 · 1 over | 0,704 · 0 · 1 over |
+| 25 A, måler, meget, måleren tavs fre. 20 – lør. 08 | 0,740 · 0 · 1 over | 0,779 · 35,3 · 1 over | 0,726 · 0 · 1 over |
 | 16 A, gæst, meget | 0,983 · 0 · 24 over | 1,037 · 33,8 · 23 over | 0,781 · 0 · 4 over |
 
-Ingen kvarterer over grænsen i de andre. (Kvartererne over grænsen findes kun med gæst, også uden Insight: gæsten trækker i målingen 10 A,
-uanset grænsen.)
+Med måler melder måleren hele tiden, som en rigtig måler. I de første målinger (29/12) meldte den kun hvert kvarter;
+vagten regner en måler, der har tiet i 5 minutter, som væk og holder laderne på 6 A, til den er tilbage. Så ladede
+bilerne næsten hele natten ved 6 A, mens planen regnede med deres del (8,5 A ved 25 A), og ved 25 A, måler, meget
+kørsel manglede en bil 13,8 kWh lørdag (den anden 1,4). Det var målingen, ikke planen: med en måler, der melder,
+mangler ingen noget. Er måleren virkelig væk natten før den lange dag, manglede en bil dog 9,5 kWh (den anden 0,7)
+med Insight og 0 uden: nu regner den fælles plan en styret bil ved dens mindste strøm, så længe vagten ikke har nogen
+måling (regel 41), og ingen mangler noget (0,694 → 0,726 kr./kWh i den uge). Kvartererne over grænsen med måler
+findes også uden Insight: målingen går et kvarter ad gangen, og vagten skærer først i næste kvarter. Gæsten trækker
+10 A uanset grænsen.
 
 **Kommandoer til laderne – angriberens 12 forløb, to biler ved hver sin lader, 3 dage (7, hvor det står), 16 A (ellers som nævnt)**
 
@@ -59,18 +68,24 @@ Tal: kr./kWh · kWh for lidt · kommandoer (· kvarterer over grænsen).
 | Forløb | Uden Insight | Main | Nu |
 |---|---|---|---|
 | Meget kørsel, 7 dage | 0,967 · 0 · 90 | 1,047 · 32,9 · 101 | 0,751 · 0 · 70 |
-| Meget kørsel, måler og vagt, 7 dage | 1,045 · 0 · 80 | 1,108 · 38,4 · 93 | 0,930 · 0 · 72 |
+| Meget kørsel, måler og vagt, 7 dage | 0,896 · 0 · 70 | 1,000 · 32,5 · 83 · 4 over | 0,731 · 0 · 76 |
 | Den ene bil væk 2 dage | 0,791 · 0 · 31 | 0,676 · 0 · 28 | 0,629 · 0,3 · 20 |
 | Priserne mangler i 18 timer | 1,322 · 0 · 36 · 1 over | 1,147 · 9,7 · 33 | 0,784 · 0,1 · 38 · 1 over |
 | Almindelig kørsel | 0,821 · 0 · 39 | 1,257 · 0 · 22 | 0,596 · 0 · 28 |
 | Afgang kl. 4 og lang kørsel, 4 dage | 0,991 · 0 · 53 | 0,917 · 0 · 59 | 0,803 · 0 · 30 |
-| Huset med spidser, måler og vagt, 7 dage | 0,822 · 0 · 64 | 1,304 · 0 · 50 | 0,766 · 0 · 52 |
+| Huset med spidser, måler og vagt, 7 dage | 0,809 · 0 · 57 · 5 over | 1,068 · 0 · 55 · 2 over | 0,708 · 0 · 47 · 6 over |
 | EV Planner genstartet undervejs | 1,080 · 0 · 50 | 1,128 · 0 · 45 | 0,679 · 0 · 36 |
 | En bil på én fase, en på tre, 4 dage | 1,207 · 0 · 51 | 1,101 · 0 · 31 | 0,792 · 0 · **53** |
 | 25 A, en lader, der kun kan tændes og slukkes, 7 dage | 0,722 · 0 · 70 | 0,680 · 33,4 · 50 | 0,671 · 0 · 44 |
-| Én bil på én fase, huset på samme fase, måler, 4 dage | 1,828 · 0 · 64 · 1 over | 1,170 · 0 · 40 · 1 over | 0,938 · **1,9** · 29 |
+| Én bil på én fase, huset på samme fase, måler, 4 dage | 1,144 · 0 · 23 · 1 over | 1,130 · 0 · 18 · 1 over | 0,906 · 0 · 20 |
 | Meget kørsel | 1,080 · 0 · 48 | 1,129 · 3,5 · 36 | 0,689 · 0 · 35 |
-| **I alt** | **1,023 · 0 · 676 · 2 over** | **1,035 · 117,9 · 588 · 1 over** | **0,757 · 2,3 · 507 · 1 over** |
+| **I alt** | **0,971 · 0 · 618 · 7 over** | **1,005 · 112,0 · 561 · 7 over** | **0,725 · 0,4 · 497 · 7 over** |
+
+De tre forløb med måler er målt med en måler, der melder hele tiden (`ATK_METER_LIVE`). Med en måler, der kun melder
+hvert kvarter (som i de første målinger), er vagten blind det meste af tiden; dér koster den fælles plans 6 A for en
+styret bil (regel 41): meget kørsel, måler og vagt 0,930 · 0 · 72 → 1,036 · 0 · 106, huset med spidser 0,766 → 0,853
+(52 kommandoer begge), én bil på én fase 0,938 · 1,9 · 29 → 1,005 · 0 · 32. Med en måler, der melder, er tallene de
+samme med og uden den ændring.
 
 **Svaghed 2 – biler ved én lader, 7 dage** (husstanden flytter stikket, når den bliver bedt om det)
 
@@ -99,8 +114,8 @@ Tal: kr./kWh · kWh for lidt · kommandoer (· kvarterer over grænsen).
 ## Det, husstanden mærker
 
 - **Hver sin lader bag en grænse:** ingen nye beskeder. Bilerne lader tit samtidig ved lavere strøm og i længere tid,
-  i stedet for at den ene lader fuldt og den anden i aftentimerne. Færre kommandoer til laderne end i dag (507 mod 588
-  i de 12 forløb) og færre end uden Insight (676).
+  i stedet for at den ene lader fuldt og den anden i aftentimerne. Færre kommandoer til laderne end i dag (497 mod 561
+  i de 12 forløb) og færre end uden Insight (618).
 - **Én lader til flere biler:** et nyt spørgsmål om aftenen, når ugeplanen vil give natten til bilen uden kabel:
   "Sæt X i laderen i aften: ugeplanen lader den til N % inden kl. …" med "Jeg sætter X i" og "Behold Y". Det kommer,
   når Insight styrer, også når Insights aftenbesked er slået fra; højst ét om aftenen for en lader, aldrig i natten.
@@ -110,12 +125,14 @@ Tal: kr./kWh · kWh for lidt · kommandoer (· kvarterer over grænsen).
 
 ## Det, det koster, og det, der ikke er løst
 
-- **25 A, måler, meget kørsel: en bil mangler stadig 13,8 kWh** (den anden 1,4) til lørdagens tur, hvor den ikke
-  mangler noget uden Insight. Det er bedre end i dag (42,1) og end hver rettelse for sig (svaghed 1 alene 30,7,
-  svaghed 3 alene 31,7), men ikke godt nok. Årsagen er ikke fundet: ved 16 A med måler og ved 25 A uden måler mangler
-  intet. Bør undersøges, før betaen udgives.
-- **Én bil på én fase bag 16 A med huset på samme fase:** 1,9 kWh for lidt med Insight (0 uden).
-- **En bil på én fase og en på tre:** 53 kommandoer mod 51 uden Insight (31 i dag). Ellers færre end uden Insight.
+- **25 A, måler, meget kørsel (13,8 kWh for lidt i de første målinger):** løst; det var målingens måler, der kun
+  meldte hvert kvarter (se under svaghed 1). En måler, der er væk natten før den lange dag, gav 9,5 kWh for lidt;
+  den fælles plan regner nu en styret bil ved dens mindste strøm, mens måleren er væk (regel 41).
+- **En måler, der kun melder hvert kvarter** (vagten er blind det meste af tiden, også uden Insight): med regel 41's
+  6 A for en styret bil mangler ingen noget, men det koster: meget kørsel bag 16 A 0,930 → 1,036 kr./kWh og 72 → 106
+  kommandoer (80 uden Insight i samme måling).
+- **En bil på én fase og en på tre:** 53 kommandoer mod 51 uden Insight (31 i dag). Med måler, der melder, sender
+  Insight 76 kommandoer mod 70 uden ved meget kørsel bag 16 A. Ellers færre end uden Insight.
 - **Tre biler ved én lader** kan heller ikke nås uden Insight (21 kWh for lidt); med Insight mangler 24 kWh, 3 mere
   end uden, til samme pris.
 - **En husstand, der aldrig svarer,** får spørgsmålet de fleste aftener (6 beskeder på 7 dage i målingen) og ingen
@@ -155,7 +172,11 @@ en styret bil ved det, den skal have, ikke rundet op til hele kvarterer, og til 
 har sin egen lærte buffer, regel 11). Skal bilen have mere end ugeplanens timer rummer, lægges det først i timerne lige
 ved siden af dem, den har, så den lader længere i ét stræk, og først derefter i den billigste time. Lader bilen i sin
 time, beholder den sin strøm, til den er færdig, også når det, der mangler, bliver mindre, og den stoppes ikke i en time
-uden for ugeplanens timer, når mere af dens tid følger lige efter. Grænsen og vagten går altid først. Uden Insight, og
+uden for ugeplanens timer, når mere af dens tid følger lige efter. Har vagtens måler tiet i 5 minutter eller mere, holder
+vagten laderne på deres mindste strøm, til den er tilbage; så regner den fælles plan en styret bil ved den mindste
+strøm, til en halv time efter måleren sidst var væk, så timerne rækker (29/12: en måler væk natten før en lang lørdag
+gav en bil 9,5 kWh for lidt). En måler uden tilstand endnu (Home Assistant starter) er ikke væk. Grænsen og vagten går
+altid først. Uden Insight, og
 med Insight slået til uden at styre, er intet ændret; facit er uændret.
 
 - Test: `tests/test_shared_fuse.py::test_two_cars_behind_16_a_with_insight_cost_no_more_per_kwh_and_are_not_short`
@@ -172,6 +193,8 @@ med Insight slået til uden at styre, er intet ændret; facit er uændret.
 - Test: `tests/test_shared_commands.py::test_two_cars_behind_16_a_with_insight_send_no_more_commands_than_without`
 - Test: `tests/test_shared_commands.py::test_a_steered_cars_rest_goes_next_to_its_own_hours_not_into_a_new_time`
 - Test: `tests/test_shared_commands.py::test_a_steered_car_charging_keeps_its_current_in_the_slot_until_it_is_done`
+- Test: `tests/test_meter_gone.py::test_two_cars_behind_25_a_with_the_meter_are_ready_for_a_long_saturday`
+- Test: `tests/test_meter_gone.py::test_a_meter_counts_as_gone_after_five_silent_minutes_and_for_half_an_hour_after`
 
 ### Regel 0, tilføjelse
 
@@ -261,7 +284,7 @@ kalenderen (regel 4). Uden Insight bruges det ikke (regel 0); facit er uændret.
 - Test: `tests/test_weekday_learning.py::test_alternate_weeks_are_still_learned_apart`
 - Test: `tests/test_weekday_learning.py::test_one_long_day_is_a_hard_day_only_at_the_careful_levels_and_not_for_long`
 
-Alle 32 tests ovenfor findes og består på grenen (29/12).
+Alle 34 tests ovenfor findes og består på grenen (29/12).
 
 ## Når reglerne er godkendt
 
@@ -270,7 +293,8 @@ Alle 32 tests ovenfor findes og består på grenen (29/12).
 - Betanummeret sættes i kommentarerne, der siger "2.5.2bNN": `supply_control.py` (3 steder), `supply.py` (2),
   `tests/test_shared_commands.py` (1). Kommentarer, der siger "proposal fix2", "(fix2)" eller "fix 3", rettes til
   regel 2, 7 og 42: `insight.py`, `weekplan.py`, `household.py`, `insight_model.py`.
-- `manifest.json` og `CHANGELOG.md` (teksten nedenfor).
+- `manifest.json` og `CHANGELOG.md` (teksten nedenfor). Betanummeret også i `supply_control.py`'s to nye kommentarer
+  om en måler, der er væk (`METER_GONE_HOLD`, `shared_car`).
 
 ## Udkast til CHANGELOG (2.5.2b44)
 
@@ -283,10 +307,11 @@ Alle 32 tests ovenfor findes og består på grenen (29/12).
   night at 11 kW; the limit could give each only about half, and the rest was charged in the evening's dear hours, or
   a car left short (a week at 16 A: 1.00 kr/kWh with Insight against 0.79 without). Each car is now planned at its
   share of the room in every hour – the limit, less the guard's margin, the house and a guest – and its hours are laid
-  out at that current. With no room for both at once, they take turns in whole blocks.
+  out at that current. With no room for both at once, they take turns in whole blocks. While the guard's meter has been
+  silent for 5 minutes or more, the joint plan counts a steered car at its least current, as the guard holds it.
 - **No more commands to the chargers than needed** (rule 41): behind a supply limit, a steered car keeps its current in
   the hour it charges in until it is done, and what it still needs goes next to its own hours, not into a new one. In
-  twelve test weeks: 507 commands against 588 before (676 without Insight).
+  twelve test weeks: 497 commands against 561 before (618 without Insight).
 - **One charger, two or three cars: the evening question is sent again** (rules 2 and 7; it was never sent since
   2.5.2b42). The week plan no longer counts on a cable nobody has said they will move: the car in the charger keeps
   the night until the household answers "Jeg sætter X i". The coming nights are tried in turn, and Insight asks in the
