@@ -333,7 +333,10 @@ class _Plan:
             full = min(full, car.rate(start) * here.share * (car.part[hour] if car.part is not None else 1.0))
         if car.supply is not None and hour < len(car.supply):
             # Its share of the supply limit in that hour: two cars behind one fuse do not both get their full power.
-            full = min(full, car.supply[hour] * here.share * (car.part[hour] if car.part is not None else 1.0))
+            # The share is from the grid; the battery gets it as the car's learned rate has its power.
+            start = car.soc if hour == 0 else levels[hour - 1]
+            into = min(1.0, car.rate(start) / car.power) if car.rate is not None and car.power > 0 else 1.0
+            full = min(full, car.supply[hour] * into * here.share * (car.part[hour] if car.part is not None else 1.0))
         left = full - self.charge[car.vehicle_id][hour]
         if left <= EPSILON:
             return 0.0
