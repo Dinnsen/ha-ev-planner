@@ -17,20 +17,29 @@ fix1 (andel) i én beta.
 
 ## Forslag til ny ordlyd, regel 2 (erstatter første punkt og undtagelsen fra 1/12)
 
-- **Bilen i laderen har laderen, også natten, til brugeren flytter stikket.** En bil, der er hjemme uden kabel, lader
-  ikke i timerne uden for natten, så længe en anden bil sidder i laderen: ingen bliver bedt om at flytte stikket der.
-- **Spørgsmålet om aftenen (forslag fix2, brugeren 29/12).** Ved en delt lader regner ugeplanen nætterne på skift:
-  natten går til den bil, der giver færrest afgange uden nok, derefter den laveste pris for ugen; er det lige, beholder
-  bilen i laderen natten (en flytning skal spare mindst 3 kr.), og den beholder den altid, hvis den ellers selv kører
-  uden nok. Skal en anden bil have natten, spørger Insight ved aftenbeskedens tid (kl. 19.30) "Sæt X i laderen i
-  aften: ugeplanen lader den til N % inden kl. …" med "Jeg sætter X i" og "Behold Y". Spørgsmålet sendes, når Insight
-  styrer, også når Insights aftenbesked er slået fra; højst én gang om aftenen, aldrig i natten, ikke for en nat, der
-  er svaret "Behold" for, og ikke til en bil, der har sit mål.
-- **Planen venter på svaret.** Indtil "Jeg sætter X i" er svaret, er natten bilen i laderens, når den lader i den, og
-  den anden bil planlægges ikke uden for natten. Ubesvaret koster altså intet ekstra. De følgende nætter regnes på
-  skift, så bilen i laderen lader nok i nat til de dage, en anden bil får natten. Svares "Jeg sætter X i", er natten
-  X's fra svaret, og nætterne fordeles på skift derfra (bilen i laderen kan lade, til stikket flyttes). Svares
-  "Behold Y", er natten Y's som før.
+- **Bilen i laderen har laderen, også natten, til brugeren flytter stikket.** Indtil husstanden har svaret "Jeg sætter
+  X i", er aftenens nat bilen i laderens, så længe den er hjemme i natten, også når den ikke lader i den: planen
+  regner aldrig med et kabel, som ingen har sagt, de vil flytte. En bil, der er hjemme uden kabel, lader ikke, mens en
+  anden bil sidder i laderen og er hjemme. En dag, bilen i laderen er hjemme hele dagen, beholder den kablet over
+  midnat.
+- **Nætterne på skift (forslag fix2, brugeren 29/12).** Kan aftenens spørgsmål sendes (Insight styrer, der er
+  telefoner, beskeden er ikke slået fra, bilernes dage er lært, og spørgsmålets tid ligger før natten), regner
+  ugeplanen de kommende nætter på skift: de næste tre nætter (to ved tre biler) prøves sammen, og ugeplanen vælger den
+  fordeling, der giver færrest afgange uden nok inden de nætter, der ikke er fordelt, derefter mindst for lidt,
+  derefter den laveste pris for ugen; hver flytning af stikket skal spare mindst 3 kr. Bilen i laderen beholder altid
+  en nat, den ellers selv kører uden nok efter, næste gang den kører. Kablet regnes flyttet fra spørgsmålets tid,
+  rundet op til hel time (kl. 19.30: fra kl. 20), og aldrig før en periode i gang er slut (regel 15); en periode i
+  gang, der løber ind i natten, gør natten til bilens. Kan spørgsmålet ikke sendes, regnes nætterne ikke på skift:
+  bilen i laderen har laderen som i første punkt, og de nætter, den ikke lader i, går efter behov som før.
+- **Spørgsmålet.** Vil nætterne på skift give aftenens nat til en anden bil, så den lader i natten eller i opholdet
+  efter, mens bilen i laderen er hjemme, spørger Insight "Sæt X i laderen i aften: ugeplanen lader den til N % inden
+  kl. …" med "Jeg sætter X i" og "Behold Y". Det sendes, når Insight styrer, også når Insights aftenbesked er slået
+  fra; ved aftenbeskedens tid, eller senere samme aften, når en bil kommer hjem eller sættes i (eller EV Planner er
+  startet igen); højst ét spørgsmål om aftenen for en lader, aldrig i natten, ikke for en nat, der er svaret for, og
+  ikke til en bil, der har sit mål.
+- **Svaret.** "Jeg sætter X i": natten er X's fra svaret og flyttes ikke igen, hvad ugeplanen end finder senere; de
+  følgende nætter regnes på skift (kablet flyttet fra spørgsmålets tid). "Behold Y": natten er Y's. Ubesvaret er
+  natten bilen i laderens (første punkt), så et ubesvaret spørgsmål koster intet ekstra.
 
 Punkterne "En bil uden kabel lader ikke nu" og "Kablet flyttes ikke i natten" er uændrede. Uden Insight er alt som før
 (regel 0): `plug_needed`, påmindelserne og facit er uændrede.
@@ -38,16 +47,25 @@ Punkterne "En bil uden kabel lader ikke nu" og "Kablet flyttes ikke i natten" er
 ### Regel 7, tilføjelse
 
 Ved en delt lader sendes Insights spørgsmål om at flytte stikket, når Insight styrer, også når aftenbeskeden er slået
-fra (brugeren 29/12; regel 2). Det sendes igen, når nattens bil ikke sidder i, og en anden bil gør, som i 2.5.2b41,
-men ikke til en bil, der har sit mål (2.5.2b42).
+fra (brugeren 29/12; regel 2): ved aftenbeskedens tid, eller senere samme aften, når en bil kommer hjem eller sættes i,
+eller EV Planner er startet igen. Højst ét om aftenen for en lader, aldrig i natten. Det sendes igen, når nattens bil
+ikke sidder i, og en anden bil gør, som i 2.5.2b41, men ikke til en bil, der har sit mål (2.5.2b42).
 
 ### Tests ud for regel 2 (og 7)
 
 - Test: `tests/test_weekplan.py::test_a_car_without_the_cable_charges_only_in_a_night_it_is_given`
 - Test: `tests/test_weekplan.py::test_waiting_for_the_answer_the_car_in_the_charger_keeps_tonight`
+- Test: `tests/test_weekplan.py::test_waiting_for_the_answer_tonight_stays_with_the_car_in_the_charger_also_when_it_needs_nothing`
 - Test: `tests/test_weekplan.py::test_the_nights_in_turn_keep_rule_2s_cases`
+- Test: `tests/test_weekplan.py::test_the_nights_in_turn_do_not_starve_the_car_without_the_cable`
+- Test: `tests/test_weekplan.py::test_a_car_home_all_day_keeps_the_cable_past_midnight`
+- Test: `tests/test_weekplan.py::test_a_period_under_way_in_the_charger_is_not_cut_by_the_hand_over` (også regel 15)
+- Test: `tests/test_weekplan.py::test_an_answered_night_is_never_moved`
 - Test: `tests/test_insight.py::test_the_evening_asks_about_the_swap_when_the_week_plan_gives_the_night_to_the_other_car`
 - Test: `tests/test_insight.py::test_the_swap_question_goes_also_with_the_evening_message_off_and_the_plan_waits_for_the_answer`
+- Test: `tests/test_insight.py::test_the_nights_are_shared_in_turn_only_when_the_question_can_be_asked`
+- Test: `tests/test_insight.py::test_the_swap_question_is_asked_when_a_car_comes_home_after_its_time_once_an_evening`
+  (regel 7)
 
 ## Målt
 
