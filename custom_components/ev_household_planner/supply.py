@@ -480,7 +480,28 @@ def _plan_supply(
                     if part[car.vehicle_id] > EPSILON and hours > EPSILON:
                         give(car, slot, ask(car, slot, part[car.vehicle_id], hours), part, hours)
 
-    for left, strict in ((left_must, True), (left_must, False), (left_want, True), (left_want, False)):
+    def near(car: SharedCar, slot: PriceSlot) -> bool:
+        """The slot is next to one the car has: what it gets there makes a time it charges longer, not a new one."""
+        mine = amps[car.vehicle_id]
+        return any(
+            value > EPSILON and (start == slot.end or slot_ends.get(start) == slot.start) for start, value in mine.items()
+        )
+
+    slot_ends = {slot.start: slot.end for slot in usable}
+    # Steered by the week plan (``steady``), what a car still needs beyond the week's hours goes first in the slots
+    # next to the ones it has, cheapest first, and only then anywhere (2.5.2bNN: a new time to charge is a start, a
+    # stop and a current for a charger that counts its commands). Without a steered car the passes are as before.
+    steered = any(car.steady for car in cars)
+    passes: list[tuple[dict[str, float], str]] = []
+    for part in (left_must, left_want):
+        passes.append((part, "strict"))
+        if steered:
+            passes.append((part, "near"))
+        passes.append((part, "any"))
+
+    def sweep(left: dict[str, float], mode: str) -> bool:
+        given_any = False
+        strict = mode == "strict"
         for slot in ranked:
             start = max(slot.start, now)
             hours = (slot.end - start).total_seconds() / 3600
@@ -493,29 +514,43 @@ def _plan_supply(
                 and not (car.deadline is not None and slot.end > car.deadline + timedelta(seconds=1))
                 and not (strict and car.avoid is not None and car.avoid(slot))
                 and not (left is left_want and car.never is not None and car.never(slot))
+                and (mode != "near" or (car.steady and near(car, slot)))
             ]
+            if not takers:
+                continue
+            before = {car.vehicle_id: left[car.vehicle_id] for car in takers}
             if not by_need:
                 for car in takers:
                     give(car, slot, ask(car, slot, left[car.vehicle_id], hours), left, hours)
-                continue
-            for priority in sorted({car.priority for car in takers}):
-                group = [car for car in takers if car.priority == priority]
-                # A car that is only on or off takes its turn as before.
-                for car in group:
-                    if not car.adjustable:
-                        give(car, slot, ask(car, slot, left[car.vehicle_id], hours), left, hours)
-                flexible = [car for car in group if car.adjustable]
-                wanted = {car.vehicle_id: ask(car, slot, left[car.vehicle_id], hours) for car in flexible}
-                if sum(wanted.values()) <= capacity[slot.start] + EPSILON:
-                    shares = wanted
-                else:
-                    floor = {
-                        car.vehicle_id: max(0.0, car.min_amps - amps[car.vehicle_id].get(slot.start, 0.0))
-                        for car in flexible
-                    }
-                    shares = _by_need(wanted, {vid: left[vid] for vid in wanted}, floor, capacity[slot.start])
-                for car in flexible:
-                    give(car, slot, shares.get(car.vehicle_id, 0.0), left, hours)
+            else:
+                for priority in sorted({car.priority for car in takers}):
+                    group = [car for car in takers if car.priority == priority]
+                    # A car that is only on or off takes its turn as before.
+                    for car in group:
+                        if not car.adjustable:
+                            give(car, slot, ask(car, slot, left[car.vehicle_id], hours), left, hours)
+                    flexible = [car for car in group if car.adjustable]
+                    wanted = {car.vehicle_id: ask(car, slot, left[car.vehicle_id], hours) for car in flexible}
+                    if sum(wanted.values()) <= capacity[slot.start] + EPSILON:
+                        shares = wanted
+                    else:
+                        floor = {
+                            car.vehicle_id: max(0.0, car.min_amps - amps[car.vehicle_id].get(slot.start, 0.0))
+                            for car in flexible
+                        }
+                        shares = _by_need(wanted, {vid: left[vid] for vid in wanted}, floor, capacity[slot.start])
+                    for car in flexible:
+                        give(car, slot, shares.get(car.vehicle_id, 0.0), left, hours)
+            given_any = given_any or any(left[vid] < value - EPSILON for vid, value in before.items())
+        return given_any
+
+    for left, mode in passes:
+        if mode != "near":
+            sweep(left, mode)
+            continue
+        for _round in range(len(ranked)):  # each slot it gets can make the next one near
+            if not sweep(left, mode):
+                break
 
     # In one go: the same kWh, from the first slot the car got, slot after slot (rule 25). Its own slots are among
     # them, so it gets at least what it had, and ends no later.

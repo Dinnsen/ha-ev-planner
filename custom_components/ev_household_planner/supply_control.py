@@ -997,7 +997,10 @@ class SupplyControl:
             # A departure at the cheapest prices only: nothing of it must come at any price.
             must = 0.0
         deadline = vehicle.deadline
-        if deadline is not None and elapsed(deadline - BUFFER, now) > timedelta(0):
+        # Steered, the week plan's hours run to the ready-by time and are the plan: the joint plan does not aim an hour
+        # before it, or the week's last hours went to an hour the week did not give the car (an extra start and stop,
+        # often at the evening's prices; 2.5.2bNN).
+        if deadline is not None and not exact and elapsed(deadline - BUFFER, now) > timedelta(0):
             deadline -= BUFFER
         # One period (GitHub #33; 2.5.1b2): the car's own period is its hours in the joint plan, as far as the limit
         # allows. The joint plan took the cheapest quarters before the ready-by time and cut the car's one period in
@@ -1042,7 +1045,9 @@ class SupplyControl:
         running: tuple[tuple[datetime, datetime, float], ...] = ()
         if vehicle.decision.control == CONTROL_CHARGE and vehicle.plan is not None and self.plan is not None:
             until = next((seg["end"] for seg in vehicle.plan.segments if seg["start"] <= now < seg["end"]), None)
-            if until is not None:
+            # Steered, the car's own plan is the week's hours: a slot the joint plan gave it besides them is its slot
+            # too while it charges in it, or it was stopped there and started again in the week's next hour (2.5.2bNN).
+            if until is not None or exact:
                 # The slot it charges in now: from there on the joint plan shares as before.
                 running = tuple(
                     (start, end, amps)
