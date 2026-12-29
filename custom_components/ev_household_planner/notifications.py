@@ -143,6 +143,15 @@ class Notifier:
     def enabled(self) -> bool:
         return bool(self.services)
 
+    def sends(self, tag: str) -> bool:
+        """Whether a notification with ``tag`` would go out at all: there are phones, its kind is not turned off, and
+        the messages are not paused (quiet hours aside)."""
+        if not self.services or (self._off is not None and self._off()):
+            return False
+        kind, _key = kind_of(tag)
+        rule = (self._rules() if self._rules is not None else {}).get(kind or "") or {}
+        return kind in MESSAGE_ALWAYS or rule.get("on") is not False
+
     def targets(self, chosen: Iterable[str] | None) -> list[str]:
         """The household's notify actions, narrowed to a car's own choice when it has one."""
         if not chosen:

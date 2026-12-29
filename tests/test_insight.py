@@ -663,13 +663,14 @@ async def test_the_evening_asks_about_the_swap_when_the_week_plan_gives_the_nigh
     await hass.async_block_till_done()
     notify.calls.clear()
     await insight._async_decide(now, tell=True)
-    assert insight.week_pick([TESLA, MERCEDES], now) == MERCEDES
+    # Waiting for the answer (the owner 29/12): the night is not planned for the Mercedes yet, but it is asked about.
+    assert insight.week_pick([TESLA, MERCEDES], now) != MERCEDES
+    assert insight._night_kwh(MERCEDES, now) <= 0.5
     assert notify.calls
     call = notify.calls[-1]
     assert "Mercedes" in call["message"]
     actions = [action["action"] for action in call["data"]["actions"]]
     assert actions == [f"EV_PLANNER_SWAP_NIGHT_{MERCEDES}", f"EV_PLANNER_KEEP_NIGHT_{TESLA}"]
-    assert insight._night_kwh(MERCEDES, now) > 0.5
     assert not planner.plug_needed(planner.vehicles[MERCEDES], now)  # the reminder still leaves a taken charger alone
     # Answered "keep the Tesla": the night is the Tesla's, and nothing more is said about it.
     await insight.async_keep_night(TESLA, now)
@@ -1633,3 +1634,78 @@ async def test_the_forecast_is_learned_from_the_price_sensor_it_came_from(
         await insight.async_tick(now)
     forecast = insight.data["forecasts"][today.isoformat()]
     assert forecast["source"] == PRICE_ENTITY and forecast["prices"] == [3.0] * 30
+
+
+async def test_the_nights_are_shared_in_turn_only_when_the_question_can_be_asked(
+    hass: HomeAssistant, init_integration: MockConfigEntry, now: datetime, notify: NotifyCalls
+) -> None:
+    """PLANREGLER.md, rule 2 (proposal fix2). The nights in turn count on the evening question: the cable is counted
+    as moved from its time (19.30: from 20, not 19), and only where it can be asked. With no phones, the message
+    turned off, its time in the night, or the cars' days still being learned, nobody would be asked: the car in the
+    charger keeps it, and the other car gets nothing tonight."""
+    planner = init_integration.runtime_data
+    insight = insight_of(init_integration)
+    await planner.async_update_settings(
+        {"insight": True, "insight_notify": True, "insight_use": True, "phones": ["notify.mobile_app_phone"]}
+    )
+    seed(insight, now, kwh=20.0)
+    night_prices(hass, now, 1.0, 3.0)
+    set_tesla(hass, soc=80, cable=True)
+    await planner.async_set_vehicle(MERCEDES, {"manual_soc": 10})
+    await hass.async_block_till_done()
+    await insight._async_decide(now)
+    ids = [TESLA, MERCEDES]
+    assert insight._handover_hour(ids) == 20
+    assert [item["vehicle"] for item in insight.week.get("proposals") or []] == [MERCEDES]
+    assert insight._night_kwh(MERCEDES, now) <= 0.5  # waiting for the answer
+
+    services = list(planner.notifier.services)
+    planner.notifier.services = []
+    await insight._async_decide(now)
+    assert insight._handover_hour(ids) is None and not insight.week.get("proposals")
+    assert insight._night_kwh(MERCEDES, now) <= 0.5
+    planner.notifier.services = services
+
+    await planner.async_update_settings({"insight_notify_at": "22:15"})
+    await insight._async_decide(now)
+    assert insight._handover_hour(ids) is None and not insight.week.get("proposals")
+    assert insight._night_kwh(MERCEDES, now) <= 0.5
+    await planner.async_update_settings({"insight_notify_at": "19:30"})
+
+    insight.data["days"] = {}  # the cars' days are not known yet
+    await insight._async_decide(now)
+    assert insight._handover_hour(ids) is None and not insight.week.get("proposals")
+    assert insight._night_kwh(MERCEDES, now) <= 0.5
+
+
+async def test_the_swap_question_is_asked_when_a_car_comes_home_after_its_time_once_an_evening(
+    hass: HomeAssistant, init_integration: MockConfigEntry, now: datetime, notify: NotifyCalls
+) -> None:
+    """PLANREGLER.md, rule 7 (proposal fix2). The question goes at 19.30; a car that comes home or is plugged in after
+    it (or EV Planner started again) was never asked about. It is asked then, if the plan needs it, once an evening
+    for a charger, never in the night."""
+    planner = init_integration.runtime_data
+    insight = insight_of(init_integration)
+    await planner.async_update_settings(
+        {"insight": True, "insight_notify": False, "insight_use": True, "phones": ["notify.mobile_app_phone"]}
+    )
+    seed(insight, now, kwh=20.0)
+    night_prices(hass, now, 1.0, 3.0)
+    set_tesla(hass, soc=80, cable=True)
+    await planner.async_set_vehicle(MERCEDES, {"manual_soc": 10})
+    await hass.async_block_till_done()
+    await insight._async_decide(now)  # 20.00: the evening's question time has gone by
+    notify.calls.clear()
+    await insight._async_ask_late(now)
+    asked = [call for call in notify.calls if (call.get("data") or {}).get("actions")]
+    assert len(asked) == 1 and "Mercedes" in asked[0]["message"]
+    # Once an evening: not again at the next change, nor at 19.30's own question.
+    notify.calls.clear()
+    await insight._async_ask_late(at(now, minute=40))
+    await insight._async_tell(at(now, minute=45), swap_only=True)
+    assert not notify.calls
+    # Never in the night, nor before the evening's own question.
+    insight.data.pop("asked", None)
+    await insight._async_ask_late(at(now, hour=22))
+    await insight._async_ask_late(at(now, hour=19, minute=0))
+    assert not notify.calls
