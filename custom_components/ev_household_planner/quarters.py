@@ -80,6 +80,7 @@ def lay_out(
     latest: datetime | None = None,
     avoid: Sequence[tuple[datetime, datetime]] = (),
     running: bool = False,
+    power_at: Callable[[datetime], float] | None = None,
 ) -> Layout:
     """Lay out ``parts`` ((hour's start, kWh into the battery)) from ``now``; ``soc`` is the battery now (kWh).
 
@@ -89,6 +90,9 @@ def lay_out(
     The hour under way is laid from now: what it still has to charge ends when it is charged (``remaining`` takes
     what was charged since the plan was made from the first hours). ``running``: the car charges now. A period of
     less than a quarter at the end of an hour is not started for its own sake (2.5.0b96).
+
+    ``power_at``: what the car can take from the grid in the hour from a start (kW; its share of a supply limit, rule 0's
+    supply paragraph): each hour's part is laid out at that, and costs that. Left out, every hour at ``power``.
     """
     begin = now.replace(second=0, microsecond=0)
     out = Layout()
@@ -102,6 +106,8 @@ def lay_out(
         first = max(start, begin)
         room = start + HOUR - first
         speed = max(rate(level), 0.1)
+        if power_at is not None and power > 0:
+            speed = max(speed * min(1.0, max(0.0, power_at(start)) / power), 0.1)
         # The hour under way to the minute: in whole quarters it would move on with the clock (2.5.0b94).
         length = min(_minutes(kwh / speed) if first > start else _quarters(kwh / speed), room)
         if length <= timedelta(0):
@@ -121,9 +127,16 @@ def lay_out(
         if one is not None:
             pieces = [one]
     out.segments = _merge(pieces)
-    for start, end in out.segments:
-        out.grid_kwh += power * (end - start).total_seconds() / 3600
-        out.cost += _cost(start, end, power, price_at) or 0.0
+    if power_at is not None and not continuous:
+        # Each piece at its own hour's power.
+        for start, end in pieces:
+            at = min(power, max(0.0, power_at(start.replace(minute=0, second=0, microsecond=0))))
+            out.grid_kwh += at * (end - start).total_seconds() / 3600
+            out.cost += _cost(start, end, at, price_at) or 0.0
+    else:
+        for start, end in out.segments:
+            out.grid_kwh += power * (end - start).total_seconds() / 3600
+            out.cost += _cost(start, end, power, price_at) or 0.0
     out.grid_kwh, out.battery_kwh, out.cost = round(out.grid_kwh, 3), round(out.battery_kwh, 3), round(out.cost, 2)
     return out
 

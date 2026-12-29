@@ -97,12 +97,12 @@ from .insight_model import (
 from .planner import PlanError, PriceSlot
 from .quarters import driven, lay_out, remaining
 from .rules import VehiclePlan, low_price_steps, parse_hhmm
+from .share import Sharer, plan_shared
 from .stromligning import is_stromligning
-from .supply import amps_for, cheap_hours, hour_shares
+from .supply import amps_for, cheap_hours
 from .supply_control import PLAN_MARGIN
 from .support import async_history
 from .weekplan import (
-    EPSILON,
     HOURS,
     PATTERN_ERROR,
     WHY_LOW,
@@ -1749,9 +1749,19 @@ class Insight:
         return rate
 
     @staticmethod
-    def _capped(rate: Callable[[float], float], power: float) -> Callable[[float], float]:
-        """``rate``, never more than ``power`` (kWh in an hour): a car's share of a supply limit, as the week plan has it."""
-        return lambda level: min(power, rate(level))
+    def _share_at(car: Mapping[str, Any], start: datetime) -> Callable[[datetime], float] | None:
+        """The car's share of a supply limit in the hour from a moment (kW; rule 0's supply paragraph), as the week plan
+        was made with it; None without one. ``start``: the week plan's first hour."""
+        supply = car.get("supply")
+        if not supply:
+            return None
+        values = [number(value) or 0.0 for value in supply]
+
+        def at(moment: datetime) -> float:
+            index = int((moment - start).total_seconds() // 3600)
+            return values[index] if 0 <= index < len(values) else values[-1]
+
+        return at
 
     @staticmethod
     def _part(
@@ -1854,20 +1864,25 @@ class Insight:
                     wait=steering and not answered,
                 )
 
-            # Cars behind a supply limit: each has its share of the room in each hour, the cars at the other chargers
-            # that charge then counted (rule 0's supply paragraph). First as if every car at home charged, then with
-            # the cars that do.
-            caps = self._supply_caps([cars for cars, _plugged in built], hours, now)
-            if caps and len(built) > 1:
-                first: dict[str, CarWeek] = {}
-                for cars, plugged in built:
-                    first.update(plan([replace(car, supply=caps.get(car.vehicle_id)) for car in cars], plugged))
-                charging = {vid: [kwh > EPSILON for kwh in week.charge] for vid, week in first.items()}
-                caps = self._supply_caps([cars for cars, _plugged in built], hours, now, charging)
-            for cars, plugged in built:
+            # Cars behind a supply limit: each car at its share of the room in each hour (rule 0's supply paragraph;
+            # share.py): the cars at the other chargers that charge then counted, never more than the room, and
+            # turns in whole blocks where they cannot charge at once.
+            shared: dict[int, dict[str, CarWeek]] = {}
+            caps: dict[str, list[float]] = {}
+            for indices, room, sharers in self._supply_rooms([cars for cars, _plugged in built], hours, now):
+
+                def planned(
+                    at: int, cars: list[WeekCar], holders: tuple[str | None, ...] = tuple(built[i][1] for i in indices)
+                ) -> Mapping[str, CarWeek]:
+                    return plan(cars, holders[at])
+
+                weeks, given = plan_shared([built[i][0] for i in indices], sharers, room, hours, planned)
+                shared.update(dict.fromkeys(indices, weeks))
+                caps.update(given)
+            for at, (cars, plugged) in enumerate(built):
                 if caps:
                     cars = [replace(car, supply=caps.get(car.vehicle_id)) for car in cars]
-                weeks = plan(cars, plugged)
+                weeks = shared[at] if at in shared else plan(cars, plugged)
                 if (
                     index == chosen
                     and steering
@@ -1940,6 +1955,7 @@ class Insight:
                         # Its share of the supply limit (kW each hour): the periods are laid out at it.
                         brief["supply"] = [round(value, 2) for value in car.supply]
                         brief["share"] = round(max((car.supply[h] for h in charged), default=car.power), 2)
+                        brief["supply_start"] = hours[0].start.isoformat()
                     out["cars"][car.vehicle_id] = brief
                 if index == chosen:
                     out["groups"].append([car.vehicle_id for car in cars])
@@ -1953,40 +1969,42 @@ class Insight:
                 if steered is None:
                     continue
                 try:
-                    car["laid"] = self._lay_stay(steered, car, now)
+                    car["laid"] = self._lay_stay(steered, car, now, hours[0].start)
                     car["charges"] = self._periods(steered, car, hours[0].start, now, out["prices"])
                 except Exception:  # the week plan must never stop the charging
                     _LOGGER.exception("The week plan's periods could not be laid out")
         return out
 
-    def _supply_caps(
-        self,
-        built: Sequence[Sequence[WeekCar]],
-        hours: Sequence[Hour],
-        now: datetime,
-        charging: Mapping[str, Sequence[bool]] | None = None,
-    ) -> dict[str, list[float]]:
-        """Each car's share of the supply limit it is behind: what it can charge at in each hour (kW), when the week plan
-        steers (rule 0's supply paragraph). A car alone behind a tight limit, too: a car of 16 A on one phase behind
-        16 A with the house on it does not get its 16 A. Empty: no limit, the plan is as before.
+    def _supply_rooms(
+        self, built: Sequence[Sequence[WeekCar]], hours: Sequence[Hour], now: datetime
+    ) -> list[tuple[list[int], list[float], dict[str, Sharer]]]:
+        """Each supply limit with the week plan's chargers (indices of ``built``) behind it, when the week plan steers
+        (rule 0's supply paragraph): the amps on the busiest phase the cars may have in each hour, and each car's part.
+        A charger alone behind a tight limit too. Empty: no limit, the plan is as before.
 
         The room is the limit, less the margin the joint plan leaves and the house as the joint plan has it (the
-        meter's forecast, else the reserve), less a guest charging then. It is shared by the car and, from each other
-        charger on the supply, a car at home then (``charging``: one the first plan charges then).
+        meter's forecast, else the reserve), less a guest charging then. A car is on the supply of its own charger's
+        place (M5: not the place it is at now), else the home's.
         """
         if not self.household.settings.get(SET_INSIGHT_USE):
-            return {}
-        places: dict[int, tuple[SupplyControl, list[tuple[int, WeekCar]]]] = {}
+            return []
+        places: dict[int, tuple[SupplyControl, set[int], dict[str, Sharer]]] = {}
         for index, cars in enumerate(built):
             for car in cars:
                 vehicle = self.household.vehicles.get(car.vehicle_id)
                 if vehicle is None:
                     continue
-                supply = self.household.supply_of(vehicle)
-                if supply.active:
-                    places.setdefault(id(supply), (supply, []))[1].append((index, car))
-        out: dict[str, list[float]] = {}
-        for supply, members in places.values():
+                supply = self._week_supply(vehicle)
+                if not supply.active:
+                    continue
+                _supply, indices, sharers = places.setdefault(id(supply), (supply, set(), {}))
+                indices.add(index)
+                phases = supply.car_phases(vehicle)
+                sharers[car.vehicle_id] = Sharer(
+                    index, amps_for(car.power, phases), phases, supply.current_entity(vehicle) is not None
+                )
+        out: list[tuple[list[int], list[float], dict[str, Sharer]]] = []
+        for supply, indices, sharers in places.values():
             limit = supply.limit - (max(supply.margin, PLAN_MARGIN) if supply.guard else 0.0)
             slots = [
                 PriceSlot(hour.start, hour.start + timedelta(hours=1), hour.price if hour.price is not None else 0.0)
@@ -1994,40 +2012,25 @@ class Insight:
             ]
             cheap = cheap_hours(slots)
             fallback = supply.house_fallback(now)
-            house = [supply.house_at(slot, cheap, fallback) for slot in slots]
             guest = self._guest_draw(supply, hours)
-            most = {
-                car.vehicle_id: (
-                    amps_for(car.power, phases := supply.car_phases(self.household.vehicles[car.vehicle_id])),
-                    phases,
+            room = [
+                max(
+                    0.0, limit - supply.house_at(slot, cheap, fallback) - (visitor[0] if (visitor := guest[h]) else 0.0)
                 )
-                for _index, car in members
-            }
-            for index, car in members:
-                caps: list[float] = []
-                for hour in range(len(hours)):
-                    if not car.home[hour]:
-                        caps.append(car.power)
-                        continue
-                    others: dict[int, tuple[float, int]] = {}
-                    for other_index, other in members:
-                        if other_index == index or not other.home[hour]:
-                            continue
-                        if charging is not None and not (
-                            hour < len(charging.get(other.vehicle_id) or ()) and charging[other.vehicle_id][hour]
-                        ):
-                            continue
-                        # One car at a time at a charger: its most.
-                        seen = others.get(other_index)
-                        if seen is None or most[other.vehicle_id][0] > seen[0]:
-                            others[other_index] = most[other.vehicle_id]
-                    drawing = [most[car.vehicle_id], *others.values()]
-                    if (visitor := guest[hour]) is not None:
-                        drawing.append(visitor)
-                    room = limit - house[hour]
-                    caps.append(min(car.power, hour_shares(room, drawing)[0]))
-                out[car.vehicle_id] = caps
+                for h, slot in enumerate(slots)
+            ]
+            ordered = sorted(indices)
+            # The charger's index in the plan of this supply: the week plan's ``plan(at, cars)``.
+            parts = {vid: replace(part, group=ordered.index(part.group)) for vid, part in sharers.items()}
+            out.append((ordered, room, parts))
         return out
+
+    def _week_supply(self, vehicle: Vehicle) -> SupplyControl:
+        """The supply the week plan has the car charge on: its own charger's place's, else the home's."""
+        charger = self.household.chargers.get(vehicle.fixed_charger or "")
+        if charger is None:
+            return self.household.supply
+        return self.household.supplies.get(self.household.pairing.site_of(charger).site_id) or self.household.supply
 
     def _guest_draw(self, supply: SupplyControl, hours: Sequence[Hour]) -> list[tuple[float, int] | None]:
         """A guest charging at a charger on ``supply`` in each hour: (its amps, the place's phases), else None."""
@@ -2051,7 +2054,9 @@ class Insight:
                 out[index] = draw
         return out
 
-    def _lay_stay(self, vehicle: Vehicle, car: Mapping[str, Any], now: datetime) -> dict[str, Any] | None:
+    def _lay_stay(
+        self, vehicle: Vehicle, car: Mapping[str, Any], now: datetime, start: datetime | None = None
+    ) -> dict[str, Any] | None:
         """The stay the car is in, laid out in quarters once: the periods the charger follows (2.5.0b104)."""
         soc, capacity = vehicle.current_soc, vehicle.capacity
         parts = [
@@ -2062,9 +2067,10 @@ class Insight:
         if soc is None or not capacity or not parts:
             return None
         power = full = self.household.vehicle_power(vehicle)
+        # Its share of a supply limit: each hour's part laid out at that hour's share (rule 0's supply paragraph), so
+        # the joint plan has the hours it was given at what it can give then.
+        share_at = self._share_at(car, start) if start is not None else None
         if (share := number(car.get("share"))) is not None and 0 < share < power:
-            # Its share of a supply limit it shares with a car at another charger: laid out at that (rule 0's
-            # supply paragraph), so the joint plan has the hours it was given.
             power = share
         prices = self.household.vehicle_prices(vehicle, now)
         deadline = dt_util.parse_datetime(str(car["deadline"])) if car.get("deadline") else None
@@ -2077,13 +2083,14 @@ class Insight:
             parts,
             now,
             soc=soc / 100 * capacity,
-            power=power,
-            rate=self._capped(self._rate(vehicle, full, capacity), power),
+            power=full,
+            rate=self._rate(vehicle, full, capacity),
             price_at=lambda moment: next((slot.price for slot in prices if slot.start <= moment < slot.end), None),
             continuous=vehicle.plan_continuous,
             latest=deadline - timedelta(minutes=vehicle.learned.margin or 0) if deadline is not None else None,
             avoid=avoid,
             running=vehicle.charging is True,
+            power_at=share_at,
         )
         if not laid.segments:
             return None
@@ -2930,23 +2937,17 @@ class Insight:
                 if hour < len(kwh) and kwh[hour] > 0
             ]
             before = number(typical[first - 1]) if 0 < first <= len(typical) else number(car.get("soc"))
-            at, at_rate = power, rate
-            if supply := car.get("supply"):
-                # At its share of a supply limit it shares (rule 0's supply paragraph), as the stay it is in.
-                most = max(
-                    (number(supply[hour]) or 0.0 for hour in range(first, last) if hour < len(supply)), default=0.0
-                )
-                if 0 < most < power:
-                    at, at_rate = most, self._capped(rate, most)
             laid = lay_out(
                 parts,
                 max(now, begin),
                 soc=(before or 0.0) / 100 * capacity,
-                power=at,
-                rate=at_rate,
+                power=power,
+                rate=rate,
                 price_at=price_at,
                 continuous=vehicle.plan_continuous,
                 latest=start + timedelta(hours=last),
+                # At its share of a supply limit, hour by hour (rule 0's supply paragraph), as the stay it is in.
+                power_at=self._share_at(car, start),
             )
             share(charge, laid.segments or whole(charge), before)
         pieces = [
