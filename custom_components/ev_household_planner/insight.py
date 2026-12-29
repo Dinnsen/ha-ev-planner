@@ -103,6 +103,7 @@ from .supply import amps_for, cheap_hours
 from .supply_control import PLAN_MARGIN
 from .support import async_history
 from .weekplan import (
+    EPSILON,
     HOURS,
     PATTERN_ERROR,
     WHY_LOW,
@@ -1849,11 +1850,10 @@ class Insight:
                 cars: list[WeekCar], plugged: str | None, always: bool = bool(style.get("every"))
             ) -> dict[str, CarWeek]:
                 # The evening question (rule 2, the owner 29/12): until "I'll plug X in" is answered, the car in the
-                # charger keeps it, the night too, and the others get no hour outside the nights while it is home.
-                # Answered, the nights are shared in turn from then (the answer's night is the car's).
-                # The nights are shared in turn only when the evening question can be asked (it has phones to go to,
-                # the cars' days are known, and its time is before the night); otherwise the car in the charger keeps
-                # it, as rule 2 says, and nobody is counted on to move the cable.
+                # charger keeps it, tonight too, and the others get no hour while it is home and holds the cable.
+                # Answered, tonight is X's. The coming nights are shared in turn only when the question can be asked
+                # (phones, the message on, the cars' days known, its time before the night); otherwise the car in the
+                # charger keeps it, as rule 2 says, and nobody is counted on to move the cable.
                 ids = [car.vehicle_id for car in cars]
                 swapped = self._swapped_night(hours, window, now, ids)
                 answered = bool(steering and plugged is not None and len(cars) > 1 and swapped)
