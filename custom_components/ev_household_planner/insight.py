@@ -1809,6 +1809,7 @@ class Insight:
         }
         window = stretches(hours, self.window)
         owners = self._kept_night(hours, window, now)
+        steering = bool(self.household.settings.get(SET_INSIGHT_USE))
         for index, style in enumerate(styles):
             steps: dict[str, Any] = {}
             built: list[tuple[list[WeekCar], str | None]] = []
@@ -1832,8 +1833,6 @@ class Insight:
                 )
                 built.append((cars, plugged))
 
-            steer = bool(self.household.settings.get(SET_INSIGHT_USE))
-
             def plan(
                 cars: list[WeekCar], plugged: str | None, always: bool = bool(style.get("every"))
             ) -> dict[str, CarWeek]:
@@ -1841,7 +1840,7 @@ class Insight:
                 # charger keeps it, the night too, and the others get no hour outside the nights while it is home.
                 # Answered, the nights are shared in turn from then (the answer's night is the car's).
                 swapped = self._swapped_night(hours, window, now, [car.vehicle_id for car in cars])
-                answered = bool(steer and plugged is not None and len(cars) > 1 and swapped)
+                answered = bool(steering and plugged is not None and len(cars) > 1 and swapped)
                 return plan_week(
                     cars,
                     hours,
@@ -1850,9 +1849,9 @@ class Insight:
                     window=window,
                     holder=plugged,
                     owners={**owners, **swapped} if answered else owners,
-                    keep=steer,
+                    keep=steering,
                     swap=dt_util.as_local(now).hour if answered else None,
-                    wait=steer and not answered,
+                    wait=steering and not answered,
                 )
 
             # Cars behind a supply limit: each has its share of the room in each hour, the cars at the other chargers
@@ -1871,7 +1870,7 @@ class Insight:
                 weeks = plan(cars, plugged)
                 if (
                     index == chosen
-                    and steer
+                    and steering
                     and plugged is not None
                     and len(cars) > 1
                     and not self._swapped_night(hours, window, now, [car.vehicle_id for car in cars])
