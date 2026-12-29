@@ -848,3 +848,76 @@ def test_low_prices_in_steps_each_hour_to_its_steps_level() -> None:
     guessed, _days = week(known=0, prices=prices)
     assert WHY_LOW not in plan_week([tesla(guessed, low_steps=steps)], guessed, day_of)["tesla"].why
     assert WHY_LOW not in plan_week([tesla(guessed)], guessed, day_of)["tesla"].why
+
+
+def test_a_car_without_the_cable_charges_only_in_a_night_it_is_given() -> None:
+    """PLANREGLER.md, rule 2 (proposal fix2). Two cars at one charger: the first is in it on Friday at 16.00, the
+    second, home without the cable, leaves Saturday at 08.00 for a long trip. It was planned in the evening from 16 to
+    21 while the first held the cable (nobody is asked to move it then), so it never looked short, the first kept the
+    night for a wish, and the second left at about 30 %. Now it has no cable in the evening: it needs the night, the
+    night is given to it (the evening asks about the swap), and the first car has what it needs without it."""
+    start = datetime(2026, 11, 20, 16)  # Friday
+
+    def prices(moment: datetime) -> float:
+        if 17 <= moment.hour < 21:
+            return 2.1
+        if moment.hour < 6 or moment.hour >= 21:
+            return 0.4 if moment < datetime(2026, 11, 21, 7) else 0.5  # Friday's night is the week's cheapest
+        return 1.4
+
+    hours = [Hour(start + timedelta(hours=index), prices(start + timedelta(hours=index))) for index in range(120)]
+    day_of = [(hour.start.date() - start.date()).days for hour in hours]
+    window = stretches(hours, (21, 7))
+    night = [index for index, key in enumerate(window) if key is not None and key == window[5]]
+    assert hours[night[0]].start.hour == 21 and hours[night[-1]].start.hour == 6
+
+    def away(day: int, begin: int, end: int):
+        return lambda moment: not (moment.weekday() == day and begin <= moment.hour < end)
+
+    first = replace(
+        car("first", hours, away(0, 7, 16), soc=0.6, power=11.0, hard=[0.0, 0.0, 0.0, 12.0, 12.0], typical=[0.0] * 5),
+        plugged=True,
+    )  # fmt: skip
+    second = replace(
+        car("second", hours, away(5, 8, 20), soc=0.3, power=11.0, hard=[0.0, 40.0, 5.0, 5.0, 5.0],
+            typical=[0.0, 34.0, 4.0, 4.0, 4.0]),
+        plugged=False,
+    )  # fmt: skip
+    leave = next(index for index, hour in enumerate(hours) if hour.start == datetime(2026, 11, 21, 8))
+    plan = plan_week([first, second], hours, day_of, window=window, holder="first", keep=True, swap=19)
+    # No hour for the second car while the first holds the cable before the night.
+    assert sum(plan["second"].charge[: night[0]]) == 0
+    # The night is the second car's, and it leaves with enough for its trip.
+    assert sum(plan["second"].charge[index] for index in night) > 20
+    assert sum(plan["first"].charge[index] for index in night) == 0
+    assert leave not in plan["second"].short
+    assert plan["second"].soc_typical[leave - 1] >= 40.0 + 6.0 - 0.1
+    assert not plan["first"].short
+    # Never both at once.
+    assert all(not (plan["first"].charge[h] > 0 and plan["second"].charge[h] > 0) for h in range(len(hours)))
+    # The second car has what it needs without the night: the first keeps it (rule 2 as before).
+    calm = replace(second, soc=0.9 * 60)
+    kept = plan_week([first, calm], hours, day_of, window=window, holder="first", keep=True, swap=19)
+    assert sum(kept["first"].charge[index] for index in night) > 0
+    assert sum(kept["second"].charge[index] for index in night) == 0
+
+
+def test_the_nights_in_turn_keep_rule_2s_cases(monkeypatch) -> None:
+    """PLANREGLER.md, rule 2 (proposal fix2): with the evening question (``swap``), the nights in turn keep what rule 2
+    already says: the car in the charger has the night it charges in (27/11), a night the other car requires is not
+    kept for a wish, and the car in the charger that needs the night itself keeps it (1/12)."""
+    original = plan_week
+
+    calls = []
+
+    def asked(*args, **kwargs):
+        kwargs.setdefault("swap", 19)
+        calls.append(kwargs.get("keep"))
+        return original(*args, **kwargs)
+
+    monkeypatch.setitem(globals(), "plan_week", asked)
+    test_the_car_in_the_charger_has_the_night_it_charges_in()
+    test_a_night_another_car_requires_is_not_kept_for_a_wish()
+    test_the_car_in_the_charger_keeps_it_until_the_plug_is_moved()
+    test_the_cable_is_not_moved_at_night()
+    assert True in calls

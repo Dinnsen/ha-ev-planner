@@ -1126,6 +1126,10 @@ class Insight:
             await self._async_hold(now)
         if tell and self.household.settings.get(SET_INSIGHT_NOTIFY):
             await self._async_tell(now)
+        elif tell and self.household.settings.get(SET_INSIGHT_USE):
+            # The question about moving the cable at a shared charger is sent whenever the week plan steers, also with
+            # the evening message off (the owner 29/12).
+            await self._async_tell(now, swap_only=True)
 
     async def _async_hold(self, now: datetime) -> None:
         """The week plan, and its part for each car's stay handed on as a target and a time to be done by."""
@@ -1828,9 +1832,16 @@ class Insight:
                 )
                 built.append((cars, plugged))
 
+            steer = bool(self.household.settings.get(SET_INSIGHT_USE))
+
             def plan(
                 cars: list[WeekCar], plugged: str | None, always: bool = bool(style.get("every"))
             ) -> dict[str, CarWeek]:
+                # The evening question (rule 2, the owner 29/12): until "I'll plug X in" is answered, the car in the
+                # charger keeps it, the night too, and the others get no hour outside the nights while it is home.
+                # Answered, the nights are shared in turn from then (the answer's night is the car's).
+                swapped = self._swapped_night(hours, window, now, [car.vehicle_id for car in cars])
+                answered = bool(steer and plugged is not None and len(cars) > 1 and swapped)
                 return plan_week(
                     cars,
                     hours,
@@ -1838,8 +1849,10 @@ class Insight:
                     always=always,
                     window=window,
                     holder=plugged,
-                    owners=owners,
-                    keep=bool(self.household.settings.get(SET_INSIGHT_USE)),
+                    owners={**owners, **swapped} if answered else owners,
+                    keep=steer,
+                    swap=dt_util.as_local(now).hour if answered else None,
+                    wait=steer and not answered,
                 )
 
             # Cars behind a supply limit: each has its share of the room in each hour, the cars at the other chargers
@@ -1856,6 +1869,16 @@ class Insight:
                 if caps:
                     cars = [replace(car, supply=caps.get(car.vehicle_id)) for car in cars]
                 weeks = plan(cars, plugged)
+                if (
+                    index == chosen
+                    and steer
+                    and plugged is not None
+                    and len(cars) > 1
+                    and not self._swapped_night(hours, window, now, [car.vehicle_id for car in cars])
+                ):
+                    proposal = self._proposal(cars, hours, day_of, window, plugged, owners, style, now)
+                    if proposal is not None:
+                        out.setdefault("proposals", []).append(proposal)
                 for car in cars:
                     week = weeks[car.vehicle_id]
                     days = []
@@ -2078,16 +2101,30 @@ class Insight:
             out["share"] = round(power, 2)  # laid out at its share of the supply limit
         return out
 
-    async def _async_tell(self, now: datetime) -> None:
-        """The evening's message: which car should have the charger, when it is not the one plugged in."""
+    async def _async_tell(self, now: datetime, *, swap_only: bool = False) -> None:
+        """The evening's message: which car should have the charger, when it is not the one plugged in.
+
+        ``swap_only``: the evening message is off, but the week plan steers: only the question about moving the cable
+        at a shared charger is sent (the owner 29/12), never in the night.
+        """
         household = self.household
+        proposals = {item["vehicle"]: item for item in (self.week.get("proposals") or []) if isinstance(item, Mapping)}
         for group in self.tonight.get("groups") or []:
             if len(group["cars"]) < 2 or group.get("reason") == "learning":
                 # Still learning the cars' days: nobody is told anything yet.
                 continue
             names = {vid: household.vehicles[vid].name for vid in group["cars"] if vid in household.vehicles}
             pick, both = group.get("pick"), group["both"]
-            if self.week:
+            proposal = next((proposals[vid] for vid in names if vid in proposals), None)
+            if proposal is not None and (
+                self.in_window(now)
+                or not self._swap_needed(household.vehicles[proposal["vehicle"]], list(names), now, proposed=True)
+            ):
+                proposal = None
+            if self.week and proposal is not None:
+                # The nights in turn would give tonight to a car not in the charger: ask about the swap (fix2).
+                pick, both = proposal["vehicle"], False
+            elif self.week:
                 # The week plan decides: the car that charges the most before tomorrow's noon, or none.
                 pick = self.week_pick(list(names), now)
                 both = False
@@ -2097,6 +2134,7 @@ class Insight:
                     or (
                         household.vehicles[pick].connected is not True
                         and not household.plug_needed(household.vehicles[pick], now)
+                        and not self._swap_needed(household.vehicles[pick], list(names), now)
                     )
                 ):
                     # A plugged-in pick keeps its night, and nothing is said (the second review of 2.5.2b42).
@@ -2110,7 +2148,15 @@ class Insight:
                 vehicle = household.vehicles[pick]
                 soc = vehicle.current_soc
                 need = number(car.get("p90"))
-                if self.week and vehicle.week_target is not None and vehicle.week_deadline is not None:
+                deadline = dt_util.parse_datetime(str(proposal.get("deadline"))) if proposal is not None else None
+                if proposal is not None and deadline is not None:
+                    text = household.text(
+                        "insight_plug_week",
+                        car=names[pick],
+                        target=round(float(proposal["target"])),
+                        time=household.time_text(deadline, now),
+                    )
+                elif self.week and vehicle.week_target is not None and vehicle.week_deadline is not None:
                     # The week plan's own reason (2.5.2b42; before, a busy day's need it had not chosen it for).
                     text = household.text(
                         "insight_plug_week",
@@ -2146,6 +2192,8 @@ class Insight:
                 if plugged is not None and pick in names
                 else None
             )
+            if swap_only and (actions is None or self.in_window(now)):
+                continue  # the evening message is off: only the question about the swap
             await household.notifier.send(
                 title=household.text("insight_title"),
                 message=text,
@@ -2153,6 +2201,8 @@ class Insight:
                 icon="mdi:ev-plug-type2",
                 actions=actions,
             )
+        if swap_only:
+            return
         result = self.scored()
         if result["ripe"] and "ripe" not in self.data["done"]:
             self.data["done"]["ripe"] = now.isoformat()
@@ -2169,6 +2219,32 @@ class Insight:
                 icon="mdi:chart-bell-curve",
             )
 
+    def _swap_needed(self, vehicle: Vehicle, ids: Sequence[str], now: datetime, proposed: bool = False) -> bool:
+        """The week plan gives tonight's night to a car that is home but not in the charger, while another of the
+        charger's cars is in it: the evening asks about the swap (PLANREGLER.md, rule 2). ``plug_needed`` leaves a
+        car out when its charger is taken (2.5.2b42), so the swap was never asked about."""
+        household = self.household
+        if not household.settings.get(SET_INSIGHT_USE) or vehicle.connected is True or vehicle.at_home is False:
+            return False
+        if household._guest_has_its_charger(vehicle, now):
+            return False
+        swap = self.data.get("swap")
+        until = dt_util.parse_datetime(str(swap.get("until"))) if isinstance(swap, Mapping) else None
+        if until is not None and until > now:
+            return False  # answered already tonight
+        if not proposed and self._night_kwh(vehicle.vehicle_id, now) <= 0.5:
+            return False
+        soc, target = vehicle.current_soc, vehicle.week_target
+        if not proposed and soc is not None and target is not None and soc >= target - 0.5:
+            return False  # it has what it aims for: not asked for (2.5.2b42)
+        return any(
+            vid != vehicle.vehicle_id
+            and (other := household.vehicles.get(vid)) is not None
+            and other.connected is True
+            and other.at_home is not False
+            for vid in ids
+        )
+
     async def async_keep_night(self, vehicle_id: str, now: datetime) -> None:
         """The answer "keep it plugged in" to the evening's question: tonight's night is that car's (2.5.0b83)."""
         _start, end = self.window
@@ -2177,8 +2253,90 @@ class Insight:
         if local.hour >= end:
             until += timedelta(days=1)
         self.data["keep"] = {"vehicle": vehicle_id, "until": until.isoformat()}
+        self.data.pop("swap", None)
         vehicle = self.household.vehicles.get(vehicle_id)
         self.household.events.add(now, "insight_keep", vehicle=vehicle.name if vehicle else vehicle_id)
+        await self._async_hold(now)
+        self._changed()
+
+    def _swapped_night(
+        self, hours: Sequence[Hour], window: Sequence[int | None] | None, now: datetime, ids: Sequence[str]
+    ) -> dict[int, str]:
+        """The night the household said it would plug a car in for ("I'll plug X in"), while it lasts (fix2)."""
+        swap = self.data.get("swap")
+        if not isinstance(swap, Mapping) or not window:
+            return {}
+        until = dt_util.parse_datetime(str(swap.get("until")))
+        vid = swap.get("vehicle")
+        if until is None or until <= now or vid not in ids:
+            return {}
+        last = until - timedelta(minutes=30)
+        for index, hour in enumerate(hours):
+            key = window[index]
+            if hour.start <= last < hour.start + timedelta(hours=1) and key is not None:
+                return {key: str(vid)}
+        return {}
+
+    def _proposal(
+        self,
+        cars: Sequence[WeekCar],
+        hours: Sequence[Hour],
+        day_of: Sequence[int],
+        window: Sequence[int | None] | None,
+        plugged: str,
+        owners: Mapping[int, str],
+        style: Mapping[str, Any],
+        now: datetime,
+    ) -> dict[str, Any] | None:
+        """The nights in turn as they would be if the household moved the cable (rule 2, fix2): the car tonight's
+        night would be given, when it is not the one in the charger. Only asked about, never planned on, until it is
+        answered (the owner 29/12)."""
+        if not window or window[0] is not None:
+            return None  # the night has begun: the cable is not moved
+        tonight = next((key for key in window if key is not None), None)
+        if tonight is None or tonight in owners:
+            return None  # the household's own choice ("Keep") stands
+        span = [index for index, key in enumerate(window) if key == tonight]
+        weeks = plan_week(
+            cars,
+            hours,
+            day_of,
+            always=bool(style.get("every")),
+            window=window,
+            holder=plugged,
+            owners=owners,
+            keep=True,
+            swap=self._minute(SET_INSIGHT_NOTIFY_AT, "19:30")[0],
+        )
+        kwh, car = max(
+            ((sum(weeks[car.vehicle_id].charge[index] for index in span), car) for car in cars),
+            key=lambda item: item[0],
+        )
+        if kwh <= 0.5 or car.vehicle_id == plugged:
+            return None
+        week = weeks[car.vehicle_id]
+        leave = stay_end(car.home, span[-1])
+        top = max(week.soc_typical[index] for index in span)
+        return {
+            "vehicle": car.vehicle_id,
+            "kwh": round(kwh, 1),
+            "target": round(top / car.capacity * 100, 1),
+            "deadline": hours[leave].start.isoformat() if leave is not None and leave < len(hours) else None,
+            "night": [hours[span[0]].start.isoformat(), (hours[span[-1]].start + timedelta(hours=1)).isoformat()],
+        }
+
+    async def async_swap_night(self, vehicle_id: str, now: datetime) -> None:
+        """The answer "I'll plug it in" to the evening question: tonight's night is that car's, and the nights are
+        shared in turn from now (rule 2, fix2; the owner 29/12)."""
+        _start, end = self.window
+        local = dt_util.as_local(now)
+        until = local.replace(hour=end, minute=0, second=0, microsecond=0)
+        if local.hour >= end:
+            until += timedelta(days=1)
+        self.data["swap"] = {"vehicle": vehicle_id, "until": until.isoformat(), "at": now.isoformat()}
+        self.data.pop("keep", None)
+        vehicle = self.household.vehicles.get(vehicle_id)
+        self.household.events.add(now, "insight_swap", vehicle=vehicle.name if vehicle else vehicle_id)
         await self._async_hold(now)
         self._changed()
 
@@ -2388,6 +2546,24 @@ class Insight:
                 return dict(charge)
         return None
 
+    def _night_kwh(self, vehicle_id: str, now: datetime) -> float:
+        """What the week plan charges the car in tonight's night (the window), in kWh."""
+        local = dt_util.as_local(now)
+        opens = local.replace(hour=self.window[0], minute=0, second=0, microsecond=0)
+        if local.hour < self.window[1]:
+            opens -= timedelta(days=1)
+        closes = opens + timedelta(hours=(self.window[1] - self.window[0]) % 24 or 24)
+        night = 0.0
+        for charge in ((self.week.get("cars") or {}).get(vehicle_id) or {}).get("charges") or []:
+            begin = dt_util.parse_datetime(str(charge.get("start")))
+            end = dt_util.parse_datetime(str(charge.get("end")))
+            if begin is None or end is None or end <= begin:
+                continue
+            inside = (min(end, closes) - max(begin, opens)).total_seconds()
+            if inside > 0:
+                night += float(charge.get("kwh") or 0.0) * inside / (end - begin).total_seconds()
+        return night
+
     def week_pick(self, ids: Sequence[str], now: datetime) -> str | None:
         """Of cars at one charger, the one the week plan charges the most in the next 18 hours (None: no car)."""
         cars = self.week.get("cars") or {}
@@ -2395,21 +2571,8 @@ class Insight:
         best: tuple[float, str] | None = None
         if self.household.settings.get(SET_INSIGHT_USE) and self.window:
             # The car that charges in tonight's night has the cable (rule 2; 2.5.0b104), not the one that charges most.
-            local = dt_util.as_local(now)
-            opens = local.replace(hour=self.window[0], minute=0, second=0, microsecond=0)
-            if local.hour < self.window[1]:
-                opens -= timedelta(days=1)
-            closes = opens + timedelta(hours=(self.window[1] - self.window[0]) % 24 or 24)
             for vid in ids:
-                night = 0.0
-                for charge in (cars.get(vid) or {}).get("charges") or []:
-                    begin = dt_util.parse_datetime(str(charge.get("start")))
-                    end = dt_util.parse_datetime(str(charge.get("end")))
-                    if begin is None or end is None or end <= begin:
-                        continue
-                    inside = (min(end, closes) - max(begin, opens)).total_seconds()
-                    if inside > 0:
-                        night += float(charge.get("kwh") or 0.0) * inside / (end - begin).total_seconds()
+                night = self._night_kwh(vid, now)
                 if night > 0.5 and (best is None or night > best[0]):
                     best = (night, vid)
             if best is not None:

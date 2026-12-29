@@ -5089,7 +5089,10 @@ class Household(DataUpdateCoordinator[None]):
                 )
                 return
             if action == f"{ACTION_SWAP_NIGHT}_{vehicle_id}":
-                self.events.add(dt_util.now(), "insight_swap", vehicle=self.vehicles[vehicle_id].name)
+                # "I'll plug it in": the night is that car's, and the week plan shares the nights from now (fix2).
+                self.config_entry.async_create_task(
+                    self.hass, self.insight.async_swap_night(vehicle_id, dt_util.now()), f"{DOMAIN} swap the night"
+                )
                 return
         for vehicle_id in self.vehicles:
             if action == f"{ACTION_CHARGE_NOW}_{vehicle_id}":
