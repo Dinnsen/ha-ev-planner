@@ -1,8 +1,8 @@
 """What Insight learns from its log, and what it expects: pure functions, no Home Assistant.
 
 - ``needs``: what each of a car's days took (kWh), from its km and what a km costs at that temperature.
-- ``quantile``: the kWh a weekday stays under ``p`` of the time; the same weekday counts three
-  times, and newer weeks more than old ones.
+- ``quantile``: the kWh a weekday stays under ``p`` of the time; once a weekday has been seen a few times its own days
+  weigh three quarters of the whole, and newer weeks more than old ones.
 - ``reach``: how many nights a car can do without the charger and still have enough for a hard day.
 - ``choose``: which of the cars that share a charger gets it tonight, or none when a cheaper
   night is likely and both can wait.
@@ -23,6 +23,12 @@ from typing import Any
 DEFAULT_KWH_KM = 0.18
 HALF_LIFE_WEEKS = 6.0
 SAME_WEEKDAY = 3.0
+# "Ugedagens egne dage bestemmer dens hårde dag" (fix 3): a weekday seen PARITY_MIN times is learned from its own days
+# above all; they weigh this share of the whole, the other days the rest. Until then the same weekday counts
+# SAME_WEEKDAY times as much as another day, as before. With only that, a weekday was about a third of the weight
+# whatever was seen: a Saturday of 200 km every week was planned as an ordinary day at a level under two thirds (the
+# car left with 27 %), and at 90 % that Saturday was every other day's hard day too.
+OWN_SHARE = 0.75
 # "Forskellige lige og ulige uger" (GitHub #48; 2.5.2b4): a weekday of the even or the odd weeks is learned on its
 # own once it has been seen this many times; until then the weekday counts, both kinds of week together.
 PARITY_MIN = 3
@@ -116,6 +122,9 @@ def quantile(
 ) -> float | None:
     """What a weekday stays under ``p`` of the time (kWh), weighing the same weekday and newer weeks most.
 
+    A weekday seen ``PARITY_MIN`` times weighs ``OWN_SHARE`` of the whole (its own days decide its hard day; fix 3);
+    until then it counts ``SAME_WEEKDAY`` times as much as another day.
+
     ``parity`` (0 even, 1 odd; None: both): the same weekday of that kind of week weighs the most, once it has been
     seen ``PARITY_MIN`` times; until then the weekday does, as without it.
     """
@@ -128,13 +137,22 @@ def quantile(
     def same(day: date) -> bool:
         return day.weekday() == weekday and (parity is None or week_parity(day) == parity)
 
-    weighted = sorted(
-        (
-            value,
-            0.5 ** (max(0, (today - day).days) / 7 / HALF_LIFE_WEEKS) * (SAME_WEEKDAY if same(day) else 1),
-        )
-        for day, value in history
-    )
+    def age(day: date) -> float:
+        return float(0.5 ** (max(0, (today - day).days) / 7 / HALF_LIFE_WEEKS))
+
+    own = sum(age(day) for day, _ in history if same(day))
+    rest = sum(age(day) for day, _ in history if not same(day))
+    if sum(same(day) for day, _ in history) >= PARITY_MIN and own > 0 and rest > 0:
+        # Seen often enough: the weekday's own days are OWN_SHARE of the whole (fix 3).
+        def weigh(day: date) -> float:
+            return age(day) * (OWN_SHARE / own if same(day) else (1 - OWN_SHARE) / rest)
+
+    else:
+
+        def weigh(day: date) -> float:
+            return age(day) * (SAME_WEEKDAY if same(day) else 1)
+
+    weighted = sorted((value, weigh(day)) for day, value in history)
     total = sum(weight for _, weight in weighted)
     if not weighted or total <= 0:
         return None
