@@ -970,14 +970,23 @@ class SupplyControl:
         speed = vehicle.charge_speed(power)[0]
         curve = vehicle.speeds(power)
 
+        # Steered by the week plan: the energy itself, not rounded up to whole quarters at the car's full power. The
+        # rounding (up to a quarter at 11 kW, 2.75 kWh) was more than the week's hours for the car hold, and the joint
+        # plan put it at 6 A in an hour the week gave the other car; as the car charged, the rounding fell away and the
+        # hour went back: a stop, a start and a current each time (2.5.2bNN; a charger that counts its commands).
+        exact = self.household.insight.steers(vehicle)
+
         def grid_kwh(level: float) -> float:
             """Energy from the wall to ``level`` (0 when the car is there already)."""
             if level <= soc:
                 return 0.0
             try:
-                return charge_need(soc, level, vehicle.capacity, power, speed=speed, curve=curve).grid_kwh
+                need = charge_need(soc, level, vehicle.capacity, power, speed=speed, curve=curve)
             except PlanError:
                 return 0.0
+            if exact and need.speed_pct_per_hour > 0:
+                return min(need.grid_kwh, (level - soc) / need.speed_pct_per_hour * power)
+            return need.grid_kwh
 
         want = grid_kwh(vehicle.target)
         if want <= 0:
@@ -1069,6 +1078,7 @@ class SupplyControl:
             running=running,
             one_go=one_go,
             finishing=finishing,
+            steady=exact,
         )
 
     def replan(self, now: datetime) -> None:

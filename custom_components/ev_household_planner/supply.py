@@ -275,6 +275,10 @@ class SharedCar:
     # ``FINISH_WITHIN`` at its current, it finishes now, before another car takes the room, when no car ends shorter. Two cars taking turns behind
     # a limit: the one charging was stopped at the hour's end with a few minutes left, and started again hours later.
     finishing: bool = False
+    # Steered by Insight's week plan (2.5.2bNN; a charger that counts its commands): charging now, it keeps the current
+    # it had in the slot it charges in until it is done, not turned down a step each quarter as what is left falls
+    # (9, 8, 7, 6 A in one hour). It is done sooner in the slot; the others' share of the slot is as it was.
+    steady: bool = False
 
 
 # A car charging now with this little left finishes before another car takes its turn (rule 29).
@@ -453,6 +457,8 @@ def _plan_supply(
                 if part[car.vehicle_id] > EPSILON:
                     given = amps[car.vehicle_id].get(held.start, 0.0)
                     keep = min(ask(car, held, part[car.vehicle_id], span), max(0.0, had - given))
+                    if car.steady and car.adjustable:
+                        keep = max(keep, min(max(0.0, had - given), car.max_amps - given, capacity[held.start]))
                     give(car, held, keep, part, span)
 
     if finish:
