@@ -148,6 +148,8 @@ PAIR_ASK_AFTER_SLOW: Final = timedelta(minutes=12)
 PAIR_ASK_CAR_AT: Final = (timedelta(seconds=30), timedelta(minutes=2), timedelta(minutes=8))
 PAIR_REFRESH_GAP: Final = timedelta(seconds=30)
 # A plugged-in car that no charger with a plug sensor took goes to the one without, after this long.
+# A car whose charger is found each time: its last plug-ins, kept to tell the charger it uses from (30/12, 2.5.2bNN).
+FOUND_AT_KEPT: Final = 10
 PAIR_NO_SENSOR_AFTER: Final = timedelta(minutes=3)
 # A charger draws this much (kW) when a car charges on it.
 PAIR_POWER: Final = 0.5

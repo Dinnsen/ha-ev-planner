@@ -1089,10 +1089,18 @@ class Insight:
         return 0.0
 
     def groups(self) -> list[list[Vehicle]]:
-        """The cars that share a charger; a car with its own charger is a group of one."""
+        """The cars that share a charger; a car with its own charger is a group of one.
+
+        Steered by the week plan, a car whose charger is found each time is with the charger it uses (30/12,
+        2.5.2bNN; rule 2): the one it is at, else the one it was found at the most. Before, it was planned as if it had
+        a charger of its own, and its reminder took the cable from the car in that charger every evening."""
         shared: dict[str, list[Vehicle]] = {}
+        steering = self.enabled and bool(self.household.settings.get(SET_INSIGHT_USE))
         for vehicle in self.household.vehicles.values():
-            shared.setdefault(vehicle.fixed_charger or f"own {vehicle.vehicle_id}", []).append(vehicle)
+            charger = vehicle.fixed_charger
+            if charger is None and vehicle.finds_charger and steering:
+                charger = self.household.week_charger(vehicle)
+            shared.setdefault(charger or f"own {vehicle.vehicle_id}", []).append(vehicle)
         return list(shared.values())
 
     async def _async_decide(
