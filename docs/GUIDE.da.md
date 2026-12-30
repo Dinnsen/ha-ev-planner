@@ -138,7 +138,7 @@ Bag én sikring planlægges bilerne sammen under grænsen pr. fase, i kø eller 
 - **I vælger per bil, hvem der starter og stopper ladningen:** bilen (dens ladekontakt), laderen (dens kontakt) eller ingen – så planlægger EV Planner, minder jer om stikket og udsender en *Ladestyring*-sensor til egne automationer.
 - **Den billigste plan** ud fra kvarter- eller timepriser: i hele kvarterer (som EV Smart Charging), én periode eller de billigste perioder, med prisen. Bilen stopper selv ved sin grænse, så det kvarter, den ikke bruger helt, koster ingenting.
 - **Lærer hvor hurtigt hver bil lader.** Planen regnes ud fra den ladehastighed i % pr. time, bilen selv viser. En bil, der trækker mindre end indstillet, eller et batteri, der ikke har den størrelse, I troede, får stadig en plan, der er lang nok. Intet at indstille: ingen effektivitet, intet gætteri. En ladning tæller, når niveauet er steget mindst 30 %, og under ladningen følger planen den hastighed, bilen viser. Med bilens sensor for ladeeffekt lærer EV Planner også effekten og tæller energien med den.
-- **Klar kl.** et tidspunkt, per ugedag (gerne med sit eget mål, fx fredag 100 %), eller efter en tur i kalenderen ("Elroq 7:15 80% klima 21,5": klar kl. 7.15 med 80 %, bilen varmet op til 21,5° – se [Ture fra en kalender](#ture-fra-en-kalender)).
+- **Klar kl.** et tidspunkt, per ugedag (gerne med sit eget mål, fx fredag 100 %), eller efter en tur i kalenderen ("Bil 7:15 80% klima 21,5": klar kl. 7.15 med 80 %, bilen varmet op til 21,5° – se [Ture fra en kalender](#ture-fra-en-kalender)).
 - **Afgange** på bilens side: en rulleliste med *Morgen*, *Middag*, *Aften*, *I morgen eftermiddag*, *Weekend* (kun til de billigste priser, klar mandag morgen), *Ferie* (kun de billigste timer, klar den dag I er hjemme) og jeres egne – én gang, derefter ugeplanen igen. Listen er husstandens, under *Indstillinger → Afgange*.
 - **Bilens klima:** en knap på bilens side, og af sig selv før en kalendertur eller en afgang, når det er koldt (slås til). Klimaet findes selv på bilens enhed.
 - **Lærer bilens ladekurve:** mange biler lader langsommere til sidst, så hastigheden læres i hvert bånd af ladeniveauet (0–50, 50–80, 80–90, 90–100 %), og en plan til 100 % giver de sidste procent den tid, de tager. En morgen, hvor bilen ikke helt nåede det, får de næste planer til at slutte lidt før (i kvarterer, højst en time); tre morgener til tiden flytter det tilbage.
@@ -353,9 +353,9 @@ Hvad EV Planner gør af sig selv, og hvor længe den venter. Ingen af dem er ind
 
 Vælg jeres kalendere under *Indstillinger → Kalender* i panelet: alle kalendere i Home Assistant – Google, Outlook/Office 365, iCloud (CalDAV), en lokal kalender – så mange I vil. EV Planner læser de næste 36 timer hvert kvarter.
 
-**Hvor:** skriv i begivenhedens **titel** eller **beskrivelse**, med bilens **ord**: det første ord i dens navn (`Tesla`, `Elroq`), medmindre du vælger et andet under *Indstillinger → Kalender*. Begivenheder uden ordet er ikke bilens – så en fælles familiekalender virker. Ordet `*` gør alle begivenheder til bilens.
+**Hvor:** skriv i begivenhedens **titel** eller **beskrivelse**, med bilens **ord**: det første ord i dens navn (`Bil`, `Varevogn`), medmindre du vælger et andet under *Indstillinger → Kalender*. Begivenheder uden ordet er ikke bilens – så en fælles familiekalender virker. Ordet `*` gør alle begivenheder til bilens.
 
-**Den korte måde:** `Elroq 7:15 80% klima 21,5` – klar kl. 7.15 med 80 %, og bilen varmet op til 21,5°. Hver del kan undværes, i vilkårlig rækkefølge:
+**Den korte måde:** `Bil 7:15 80% klima 21,5` – klar kl. 7.15 med 80 %, og bilen varmet op til 21,5°. Hver del kan undværes, i vilkårlig rækkefølge:
 
 | Du skriver | Det betyder |
 | --- | --- |
@@ -367,9 +367,9 @@ Vælg jeres kalendere under *Indstillinger → Kalender* i panelet: alle kalende
 
 **Eksempler:**
 
-- `Elroq Aarhus 90%` kl. 06.00 – klar kl. 06.00 med 90 %.
-- `Møde Odense – Elroq 7:15 fuld klima 21` kl. 09.00 – klar kl. 07.15 med 100 %, og bilen varmet op til 21° fra kl. 07.00.
-- En heldagsbegivenhed `Elroq 6:30 80%` – klar kl. 06.30 den dag med 80 %.
+- `Bil Aarhus 90%` kl. 06.00 – klar kl. 06.00 med 90 %.
+- `Møde Odense – Bil 7:15 fuld klima 21` kl. 09.00 – klar kl. 07.15 med 100 %, og bilen varmet op til 21° fra kl. 07.00.
+- En heldagsbegivenhed `Bil 6:30 80%` – klar kl. 06.30 den dag med 80 %.
 
 **Godt at vide:** en heldagsbegivenhed uden klokkeslæt ignoreres. Turen går før ugeplanen og et forvalg, når den kommer først. Klimaet starter *Før afgang* minutter før (standard 15) og én gang pr. tur; ordet i kalenderen starter det uanset vejret, mens det automatiske klima (*Regler → Klima*) kræver, at det er koldt, og – medmindre du slår det fra – at bilen er sat i. Kalenderen ændrer ikke bilens temperatur fast – kun til den start.
 
@@ -383,7 +383,7 @@ Vælg jeres kalendere under *Indstillinger → Kalender* i panelet: alle kalende
 
 Ret, slet, flyt eller lav jeres egne (*I morgen eftermiddag 17.00*, *Fodbold lørdag 9.30*). *Ugeplan* og *Ferie* er der altid; *Ferie* spørger om dagen, I er hjemme. Minimumsniveauet gælder stadig, og en kalendertur, der kommer først, vinder stadig. Handlingen `ev_household_planner.set_trip` tager en afgangs id, eller `week`.
 
-**Klimaet:** bilens klima findes på dens enhed (en Teslas eller Skodas klima-entitet); et andet kan vælges under *Regler → Klima*, også en kontakt, knap eller et script, der starter det. Bilens side har så en klima-knap. En klima-entitet sættes til sin varmetilstand (fx *heat_cool*) og temperaturen under *Regler → Klima*; en kontakt, knap eller et script startes bare. Under *Regler → Klima* starter *Start klima af sig selv* det før en kalendertur eller en afgang, når vejret ved stedet siger, at det er koldere end din grænse (standard 5°), og som standard kun mens bilen er sat i, så det kører på nettet.
+**Klimaet:** bilens klima findes på dens enhed (bilintegrationens klima-entitet); et andet kan vælges under *Regler → Klima*, også en kontakt, knap eller et script, der starter det. Bilens side har så en klima-knap. En klima-entitet sættes til sin varmetilstand (fx *heat_cool*) og temperaturen under *Regler → Klima*; en kontakt, knap eller et script startes bare. Under *Regler → Klima* starter *Start klima af sig selv* det før en kalendertur eller en afgang, når vejret ved stedet siger, at det er koldere end din grænse (standard 5°), og som standard kun mens bilen er sat i, så det kører på nettet.
 
 ## Kendte begrænsninger
 

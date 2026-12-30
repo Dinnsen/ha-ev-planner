@@ -138,7 +138,7 @@ Behind one fuse the cars are planned together under the limit per phase, shared 
 - **You choose who starts and stops charging, per car:** the car (its charge switch), the charger (its switch), or neither – then EV Planner plans, reminds and publishes a *Charger control* sensor for your own automations.
 - **The cheapest plan** from 15-minute or hourly prices: in whole quarters of an hour (like EV Smart Charging), one period or the cheapest periods, with the cost. A car stops by itself at its limit, so the quarter it does not need in full costs nothing.
 - **Learns how fast each car charges.** Plans are made from the charging speed in % per hour that the car itself shows, so a car that draws less than its setting, or a battery that is not the size you expected, still gets a plan that is long enough. Nothing to set: no efficiency, no guessing.
-- **Ready by** a time, per weekday (with its own target if you like, e.g. Friday 100 %), or by a trip in a calendar ("Elroq 7:15 80% klima 21,5": ready at 7.15 with 80 %, the car warmed to 21.5° – see [Trips from a calendar](#trips-from-a-calendar)).
+- **Ready by** a time, per weekday (with its own target if you like, e.g. Friday 100 %), or by a trip in a calendar ("Bil 7:15 80% klima 21,5": ready at 7.15 with 80 %, the car warmed to 21.5° – see [Trips from a calendar](#trips-from-a-calendar)).
 - **Departures** on the car's page: a dropdown with *Morning*, *Midday*, *Evening*, *Tomorrow afternoon*, *Weekend* (only at the cheapest prices, ready Monday morning), *Holiday* (only the cheapest hours, ready the day you are home) and your own – once, then the week plan again. The list is the household's, under *Settings → Departures*.
 - **The car's climate:** a button on the car's page, and by itself before a calendar trip or a preset when it is cold (opt-in).
 - **Learns the car's charging curve:** many cars charge slower near the top, so the speed is learned per band of the charge level (0–50, 50–80, 80–90, 90–100 %), and a plan to 100 % gives the last per cent the time they take. A morning the car was not quite ready makes the next plans finish a little earlier (in quarters, at most an hour); three mornings on time bring it back.
@@ -404,9 +404,9 @@ With a plug sensor (`connected_entity`), a charge goes to the history when the c
 
 Choose your calendars under *Settings → Calendar* in the panel: any calendars in Home Assistant – Google, Outlook/Office 365, iCloud (CalDAV), a local calendar – as many as you like. EV Planner reads the next 36 hours every 15 minutes.
 
-**Where:** write in the event's **title** or its **description**, with the car's **word**: the first word of its name (`Tesla`, `Elroq`) unless you set another under *Settings → Calendar*. Events without it are not the car's – so a shared family calendar works. The word `*` makes every event the car's.
+**Where:** write in the event's **title** or its **description**, with the car's **word**: the first word of its name (`Bil`, `Varevogn`) unless you set another under *Settings → Calendar*. Events without it are not the car's – so a shared family calendar works. The word `*` makes every event the car's.
 
-**The short way:** `Elroq 7:15 80% klima 21,5` – ready at 7.15 with 80 %, the car warmed to 21.5°. Each part is optional, in any order:
+**The short way:** `Bil 7:15 80% klima 21,5` – ready at 7.15 with 80 %, the car warmed to 21.5°. Each part is optional, in any order:
 
 | You write | It means |
 | --- | --- |
@@ -418,9 +418,9 @@ Choose your calendars under *Settings → Calendar* in the panel: any calendars 
 
 **Examples:**
 
-- `Elroq Aarhus 90%` at 06:00 – ready at 06:00 with 90 %.
-- `Møde Odense – Elroq 7:15 fuld klima 21` at 09:00 – ready at 07:15 with 100 %, the car warmed to 21° from 07:00.
-- An all-day event `Elroq 6:30 80%` – ready at 06:30 that day with 80 %.
+- `Bil Aarhus 90%` at 06:00 – ready at 06:00 with 90 %.
+- `Møde Odense – Bil 7:15 fuld klima 21` at 09:00 – ready at 07:15 with 100 %, the car warmed to 21° from 07:00.
+- An all-day event `Bil 6:30 80%` – ready at 06:30 that day with 80 %.
 
 **Good to know:** an all-day event without a time is ignored. The trip comes before the week plan and a preset when it is earlier. The climate starts *Before leaving* minutes ahead (default 15) and once for each trip; the calendar's word starts it whatever the weather, while the automatic climate (*Rules → Climate*) needs it to be cold and, unless you turn it off, the car plugged in. The calendar does not set the climate's temperature on the car for good – only for that start.
 
@@ -434,7 +434,7 @@ Choose your calendars under *Settings → Calendar* in the panel: any calendars 
 
 Change, delete, move or add your own (*Tomorrow afternoon 17:00*, *Football Saturday 9:30*). *Week plan* and *Holiday* are always there; *Holiday* asks for the day you are home. The minimum level still applies, and a calendar trip that comes first still wins. The action `ev_household_planner.set_trip` takes a departure's id, or `week`.
 
-**The climate:** the car's climate is found on its device (a Tesla's or a Skoda's climate entity); another can be chosen under *Rules → Climate*, also a switch, button or script that starts it. The car's page then has a climate button. A climate entity is set to its heating mode (e.g. *heat_cool*) at the temperature under *Rules → Climate*; a switch, button or script is just started. Under *Rules → Climate*, *Start the climate by itself* starts it before a calendar trip or a departure when the weather at the place says it is colder than your limit (default 5°), and by default only while the car is plugged in, so it runs on the grid.
+**The climate:** the car's climate is found on its device (the car integration's climate entity); another can be chosen under *Rules → Climate*, also a switch, button or script that starts it. The car's page then has a climate button. A climate entity is set to its heating mode (e.g. *heat_cool*) at the temperature under *Rules → Climate*; a switch, button or script is just started. Under *Rules → Climate*, *Start the climate by itself* starts it before a calendar trip or a departure when the weather at the place says it is colder than your limit (default 5°), and by default only while the car is plugged in, so it runs on the grid.
 
 ## Known limitations
 
@@ -479,7 +479,7 @@ Remove EV Planner under **Settings → Devices & services**. Its settings, plans
 
 Several cars behind one fuse, or two chargers on one circuit: on the place (the integration, *Home*), under *Shared supply*, set the most the house may draw per phase (for example 23 A on a 25 A supply), the phases, and a meter if you have one. EV Planner then plans the plugged-in cars together under that limit, cheapest slots first. The house comes first (learned from the meter, or a fixed reserve), every car first gets what it must have by its ready-by time, and then they fill up by priority. A car or charger with a current setting gets its share in amps; one that can only be switched on and off takes its turn. Plans aim to be done an hour early. EV Planner does not protect the fuse; keep your charger's own load balancing on.
 
-An Easee charger needs no number: pick any sensor of the charger as its charging current, and EV Planner uses Easee's own action (with a 30-minute time limit, renewed, so the charger falls back by itself if Home Assistant stops). **Pause by current limit** (an option per Easee charger with a charging current, in the panel under *Settings → Places*, off by default): a pause in the plan sets the charger to 0 A instead of turning its switch off, and a start gives back the current it had (or what the guard gives the car, never more). For cars that do not start again after a pause by the switch, such as Škoda cars on Easee. Without an Equalizer, you can turn on the *guard* (in the panel, *Settings → Places*, with how long it waits after a peak, 5–30 minutes): it watches the meter and turns the cars down at once when the house needs more, and puts them at the least current if the meter stops reporting. A small overload (up to 20 % over the limit) must last 30 seconds before it acts, so an oven's element is waited out; a car gets back what the guard took as soon as the meter has shown room for three minutes. A charger with no car charging is set to what the place has room for, so a car plugged in later starts there. It reacts in seconds, not milliseconds, and is not a fuse. The *Home* tab in the panel shows the house, the cars and who gets the current through the night.
+An Easee charger needs no number: pick any sensor of the charger as its charging current, and EV Planner uses Easee's own action (with a 30-minute time limit, renewed, so the charger falls back by itself if Home Assistant stops). **Pause by current limit** (an option per Easee charger with a charging current, in the panel under *Settings → Places*, off by default): a pause in the plan sets the charger to 0 A instead of turning its switch off, and a start gives back the current it had (or what the guard gives the car, never more). For cars that do not start again on Easee after a pause by the switch. Without an Equalizer, you can turn on the *guard* (in the panel, *Settings → Places*, with how long it waits after a peak, 5–30 minutes): it watches the meter and turns the cars down at once when the house needs more, and puts them at the least current if the meter stops reporting. A small overload (up to 20 % over the limit) must last 30 seconds before it acts, so an oven's element is waited out; a car gets back what the guard took as soon as the meter has shown room for three minutes. A charger with no car charging is set to what the place has room for, so a car plugged in later starts there. It reacts in seconds, not milliseconds, and is not a fuse. The *Home* tab in the panel shows the house, the cars and who gets the current through the night.
 
 ### Weather and heat pump
 
