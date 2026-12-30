@@ -38,6 +38,7 @@ def _load(name: str, path: Path) -> ModuleType:
 lab = _load("site_lab_engine", ENGINE / "lab.py")
 bundle = _load("site_lab_bundle", ENGINE / "bundle.py")
 grid = _load("site_lab_grid", ENGINE / "make_grid.py")
+SITE = _load("site_build", ROOT / "scripts" / "build_site.py")
 
 INDEX = json.loads((GRID / "index.json").read_text(encoding="utf-8"))
 SHARED = json.loads((GRID / "shared.json").read_text(encoding="utf-8"))
@@ -290,7 +291,6 @@ def test_the_chargers() -> None:
 # Nobody's home
 
 
-PRIVATE = re.compile(r"\b(Frank|Elroq|Epiq|Škoda|Skoda|Christian|Anders)\b|Zaptec Go 2", re.IGNORECASE)
 EMAIL = re.compile(r"[\w.+-]+@[\w-]+\.[\w.]+")
 PHONE = re.compile(r"(?<![\d.])(?:\+45[ ]?)?\d{2}[ ]\d{2}[ ]\d{2}[ ]\d{2}(?![\d.])|(?<![\d.@])\d{8}(?![\d.])")
 PLATE = re.compile(r"\b[A-ZÆØÅ]{2}[ ]?\d{2}[ ]?\d{3}\b")
@@ -309,8 +309,7 @@ def _public_files() -> list[Path]:
 def test_nothing_identifies_a_real_household() -> None:
     for path in _public_files():
         text = path.read_text(encoding="utf-8")
-        found = PRIVATE.search(text)
-        assert not found, (path.name, found.group(0) if found else None)
+        assert not SITE.named(text), (path.name, SITE.named(text))
         assert not EMAIL.search(text), path.name
         assert not PHONE.search(text), path.name
         assert not PLATE.search(text), path.name
@@ -318,7 +317,7 @@ def test_nothing_identifies_a_real_household() -> None:
     for name in ("cars.json", "chargers.json"):
         text = (LAB / name).read_text(encoding="utf-8")
         assert not EMAIL.search(text) and not PHONE.search(text) and not PLATE.search(text), name
-        assert not re.search(r"\b(Frank|Christian|Anders)\b", text), name
+        assert not SITE.named(text, SITE.PEOPLE_HASHES), name
     template = json.loads((ENGINE / "data" / "app-template.json").read_text(encoding="utf-8"))
     assert template["guest"]["inputs"]["license_plate"] == ""
     assert not any(item.get("name") for item in template["settings"]["departures"])

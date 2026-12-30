@@ -18,6 +18,7 @@ today's).
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta, timezone
+import hashlib
 import html
 import importlib.util
 import json
@@ -35,10 +36,10 @@ TEMPLATE = ROOT / "scripts" / "site" / "template.html"
 DATA = ROOT / "scripts" / "site" / "data"  # nights recorded on older versions (before each fix), already anonymous
 # The page's nights by its own names, and the simulator's twin each comes from (sim/twins.py; never shown).
 NIGHTS = {
-    "evening": "frank-ordinary-evening",
-    "back-and-forth": "frank-26-december",
-    "full-car-gives-room": "frank-both-charge-now",
-    "day-target-above-limit": "frank-sunday-90",
+    "evening": "two-cars-ordinary-evening",
+    "back-and-forth": "two-cars-26-december",
+    "full-car-gives-room": "both-charge-now",
+    "day-target-above-limit": "sunday-90",
 }
 OUT = ROOT / "docs" / "index.html"
 LAB = ROOT / "scripts" / "site" / "lab"  # the calculator: engine (JS + the grid planned ahead), UI, cars, chargers
@@ -285,21 +286,72 @@ def _copy_tree(files: list[tuple[Path, Path]], target: Path, public: bool = Fals
     return written
 
 
-# People named in the code's comments (testers and users who reported a fault).
-PEOPLE = re.compile(r"\b(?:Frank|Anders|Christian)(?:'s)?\b")
+# People who must not be named on the page (testers, users who reported a fault, the developer's family), and the
+# cars and chargers of the homes the twins come from: the sha256 of the lowercase words, so this file names no one.
+PEOPLE_HASHES = frozenset(
+    {
+        "19ea4ac2e1a53b1267fe5a61a3b6b81f760ce4223a25b495a5e2b6183da68717",
+        "493a13b75abb7a42041db8ff4b43b63516d44c1126cdca488eac1fb0d41225ec",
+        "77646f5a4f3166637627abe998e7a1470fe72d8b430f067dafa86263f1f23f94",
+        "9a23b43ceb032a56d19f09727f1165dc8a0beee65fbdfaf0a9eb1b0b441748cc",
+        "9f06bd0787ff7c435edf9c0585c5d4386831d96de86c4056610944653ed53252",
+        "d3408659d97200f630432997e58ca9a17c548e93e490f17fb26652460c7ba693",
+        "df59c257785d70706a411e70e123aff2844d6d57eb19f3a071afc8e019f5f2d8",
+    }
+)
+MODEL_HASHES = frozenset(
+    {
+        "b19c48f824224c87c35b7a7f8b305e4cfe7ea82a9e8d2b6853f31087d7f61051",
+        "c99cf54d6b75aa90407ee61a1735d2af3e25cdcdbb20ab137734c0088c044dd7",
+        "40ce0a19d06437ad28227e460947070516962241f1887206e50944a466337cba",
+        "9c4569379694d6a1265f6ef7b0e994b4a50e2a77c64c16d28134196c46fe5df8",
+        "a2f4e6a5803b75c4eb5d423a874c121b6d39eaa344285ff8feb9349516ab30d9",
+        "917ebb3396b2ff2e27b75e3fe421b1edc07b998f74350472f3abc5c6620a68db",
+        "7358bd4ec877e1b622397ab4f9706b76680348a2886bfc0a675ed0555085d0ea",
+        "4916cd020c5a43a688e9be332332a67275e5d2a6ad24e4391abddcf618d31812",
+        "a63f0dfe98cc2a03a21873a3ab0d209eae44045e3810b79a104d42783e2ca194",
+    }
+)
+WORD = re.compile(r"[A-Za-zÆØÅæøåÉéŠšČčŽž0-9]+")
 
 
-def unnamed(code: str) -> str:
+def _sha(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def named(text: str, hashes: frozenset[str] = PEOPLE_HASHES | MODEL_HASHES, longest: int = 3) -> list[str]:
+    """The words, or runs of up to ``longest`` words, in ``text`` whose lowercase sha256 is one of ``hashes``."""
+    words = [word.lower() for word in WORD.findall(text)]
+    return [
+        " ".join(words[i : i + n])
+        for n in range(1, longest + 1)
+        for i in range(len(words) - n + 1)
+        if _sha(" ".join(words[i : i + n])) in hashes
+    ]
+
+
+def _no_one(text: str, hashes: frozenset[str]) -> str:
+    def swap(found: re.Match[str]) -> str:
+        word = found.group(0)
+        base, own = (word[:-2], True) if word.endswith("'s") else (word, False)
+        if _sha(base.lower()) not in hashes:
+            return word
+        return "a tester's" if own else "a tester"
+
+    return re.sub(r"[A-Za-zÆØÅæøåÉé]+(?:'s)?", swap, text)
+
+
+def unnamed(code: str, hashes: frozenset[str] = PEOPLE_HASHES) -> str:
     """``code`` with every person in a comment replaced by "a tester": whole comment lines and blocks, and the part
     of a line after " // "."""
     out, block = [], False
     for line in code.split("\n"):
         bare = line.strip()
         if block or bare.startswith(("//", "/*", "*")):
-            line = PEOPLE.sub(lambda m: "a tester's" if m.group(0).endswith("'s") else "a tester", line)
+            line = _no_one(line, hashes)
         elif " // " in line:
             code_part, _, note = line.rpartition(" // ")
-            line = code_part + " // " + PEOPLE.sub("a tester", note)
+            line = code_part + " // " + _no_one(note, hashes)
         if "/*" in bare and "*/" not in bare.split("/*")[-1]:
             block = True
         if "*/" in bare:

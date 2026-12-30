@@ -22,7 +22,6 @@ DOCS = ROOT / "docs"
 
 # Real cars and chargers that tie the page to a household (the calculator's own model lists are for the visitor to
 # pick from: docs/lab/cars.json and docs/lab/chargers.json).
-MODELS = re.compile(r"Elroq|Epiq|Škoda|Skoda|Zaptec Go 2|Mercedes|Tesla|EQB|Model 3", re.I)
 MODEL_LISTS = {"lab/cars.json", "lab/chargers.json"}
 # People: testers, users and the developer's family, as the sha256 of the lowercase first name, so this file names
 # no one.
@@ -52,6 +51,12 @@ def _text(page: str) -> str:
 
 def _words(text: str) -> set[str]:
     return {w.lower() for w in re.findall(r"[A-Za-zÆØÅæøåÉé]+", text)}
+
+
+def _models(text: str) -> list[str]:
+    """The real households' cars and chargers named in ``text`` (by their hashes, see build_site.MODEL_HASHES)."""
+    site = _site()
+    return sorted(set(site.named(text, site.MODEL_HASHES)))
 
 
 def _sha(word: str) -> str:
@@ -150,21 +155,22 @@ def _without_repo(text: str) -> str:
 def test_no_household_can_be_told_from_the_page() -> None:
     """The page, its embedded data and its file names: no real car, charger, person or night (feedback, item 1)."""
     page = PAGE.read_text(encoding="utf-8")
-    assert not MODELS.findall(page), sorted(set(MODELS.findall(page)))
+    assert not _models(page), _models(page)
     assert "dinnsen" not in _without_repo(page).lower()
     assert not {_sha(w) for w in _words(page)} & PEOPLE_HASHES
     # The night's data: neutral keys, no names, no dates of the real nights.
     data = re.search(r'<script id="data" type="application/json">(.*?)</script>', page, re.S)
     assert data is not None
-    assert not re.search(r"garage|gavl|lader\b|\"name\"|2026-12-2\d|frank", data.group(1), re.I)
+    assert not re.search(r"garage|gavl|lader\b|\"name\"|2026-12-2\d", data.group(1), re.I)
+    assert not _site().named(data.group(1))
     # The data files the page is built from carry no names either.
     for p in (ROOT / "scripts" / "site" / "data").glob("*"):
-        assert not re.search(r"frank|elroq|epiq|garage|gavl", p.name + p.read_text(encoding="utf-8"), re.I), p
+        assert not re.search(r"garage|gavl", p.name + p.read_text(encoding="utf-8"), re.I), p
+        assert not _site().named(p.name + " " + p.read_text(encoding="utf-8")), p
 
 
 def test_no_person_is_named_anywhere_in_the_built_files() -> None:
     for name, text in _built().items():
-        assert "frank" not in text.lower(), name
         assert "dinnsen" not in _without_repo(text).lower(), name
         assert not {_sha(w) for w in _words(text)} & PEOPLE_HASHES, name
 
@@ -173,10 +179,10 @@ def test_no_preset_or_default_is_a_real_households_car() -> None:
     """The calculator lists real models for the visitor to pick from; nothing else in it (presets, defaults, the
     app's state) names one as a household's own. The product's own code (app/) is not the page's."""
     found = {
-        name: sorted(set(MODELS.findall(text)))
+        name: _models(text)
         for name, text in _built().items()
         if name.startswith("lab/") and name not in MODEL_LISTS
-        and MODELS.search(text)
+        and _models(text)
     }  # fmt: skip
     assert not found, found
 
@@ -192,14 +198,14 @@ def test_anonymise_leaves_no_name_or_date() -> None:
     night = {
         "start": "2026-12-26T17:00:00+01:00", "step": 30, "fuse": 25.0, "log": ["26/12 18:16:30 Garagelader: 16 -> 0 A"],
         "chargers": {"garage": "Garagelader", "gavl": "Gavllader"},
-        "cars": {"elroq": {"name": "Elroq", "charger": "garage"}, "epiq": {"name": "Epiq", "charger": "gavl"}},
-        "draw": {"elroq": [0, 1], "epiq": [1, 0]}, "set": {"garage": [0, 16], "gavl": [16, 0]},
-        "soc": {"elroq": [30, 31], "epiq": [50, 51]}, "plugged": {"elroq": [1, 1], "epiq": [1, 1]},
+        "cars": {"bil-x": {"name": "Bil X", "charger": "garage"}, "bil-y": {"name": "Bil Y", "charger": "gavl"}},
+        "draw": {"bil-x": [0, 1], "bil-y": [1, 0]}, "set": {"garage": [0, 16], "gavl": [16, 0]},
+        "soc": {"bil-x": [30, 31], "bil-y": [50, 51]}, "plugged": {"bil-x": [1, 1], "bil-y": [1, 1]},
     }  # fmt: skip
-    events = [{"i": 0, "kind": "plug", "car": "epiq"}, {"i": 1, "kind": "amps", "charger": "gavl"}]
+    events = [{"i": 0, "kind": "plug", "car": "bil-y"}, {"i": 1, "kind": "amps", "charger": "gavl"}]
     out = site.anonymise(night, events)
     text = repr(out) + repr(events)
-    assert not re.search(r"elroq|epiq|garage|gavl|2026-12", text, re.I), text
+    assert not re.search(r"bil-x|bil-y|bil x|bil y|garage|gavl|2026-12", text, re.I), text
     assert out["start"] == site.NEUTRAL_DAY + "T17:00:00+01:00"
     assert out["cars"] == {"a": {"n": 1, "charger": "c1"}, "b": {"n": 2, "charger": "c2"}}
     assert out["draw"] == {"a": [0, 1], "b": [1, 0]} and out["set"] == {"c1": [0, 16], "c2": [16, 0]}
@@ -209,10 +215,11 @@ def test_anonymise_leaves_no_name_or_date() -> None:
 
 def test_comments_name_no_one_but_the_code_is_the_same() -> None:
     site = _site()
-    code = 'const a = "Frank"; // as Frank saw it\n/* Anders #62:\n   Christian\'s idea */\nlet b = 1;'
-    out = site.unnamed(code)
-    assert out.splitlines()[0] == 'const a = "Frank"; // as a tester saw it'
-    assert "Anders" not in out and "Christian" not in out
+    hashes = frozenset({site._sha("testperson"), site._sha("anden")})
+    code = 'const a = "Testperson"; // as Testperson saw it\n/* Anden #62:\n   Testperson\'s idea */\nlet b = 1;'
+    out = site.unnamed(code, hashes)
+    assert out.splitlines()[0] == 'const a = "Testperson"; // as a tester saw it'
+    assert "Anden" not in out and "Testperson's" not in out and "a tester's idea" in out
     assert out.splitlines()[-1] == "let b = 1;"
 
 
