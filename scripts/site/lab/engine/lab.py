@@ -12,7 +12,9 @@ copies of the released modules in ``py/evp/`` (``bundle.py`` makes them; a test 
   learned from a meter, else the reserve), and with a meter and the guard the live current shared by
   ``supply.share_room`` (the plan only starts and stops the cars).
 - ``weekplan.plan_week`` (Insight's week plan) from the cars' km per day, laid out in quarters by
-  ``quarters.lay_out`` for the stay the car is in, as Insight hands it on.
+  ``quarters.lay_out`` for the stay the car is in, as Insight hands it on. Behind the main fuse each car is planned at
+  its share of the room in each hour (``share.plan_shared``, rule 41) and laid out at it, and the joint plan counts a
+  steered car as ``SupplyControl.shared_car`` does (2.5.2b44).
 
 Every run plans the week twice, without Insight and with it, and the Result has both side by side: tonight
 (``tonight`` / ``tonight_with``, and each quarter's amps in ``slots[].cars`` / ``slots[].cars_with``), the week
@@ -20,7 +22,9 @@ Every run plans the week twice, without Insight and with it, and the Result has 
 
 What is made up here, and said so on the page: the prices (example profiles), the house's draw (from three
 numbers), the cars' days (km per day, home from a fixed time), and who is in a charger: a car alone at a charger is
-in it whenever it is home; cars sharing a charger take turns as the household would move the cable (``_cable``).
+in it whenever it is home; cars sharing a charger take turns as the household would move the cable (``_cable``). With
+Insight the household follows its lead: it answers the evening question as Insight proposes ("Jeg sætter X i", rule 2)
+and moves the cable as the week plan has it.
 The week is simulated a quarter at a time: the plans are made again every hour and when a car comes home (the
 week plan every three hours, and when a car's periods from it are over before its target), as EV Planner makes
 them again on changes. Insight's step is its default (careful 6 of 10); a hard day is the km entered times
@@ -30,7 +34,7 @@ them again on changes. Insight's step is its default (careful 6 of 10); a hard d
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, time, timedelta
 import json
 import math
@@ -43,7 +47,7 @@ for _path in (HERE, HERE / "py"):
     if str(_path) not in sys.path:
         sys.path.insert(0, str(_path))
 
-from evp import planner, quarters, rules, supply, weekplan  # noqa: E402
+from evp import planner, quarters, rules, share, supply, weekplan  # noqa: E402
 from lab_app import app_state  # noqa: E402
 
 VERSION = 2
@@ -59,6 +63,8 @@ MARGIN_A = 1.0  # what the guard keeps free (DEFAULT_SUPPLY_MARGIN)
 PLAN_MARGIN_A = 2.0  # what the joint plan leaves free under the limit with the guard (supply_control.PLAN_MARGIN)
 MAX_AMPS = 32.0
 INSIGHT_WINDOW = (21, 7)  # the night the cable is not moved in (Insight's default)
+QUESTION = time(19, 30)  # the evening question's time (Insight's evening message, its default)
+HANDOVER = 20  # the hour the week plan counts the cable as moved from: the question's time rounded up (_handover_hour)
 STYLE = {
     "level": 0.90,
     "reserve": 0.10,
@@ -550,19 +556,150 @@ def _flat(power: float) -> Callable[[float], float]:
     return rate
 
 
-def _week_plan(sc: Scenario, states: Mapping[str, CarState], now: datetime) -> dict[str, dict[str, Any]]:
-    """Insight's week plan for every charger's cars, and what it hands on for the stay each car is in."""
+def _share_at(supply_kw: Sequence[float] | None, start: datetime) -> Callable[[datetime], float] | None:
+    """The car's share of the supply limit in the hour from a moment (kW), as ``Insight._share_at``; None without."""
+    if not supply_kw:
+        return None
+    values = list(supply_kw)
+
+    def at(moment: datetime) -> float:
+        index = int((moment - start).total_seconds() // 3600)
+        return values[index] if 0 <= index < len(values) else values[-1]
+
+    return at
+
+
+def _room(sc: Scenario, hours: Sequence[weekplan.Hour], forecast: supply.HouseForecast | None) -> list[float]:
+    """The amps the cars may have in all in each hour of the week, as ``Insight._supply_rooms``: the limit, less the
+    margin the joint plan leaves (with the guard) and the house as the joint plan has it (no guest here)."""
+    limit = sc.fuse - (max(MARGIN_A, PLAN_MARGIN_A) if sc.guard else 0.0)
+    slots = [planner.PriceSlot(hour.start, hour.start + HOUR, hour.price or 0.0) for hour in hours]
+    cheap = supply.cheap_hours(slots)
+    return [
+        max(0.0, limit - (forecast.predict(slot.start.hour, slot.start in cheap, RESERVE_A) if forecast else RESERVE_A))
+        for slot in slots
+    ]
+
+
+def _tonight_key(window: Sequence[int | None] | None) -> int | None:
+    return next((key for key in window if key is not None), None) if window else None
+
+
+def _proposed(
+    cars: Sequence[weekplan.WeekCar],
+    hours: Sequence[weekplan.Hour],
+    day_of: Sequence[int],
+    window: Sequence[int | None] | None,
+    holder: str,
+) -> str | None:
+    """The car the evening question asks to have put in the charger tonight, as ``Insight._proposal``: the nights in
+    turn as if the cable were moved, and the car without the cable that then charges the most in tonight's stay while
+    the car in the charger is home (over 0.5 kWh). None: no question."""
+    if not window or window[0] is not None:
+        return None  # the night has begun: the cable is not moved
+    tonight = _tonight_key(window)
+    if tonight is None:
+        return None
+    span = [index for index, key in enumerate(window) if key == tonight]
+    weeks = weekplan.plan_week(cars, hours, day_of, window=window, holder=holder, keep=True, swap=HANDOVER)
+    mine = next((car for car in cars if car.vehicle_id == holder), None)
+    if mine is None:
+        return None
+
+    def stay(car: weekplan.WeekCar) -> list[int]:
+        leave = weekplan.stay_end(car.home, span[-1])
+        return [index for index in range(leave if leave is not None else len(hours)) if mine.home[index]]
+
+    kwh, vid = max(
+        ((sum(weeks[car.vehicle_id].charge[index] for index in stay(car)), car.vehicle_id) for car in cars),
+        key=lambda item: item[0],
+        default=(0.0, holder),
+    )
+    return vid if kwh > 0.5 and vid != holder else None
+
+
+def _week_plan(
+    sc: Scenario,
+    states: Mapping[str, CarState],
+    now: datetime,
+    forecast: supply.HouseForecast | None = None,
+    answers: dict[str, dict[int, str]] | None = None,
+) -> dict[str, dict[str, Any]]:
+    """Insight's week plan for every charger's cars, and what it hands on for the stay each car is in.
+
+    As ``Insight.make_week`` with "let the week plan steer" on (2.5.2b44):
+    - At a shared charger the household answers the evening question as Insight proposes ("Jeg sætter X i", rule 2):
+      until it is asked (at 19.30, or later that evening when a plan is made) the car in the charger keeps tonight
+      (``wait``), and the nights after are shared in turn from the question's hour (``swap``); answered, tonight is
+      X's. The household moves the cable as the week plan has it (``_cable``). ``answers``: each charger's answered
+      night (the evening's date as ``weekplan.stretches`` has it), kept from plan to plan.
+    - Behind the main fuse (rule 41) each car is planned at its share of the room in each hour, across the chargers
+      (``share.plan_shared``), and each stay is laid out at those shares (``power_at``), as ``Insight._lay_stay``.
+    """
     hours, day_of = _week_hours(sc, now)
+    answers = answers if answers is not None else {}
     out: dict[str, dict[str, Any]] = {}
     groups: dict[str, list[CarState]] = {}
     for state in states.values():
         if state.car.plugged:
             groups.setdefault(state.car.charger.cid, []).append(state)
     window = weekplan.stretches(hours, INSIGHT_WINDOW)
-    for group in groups.values():
+    tonight = _tonight_key(window)
+    built: list[tuple[str, list[CarState], list[weekplan.WeekCar], str | None]] = []
+    for cid, group in groups.items():
         cars = [_week_car(sc, state, hours, day_of) for state in group]
         holder = next((state.car.vid for state in group if state.home and state.cabled), None)
-        weeks = weekplan.plan_week(cars, hours, day_of, window=window, holder=holder, keep=True)
+        built.append((cid, group, cars, holder))
+
+    def plan(at: int, cars: list[weekplan.WeekCar]) -> dict[str, weekplan.CarWeek]:
+        cid, _group, _cars, holder = built[at]
+        swapped = {key: vid for key, vid in (answers.get(cid) or {}).items() if window and key in window}
+        answered = holder is not None and len(cars) > 1 and bool(swapped)
+        return weekplan.plan_week(
+            cars,
+            hours,
+            day_of,
+            window=window,
+            holder=holder,
+            owners=swapped if answered else {},
+            keep=True,
+            swap=HANDOVER,
+            wait=not answered,
+        )
+
+    def made() -> tuple[dict[str, weekplan.CarWeek], list[list[weekplan.WeekCar]]]:
+        if sc.fuse <= 0:
+            weeks: dict[str, weekplan.CarWeek] = {}
+            for at, (_cid, _group, cars, _holder) in enumerate(built):
+                weeks.update(plan(at, cars))
+            return weeks, [cars for _cid, _group, cars, _holder in built]
+        sharers = {
+            car.vehicle_id: share.Sharer(
+                at, supply.amps_for(car.power, state.car.use_phases), state.car.use_phases, state.car.charger.control
+            )
+            for at, (_cid, group, cars, _holder) in enumerate(built)
+            for car, state in zip(cars, group, strict=True)
+        }
+        weeks, caps = share.plan_shared(
+            [cars for _cid, _group, cars, _holder in built], sharers, _room(sc, hours, forecast), hours, plan
+        )
+        return weeks, [
+            [replace(car, supply=caps.get(car.vehicle_id)) for car in cars] for _cid, _group, cars, _holder in built
+        ]
+
+    weeks, capped = made()
+    if tonight is not None and _at(now, QUESTION) <= now and window and window[0] is None:
+        # The evening question (rule 2), once an evening for a charger: the household answers it as proposed.
+        asked = False
+        for (cid, _group, _cars, holder), cars in zip(built, capped, strict=True):
+            if holder is None or len(cars) < 2 or tonight in (answers.get(cid) or {}):
+                continue
+            if (car_x := _proposed(cars, hours, day_of, window, holder)) is not None:
+                answers.setdefault(cid, {})[tonight] = car_x  # "Jeg sætter X i"
+                asked = True
+        if asked:
+            weeks, capped = made()
+    for (_cid, group, _cars, _holder), cars in zip(built, capped, strict=True):
         for car, state in zip(cars, group, strict=True):
             week = weeks[car.vehicle_id]
             out[car.vehicle_id] = {"week": week, "car": car, "hours": hours}
@@ -581,6 +718,7 @@ def _week_plan(sc: Scenario, states: Mapping[str, CarState], now: datetime) -> d
                 rate=_flat(power),
                 price_at=lambda moment: sc.price_at(moment),
                 latest=hours[leave].start if leave is not None else None,
+                power_at=_share_at(car.supply, hours[0].start),
             )
             target = max(week.soc_typical[h] for h in charged) / car.capacity * 100 if charged else state.soc
             whys = [week.why[h] for h in charged if week.why[h]]
@@ -596,9 +734,38 @@ def _week_plan(sc: Scenario, states: Mapping[str, CarState], now: datetime) -> d
                     "target": min(100.0, target),
                     "deadline": deadline,
                     "why": next((why for why in weekplan.ORDER if why in whys), None),
+                    # What each of its hours takes from the grid (kWh) behind the fuse, from the part of the hour
+                    # left (the brief's "grid", ``Insight.week_grid``; the Lab's cars charge at a flat rate).
+                    "grid": [
+                        (
+                            hours[h].start + HOUR * (1 - hours[h].share),
+                            hours[h].start + HOUR,
+                            week.charge[h] / share.ratio(car, week, h),
+                        )
+                        for h in charged
+                    ]
+                    if car.supply is not None
+                    else None,
                 }
             )
     return out
+
+
+def _week_grid(rows: Sequence[tuple[datetime, datetime, float]] | None) -> Callable[[planner.PriceSlot], float] | None:
+    """What the week plan has the car take from the grid in a slot (kWh), as ``Insight.week_grid``."""
+    if not rows:
+        return None
+
+    def grid(slot: planner.PriceSlot) -> float:
+        return sum(
+            kwh
+            * max(0.0, (min(slot.end, finish) - max(slot.start, begin)).total_seconds())
+            / (finish - begin).total_seconds()
+            for begin, finish, kwh in rows
+            if finish > begin
+        )
+
+    return grid
 
 
 def _shared(
@@ -607,19 +774,29 @@ def _shared(
     now: datetime,
     forecast: supply.HouseForecast | None,
     steer: bool,
+    week: Mapping[str, dict[str, Any]] | None = None,
 ) -> supply.SupplyPlan | None:
-    """The joint plan under the fuse, as ``SupplyControl.replan`` makes it."""
+    """The joint plan under the fuse, as ``SupplyControl.replan`` makes it (``shared_car`` for each car).
+
+    A car the week plan steers (``steer``, 2.5.2b44, rule 41) is counted at the energy itself, not rounded up to
+    whole quarters, to its ready-by time (not an hour before), ``steady``, with the week's grid part of each hour
+    (``week``: its rows from ``_week_plan``) and whole amps without the guard."""
     cars: list[supply.SharedCar] = []
     for state in states.values():
         car = state.car
         if not state.home or not state.cabled or not state.segments or state.soc >= state.target - planner.FULL_WITHIN:
             continue
+        handed = (week or {}).get(car.vid) or {}
+        exact = steer and "segments" in handed  # Insight.steers: the week plan handed the car its stay
         try:
-            want = planner.charge_need(state.soc, state.target, car.capacity, car.power).grid_kwh
+            need = planner.charge_need(state.soc, state.target, car.capacity, car.power)
         except planner.PlanError:
             continue
+        want = need.grid_kwh
+        if exact and need.speed_pct_per_hour > 0:
+            want = min(want, (state.target - state.soc) / need.speed_pct_per_hour * car.power)
         deadline = state.deadline
-        if deadline is not None and deadline - supply.BUFFER > now:
+        if deadline is not None and not exact and deadline - supply.BUFFER > now:
             deadline -= supply.BUFFER
         given = list(state.segments)
 
@@ -638,6 +815,9 @@ def _shared(
                 phases=car.use_phases,
                 adjustable=car.charger.control,
                 avoid=avoid,
+                steady=exact,
+                week=_week_grid(handed.get("grid")) if exact else None,
+                whole=not sc.guard,
             )
         )
     if not cars:
@@ -748,6 +928,7 @@ def simulate(sc: Scenario, steer: bool) -> Run:
     joint: supply.SupplyPlan | None = None
     week: dict[str, dict[str, Any]] = {}
     cable: dict[str, str | None] = {}
+    answers: dict[str, dict[int, str]] = {}  # each shared charger's evening question, answered as Insight proposes
     tonight_end = _at(sc.start + timedelta(days=1), TONIGHT_UNTIL)
     for index in range(WEEK_QUARTERS):
         now = sc.start + QUARTER * index
@@ -765,12 +946,17 @@ def simulate(sc: Scenario, steer: bool) -> Run:
                 state.soc = max(0.0, state.soc - used)
                 arrived = True
             state.home = home
-        if index == 0 or arrived or now.minute == 0:
+        # With Insight the plans are made again at the evening question's time too (it is asked, and answered).
+        question = steer and (now.hour, now.minute) == (QUESTION.hour, QUESTION.minute)
+        if index == 0 or arrived or now.minute == 0 or question:
             moved = _cable(states, cable, now, week if steer else None)
-            if steer and (index == 0 or arrived or moved or now.hour % 3 == 0 or _stalled(states, week, now)):
-                week = _week_plan(sc, states, now)
+            if steer and (
+                index == 0 or arrived or moved or question or now.hour % 3 == 0 or _stalled(states, week, now)
+            ):
+                week = _week_plan(sc, states, now, forecast, answers)
                 if _cable(states, cable, now, week):
-                    week = _week_plan(sc, states, now)  # the car the week plan has first is put in the charger
+                    # The car the week plan has first is put in the charger.
+                    week = _week_plan(sc, states, now, forecast, answers)
             taken: dict[str, list[dict[str, datetime]]] = {}
             # The car in the charger is planned first; a car waiting for it is planned around it.
             for state in sorted(states.values(), key=lambda s: not s.cabled):
@@ -797,7 +983,7 @@ def simulate(sc: Scenario, steer: bool) -> Run:
                 taken.setdefault(state.car.charger.cid, []).extend(
                     {"start": begin, "end": end} for begin, end in state.segments
                 )
-            joint = _shared(sc, states, now, forecast, steer) if sc.fuse > 0 else None
+            joint = _shared(sc, states, now, forecast, steer, week if steer else None) if sc.fuse > 0 else None
             if index == 0:
                 out.supply_plan = joint
                 out.cable = dict(cable)

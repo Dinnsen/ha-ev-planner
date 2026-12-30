@@ -19,7 +19,7 @@ ROOT = ENGINE.parents[3]
 CODE = ROOT / "custom_components" / "ev_household_planner"
 PACKAGE = ENGINE / "py" / "evp"
 # The pure modules the Lab plans with (none of them imports Home Assistant).
-MODULES = ("planner.py", "rules.py", "supply.py", "weekplan.py", "quarters.py")
+MODULES = ("planner.py", "rules.py", "supply.py", "weekplan.py", "quarters.py", "share.py")
 INIT = '"""Copies of EV Planner\'s planning modules for the Lab (made by bundle.py; do not edit)."""\n'
 # Besides the modules: the adapter and its data.
 OWN = ("lab.py", "lab_app.py", "data/prices.json", "data/app-template.json")

@@ -649,6 +649,22 @@ def grid_summary() -> dict[str, int]:
     return out
 
 
+def grid_rest(homes: dict[str, int]) -> tuple[str, str]:
+    """The rest of the page's sentence on the calculator's homes (Danish, English), after "cheaper in N of M typical
+    homes": about the same and dearer in how many, and "mostly in homes with two cars on a charger each" only while
+    that is so. A count of none is left out."""
+    same, dearer = homes["same"], homes["dearer"]
+    if not dearer:
+        return (f" og cirka det samme i {same}", f" and about the same in {same}") if same else ("", "")
+    da, en = f", cirka det samme i {same} og dyrere i {dearer}", f", about the same in {same} and dearer in {dearer}"
+    if homes["dearer_two_chargers"] > dearer / 2:
+        da, en = (
+            f"{da}, mest i hjem med to biler på hver sin lader",
+            f"{en}, mostly in homes with two cars on a charger each",
+        )
+    return da, en
+
+
 READY_BY = "06:00"  # the evening twin's ready-by time (sim/twins.py)
 
 
@@ -738,6 +754,8 @@ def build() -> str:
         "grid_cheaper": str(homes["cheaper"]),
         "grid_same": str(homes["same"]),
         "grid_dearer": str(homes["dearer"]),
+        "grid_rest_da": grid_rest(homes)[0],
+        "grid_rest_en": grid_rest(homes)[1],
         "version": manifest["version"],
         "built": built_on(),
         "ha_min": ".".join(json.loads((ROOT / "hacs.json").read_text())["homeassistant"].split(".")[:2]),

@@ -8,7 +8,8 @@
     "py/evp/rules.py",
     "py/evp/supply.py",
     "py/evp/weekplan.py",
-    "py/evp/quarters.py"
+    "py/evp/quarters.py",
+    "py/evp/share.py"
   ],
   "packages": [
     "py/evp"

@@ -89,12 +89,19 @@ describe("the page", () => {
     });
   });
 
-  test("a home where Insight costs more: the page says so, and no saving is claimed", async (t) => {
+  test("a home where Insight costs more: the page says so, and no saving is claimed (a result turned round)", async (t) => {
     await withPage(t, {}, async ({ page }) => {
+      // Since 2.5.2b44 no home in the grid costs more with Insight: this one's week is served the other way round
+      // (unless docs/ still has the grid from before).
+      const raw = await grid("2-2-16-x-much-half-large");
+      if (raw.saving.per_kwh >= 0) {
+        [raw.week.without, raw.week.with] = [raw.week.with, raw.week.without];
+        for (const name of ["kr", "per_kwh", "pct", "end_kwh"]) raw.saving[name] = -raw.saving[name];
+      }
+      await page.route("**/lab/grid/2-2-16-x-much-half-large.json", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(raw) }));
       const big = await page.evaluate(() => window.EVP.lab.engine.cars.find((c) => c.capacity_kwh >= 78 && c.max_ac_kw >= 11 && c.phases === 3).id);
       const { key, saving } = await household(page, { cars: [big, big], chargers: 2, fuse_a: 16, meter: false, driving: "much" });
       assert.equal(key, "2-2-16-x-much-half-large");
-      const raw = await grid(key);
       assert.ok(raw.saving.per_kwh < 0 && raw.saving.kr < 0);
       assert.equal(saving.state, "more");
       assert.match(await page.locator(".lab-save-h").innerText(), /Her koster Insight \d+ % mere/);

@@ -1,6 +1,6 @@
 """Make the Lab's data and its grid of households, planned ahead by EV Planner's own code.
 
-    python scripts/site/lab/engine/make_grid.py          # everything (about 2-3 minutes on two cores)
+    python scripts/site/lab/engine/make_grid.py          # everything (about 12-13 minutes on two cores)
     python scripts/site/lab/engine/make_grid.py --data   # only data/prices.json and data/app-template.json
 
 The page never plans anything itself: a visitor's choices (how many cars and chargers, the main fuse, a meter or

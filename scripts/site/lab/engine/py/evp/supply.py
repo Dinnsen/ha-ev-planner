@@ -66,6 +66,33 @@ def share_room(wants: Sequence[tuple[float, float]], room: float, tiers: Sequenc
     return [float(int(value + EPSILON)) for value in out]
 
 
+def hour_shares(room: float, cars: Sequence[tuple[float, int]]) -> list[float]:
+    """What each car can charge at in an hour on a supply it shares (kW, on average over the hour).
+
+    ``room``: the amps on the busiest phase the cars may have in all (the limit, less the house and the margin);
+    ``cars``: (the most it takes in amps, its phases) of each car that charges then. The room is shared evenly, a
+    car that takes less leaving the rest to the others. With room for less than the least a charger gives (6 A)
+    no car charges; with room for one only, they take turns, which over the hour is the same energy.
+    """
+    if room < MIN_AMPS - EPSILON or not cars:
+        return [0.0] * len(cars)
+    out = [0.0] * len(cars)
+    open_ = list(range(len(cars)))
+    left = room
+    while open_ and left > EPSILON:
+        each = left / len(open_)
+        full = [i for i in open_ if cars[i][0] <= each + EPSILON]
+        if not full:
+            for i in open_:
+                out[i] = each
+            break
+        for i in full:
+            out[i] = cars[i][0]
+            left -= cars[i][0]
+        open_ = [i for i in open_ if i not in full]
+    return [kw(amps, phases) for amps, (_most, phases) in zip(out, cars, strict=True)]
+
+
 def kw(amps: float, phases: int) -> float:
     """Power in kW at ``amps`` per phase."""
     return amps * VOLTS * phases / 1000
@@ -248,6 +275,19 @@ class SharedCar:
     # ``FINISH_WITHIN`` at its current, it finishes now, before another car takes the room, when no car ends shorter. Two cars taking turns behind
     # a limit: the one charging was stopped at the hour's end with a few minutes left, and started again hours later.
     finishing: bool = False
+    # Steered by Insight's week plan (2.5.2b44; a charger that counts its commands): charging now, it keeps the current
+    # it had in the slot it charges in until it is done, not turned down a step each quarter as what is left falls
+    # (9, 8, 7, 6 A in one hour). It is done sooner in the slot; the others' share of the slot is as it was.
+    steady: bool = False
+    # Steered by the week plan behind a supply limit (rule 41; 2.5.2b44): what the week gives the car from the grid in a
+    # slot (kWh). In the week's hours the joint plan first gives it no more than that, so a car before it in the queue
+    # does not take the part of the room the week gave this one (29/12: the first car took all 12 A at 00-01, and the
+    # other car's week hours 23-01 went to 05-07, where the week plan was made again and it got 5 of 14 kWh). What it
+    # needs besides comes after, as before. None: as before.
+    week: Callable[[PriceSlot], float] | None = None
+    # With ``week``, no guard to set the chargers by the meter: rounded down where the whole amps would take more than
+    # the room in a slot.
+    whole: bool = False
 
 
 # A car charging now with this little left finishes before another car takes its turn (rule 29).
@@ -426,6 +466,8 @@ def _plan_supply(
                 if part[car.vehicle_id] > EPSILON:
                     given = amps[car.vehicle_id].get(held.start, 0.0)
                     keep = min(ask(car, held, part[car.vehicle_id], span), max(0.0, had - given))
+                    if car.steady and car.adjustable:
+                        keep = max(keep, min(max(0.0, had - given), car.max_amps - given, capacity[held.start]))
                     give(car, held, keep, part, span)
 
     if finish:
@@ -447,7 +489,50 @@ def _plan_supply(
                     if part[car.vehicle_id] > EPSILON and hours > EPSILON:
                         give(car, slot, ask(car, slot, part[car.vehicle_id], hours), part, hours)
 
-    for left, strict in ((left_must, True), (left_must, False), (left_want, True), (left_want, False)):
+    def near(car: SharedCar, slot: PriceSlot) -> bool:
+        """The slot is next to one the car has: what it gets there makes a time it charges longer, not a new one."""
+        mine = amps[car.vehicle_id]
+        return any(
+            value > EPSILON and (start == slot.end or slot_ends.get(start) == slot.start)
+            for start, value in mine.items()
+        )
+
+    slot_ends = {slot.start: slot.end for slot in usable}
+    # Steered by the week plan (``steady``), what a car still needs beyond the week's hours goes first in the slots
+    # next to the ones it has, cheapest first, and only then anywhere (2.5.2b44: a new time to charge is a start, a
+    # stop and a current for a charger that counts its commands). Without a steered car the passes are as before.
+    steered = any(car.steady for car in cars)
+    passes: list[tuple[dict[str, float], str]] = []
+    # A car with the week's parts (``week``) first gets its part of each of its hours ("part"), so a car before it in
+    # the queue does not take the room the week gave it; then its own hours as before ("strict"), for what the week's
+    # parts did not hold.
+    parted = any(car.week is not None for car in cars)
+    for part in (left_must, left_want):
+        if parted:
+            passes.append((part, "part"))
+        passes.append((part, "strict"))
+        if steered:
+            passes.append((part, "near"))
+        passes.append((part, "any"))
+
+    def due(car: SharedCar, slot: PriceSlot, left: dict[str, float], hours: float, mode: str) -> float:
+        """What the car still needs that the slot may give it: in the "part" pass its week part at most. A part under
+        what a charger gives at the least is the week's turns in that hour (``share.hour_shares``): not given here, or
+        the car took its least for the whole hour and the other car had no room; the strict pass shares it as before."""
+        need = left[car.vehicle_id]
+        if mode == "part":
+            if car.week is None or not car.adjustable or hours <= EPSILON:
+                return 0.0
+            had = kw(amps[car.vehicle_id].get(slot.start, 0.0), car.phases) * hours
+            part = car.week(slot)
+            if part < kw(car.min_amps, car.phases) * hours - EPSILON:
+                return 0.0
+            need = min(need, max(0.0, part - had))
+        return need
+
+    def sweep(left: dict[str, float], mode: str) -> bool:
+        given_any = False
+        strict = mode in ("strict", "part")
         for slot in ranked:
             start = max(slot.start, now)
             hours = (slot.end - start).total_seconds() / 3600
@@ -460,29 +545,62 @@ def _plan_supply(
                 and not (car.deadline is not None and slot.end > car.deadline + timedelta(seconds=1))
                 and not (strict and car.avoid is not None and car.avoid(slot))
                 and not (left is left_want and car.never is not None and car.never(slot))
+                and (mode != "near" or (car.steady and near(car, slot)))
             ]
+            if mode == "part":
+                # The week's parts only where they fit the room at once, each at least at its least current: where
+                # they do not, the week has the cars take turns in the hour, and the strict pass gives the slot to one
+                # at a time as before (29/12: the first car took its least for every hour of the night and the other
+                # car was put in the evening).
+                takers = [car for car in takers if due(car, slot, left, hours, mode) > EPSILON]
+                drawn = sum(
+                    max(car.min_amps, amps_for(due(car, slot, left, hours, mode) / hours, car.phases))
+                    + amps[car.vehicle_id].get(slot.start, 0.0)
+                    for car in takers
+                )
+                if len(takers) > 1 and drawn > capacity[slot.start] + EPSILON:
+                    continue
+            if not takers:
+                continue
+            before = {car.vehicle_id: left[car.vehicle_id] for car in takers}
             if not by_need:
                 for car in takers:
-                    give(car, slot, ask(car, slot, left[car.vehicle_id], hours), left, hours)
-                continue
-            for priority in sorted({car.priority for car in takers}):
-                group = [car for car in takers if car.priority == priority]
-                # A car that is only on or off takes its turn as before.
-                for car in group:
-                    if not car.adjustable:
-                        give(car, slot, ask(car, slot, left[car.vehicle_id], hours), left, hours)
-                flexible = [car for car in group if car.adjustable]
-                wanted = {car.vehicle_id: ask(car, slot, left[car.vehicle_id], hours) for car in flexible}
-                if sum(wanted.values()) <= capacity[slot.start] + EPSILON:
-                    shares = wanted
-                else:
-                    floor = {
-                        car.vehicle_id: max(0.0, car.min_amps - amps[car.vehicle_id].get(slot.start, 0.0))
+                    if (need := due(car, slot, left, hours, mode)) > EPSILON:
+                        give(car, slot, ask(car, slot, need, hours), left, hours)
+            else:
+                for priority in sorted({car.priority for car in takers}):
+                    group = [car for car in takers if car.priority == priority]
+                    # A car that is only on or off takes its turn as before.
+                    for car in group:
+                        if not car.adjustable:
+                            give(car, slot, ask(car, slot, left[car.vehicle_id], hours), left, hours)
+                    flexible = [car for car in group if car.adjustable]
+                    wanted = {
+                        car.vehicle_id: ask(car, slot, need, hours)
+                        if (need := due(car, slot, left, hours, mode)) > EPSILON
+                        else 0.0
                         for car in flexible
                     }
-                    shares = _by_need(wanted, {vid: left[vid] for vid in wanted}, floor, capacity[slot.start])
-                for car in flexible:
-                    give(car, slot, shares.get(car.vehicle_id, 0.0), left, hours)
+                    if sum(wanted.values()) <= capacity[slot.start] + EPSILON:
+                        shares = wanted
+                    else:
+                        floor = {
+                            car.vehicle_id: max(0.0, car.min_amps - amps[car.vehicle_id].get(slot.start, 0.0))
+                            for car in flexible
+                        }
+                        shares = _by_need(wanted, {vid: left[vid] for vid in wanted}, floor, capacity[slot.start])
+                    for car in flexible:
+                        give(car, slot, shares.get(car.vehicle_id, 0.0), left, hours)
+            given_any = given_any or any(left[vid] < value - EPSILON for vid, value in before.items())
+        return given_any
+
+    for left, mode in passes:
+        if mode != "near":
+            sweep(left, mode)
+            continue
+        for _round in range(len(ranked)):  # each slot it gets can make the next one near
+            if not sweep(left, mode):
+                break
 
     # In one go: the same kWh, from the first slot the car got, slot after slot (rule 25). Its own slots are among
     # them, so it gets at least what it had, and ends no later.
@@ -522,6 +640,22 @@ def _plan_supply(
         short = left_must[car.vehicle_id] + left_want[car.vehicle_id] + rest[car.vehicle_id]
         left_must[car.vehicle_id] = 0.0
         left_want[car.vehicle_id] = short
+
+    # Whole amps where the chargers are set to the plan (no guard, ``whole``): two cars at 9.5 A each on 19 A of room
+    # were set to 10 A each (rule 41; 29/12: 25 A without a meter, 20 quarters over the limit). In a slot the rounded
+    # currents would take more than the room, the cars with the week's parts are rounded down, the last in the queue
+    # first.
+    whole = [car for car in order if car.week is not None and car.whole and car.adjustable]
+    if whole:
+        for start, _end, top, house_amps in shown:
+            room = max(0.0, top - house_amps)
+            for car in reversed(whole):
+                if sum(float(int(per.get(start, 0.0) + 0.5)) for per in amps.values()) <= room + EPSILON:
+                    break
+                value = amps[car.vehicle_id].get(start, 0.0)
+                if value > EPSILON and value != int(value):
+                    low = float(int(value))
+                    amps[car.vehicle_id][start] = low if low >= car.min_amps - EPSILON else 0.0
 
     ends = {slot.start: slot.end for slot in usable}
     return SupplyPlan(

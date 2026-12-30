@@ -104,6 +104,16 @@ async function household(page, { cars, chargers = 1, ...rest }) {
   return page.evaluate(() => ({ key: window.lab.result.key, saving: window.lab.saving() }));
 }
 const setup = (page) => page.evaluate(() => JSON.parse(JSON.stringify(window.lab.toSetup())));
+/* A grid point served the other way round: its week with Insight as without, and without as with. Since 2.5.2b44 (each
+   car at its share of the fuse in the week plan) no home in the grid costs more with Insight, so the page's honest
+   words for one that does are tried on a result made up like this. */
+async function turnedRound(page, key) {
+  const raw = JSON.parse(await readFile(join(ROOT, "scripts", "site", "lab", "grid", `${key}.json`), "utf8"));
+  assert.ok(raw.saving.per_kwh > 0, `${key}: Insight is not cheaper here`);
+  [raw.week.without, raw.week.with] = [raw.week.with, raw.week.without];
+  for (const name of ["kr", "per_kwh", "pct", "end_kwh"]) raw.saving[name] = -raw.saving[name];
+  await page.route(`**/grid/${key}.json`, (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(raw) }));
+}
 const options = (page) => page.locator(".lab-combo-list:not([hidden]) .lab-opt").allInnerTexts();
 const tile = (page, focus) => page.locator(`[data-focus="${focus}"]`).locator("xpath=..");
 
@@ -159,9 +169,10 @@ describe("the calculator", { concurrency: 3 }, () => {
     });
   });
 
-  test("honest: a home where Insight costs more says so, and why", async (t) => {
+  test("honest: a home where Insight costs more says so, and why (a result turned round)", async (t) => {
     await withPage(t, {}, async (page) => {
-      // two large cars, each on its own charger, on a 16 A fuse without a meter, driving a lot
+      // two large cars, each on its own charger, on a 16 A fuse without a meter, driving a lot: its week turned round
+      await turnedRound(page, "2-2-16-x-much-half-large");
       const big = await page.evaluate(() => window.lab.engine.cars.find((c) => c.capacity_kwh >= 78 && c.max_ac_kw >= 11 && c.phases === 3).id);
       const { key, saving } = await household(page, { cars: [big, big], chargers: 2, fuse_a: 16, meter: false, driving: "much" });
       assert.match(key, /^2-2-16-x-much-half-large$/);
@@ -171,7 +182,7 @@ describe("the calculator", { concurrency: 3 }, () => {
       assert.ok(await box.evaluate((n) => n.classList.contains("is-more")));
       assert.match(await page.locator(".lab-save-h").innerText(), new RegExp(`Her koster Insight ${-saving.pct} % mere`));
       const text = await box.innerText();
-      assert.match(text, /Insight samler opladningen på færre nætter/);
+      assert.match(text, /Insight samler opladningen på færre nætter|Sådan bliver det i nogle hjem/);
       assert.match(text, /billigst at lade Insight være slået fra/);
       assert.doesNotMatch(text, /sparer|mindre pr\. kWh/);
       // no "saving" anywhere else either
@@ -181,13 +192,14 @@ describe("the calculator", { concurrency: 3 }, () => {
 
   test("honest: a car that runs short on a trip with Insight is told plainly", async (t) => {
     await withPage(t, {}, async (page) => {
-      const { key, saving } = await household(page, { cars: [null, null], chargers: 1, fuse_a: 25, driving: "much" });
-      assert.equal(key, "2-1-25-m-much-half-medium");
-      assert.deepEqual(saving.shortWith, ["b"]);
+      // three cars at one charger, driving a lot
+      const { key, saving } = await household(page, { cars: [null, null, null], chargers: 1, fuse_a: 25, driving: "much" });
+      assert.equal(key, "3-1-25-m-much-half-medium");
+      assert.deepEqual(saving.shortWith, ["b", "c"]);
       assert.deepEqual(saving.shortWithout, []);
-      assert.match(await page.locator(".lab-plan-with .lab-trips").innerText(), /Bil 2 manglede strøm til en tur/);
+      assert.match(await page.locator(".lab-plan-with .lab-trips").innerText(), /Bil 2 og Bil 3 manglede strøm til en tur/);
       assert.match(await page.locator(".lab-plan-without .lab-trips").innerText(), /Strøm nok til alle ugens ture/);
-      assert.match(await page.locator(".lab-save-warn").innerText(), /med Insight manglede Bil 2 strøm til en af ugens ture/);
+      assert.match(await page.locator(".lab-save-warn").innerText(), /med Insight manglede Bil 2 og Bil 3 strøm til en af ugens ture/);
       await page.locator('[data-focus="details"]').click();
       assert.match(await page.locator(".lab-table").innerText(), /Manglede strøm til en tur\s+Nej\s+Bil 2: \d+ kWh/);
     });

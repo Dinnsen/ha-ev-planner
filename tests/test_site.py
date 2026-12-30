@@ -273,10 +273,17 @@ def test_what_the_page_says_about_insight_is_what_the_calculator_shows() -> None
     same and dearer in, counted from the grid itself, and "mostly in homes with two chargers" only while that is so."""
     homes = _site().grid_summary()
     assert homes["cheaper"] + homes["same"] + homes["dearer"] == homes["homes"] > 100
-    assert homes["dearer_two_chargers"] > homes["dearer"] / 2
     page = PAGE.read_text(encoding="utf-8")
-    assert f"I beregneren herunder er Insight billigere i {homes['cheaper']} af {homes['homes']} typiske hjem" in page
-    assert f"cirka det samme i {homes['same']} og dyrere i {homes['dearer']}, mest i hjem med to biler" in page
+    rest_da, rest_en = _site().grid_rest(homes)
+    assert (
+        f"I beregneren herunder er Insight billigere i {homes['cheaper']} af {homes['homes']} typiske hjem{rest_da}."
+        in page
+    )
+    assert f"Insight is cheaper in {homes['cheaper']} of {homes['homes']} typical homes{rest_en}." in page
+    # "Mostly in homes with two chargers" only while that is so, and no count of dearer homes when there are none.
+    mostly = homes["dearer"] > 0 and homes["dearer_two_chargers"] > homes["dearer"] / 2
+    assert ("mest i hjem med to biler" in rest_da) == mostly
+    assert ("dyrere i" in rest_da) == (homes["dearer"] > 0)
     text = re.sub(r"<[^>]+>", " ", _text(page)).lower()
     for claim in ("sparer altid", "altid billigere", "always saves", "always cheaper", "lader jer ikke stå uden strøm"):
         assert claim not in text, claim
