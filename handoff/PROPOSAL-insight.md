@@ -149,13 +149,10 @@ Rettet i denne runde (regel 2 og 7, ordlyden nedenfor):
 
 Ikke løst (målt, ikke rettet):
 
-- **Gæsten:** 3,8 → 16,6 kWh for lidt (Bil 3 lørdag; uden Insight 0,2). Rettelsen af morgentimen giver nætterne en
-  anden fordeling (torsdag til Bil 2), og fredag kan de to biler ikke begge nå lørdagens 200 km bag 16 A med en tredje
-  bil, der også skal bruge fredag nat. Torsdagens plan regnede med, at Bil 3 kunne lade fredag kl. 16-20, mens
-  laderen var "fri" (bilen i laderen var kørt om morgenen); i virkeligheden fik den 17 % (huset 7 A). Desuden fik Bil 2
-  torsdag nat 5,1 af de 13,6 kWh, ugeplanen gav den: den fælles plan lagde dens timer kl. 5-7 i stedet for 23-01. Det
-  sidste findes også i "Som beskrevet" (0,811 → 0,860). Begge dele er større ændringer (en fri lader om aftenen regnes
-  i dag for den bil, der har brug for den; den fælles plan følger ikke altid ugeplanens timer).
+- **Gæsten:** 3,8 → 16,6 kWh for lidt (Bil 3 lørdag; uden Insight 0,2). To årsager. (1) Den fælles plan fulgte ikke
+  altid ugeplanens timer: Bil 2 fik torsdag nat 5,1 af de 13,6 kWh, ugeplanen gav den (dens timer 23-01 kom kl. 5-7).
+  Rettet 30/12, se næste afsnit: 0 kWh for lidt. (2) En fri lader om aftenen (bilen i den er kørt om morgenen) regnes
+  for den bil, ugeplanen vælger, også når husstanden sætter en anden i. Ikke rettet; målt, se næste afsnit.
 - **En bil uden fast lader ved den delte lader** regnes som sin egen lader: regel 2 og spørgsmålet gælder ikke, og
   dens påmindelse kl. 18 tager stikket fra Bil 2 hver aften (også uden Insight). Bil 2 mangler 80,1 kWh med Insight
   mod 52,4 uden (main 68,0): ugeplanen lægger Bil 2 i nattens billige timer, som den aldrig får, hvor bilens egen plan
@@ -168,6 +165,57 @@ Ikke løst (målt, ikke rettet):
   kvarter; med en måler, der melder, kommer den ikke i målingerne.
 - **Kommandoerne med gæst** (+43 % mod main): main mangler 40,9 kWh; mod uden Insight er det 118 mod 95. Bil 1 lader
   i to blokke om natten også uden Insight (de to billigste timer).
+
+### Den fælles plan følger ugeplanens timer (30/12)
+
+Bag en grænse på forsyningen gav den fælles plan den første bil i køen hele pladsen i en time, ugeplanen havde delt
+mellem to biler; den anden bils timer blev lagt et andet sted (Gæsten: Bil 2's 23-01 blev kl. 5-7, ugeplanen blev lavet
+igen kl. 4, og bilen fik 5 af 14 kWh). Nu får en styret bil først sin egen del (fra nettet) af hver af sine timer, hvor
+bilernes dele kan lade på én gang (hver mindst 6 A); ellers skiftes bilerne i timen som før. Derefter dens egne timer,
+timerne ved siden af og til sidst den billigste time, som før. Uden vagt sættes laderne efter planen i hele ampere: hvor
+de rundede strømme ville tage mere end pladsen i en time, rundes ned (25 A uden måler gav ellers 20 og 39 kvarterer over
+grænsen, 9,5 + 9,5 A sat til 10 + 10 A). Starter to styrede biler i samme minut, regnes en bil, der lige er startet og
+endnu ikke trækker strøm, ikke af målerens tal som huset (ellers startede den anden ved 14 A ved siden af den førstes
+10 A: 26 A på 25 A). Uden Insight er intet ændret: facit består, simulatorens 94 husstande giver samme tal.
+
+Angriberens husstande (3 biler, 16 A, måler, der melder hele tiden, meget kørsel), 7 dage. Tal: kr./kWh · kWh for
+lidt · kommandoer (· flytninger af stikket). "Planafvigelse": kWh, nætternes timer afveg fra planen kl. 21 i alt.
+
+| Husstand | Uden Insight | Før | Nu | Planafvigelse før → nu |
+|---|---|---|---|---|
+| Som beskrevet | 0,849 · 0 · 107 | 0,860 · 0 · 98 · 1 | 0,874 · 0 · 98 · 1 | 242 → 184 |
+| Bil 2 sættes altid i (vane) | 0,792 · 80,1 · 87 | 0,812 · 0 · 104 · 3 | 0,812 · 0 · 84 · 3 | 219 → 183 |
+| – svarer ikke | | 0,761 · 80,1 · 56 | 0,771 · 80,1 · 75 | 234 → 162 |
+| – svarer efter 4 t 40 min | | 0,848 · 0 · 88 · 3 | 0,833 · 0 · 86 · 3 | 351 → 334 |
+| – svarer først næste morgen | | 0,761 · 80,1 · 56 | 0,771 · 80,1 · 75 | 234 → 162 |
+| – genstartet tirsdag 19.45 | | 0,812 · 0 · 104 · 3 | 0,812 · 0 · 84 · 3 | 220 → 184 |
+| – Insights aftenbesked slået fra | | 0,812 · 0 · 104 · 3 | 0,812 · 0 · 84 · 3 | 219 → 183 |
+| En gæst lader to nætter ved den delte lader | 1,318 · 0,2 · 95 | 1,092 · 16,6 · 118 · 3 | **0,988 · 0 · 124 · 1** | 277 → 157 |
+| Priserne mangler i 18 timer | 1,168 · 0,2 · 121 | 0,898 · 0,2 · 87 | 0,889 · 0,2 · 90 | 219 → 181 |
+| Bil 1 væk 2 dage | 0,801 · 0 · 81 | 0,794 · 0 · 69 | 0,794 · 0 · 66 | 204 → 152 |
+| 25 lærte dage | 0,849 · 0 · 107 | 0,857 · 0 · 89 | 0,850 · 0 · 98 | 252 → 178 |
+| Bil 3 uden fast lader | 0,841 · 52,4 · 124 · 6 | 0,714 · 80,1 · 84 · 8 | 0,715 · 80,1 · 88 · 8 | 364 → 370 |
+| Opgraderet onsdag 19.45 fra main, 1 dag | | 1,088 · 0 · 12 · 1 | 1,169 · 0 · 6 · 1 | |
+
+Andre målinger på grenen (før → nu): to biler ved hver sin lader (18 forløb) er uændrede eller bedre undtagen 16 A,
+måler, meget kørsel, måleren tavs fre.-lør. (0,688 → 0,717, 0 for lidt); 25 A, måler, meget kørsel 0,695 → 0,627 og
+med måleren tavs 0,726 → 0,695 (1 → 0 kvarterer over); 16 A, måler, gæst 0,748 → 0,740. Biler ved én lader (9) og
+faste ugedage (5): samme tal (±0,005). Kommandoforløbene (15): samme tal i 11; en lader, der kun kan tændes og slukkes
+0,671 · 44 → 0,678 · 47; meget kørsel med måler, der melder 0,731 · 76 → 0,715 · 63; én bil på én fase med måler
+0,906 · 20 → 0,847 · 29 kommandoer; meget kørsel, 7 dage 70 → 73 kommandoer (0,751 begge).
+
+Prøvet og ikke valgt (en fri lader om aftenen, årsag 2): (a) en fri lader regnes for ingen bil, før en bil sidder i
+den: som beskrevet 0,795 · 0 · 78 og gæsten 1,052 · 0, men priserne mangler: 12,0 kWh for lidt (Bil 2 lørdag); ugeplanen
+så for lidt plads og valgte nætterne forkert. (b) Den første bil hjem, den tommeste, regnes sat i: 9-13 kWh for lidt i
+tre husstande (planens niveauer ved hjemkomst rammer ikke husstandens valg). (c) Et spørgsmål, når bilerne kommer hjem
+til en fri lader: husstanden i målingerne sætter en bil i, i samme øjeblik bilerne kommer hjem, før en besked kan nå
+frem; det kræver en ny regel om beskeder (regel 7) og er ikke lavet. Med rettelsen ovenfor mangler gæsten intet.
+
+Ikke løst (uændret): en bil uden fast lader ved den delte lader (80,1 kWh for lidt mod 52,4 uden Insight; kræver, at
+ugeplanen ved, hvilken lader bilen bruger); "kan ikke nå X %" om natten med en måler, der kun melder hvert kvarter (en
+regel om beskeder); en gæsts plan holder i målingen laderen fra aftenen før (bilen i den står "laderen optaget" mandag
+nat, også uden Insight), og ugeplanen regner med den nat. Samme vagt-hul ved to starter i samme minut findes uden
+Insight; rettet her kun med Insight (regel 0), foreslås for begge.
 
 Tidligere målinger gentaget på grenen med de tre rettelser: to biler ved hver sin lader (18 forløb), biler ved én
 lader (9) og faste ugedage (5) giver nøjagtig samme tal som før; angriberens 12 kommandoforløb ligeså, undtagen
@@ -234,7 +282,11 @@ en styret bil ved det, den skal have, ikke rundet op til hele kvarterer, og til 
 har sin egen lærte buffer, regel 11). Skal bilen have mere end ugeplanens timer rummer, lægges det først i timerne lige
 ved siden af dem, den har, så den lader længere i ét stræk, og først derefter i den billigste time. Lader bilen i sin
 time, beholder den sin strøm, til den er færdig, også når det, der mangler, bliver mindre, og den stoppes ikke i en time
-uden for ugeplanens timer, når mere af dens tid følger lige efter. Har vagtens måler tiet i 5 minutter eller mere, holder
+uden for ugeplanens timer, når mere af dens tid følger lige efter. I ugeplanens timer får hver styret bil først sin
+egen del af timen fra nettet, hvor bilernes dele kan lade på én gang (hver mindst 6 A), så en bil før den i køen ikke
+tager den del, ugeplanen gav den anden; ellers skiftes bilerne i timen som før. Uden vagt sættes laderne i hele ampere,
+og de rundede strømme tager aldrig mere end pladsen. Starter to styrede biler i samme minut, regnes en bil, der endnu ikke
+trækker strøm, ikke af målerens tal som huset (30/12). Har vagtens måler tiet i 5 minutter eller mere, holder
 vagten laderne på deres mindste strøm, til den er tilbage; så regner den fælles plan en styret bil ved den mindste
 strøm, til en halv time efter måleren sidst var væk, så timerne rækker (29/12: en måler væk natten før en lang lørdag
 gav en bil 9,5 kWh for lidt). En måler uden tilstand endnu (Home Assistant starter) er ikke væk. Grænsen og vagten går
@@ -255,6 +307,7 @@ med Insight slået til uden at styre, er intet ændret; facit er uændret.
 - Test: `tests/test_shared_commands.py::test_two_cars_behind_16_a_with_insight_send_no_more_commands_than_without`
 - Test: `tests/test_shared_commands.py::test_a_steered_cars_rest_goes_next_to_its_own_hours_not_into_a_new_time`
 - Test: `tests/test_shared_commands.py::test_a_steered_car_charging_keeps_its_current_in_the_slot_until_it_is_done`
+- Test: `tests/test_shared_commands.py::test_a_steered_car_gets_the_part_of_an_hour_the_week_gave_it`
 - Test: `tests/test_meter_gone.py::test_two_cars_behind_25_a_with_the_meter_are_ready_for_a_long_saturday`
 - Test: `tests/test_meter_gone.py::test_a_meter_counts_as_gone_after_five_silent_minutes_and_for_half_an_hour_after`
 
@@ -351,7 +404,7 @@ kalenderen (regel 4). Uden Insight bruges det ikke (regel 0); facit er uændret.
 - Test: `tests/test_weekday_learning.py::test_alternate_weeks_are_still_learned_apart`
 - Test: `tests/test_weekday_learning.py::test_one_long_day_is_a_hard_day_only_at_the_careful_levels_and_not_for_long`
 
-Alle 37 tests ovenfor findes og består på grenen (29/12).
+Alle 38 tests ovenfor findes og består på grenen (30/12).
 
 ## Når reglerne er godkendt
 
