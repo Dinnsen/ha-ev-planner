@@ -743,6 +743,11 @@ def read_trip(text: str, start: datetime) -> tuple[datetime, float | None, float
     return departure, target, climate
 
 
+
+# A "cannot reach" from a plan made while the guard's meter is silent waits for the meter, at most until this long
+# before the departure (2.5.2bNN).
+SHORT_HOLD_BEFORE = timedelta(hours=1)
+
 class Household(DataUpdateCoordinator[None]):
     """Central state of one EV Planner household."""
 
@@ -2861,6 +2866,18 @@ class Household(DataUpdateCoordinator[None]):
             return
         key = deadline.isoformat()
         if vehicle.warned_for == key:
+            return
+        now = self.now()
+        if (
+            self.insight.steers(vehicle)
+            and deadline - now > SHORT_HOLD_BEFORE
+            and self.supply_of(vehicle).meter_gone(now)
+        ):
+            # Steered, and the guard's meter is silent: the guard holds the charger at its least current, and the
+            # plan counts the car at that until the meter is back (rule 41). A plan made so is no shortfall to tell at
+            # 02.00: the warning waits for the meter, and it goes when the plan made with it is still short, or an
+            # hour before the departure (30/12: a meter that reports every quarter gave five at night, two of them for
+            # cars that left at their target). Without Insight as before (rule 0).
             return
         vehicle.warned_for = key
         self.async_save()
