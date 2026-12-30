@@ -743,10 +743,10 @@ def read_trip(text: str, start: datetime) -> tuple[datetime, float | None, float
     return departure, target, climate
 
 
-
 # A "cannot reach" from a plan made while the guard's meter is silent waits for the meter, at most until this long
 # before the departure (2.5.2bNN).
 SHORT_HOLD_BEFORE = timedelta(hours=1)
+
 
 class Household(DataUpdateCoordinator[None]):
     """Central state of one EV Planner household."""

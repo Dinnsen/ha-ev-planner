@@ -212,12 +212,15 @@ async def test_a_meter_counts_as_gone_after_five_silent_minutes_and_for_half_an_
     await hass.async_block_till_done()
 
 
-@pytest.mark.parametrize(("steered", "gone", "hours_left", "sent"), [
-    (True, True, 5, False),  # waits for the meter
-    (True, False, 5, True),  # the meter is back and the plan made with it is still short
-    (True, True, 0.75, True),  # an hour before the departure it goes all the same
-    (False, True, 5, True),  # without Insight as before (rule 0)
-])
+@pytest.mark.parametrize(
+    ("steered", "gone", "hours_left", "sent"),
+    [
+        (True, True, 5, False),  # waits for the meter
+        (True, False, 5, True),  # the meter is back and the plan made with it is still short
+        (True, True, 0.75, True),  # an hour before the departure it goes all the same
+        (False, True, 5, True),  # without Insight as before (rule 0)
+    ],
+)
 async def test_cannot_reach_waits_for_a_silent_meter(
     hass: HomeAssistant, now: datetime, steered: bool, gone: bool, hours_left: float, sent: bool
 ) -> None:
