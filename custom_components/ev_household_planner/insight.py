@@ -97,7 +97,7 @@ from .insight_model import (
 from .planner import PlanError, PriceSlot
 from .quarters import driven, lay_out, remaining
 from .rules import VehiclePlan, low_price_steps, parse_hhmm
-from .share import Sharer, plan_shared
+from .share import Sharer, plan_shared, ratio
 from .stromligning import is_stromligning
 from .supply import amps_for, cheap_hours
 from .supply_control import PLAN_MARGIN
@@ -1971,6 +1971,17 @@ class Insight:
                         brief["supply"] = [round(value, 2) for value in car.supply]
                         brief["share"] = round(max((car.supply[h] for h in charged), default=car.power), 2)
                         brief["supply_start"] = hours[0].start.isoformat()
+                        # What each of its hours takes from the grid (kWh), from the part of the hour left: the joint
+                        # plan gives the car no more than that in its own hours first, so a car before it in the
+                        # queue does not take the part of the room the week gave it (rule 41).
+                        brief["grid"] = [
+                            [
+                                (hours[h].start + timedelta(hours=1 - hours[h].share)).isoformat(),
+                                (hours[h].start + timedelta(hours=1)).isoformat(),
+                                round(week.charge[h] / ratio(car, week, h), 3),
+                            ]
+                            for h in charged
+                        ]
                     out["cars"][car.vehicle_id] = brief
                 if index == chosen:
                     out["groups"].append([car.vehicle_id for car in cars])
@@ -2637,6 +2648,30 @@ class Insight:
         if moment < horizon:
             out.append({"start": moment, "end": horizon})
         return out
+
+    def week_grid(self, vehicle: Vehicle) -> Callable[[PriceSlot], float] | None:
+        """What the week plan has the car take from the grid in a slot (kWh), behind a supply limit when it steers the
+        car; None otherwise (rule 41). Each hour's part is counted in the slot as its share of the hour."""
+        if not self.steers(vehicle):
+            return None
+        rows = []
+        for row in ((self.week.get("cars") or {}).get(vehicle.vehicle_id) or {}).get("grid") or []:
+            begin, finish = dt_util.parse_datetime(str(row[0])), dt_util.parse_datetime(str(row[1]))
+            kwh = number(row[2])
+            if begin is not None and finish is not None and finish > begin and kwh is not None:
+                rows.append((begin, finish, kwh))
+        if not rows:
+            return None
+
+        def grid(slot: PriceSlot) -> float:
+            return sum(
+                kwh
+                * max(0.0, (min(slot.end, finish) - max(slot.start, begin)).total_seconds())
+                / (finish - begin).total_seconds()
+                for begin, finish, kwh in rows
+            )
+
+        return grid
 
     def next_charge(self, vehicle_id: str, now: datetime) -> dict[str, Any] | None:
         """The car's next charge in the week plan (the one under way first), or None."""

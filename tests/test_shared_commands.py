@@ -209,3 +209,54 @@ def test_a_steered_car_charging_keeps_its_current_in_the_slot_until_it_is_done(n
 
     assert amps(True) == 10.0
     assert amps(False) < 6.5
+
+
+def test_a_steered_car_gets_the_part_of_an_hour_the_week_gave_it(now: datetime) -> None:
+    """Rule 41 (29/12, three cars behind 16 A with the meter). The week plan shared the cheap hours between two cars
+    (6 A at 00, 6.5 A at 05). The joint plan gave the first car in the queue all 13 A in the cheapest of them, and the
+    other car's hours went elsewhere at full current (in the probe: 23-01 moved to 05-07; the week plan was made again
+    at 04 and the car got 5 of its 14 kWh). Now each steered car first gets its own part of its week hours, and both
+    charge at 05 as the week said. Without the week's parts, as before."""
+    start = now.replace(hour=23, minute=0, second=0, microsecond=0)
+    slots = _slots(start, [1.6, 1.0, 0.4, 0.4, 0.4, 0.6, 0.5, 1.8])  # 23 ... 06
+
+    def week(parts: dict[int, float]):
+        def grid(slot: PriceSlot) -> float:
+            return sum(kwh for h, kwh in parts.items() if slot.start == start + timedelta(hours=h))
+
+        return grid
+
+    first = {1: kw(6, 3), 5: kw(9.5, 3), 6: kw(6.5, 3)}  # 13 A of room: 6.5 A each at 05
+    second = {0: kw(6, 3), 1: kw(6, 3), 6: kw(6.5, 3), 7: kw(3, 3)}
+
+    def plan(steered: bool) -> dict[str, dict[int, float]]:
+        cars = [
+            SharedCar(
+                vid,
+                must_kwh=sum(parts.values()),
+                want_kwh=sum(parts.values()),
+                max_amps=16.0,
+                deadline=start + timedelta(hours=8),
+                avoid=lambda slot, parts=parts: (slot.start - start) // timedelta(hours=1) not in parts,
+                steady=True,
+                week=week(parts) if steered else None,
+                whole=True,
+            )
+            for vid, parts in (("first", first), ("second", second))
+        ]
+        made = plan_supply(slots, cars, start, limit=13.0, house=lambda _slot: 0.0)
+        return {
+            vid: {(begin - start) // timedelta(hours=1): value for begin, _end, value in rows if value > 0}
+            for vid, rows in made.amps.items()
+        }
+
+    before = plan(False)
+    assert before["first"][6] == 13.0 and 6 not in before["second"]  # as it was
+    after = plan(True)
+    assert after["first"][1] == 6.0 and after["second"][1] >= 6.0
+    assert after["first"][6] >= 6.0 and after["second"][6] >= 6.0
+    assert set(after["second"]) <= set(second)  # in its own week hours
+    # The chargers are set in whole amps: rounded, the cars never take more than the room in a slot (9.5 A each on
+    # 19 A were set to 10 A each, over the limit).
+    for hour in range(8):
+        assert sum(int(row.get(hour, 0.0) + 0.5) for row in after.values()) <= 13

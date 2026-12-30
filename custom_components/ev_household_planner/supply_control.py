@@ -1105,6 +1105,8 @@ class SupplyControl:
             one_go=one_go,
             finishing=finishing,
             steady=exact,
+            week=self.household.insight.week_grid(vehicle) if exact else None,
+            whole=not self.guard,
         )
 
     def replan(self, now: datetime) -> None:
@@ -1395,6 +1397,14 @@ class SupplyControl:
         channels = [channel for channel in self.channels(now) if channel.vehicle is not vehicle]
         # A start goes by the house now: the guard turns it down if the house then needs more.
         peak = self.note_house(now, channels)
+        if peak is not None and self.household.insight.steers(vehicle):
+            # Steered, two cars start in the same minute at the week's hour: one just started draws nothing on the
+            # meter yet, so its current is not taken off the reading as the house's; the house is the reading less the
+            # chargers that draw (29/12: the second car started at 14 A beside the first's 10 A, 26 A on 25 A).
+            # Without Insight nothing changes (rule 0).
+            drawing = [c for c in channels if c.vehicle is None or self._charges(c.vehicle)]
+            if len(drawing) < len(channels) and (house := self.house_now(drawing)) is not None:
+                peak = max(peak, house)
         if peak is None:
             return None
         held = self._held_amps if self._held_until is not None else 0.0
