@@ -284,6 +284,8 @@ def test_what_the_page_says_about_insight_is_what_the_calculator_shows() -> None
     mostly = homes["dearer"] > 0 and homes["dearer_two_chargers"] > homes["dearer"] / 2
     assert ("mest i hjem med to biler" in rest_da) == mostly
     assert ("dyrere i" in rest_da) == (homes["dearer"] > 0)
+    # Honest about the cars too: where a car leaves with too little more often with Insight, the page says how often.
+    assert (f"I {homes['shorter']} af hjemmene mangler en bil dog mere ved afgang" in rest_da) == (homes["shorter"] > 0)
     text = re.sub(r"<[^>]+>", " ", _text(page)).lower()
     for claim in ("sparer altid", "altid billigere", "always saves", "always cheaper", "lader jer ikke stå uden strøm"):
         assert claim not in text, claim

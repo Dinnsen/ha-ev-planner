@@ -632,12 +632,14 @@ def grid_summary() -> dict[str, int]:
     more than this."""
     grid = LAB / "grid"
     keys = json.loads((grid / "index.json").read_text(encoding="utf-8"))["keys"]
-    out = {"homes": len(keys), "cheaper": 0, "same": 0, "dearer": 0, "dearer_two_chargers": 0}
+    out = {"homes": len(keys), "cheaper": 0, "same": 0, "dearer": 0, "dearer_two_chargers": 0, "shorter": 0}
     for key in keys:
         result = json.loads((grid / f"{key}.json").read_text(encoding="utf-8"))
         without, with_ = result["week"]["without"], result["week"]["with"]
         per_kwh = result["saving"]["per_kwh"]
         kr = per_kwh * with_["kwh"]
+        # A car leaves with less than it needs, more with Insight than without (half a kWh or more in the week).
+        out["shorter"] += sum(with_["short_kwh"].values()) >= sum(without["short_kwh"].values()) + 0.5
         pct = per_kwh / without["avg_price"] * 100 if without["avg_price"] else 0.0
         if kr >= 1 and pct >= 0.5:
             out["cheaper"] += 1
@@ -654,15 +656,31 @@ def grid_rest(homes: dict[str, int]) -> tuple[str, str]:
     homes": about the same and dearer in how many, and "mostly in homes with two cars on a charger each" only while
     that is so. A count of none is left out."""
     same, dearer = homes["same"], homes["dearer"]
+    shorter = homes.get("shorter", 0)
+    # Honest about the cars too (30/12): where a car leaves with too little more often with Insight, the page says so.
+    tail_da = (
+        f". I {shorter} af hjemmene mangler en bil dog mere ved afgang end uden Insight: hjem med flere biler på én "
+        "lader, der kører meget"
+        if shorter
+        else ""
+    )
+    tail_en = (
+        f". In {shorter} of the homes a car leaves with more missing than without Insight: homes with several cars on one "
+        "charger that drive a lot"
+        if shorter
+        else ""
+    )
     if not dearer:
-        return (f" og cirka det samme i {same}", f" and about the same in {same}") if same else ("", "")
+        if same:
+            return f" og cirka det samme i {same}{tail_da}", f" and about the same in {same}{tail_en}"
+        return tail_da, tail_en
     da, en = f", cirka det samme i {same} og dyrere i {dearer}", f", about the same in {same} and dearer in {dearer}"
     if homes["dearer_two_chargers"] > dearer / 2:
         da, en = (
             f"{da}, mest i hjem med to biler på hver sin lader",
             f"{en}, mostly in homes with two cars on a charger each",
         )
-    return da, en
+    return da + tail_da, en + tail_en
 
 
 READY_BY = "06:00"  # the evening twin's ready-by time (sim/twins.py)

@@ -7217,7 +7217,7 @@ class EvPlannerPanel extends HTMLElement {
     return this._state?.settings?.guests !== false;
   }
 
-  /* "Sparet" shown (2.5.2b41, a tester #62): one amount, against each day's mean price; off hides it everywhere. */
+  /* "Sparet" shown (2.5.2b41, a user, #62): one amount, against each day's mean price; off hides it everywhere. */
   _savingsOn() {
     return this._state?.settings?.show_savings !== false;
   }
