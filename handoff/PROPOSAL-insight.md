@@ -211,15 +211,46 @@ tre husstande (planens niveauer ved hjemkomst rammer ikke husstandens valg). (c)
 til en fri lader: husstanden i målingerne sætter en bil i, i samme øjeblik bilerne kommer hjem, før en besked kan nå
 frem; det kræver en ny regel om beskeder (regel 7) og er ikke lavet. Med rettelsen ovenfor mangler gæsten intet.
 
-Ikke løst (uændret): en bil uden fast lader ved den delte lader (80,1 kWh for lidt mod 52,4 uden Insight; kræver, at
-ugeplanen ved, hvilken lader bilen bruger); "kan ikke nå X %" om natten med en måler, der kun melder hvert kvarter (en
-regel om beskeder); en gæsts plan holder i målingen laderen fra aftenen før (bilen i den står "laderen optaget" mandag
-nat, også uden Insight), og ugeplanen regner med den nat. Samme vagt-hul ved to starter i samme minut findes uden
-Insight; rettet her kun med Insight (regel 0), foreslås for begge.
+Ikke løst her, løst bagefter (se "Løst før udgivelsen"): en bil uden fast lader ved den delte lader, "kan ikke nå X %"
+om natten med en måler, der kun melder hvert kvarter, og to starter i samme minut uden Insight. Stadig uændret: en gæsts
+plan holder i målingen laderen fra aftenen før (bilen i den står "laderen optaget" mandag nat, også uden Insight), og
+ugeplanen regner med den nat.
 
 Tidligere målinger gentaget på grenen med de tre rettelser: to biler ved hver sin lader (18 forløb), biler ved én
 lader (9) og faste ugedage (5) giver nøjagtig samme tal som før; angriberens 12 kommandoforløb ligeså, undtagen
 genstarten (ovenfor). Simulatorens husstande uden Insight er uændrede.
+
+## Løst før udgivelsen (30/12, efter brugerens svar)
+
+Tal: kr./kWh · kWh for lidt · kommandoer · flytninger af stikket. 3 biler, 16 A, måler, meget kørsel, 7 dage.
+
+**En bil uden fast lader** (regel 2, nyt punkt):
+
+| Husstand | Uden Insight | Med Insight før | Med Insight nu |
+|---|---|---|---|
+| Bil 3 uden fast lader, ny (ingen historik) | 0,841 · 52,4 · 124 · 6 | 0,715 · 80,1 · 88 · 8 | **0,760 · 0 · 86 · 1** |
+| – svarer ikke på spørgsmålet | 0,841 · 52,4 · 124 · 6 | 0,715 · 80,1 · 88 · 8 | 0,760 · 0 · 86 · 1 |
+| – fundet ved Carporten før (eller historik fra før) | 0,841 · 52,4 · 124 · 6 | 0,715 · 80,1 · 88 · 8 | 0,817 · 0 · 95 · 1 |
+| – Bil 1 væk tirs.–tors. | 0,787 · 26,8 · 99 · 8 | 0,856 · 34,1 · 117 · 10 | **0,733 · 0 · 83 · 3** |
+| – Bil 1 væk, Bil 3 tager den frie Garage | 0,804 · 13,2 · 112 · 6 | 0,900 · 21,1 · 156 · 8 | 0,727 · 8,7 · 85 · 3 |
+| – Bil 2 sættes altid i (vane), svarer | 0,841 · 52,4 · 124 · 7 | 0,715 · 80,1 · 88 · 8 | 0,749 · 18,3 · 83 · 3 |
+| – Bil 2 sættes altid i, svarer aldrig | 0,841 · 52,4 · 124 · 7 | 0,715 · 80,1 · 88 · 8 | **0,721 · 59,1 · 86 · 1** |
+
+Den første aften uden historik er som før (påmindelsen kl. 20.15, stikket flyttes, bilen findes ved Carporten); fra
+næste dag hører den til Carporten. Den sidste række er dårligere end uden Insight: husstanden følger påmindelserne,
+men svarer aldrig på spørgsmålet, og efter regel 2 beholder bilen i laderen så natten (som ved en fast delt lader,
+hvor det er 80,1 med og uden Insight). De 12 andre husstande, de 18 forløb med to biler ved én lader og simulatorens 94
+husstande giver nøjagtig samme tal som før.
+
+**"Kan ikke nå" med en måler, der kun melder hvert kvarter** (regel 41): opladningen er den samme (1,254 · 2,0 · 133).
+Beskederne 9 → 3, om natten 5 → 0. De 3, der er tilbage, kommer kl. 6 og passer alle (bilen kørte med 70, 78 og 53 %
+mod 80, 80 og 67 %). Af de 6, der ikke sendes, var 4 for biler, der kørte med 1-5 % under målet eller med målet, og 2
+(lør. og søn. 19.30) for Bil 3, som husstanden samme aften tog stikket fra for Bil 2's nat. Uden Insight uændret
+(8 beskeder, 3 om natten).
+
+**To biler, der starter i samme minut** (vagten, alle husstande): testen viser 12 + 12 A ved siden af husets 3 A på 25 A
+før, nu inden for grænsen. Facit uændret, simulatorens 94 husstande og alle målingerne uden Insight giver samme tal
+(målingerne rammer ikke to starter i samme minut uden Insight).
 
 ## Det, husstanden mærker
 
@@ -285,11 +316,13 @@ time, beholder den sin strøm, til den er færdig, også når det, der mangler, 
 uden for ugeplanens timer, når mere af dens tid følger lige efter. I ugeplanens timer får hver styret bil først sin
 egen del af timen fra nettet, hvor bilernes dele kan lade på én gang (hver mindst 6 A), så en bil før den i køen ikke
 tager den del, ugeplanen gav den anden; ellers skiftes bilerne i timen som før. Uden vagt sættes laderne i hele ampere,
-og de rundede strømme tager aldrig mere end pladsen. Starter to styrede biler i samme minut, regnes en bil, der endnu ikke
-trækker strøm, ikke af målerens tal som huset (30/12). Har vagtens måler tiet i 5 minutter eller mere, holder
+og de rundede strømme tager aldrig mere end pladsen. Har vagtens måler tiet i 5 minutter eller mere, holder
 vagten laderne på deres mindste strøm, til den er tilbage; så regner den fælles plan en styret bil ved den mindste
 strøm, til en halv time efter måleren sidst var væk, så timerne rækker (29/12: en måler væk natten før en lang lørdag
-gav en bil 9,5 kWh for lidt). En måler uden tilstand endnu (Home Assistant starter) er ikke væk. Grænsen og vagten går
+gav en bil 9,5 kWh for lidt). En plan lavet sådan siger ikke "kan ikke nå X %": beskeden venter på måleren og sendes,
+når planen med måleren stadig ikke når målet, eller senest en time før afgangen (30/12: en måler, der melder hvert
+kvarter, gav 5 sådanne beskeder om natten, 2 af dem for biler, der kørte med målet). En måler uden tilstand endnu
+(Home Assistant starter) er ikke væk. Grænsen og vagten går
 altid først. Uden Insight, og
 med Insight slået til uden at styre, er intet ændret; facit er uændret.
 
@@ -310,11 +343,19 @@ med Insight slået til uden at styre, er intet ændret; facit er uændret.
 - Test: `tests/test_shared_commands.py::test_a_steered_car_gets_the_part_of_an_hour_the_week_gave_it`
 - Test: `tests/test_meter_gone.py::test_two_cars_behind_25_a_with_the_meter_are_ready_for_a_long_saturday`
 - Test: `tests/test_meter_gone.py::test_a_meter_counts_as_gone_after_five_silent_minutes_and_for_half_an_hour_after`
+- Test: `tests/test_meter_gone.py::test_cannot_reach_waits_for_a_silent_meter`
 
 ### Regel 0, tilføjelse
 
 I afsnittet om forsyningsgrænsen, efter "Med Insight holder grænsen altid, huset først (2.5.0b92).": "Ugeplanen regner
 hver bil ved den del af grænsen, den kan få (regel 41)."
+
+Og under Vagten (godkendt af brugeren 30/12, for alle husstande, også uden Insight): "Starter to biler i samme minut,
+regnes en bil, der lige er startet og endnu ikke trækker strøm, ikke af målerens tal som husets: huset er målerens tal
+minus de ladere, der trækker. (Før startede den anden bil, som om huset intet brugte: 12 + 12 A ved siden af 3 A i
+huset på 25 A, til vagten skruede ned.)"
+
+- Test: `tests/test_idle_share.py::test_a_car_started_a_moment_ago_is_not_taken_off_the_meter_as_the_house`
 
 ### Regel 1, tilføjelse
 
@@ -376,6 +417,24 @@ Punkterne "En bil uden kabel lader ikke nu" og "Kablet flyttes ikke i natten" er
 - Test: `tests/test_insight.py::test_the_nights_are_shared_in_turn_only_when_the_question_can_be_asked`
 - Test: `tests/test_weekplan.py::test_the_car_in_the_charger_keeps_the_cable_in_the_hour_it_leaves_in`
 - Test: `tests/test_insight.py::test_a_late_answer_to_the_swap_question_is_not_the_next_nights`
+
+### Regel 2, nyt punkt: en bil uden fast lader
+
+- **En bil uden fast lader.** Når Insight styrer, hører en bil, hvis lader findes hver gang, til den lader, den bruger:
+  den, den sidder i nu, ellers den, den er fundet ved flest gange af sine sidste 10 tilslutninger (ved lige mange den
+  seneste). En bil fra før, der ikke har nogen talt endnu, tæller sine sidste ladninger hjemme ved laderens navn. Deler
+  den laderen med en anden bil, gælder reglen og aftenens spørgsmål som ved en fast delt lader: bilen i laderen har
+  den, og bilens påmindelse beder ikke om at tage stikket fra den bil, der sidder i; spørgsmålet kommer i stedet.
+  Sidder den ved en anden lader (fx en, hvis bil er væk), planlægges den dér. En ny bil, der ikke er fundet nogen
+  steder endnu, planlægges som før, som om den havde sin egen lader. Uden Insight er intet ændret (regel 0); de fundne
+  ladere gemmes, intet slettes. (30/12: tre biler, to ladere bag 16 A; Bil 3's påmindelse kl. 18 tog stikket fra Bil 2
+  hver aften, og Bil 2 manglede 80 kWh på en uge, mod 52 uden Insight.)
+
+- Test: `tests/test_found_charger.py::test_the_charger_found_counts_once_for_each_plug_in_and_is_kept_over_a_restart`
+- Test: `tests/test_found_charger.py::test_the_charger_it_uses_is_the_one_it_was_found_at_the_most`
+- Test: `tests/test_found_charger.py::test_steered_a_car_found_each_time_shares_the_charger_it_uses`
+- Test: `tests/test_found_charger.py::test_steered_a_car_at_another_charger_now_is_planned_at_that_one`
+- Test: `tests/test_found_charger.py::test_the_household_counts_the_charger_a_car_found_each_time_is_found_at_and_keeps_it`
 
 ### Regel 7, tilføjelse
 
@@ -442,6 +501,18 @@ Alle 38 tests ovenfor findes og består på grenen (30/12).
 - **A long weekday every week is learned as that weekday** (rule 42): a weekday seen three times or more is learned
   from its own days (three quarters of the weight). A car that drives 200 km every Saturday was planned for an ordinary
   day and left with too little; at the careful levels the same Saturday raised every other day.
+- **A car whose charger is found each time shares the charger it uses** (rule 2): with Insight steering, it belongs to
+  the charger it is in, else the one it was found at the most in its last ten plug-ins. Its reminder no longer asks to
+  take the cable from the car in that charger every evening; the evening question comes instead. Before, the other car
+  never got the night the week plan had given it (80 kWh short in a test week, 52 without Insight; now none).
+- **"Cannot reach X %" waits for a silent meter** (rule 41): a plan made while the guard's meter is silent counts the
+  car at its least current, and its warning now waits for the meter, at most until an hour before the departure. A
+  meter that reports every quarter gave five such messages at night, two for cars that left at their target.
 
-Without Insight nothing has changed (rule 0).
+### Changed
+- **Two cars starting in the same minute, with the guard's meter, in every household** (the owner's approval): a car just
+  started that draws nothing yet is no longer taken off the meter's reading as the house, so the two start within the
+  limit instead of over it until the guard turns them down.
+
+Without Insight nothing else has changed (rule 0).
 ```
