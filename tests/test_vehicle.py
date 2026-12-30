@@ -379,7 +379,7 @@ def test_a_charge_teaches_the_car_once_it_rose_enough() -> None:
     assert vehicle.learned.power == pytest.approx(9.6)
     assert vehicle.meter.rise == 0
 
-    # Unplugged after a charge of 12 points (from the 50s to 80 %, Frank's Elroq): its speed is learned too (2.5.0b93).
+    # Unplugged after a charge of 12 points (from the 50s to 80 %, a tester's car): its speed is learned too (2.5.0b93).
     for minute in range(1, 46):
         vehicle.meter.tick(60, True, 9.6)
         if minute % 5 == 0:
@@ -641,7 +641,7 @@ def test_a_car_that_cannot_be_paused_low_charges_there_at_once() -> None:
 
 
 def test_a_charge_elsewhere_is_kept_but_not_counted_in_the_month() -> None:
-    """Frank: the Epiq charged at the Clever box, away from the household's chargers. It is kept, for what is
+    """A tester: a car charged at a Clever box, away from the household's chargers. It is kept, for what is
     learned, with the rise in level and about the energy that is; without a price, and not in the month."""
     vehicle = make()
     vehicle.settings["manual_soc"] = 60
@@ -766,7 +766,7 @@ def test_a_charge_keeps_what_it_had_cost_at_the_days_mean() -> None:
 
 
 def test_one_saved_the_month_counts_as_the_receipt(freezer: FrozenDateTimeFactory) -> None:
-    """2.5.2b41 (Anders, #62): one "Sparet", the History's receipt's: what the kWh had cost at the day's mean price
+    """2.5.2b41 (a user, #62): one "Sparet", the History's receipt's: what the kWh had cost at the day's mean price
     against what they cost. The car's "Saved this month" sensor shows the month's; a month from before is counted
     from its charges once."""
     freezer.move_to(NOW)

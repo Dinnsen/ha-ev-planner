@@ -783,7 +783,7 @@ async def test_the_guard_turns_the_guests_charger_down_and_gives_it_back(
 async def test_the_guard_turns_down_a_charger_that_charges_a_car_it_does_not_see(
     hass: HomeAssistant, now: datetime, freezer: FrozenDateTimeFactory, switches: SwitchCalls
 ) -> None:
-    """Frank: the supply is what counts. A charger that draws is turned down, whoever is at it."""
+    """A tester: the supply is what counts. A charger that draws is turned down, whoever is at it."""
     from homeassistant.core import ServiceCall
 
     meter = "sensor.house_current"

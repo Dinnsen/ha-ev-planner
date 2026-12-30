@@ -1,4 +1,4 @@
-"""Which car is at which charger, for dashboards (2.5.2b34; Frank): the charger's "Connected car" and the car's status.
+"""Which car is at which charger, for dashboards (2.5.2b34; a tester): the charger's "Connected car" and the car's status.
 
 Only shown: both read the same answer the plans use, so they never say anything else than what is steered by.
 The household with two cars that find their charger is in test_pairing.py.

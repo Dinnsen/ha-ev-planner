@@ -1,6 +1,6 @@
 """The household's own target for a day above the car's limit raises the limit (PLANREGLER regel 11; 2.5.2b37).
 
-Frank, EVP-S34N: Sunday at 90 % in the week plan, the car's own limit at 80 %. The plan bought hours for 90 %, the car
+A tester, EVP-S34N: Sunday at 90 % in the week plan, the car's own limit at 80 %. The plan bought hours for 90 %, the car
 stopped at 80 %, and the page warned. The limit is raised for that departure, as for a trip, and put back after it.
 """
 
@@ -285,7 +285,7 @@ async def _stay(hass: HomeAssistant, freezer: FrozenDateTimeFactory) -> None:
 async def test_the_next_days_target_is_raised_in_its_own_stay(
     hass: HomeAssistant, now: datetime, freezer: FrozenDateTimeFactory, switches: SwitchCalls
 ) -> None:
-    """2.5.2b39 (the twin of Frank's household): Tuesday's departure at 80 %, Wednesday's at 90 %. At Tuesday's
+    """2.5.2b39 (the twin of a tester's household): Tuesday's departure at 80 %, Wednesday's at 90 %. At Tuesday's
     departure Wednesday's became the next, and the limit went to 90 at once, the car still plugged in from Monday: it
     drove all Tuesday with 90 in its own limit. It is raised when it is plugged in again for Wednesday, and no warning
     says the car stops at 80 meanwhile."""

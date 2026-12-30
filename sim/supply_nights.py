@@ -1074,11 +1074,11 @@ def supply_nights() -> list[SupplyNight]:
             guard=True,
             tags=["guard"],
         ),
-        # Frank's mornings and evenings: a Zaptec on a 25 A supply, its own meter (a Shelly) on the charger, a
+        # A tester's mornings and evenings: a Zaptec on a 25 A supply, its own meter (a Shelly) on the charger, a
         # cloud that shows the old current for a while after a change, and a car whose cloud says it charges a
         # minute and a half after it has begun. The house is watched every 15 seconds.
         SupplyNight(
-            "frank-oven-on-charge-now",
+            "zaptec-oven-on-charge-now",
             monday,
             [SupplyCar("a", 60, 90, adjustable=True, mode="charge_now")],
             fuse=25,
@@ -1094,10 +1094,10 @@ def supply_nights() -> list[SupplyNight]:
             charger_meter=True,
             charging_lag=90,
             expect_back=[("08:17", "a", 16)],
-            tags=["guard", "frank"],
+            tags=["guard", "zaptec"],
         ),
         SupplyNight(
-            "frank-oven-cycling",
+            "zaptec-oven-cycling",
             monday,
             [SupplyCar("a", 40, 90, adjustable=True, mode="charge_now")],
             fuse=25,
@@ -1113,10 +1113,10 @@ def supply_nights() -> list[SupplyNight]:
             charger_meter=True,
             charging_lag=90,
             expect_back=[("18:17", "a", 16)],
-            tags=["guard", "frank"],
+            tags=["guard", "zaptec"],
         ),
         SupplyNight(
-            "frank-started-with-the-oven-on",
+            "zaptec-started-with-the-oven-on",
             monday,
             [SupplyCar("a", 50, 90, adjustable=True, mode="charge_now")],
             fuse=25,
@@ -1132,10 +1132,10 @@ def supply_nights() -> list[SupplyNight]:
             charger_meter=True,
             charging_lag=90,
             expect_back=[("07:47", "a", 16)],
-            tags=["guard", "frank", "no-overload"],
+            tags=["guard", "zaptec", "no-overload"],
         ),
         SupplyNight(
-            "frank-no-room-to-start",
+            "zaptec-no-room-to-start",
             monday,
             [SupplyCar("a", 50, 90, adjustable=True, mode="charge_now")],
             fuse=25,
@@ -1150,11 +1150,11 @@ def supply_nights() -> list[SupplyNight]:
             echo=45,
             charger_meter=True,
             charging_lag=90,
-            tags=["guard", "frank", "no-overload"],
+            tags=["guard", "zaptec", "no-overload"],
         ),
-        # Frank: the supply is what counts. A car EV Planner does not know charges at the charger.
+        # The supply is what counts. A car EV Planner does not know charges at the charger.
         SupplyNight(
-            "frank-a-car-it-does-not-know",
+            "zaptec-a-car-it-does-not-know",
             monday,
             [SupplyCar("a", 40, 90, adjustable=True, known=False)],
             fuse=25,
@@ -1169,11 +1169,11 @@ def supply_nights() -> list[SupplyNight]:
             echo=45,
             charger_meter=True,
             expect_back=[("18:17", "a", 16)],
-            tags=["guard", "frank"],
+            tags=["guard", "zaptec"],
         ),
         # Two Zaptecs: one on charge now, one on its plan, with the oven, a kettle and the washing machine.
         SupplyNight(
-            "frank-two-chargers",
+            "zaptec-two-chargers",
             monday,
             [
                 SupplyCar("a", 30, 90, adjustable=True, mode="charge_now"),
@@ -1190,11 +1190,11 @@ def supply_nights() -> list[SupplyNight]:
             echo=45,
             charger_meter=True,
             charging_lag=90,
-            tags=["guard", "frank"],
+            tags=["guard", "zaptec"],
         ),
         # Someone sets the current in the charger's app: EV Planner does not undo it at once.
         SupplyNight(
-            "frank-set-in-the-app",
+            "zaptec-set-in-the-app",
             monday,
             [SupplyCar("a", 40, 90, adjustable=True, mode="charge_now")],
             fuse=25,
@@ -1210,11 +1210,11 @@ def supply_nights() -> list[SupplyNight]:
             charger_meter=True,
             charging_lag=90,
             user_sets=[("08:10", "a", 10)],
-            tags=["guard", "frank", "app"],
+            tags=["guard", "zaptec", "app"],
         ),
         # The meter drops out for twenty minutes while the oven is on.
         SupplyNight(
-            "frank-meter-out-with-the-oven",
+            "zaptec-meter-out-with-the-oven",
             monday,
             [SupplyCar("a", 40, 90, adjustable=True, mode="charge_now")],
             fuse=25,
@@ -1230,12 +1230,12 @@ def supply_nights() -> list[SupplyNight]:
             charger_meter=True,
             charging_lag=90,
             meter_gaps=[("17:40", "18:00")],
-            tags=["guard", "frank", "meter-gap"],
+            tags=["guard", "zaptec", "meter-gap"],
         ),
-        # Frank, 12.42: paused in the app and set to charge now again 15 seconds later. The supply's meter
+        # A tester, 12.42: paused in the app and set to charge now again 15 seconds later. The supply's meter
         # reports every half minute, so it still shows the car's current: the car starts when it reports.
         SupplyNight(
-            "frank-pause-and-start-again",
+            "zaptec-pause-and-start-again",
             monday,
             [SupplyCar("a", 60, 100, adjustable=True, mode="charge_now", capacity=82)],
             fuse=25,
@@ -1253,12 +1253,12 @@ def supply_nights() -> list[SupplyNight]:
             meter_every=30,
             mode_sets=[("12:42:00", "a", "pause"), ("12:42:15", "a", "charge_now")],
             expect_start=[("12:42:15", "12:43:15", "a", 16)],
-            tags=["guard", "frank", "no-overload"],
+            tags=["guard", "zaptec", "no-overload"],
         ),
-        # Frank, 13.17: the same with the oven on when charge now is chosen again (12.7 A in the house):
+        # A tester, 13.17: the same with the oven on when charge now is chosen again (12.7 A in the house):
         # it starts at once at the 11 A there is room for, with 1 A kept free.
         SupplyNight(
-            "frank-pause-and-start-with-the-oven",
+            "zaptec-pause-and-start-with-the-oven",
             monday,
             [SupplyCar("a", 60, 100, adjustable=True, mode="charge_now", capacity=82)],
             fuse=25,
@@ -1277,7 +1277,7 @@ def supply_nights() -> list[SupplyNight]:
             mode_sets=[("13:17:30", "a", "pause"), ("13:21:45", "a", "charge_now")],
             expect_start=[("13:21:45", "13:22:45", "a", 11)],
             expect_back=[("14:10", "a", 16)],
-            tags=["guard", "frank", "no-overload"],
+            tags=["guard", "zaptec", "no-overload"],
         ),
         # The same spiky night without the guard, for comparison: here the fuse is on its own.
         SupplyNight(

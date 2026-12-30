@@ -40,22 +40,22 @@ async def test_twin(hass: HomeAssistant, freezer: FrozenDateTimeFactory, twin: T
             broken.append(f"{charger}: {count} commands in a night")
     if run.over_fuse > 2:
         broken.append(f"over the fuse for {run.over_fuse} minutes")
-    if twin.name == "frank-both-charge-now":
-        # The Epiq, held at 80 % by the car, draws nothing: the Elroq gets the room (2.5.2b38).
-        if run.peak_amps["elroq"] < 15:
-            broken.append(f"the Elroq got at most {run.peak_amps['elroq']:g} A while the Epiq drew nothing")
+    if twin.name == "both-charge-now":
+        # Car 2, held at 80 % by the car itself, draws nothing: car 1 gets the room (2.5.2b38).
+        if run.peak_amps["car1"] < 15:
+            broken.append(f"car 1 got at most {run.peak_amps['car1']:g} A while car 2 drew nothing")
         if run.starts_to["gavl"] > 8:
-            broken.append(f"the Epiq was started {run.starts_to['gavl']} times")
-    if twin.name in ("frank-26-december", "frank-sunday-90"):
-        # Sunday at 90 % above the Elroq's own 80 %: raised (2.5.2b37) and the Elroq is at 90 by 06.00.
-        if 90 not in run.limit_writes["elroq"]:
-            broken.append(f"the Elroq's limit was not raised to 90: {run.limit_writes['elroq']}")
-        if run.soc["elroq"] < 89:
-            broken.append(f"the Elroq ended at {run.soc['elroq']} %")
-        if run.limit_at_end["elroq"] != 80:
-            broken.append(f"the Elroq's own limit was left at {run.limit_at_end['elroq']:g} %, not put back to 80")
-    if twin.name == "frank-one-car-found" and run.soc["elroq"] < 79:
-        broken.append(f"the Elroq, found at the gable, ended at {run.soc['elroq']} %")
+            broken.append(f"car 2 was started {run.starts_to['gavl']} times")
+    if twin.name in ("two-cars-26-december", "sunday-90"):
+        # Sunday at 90 % above car 1's own 80 %: raised (2.5.2b37) and car 1 is at 90 by 06.00.
+        if 90 not in run.limit_writes["car1"]:
+            broken.append(f"car 1's limit was not raised to 90: {run.limit_writes['car1']}")
+        if run.soc["car1"] < 89:
+            broken.append(f"car 1 ended at {run.soc['car1']} %")
+        if run.limit_at_end["car1"] != 80:
+            broken.append(f"car 1's own limit was left at {run.limit_at_end['car1']:g} %, not put back to 80")
+    if twin.name == "one-car-found" and run.soc["car1"] < 79:
+        broken.append(f"car 1, found at the gable, ended at {run.soc['car1']} %")
     if os.environ.get("SIM_REPORT_ONLY"):
         return  # an older version, for the report
     assert not broken, "\n".join([*broken, "--- log", *run.log[-60:], "--- EV Planner", *run.events[-40:]])
@@ -63,10 +63,14 @@ async def test_twin(hass: HomeAssistant, freezer: FrozenDateTimeFactory, twin: T
 
 # Cars that start by their plans in the same minute (not "Lad nu" pressed for one car and then the other: then the
 # first is turned down to make room for the second, as it should be).
-FRANK = [twin for twin in TWINS if twin.name.startswith("frank") and len(twin.cars) > 1 and not twin.mode_sets]
+SHARED = [
+    twin
+    for twin in TWINS
+    if any(charger.zaptec for charger in twin.chargers) and len(twin.cars) > 1 and not twin.mode_sets
+]
 
 
-@pytest.mark.parametrize("twin", FRANK, ids=[twin.name for twin in FRANK])
+@pytest.mark.parametrize("twin", SHARED, ids=[twin.name for twin in SHARED])
 async def test_twin_starts_at_its_share(hass: HomeAssistant, freezer: FrozenDateTimeFactory, twin: Twin) -> None:
     run = await run_twin(hass, freezer, twin)
     assert not run.start_then_down, "\n".join(run.start_then_down)

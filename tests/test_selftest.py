@@ -176,7 +176,7 @@ async def test_the_fuse_and_the_house_meter(hass: HomeAssistant, init_integratio
 async def test_a_charger_entity_that_does_not_answer_is_named_and_its_new_one_used(
     hass: HomeAssistant, init_integration: MockConfigEntry, hass_ws_client: Any
 ) -> None:
-    """2.5.0b84 (Frank): "1 svarer ikke" said not which; now the entity, and the one that took its place on the device."""
+    """2.5.0b84 (a tester): "1 svarer ikke" said not which; now the entity, and the one that took its place on the device."""
     other = MockConfigEntry(domain="test")
     other.add_to_hass(hass)
     device = dr.async_get(hass).async_get_or_create(config_entry_id=other.entry_id, identifiers={("test", "box")})
@@ -221,8 +221,8 @@ async def test_a_charger_entity_that_does_not_answer_is_named_and_its_new_one_us
 async def test_zaptec_without_a_car_answers_once_one_is_plugged_in_and_another_charger_at_home_is_said(
     hass: HomeAssistant, init_integration: MockConfigEntry
 ) -> None:
-    """2.5.0b89 (Frank): Zaptec 0.8 makes its "Charging" switch unavailable while no car is in the charger, and
-    the Epiq charged at a Clever box at home that EV Planner does not have."""
+    """2.5.0b89 (a tester): Zaptec 0.8 makes its "Charging" switch unavailable while no car is in the charger, and
+    a car charged at a Clever box at home that EV Planner does not have."""
     entry = init_integration
     household = entry.runtime_data
     subentry = entry.subentries[CARPORT]

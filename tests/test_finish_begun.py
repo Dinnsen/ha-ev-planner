@@ -1,6 +1,6 @@
 """A car in one stretch finishes first only once its own period has begun (PLANREGLER regel 29; 2.5.2b36).
 
-Frank, EVP-V9YY: two cars behind a 25 A fuse, both in one stretch. The Epiq was plugged in at 18.28; the Zaptec started
+A tester, EVP-V9YY: two cars behind a 25 A fuse, both in one stretch. One was plugged in at 18.28; the Zaptec started
 it at once, EV Planner paused it at 0 A, and the car's cloud went on saying "charging" for a few minutes. At 18.30
 the joint plan took that as "charging now with a little left" and let it finish at 1.02 kr. instead of its period at
 23.45 (0.44 kr.).

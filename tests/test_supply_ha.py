@@ -442,7 +442,7 @@ async def test_a_short_peak_is_waited_out_and_a_lasting_one_cut(
 async def test_a_charger_nothing_charges_at_goes_to_its_full_current_once(
     hass: HomeAssistant, now: datetime, freezer: FrozenDateTimeFactory, switches: SwitchCalls
 ) -> None:
-    """Frank: with no car charging, the charger is at its 16 A, so a car plugged in while Home Assistant is
+    """A tester: with no car charging, the charger is at its 16 A, so a car plugged in while Home Assistant is
     away charges at all the charger gives. Once, whatever the house draws; the next start sets the room."""
     set_prices(hass, now, NIGHT)
     set_tesla(hass, soc=20)
@@ -488,7 +488,7 @@ async def test_a_charger_nothing_charges_at_goes_to_its_full_current_once(
 async def test_a_car_is_started_at_what_there_is_room_for(
     hass: HomeAssistant, now: datetime, freezer: FrozenDateTimeFactory, switches: SwitchCalls
 ) -> None:
-    """Frank: the current is set before the start, and with the oven on there is no start at all."""
+    """A tester: the current is set before the start, and with the oven on there is no start at all."""
     set_prices(hass, now, NIGHT)
     set_tesla(hass, soc=20)
     _skoda(hass, soc=20)
@@ -579,7 +579,7 @@ async def test_the_joint_plan_follows_a_cars_price_ceiling_as_far_as_its_target_
 async def test_the_guard_gives_a_car_charging_outside_its_plan_its_current_back(
     hass: HomeAssistant, now: datetime, freezer: FrozenDateTimeFactory, switches: SwitchCalls
 ) -> None:
-    """Frank: a car on charge now goes back to its full current, not to what it had before a cut."""
+    """A tester: a car on charge now goes back to its full current, not to what it had before a cut."""
     set_prices(hass, now, NIGHT)
     set_tesla(hass, soc=20, switch=True, charging=True)
     _skoda(hass, soc=20)
@@ -688,7 +688,7 @@ async def test_a_zaptec_charger_is_turned_on_its_installation(
 async def test_a_car_paused_and_started_again_waits_only_for_the_meters_next_reading(
     hass: HomeAssistant, now: datetime, freezer: FrozenDateTimeFactory, switches: SwitchCalls
 ) -> None:
-    """Frank, 12.42: paused, then charge now again. The car's own meter falls at once, the supply's shows the
+    """A tester, 12.42: paused, then charge now again. The car's own meter falls at once, the supply's shows the
     car's current for half a minute more. The car starts when the supply's meter reports, and what it showed
     meanwhile is not kept as the house's."""
     from custom_components.ev_household_planner.websocket import vehicle_state
@@ -762,7 +762,7 @@ async def test_the_margin_is_the_places_setting_from_none_to_three_amps(
 async def test_a_paused_car_is_judged_by_its_chargers_meter_not_by_what_its_cloud_still_says(
     hass: HomeAssistant, now: datetime, freezer: FrozenDateTimeFactory, switches: SwitchCalls
 ) -> None:
-    """Frank, 15.12: turned down to 10 A by the oven, then paused. The car's cloud said "charging" for a minute
+    """A tester, 15.12: turned down to 10 A by the oven, then paused. The car's cloud said "charging" for a minute
     more, so the charger was left at 10 A and charge now started at it. The charger's own meter shows the stop at
     once: the charger goes back to its full current, and the next start sets what there is room for."""
     set_prices(hass, now, NIGHT)
@@ -813,7 +813,7 @@ async def test_one_period_stays_one_period_on_a_shared_supply(
 ) -> None:
     """GitHub #33 (2.5.1b2): with "Én periode" the joint plan under the limit keeps the car's one period.
 
-    Anders, 30/11: the car's own plan was 03.45-05.45, then the joint supply plan took the cheapest quarters before
+    A user, 30/11: the car's own plan was 03.45-05.45, then the joint supply plan took the cheapest quarters before
     the ready-by time and the car charged 02.45-03.00 and 03.15-05.00. The next planning kept the two as they were.
     """
     # The cheap hours are not next to each other: 23, 01 and 03.

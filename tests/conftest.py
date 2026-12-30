@@ -58,7 +58,7 @@ def mock_panel() -> Generator[tuple[AsyncMock, MagicMock]]:
 
 
 # ----------------------------------------------------------------------
-# No two parts of EV Planner may fight over one entity (2.5.2b35, Frank EVP-UXAM): a charger's current set 0 A and 16 A
+# No two parts of EV Planner may fight over one entity (2.5.2b35, EVP-UXAM): a charger's current set 0 A and 16 A
 # in turn, every few seconds, for hours. Every test records what EV Planner sends; one that flips the same entity back
 # and forth fails.
 

@@ -85,9 +85,16 @@ def test_needs_are_km_at_the_days_temperature_or_what_the_battery_fell() -> None
 def test_quantile_weighs_the_same_weekday_and_newer_weeks() -> None:
     assert quantile([], 0, 0.9, TODAY) is None
     past = history()
-    assert quantile(past, 2, 0.5, TODAY) == 15.0  # Wednesdays pull the middle up
-    assert quantile(past, 6, 0.5, TODAY) == 5.0
+    # A weekday seen often enough is learned from its own days above all (rule 42): Wednesdays take 25 every week, so a
+    # typical Wednesday is 25, and a Sunday the car stands still is 0. (Before, the same weekday was a third of the
+    # weight: a typical Wednesday was 15, a Sunday 5.)
+    assert quantile(past, 2, 0.5, TODAY) == 25.0
+    assert quantile(past, 6, 0.5, TODAY) == 0.0
     assert quantile(past, 0, 1.0, TODAY) == 25.0
+    # The other days still count for a quarter: at 90 % a Monday (10 every week) is 15, not Wednesday's 25.
+    assert quantile(past, 0, 0.9, TODAY) == 15.0
+    # Until a weekday has been seen PARITY_MIN times, it counts three times, as before.
+    assert quantile(history(14), 1, 0.5, TODAY) == 15.0
     # A new habit counts for more than an old one.
     changed = [(day, 40.0 if (TODAY - day).days < 21 else value) for day, value in past]
     assert quantile(changed, 0, 0.9, TODAY) == 40.0
@@ -98,7 +105,8 @@ def test_a_cars_floor_and_how_long_it_can_wait() -> None:
     assert not car("a", 20.0, days=10).ripe and low.ripe
     assert low.floor(1) == low.need(1, 0.9) + 6.0
     assert low.reach == 0
-    assert car("a", 46.0).reach == 1
+    # Monday's hard day is a Monday's (15), not Wednesday's 25 (rule 42): 46 kWh lasts two nights, then Wednesday.
+    assert car("a", 46.0).reach == 2
     assert light("a", 46.0).reach == 4
     # A trip tomorrow that the pattern cannot know: the car must have it, but never more than its target.
     assert car("a", 20.0, known_need=40.0).floor(1) == 40.0
@@ -124,7 +132,7 @@ def test_which_car_gets_the_charger() -> None:
     # One car is under its floor: it gets the charger. Both: the one that lacks most, and a warning.
     needed = choose([car("a", 20.0), car("b", 46.0)], 1.0, [1.0], [])
     assert (needed["pick"], needed["reason"], needed["both"]) == ("a", "needed", False)
-    both = choose([car("a", 25.0), car("b", 20.0)], 1.0, [1.0], [])
+    both = choose([car("a", 18.0), car("b", 15.0)], 1.0, [1.0], [])
     assert (both["pick"], both["both"]) == ("b", True)
     # Both are charged.
     assert choose([car("a", 48.0), car("b", 48.0)], 1.0, [1.0], [])["reason"] == "full"
@@ -476,7 +484,7 @@ def test_a_forecasts_tail_of_the_tariffs_alone_is_no_price() -> None:
     rest with the tariffs alone. That tail is no price; cheap power, which varies and ends, is never taken for it."""
     tariffs = [0.251 if hour < 6 or hour >= 21 else 0.68 if 17 <= hour <= 20 else 0.359 for hour in range(24)]
     market = [1.2 + 0.03 * ((hour * 7) % 11) for hour in range(60)]
-    # Christian's sensor 7/12: a real forecast, then a day and a half of the tariffs' three steps to the end.
+    # The owner's sensor 7/12: a real forecast, then a day and a half of the tariffs' three steps to the end.
     forecast = market + tariffs[21:] + tariffs + tariffs[:9]
     assert tariff_tail(forecast, 2.4) == 60
     # A real forecast to the end: no tail.

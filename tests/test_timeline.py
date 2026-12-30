@@ -15,8 +15,8 @@ def at(minutes: float) -> str:
     return (EVENING + timedelta(minutes=minutes)).isoformat()
 
 
-def franks_night() -> list[dict]:
-    """Frank (2.5.0b65): a short plan the page showed as "lader 00-00", and Morgen at 100 % with the car at 80 %."""
+def a_short_night() -> list[dict]:
+    """A tester (2.5.0b65): a short plan the page showed as "lader 00-00", and Morgen at 100 % with the car at 80 %."""
     return [
         {"at": at(0), "kind": "plugged_in", "vehicle": "Tesla", "by": "car", "soc": 42.0},
         {
@@ -49,8 +49,8 @@ def franks_night() -> list[dict]:
     ]
 
 
-def test_franks_night_reads_minute_by_minute() -> None:
-    out = lines(franks_night(), lang="da", tz=TZ)
+def test_a_short_night_reads_minute_by_minute() -> None:
+    out = lines(a_short_night(), lang="da", tz=TZ)
     assert out[0] == "— søn 22/11 —"
     assert out[1] == "21:14 Tesla sat i · SoC 42 %"
     assert out[2] == f"21:15 Tesla plan: 00:15{DASH}00:30 → 90 % (pris 0,82) · sat i"

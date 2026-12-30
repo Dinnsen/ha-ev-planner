@@ -4,7 +4,7 @@ This file is for the next Claude session. Reply to the user in Danish. Do not sp
 
 ## Standing rules
 - Reply in Danish. Little descriptive text in the UI; put explanations behind a "?" button with a small popup.
-- Messages for the tester Frank go in a code block, as short bullets. Never store or use Frank's phone number.
+- Messages for the tester go in a code block, as short bullets. Never store or use a tester's phone number.
 - The user's e-mail is private: never send it to external services. The OK Charger config entry title contains a third person's e-mail: never repeat it.
 - The user approved building and releasing betas without asking ("spørg ikke igen").
 - No AI attribution in commits or PR descriptions (no Co-Authored-By, no session links): the user's own rule.
@@ -42,7 +42,7 @@ This file is for the next Claude session. Reply to the user in Danish. Do not sp
   turned > .005 rad, its light changed or its climate moves; `liveTimed`: over 14 ms average -> res .65, then the
   64-picture sheets). The model's cars carry `body3d`, `paint3d`, `clim`. The headlight cones stay the wheel's own.
 - **b75 (2.5.0b75):** the house's theme tint is part of `_sceneModel()` (it was missing on open/wake); Look:
-  layout segment (Classic / EV Planner) + theme picker, paint and spot per car; Frank's departure pill readable on PC.
+  layout segment (Classic / EV Planner) + theme picker, paint and spot per car; a tester's departure pill readable on PC.
   (2.5.0b111: three modes instead, see `handoff/FUNKTIONER.md`: Classic = `simple`, Modern = `classic`, Futuristic =
   `futuristic`; `_mode()`, `_isClassic()` (Modern and Classic), `_isSimple()`, `_simpleBare()`, `SIMPLE_TABS`,
   `_simpleCarsHtml`, `_modeAskMaybe`; backend `household.mode_default_of`, state `mode_default`.)
@@ -100,49 +100,58 @@ This file is for the next Claude session. Reply to the user in Danish. Do not sp
 - **Next:** nothing pending. (artifact idea 3), when the user says go. – see the plan in the chat of 24/11 (in NEXT.md).
   The car page on its own clock (idea 3 in Forside's style in
   the artifact "Bilen på sit ur" (the user chose 3), waiting for go-ahead to build).
-- **Tvillinger og siden (27/12, ingen ny version):** `sim/twins.py` + `sim/test_twins.py`: Franks husstand (Elroq +
-  Epiq, 2× Zaptec Go 2 der pauser med 0 A, 25 A med måler og vagt, efter behov, vent 15, klar 06.00, 90 % søndag,
-  lav pris 0,42) og Christians (Tesla, EQB, én OK-lader uden strøm og stik). Verdenen svarer hvert 30. s og tæller
+- **Tvillinger og siden (27/12, ingen ny version):** `sim/twins.py` + `sim/test_twins.py`: en testers husstand (to
+  biler, to Zaptec-ladere der pauser med 0 A, 25 A med måler og vagt, efter behov, vent 15, klar 06.00, 90 % søndag,
+  lav pris 0,42) og udviklerens (Tesla, EQB, én OK-lader uden strøm og stik). Verdenen svarer hvert 30. s og tæller
   kommandoer, stop, starter, frem og tilbage, aftenladning, sikring, bilens grænse. Bekræftet: på 2.5.2b33 2.109
-  kommandoer på én nat; på 2.5.2b36 Elroq 10 A, Epiq startet 15 gange, søndagens 90 ikke hævet; alt består på b38.
+  kommandoer på én nat; på 2.5.2b36 bil 1 10 A, bil 2 startet 15 gange, søndagens 90 ikke hævet; alt består på b38.
   Kendt fund (xfail strict, `test_twin_starts_at_its_share`): to biler, der starter samtidig: den første startes ved
   16 A og skrues ned i samme minut. Rettelsen venter på brugerens godkendelse. Siden "Sådan virker EV Planner":
   `scripts/build_site.py` + `scripts/site/template.html` -> `docs/index.html` (GitHub Pages fra main /docs,
   https://dinnsen.github.io/ha-ev-planner/); en ny regel kræver et resumé i `RULES` (`tests/test_site.py`).
-  Siden er animeret: natten (frank-26-december), "ét minut", vagten at lege med, reglerne, kommando-vagten,
+  Siden er animeret: natten (two-cars-26-december), "ét minut", vagten at lege med, reglerne, kommando-vagten,
   simulatoren, tvillingerne før/efter og arbejdsgangen. Nætterne på den nyeste version optages af build_site.py
   (`TWIN_TRACE_DIR`); nætterne før rettelserne (b33, b36) ligger i `scripts/site/data/`.
-- **2.5.2b42 (Christian, 28/12):** `Household.plug_needed` er det ene svar for påmindelse, aftenbesked, "I aften"
+- **2.5.2b44 (Insight bag en fælles sikring, delt lader, ugedage; godkendt 30/12):** regel 41 (`share.py`,
+  `insight._supply_rooms`, ugeplanens loft `supply[h]×rate/power`, `quarters.lay_out power_at`, hele blokke; den fælles
+  plan følger ugeplanens timer: `SharedCar.week` fra `Insight.week_grid()`, `whole` uden vagt; færre kommandoer;
+  `SupplyControl.meter_gone`/`METER_GONE_HOLD`: en styret bil regnes ved mindste strøm, og "kan ikke nå" venter på
+  måleren, `household.SHORT_HOLD_BEFORE`). Regel 2 ny ordlyd (`plan_week(wait=True)`, nætter på skift, spørgsmålet
+  `_swap_needed`/`_proposal`/`async_swap_night`/`_handover_hour`/`_async_ask_late`, `_asked_tonight`; en bil, hvis lader
+  findes hver gang: `Vehicle.found_at`/`usual_charger`, `Household.week_charger`, `Insight.groups`). Regel 42
+  (`insight_model.OWN_SHARE`/`PARITY_MIN`). For alle husstande: to starter i samme minut (`_start_shares`: huset er
+  målerens tal minus de ladere, der trækker). Forslag og målinger: `handoff/PROPOSAL-insight.md`.
+- **2.5.2b42 (udvikleren, 28/12):** `Household.plug_needed` er det ene svar for påmindelse, aftenbesked, "I aften"
   og Insights aftenbesked (regel 0 og 7, aftalt 28/12); `_guest_tonight`; `Notifier.send` dropper `FOR_TONIGHT` i
   de stille timer. Ikoner: `notifications.icon_data` (iPhone: farvet glyf, ingen `group`; Android: som før, med
   `group`), `battery_icon`. Test: `tests/test_notifications.py` (`..._tonight`, `..._each_phone_...`).
-- **2.5.2b41 (Anders #62, 28/12):** én "Sparet": `Vehicle.add_energy` lægger `(kwh - sol) * (snit - pris)` i
+- **2.5.2b41 (en bruger, #62, 28/12):** én "Sparet": `Vehicle.add_energy` lægger `(kwh - sol) * (snit - pris)` i
   `months[...]["saved"]`; gamle måneder får den fra historikken (`_seed_saved`, `mean_cost - cost`); sensoren er
   `vehicle.month_saved`. Panelet: `_savedOf(e)` bruges af kvitteringen og Insights 30 dage (`_xSaved30` -> `{saved,
   days}`, `_xSavedLine`); planens "Du sparer" fjernet; indstillingen `show_savings` (`_savingsOn`). Test:
   `tests/test_vehicle.py::test_one_saved_the_month_counts_as_the_receipt`.
-- **2.5.2b40 (Frank-tvillingen frank-both-charge-now, 28/12):** `Household._async_evaluate` beslutter alle biler før
+- **2.5.2b40 (tvillingen both-charge-now, 28/12):** `Household._async_evaluate` beslutter alle biler før
   nogen udføres og fylder `household.coming` én bil ad gangen; `SupplyControl._coming` holder plads til de biler, der
   starter samme minut (en med strøm ved sin andel, en der kun tændes ved hele sin strøm), og `free_to_start` trækker
   dem fra for en bil, der kun tændes, og for en bil, vagten stoppede. Test: `tests/test_idle_share.py`
   (`..._room_for_one_the_second_waits`), `tests/test_start_mixed.py`.
-- **2.5.2b39 (Frank, 28/12):** grænsen hæves i det ophold, der slutter med afgangen (`_async_trip_limit`, `stayed`,
+- **2.5.2b39 (testeren, 28/12):** grænsen hæves i det ophold, der slutter med afgangen (`_async_trip_limit`, `stayed`,
   `FOR_THIS_DEPARTURE`); ellers `Vehicle.limit_pending` (ingen advarsel i `check_limit`/panelet).
   `connected_since` og `last_deadline` gemmes. Ugeplanen løfter en Hurtig dag til grænsens højeste trin
   (`insight._week_car`). Test: `tests/test_day_limit.py`, regel 11.
-- **2.5.2b38 (Frank EVP-ZLBS, 27/12):** `SupplyControl.idle` (IDLE_AFTER 10 min, 20 med kun bilens sensor):
+- **2.5.2b38 (EVP-ZLBS, 27/12):** `SupplyControl.idle` (IDLE_AFTER 10 min, 20 med kun bilens sensor):
   udelukket fra den fælles plan, kanalens want = low, sat til low én gang (`_async_idle`, why "idle"); `_async_adjust`
   regner en kanals want, ikke dens værdi, når want er lavere. `_async_verify`: efter problemet sendes der kun igen, når
   `_problem_state` har ændret sig. `async_hold`: vist 0 A fornyes hver time (HOLD_RENEW), Easee hvert 15. min.
   Test: `tests/test_idle_share.py`. Garageladerens "for mange stop" skyldtes ~2.500 skift 25.–26/12 (før b35).
-- **2.5.2b37 (Frank EVP-S34N, 26/12):** `Household._async_trip_limit` hæver også bilens grænse til dagens eget mål
+- **2.5.2b37 (EVP-S34N, 26/12):** `Household._async_trip_limit` hæver også bilens grænse til dagens eget mål
   (`Vehicle.trip_target_free` + `day_target`, ikke Insights Auto-niveau), event `car_limit` by="day"; sætter ikke
   tilbage over en ændring i bilens app (`limit_sent` bekræftet og forskellig). Test: `tests/test_day_limit.py`.
-- **2.5.2b36 (Frank EVP-V9YY, 26/12):** `SupplyControl.shared_car`: `finishing` (regel 29) tæller bilens egen
-  "lader" kun, når dens egen periode er begyndt (`begun`). Laderen startede Epiq ved tilslutning kl. 18.28, og den
+- **2.5.2b36 (EVP-V9YY, 26/12):** `SupplyControl.shared_car`: `finishing` (regel 29) tæller bilens egen
+  "lader" kun, når dens egen periode er begyndt (`begun`). Laderen startede den ene bil ved tilslutning kl. 18.28, og den
   fælles plan lod den lade færdig til aftenpris. Test: `tests/test_finish_begun.py`. Bemærk: den fælles plan
   (`replan`) ændrer bilens segmenter uden en "plan"-linje på tidslinjen.
-- **2.5.2b35 (Frank EVP-UXAM, 26/12):** forsyningens hvile (`SupplyControl._async_rest`) satte en lader, der holdes
+- **2.5.2b35 (EVP-UXAM, 26/12):** forsyningens hvile (`SupplyControl._async_rest`) satte en lader, der holdes
   på 0 A for en pause (Zaptec/OCPP ved sikringsgrænse), op til 16 A igen og igen → `_held_knobs()` springer dem over,
   men kun mens pausen står (`Household.hold_live`); en forældreløs hold gives tilbage (`_async_recognition_renew`,
   `_hold_orphaned`) – fundet af den uafhængige gennemgang. En holdt lader med pause er aldrig "stray".
@@ -150,7 +159,7 @@ This file is for the next Claude session. Reply to the user in Danish. Do not sp
   10 min, kun mens det stadig passer, ikke når en anden af husstandens biler har den anden lader).
   Vagt i alle tests: `tests/conftest.py::command_guard` fejler ved frem-og-tilbage på én entitet;
   `tests/test_command_matrix.py` (5 håndtag × 3 forsyninger × bilens kontakt × genkendelse); simulatoren `_fight`.
-- **2.5.2b34 (Tilsluttet bil, 25/12, Frank):** `sensor.<lader>_connected_car` (`ConnectedCarSensor`, ENUM: bilens navn,
+- **2.5.2b34 (Tilsluttet bil, 25/12, testeren):** `sensor.<lader>_connected_car` (`ConnectedCarSensor`, ENUM: bilens navn,
   `guest`, `unknown_car`, `none`, ukendt) og `charger`/`charger_id` på bilens status (`other` ved en lader EV Planner
   ikke kender). Begge læser `Household.connected_car`/`car_charger` = `pairing.occupant` (samme svar som planerne, også
   med ny genkendelse). Kun visning. Test: `tests/test_connected_car.py`, sidst i `tests/test_pairing.py`; simulatoren
@@ -209,7 +218,7 @@ This file is for the next Claude session. Reply to the user in Danish. Do not sp
   `messages_by` "self"); pop-up om Insight, når styringen slås til (`_steerInfoOpen`, kaldt fra `_saveSettings`, når
   `insight && insight_use` går fra falsk til sand; "?" med `data-act="steer-info"`/`data-ins="why"`; `_openHelpLog`).
 - **b64–b68 (2.5.0b64–b68):** b64 quick menu fixed at the bottom, climate panel, wheels in the theme with the picture
-  cars, Husets hjul redesigned, house design only in Look. b65 Frank's fixes (handle below the battery, the car's
+  cars, Husets hjul redesigned, house design only in Look. b65 a tester's fixes (handle below the battery, the car's
   limit raised for a trip target: `SET_TRIP_LIMIT_FROM`, `_async_trip_limit`; "lader 00–00" → minutes) and the
   camera bar. b66 the week editor no longer pops in again (`_patch` morph). b67 the profile menu inside the phone's
   screen. b68: the cars' usual day (`_xLearnedCard`: home share from Insight `detail().cars[id].home`, plugged in,

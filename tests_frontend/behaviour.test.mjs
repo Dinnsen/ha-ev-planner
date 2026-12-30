@@ -182,7 +182,7 @@ test("the house shows a car only when it is known to be there", async () => {
     const charger = { id: "garage", name: "Garage" };
     assert.equal(await here({ home: true, connected: false, charger }), true, "home, not plugged in");
     assert.equal(await here({ home: false, connected: true, charging: true, charger }), false, "charging on the road");
-    // At another charger at home, or with a charger that does not answer: its own location says home (Frank, 2.5.0b57).
+    // At another charger at home, or with a charger that does not answer: its own location says home (a tester, 2.5.0b57).
     assert.equal(await here({ home: true, connected: true, charging: true, elsewhere: true, charger }), true, "at another charger at home");
     assert.equal(await here({ home: null, connected: true, elsewhere: true, charger }), false, "at another charger, place not known");
     // Without a location: only when it is plugged in at a charger here that says a car is.
@@ -199,7 +199,7 @@ test("with a preset as the next departure, the battery's handle sets that preset
   v.deadline = "2026-11-12T12:00:00+01:00";
   await withPanel(state, { size: PHONE }, async ({ page, tap, read, calls, waitForCall }) => {
     await tap('.tabs button[data-tab="cars"]');
-    // The cars first on Biler, each row a button to its page (Frank, 2.5.0b57).
+    // The cars first on Biler, each row a button to its page (a tester, 2.5.0b57).
     // In the top's picture since 2.5.0b59; glass cards under the top since 2.5.0b62.
     assert.ok(await page.evaluate(() => window.harness.panel.shadowRoot.querySelector('.x-wrap > .x-artcars .x-artcar[data-id="tesla_model_y"]')));
     await tap('.x-artcars .x-artcar[data-id="tesla_model_y"]');
@@ -227,7 +227,7 @@ test("with a preset as the next departure, the battery's handle sets that preset
   });
 });
 
-test("the handle goes below the battery: at 99 % a preset at 100 % can be set back to 80 % (Frank, 2.5.0b65)", async () => {
+test("the handle goes below the battery: at 99 % a preset at 100 % can be set back to 80 % (a tester, 2.5.0b65)", async () => {
   const state = fixture("two-cars");
   const v = state.vehicles.find((car) => car.id === "tesla_model_y");
   Object.assign(v, { soc: 99, target_steps: [50, 100, 10] });
@@ -2771,7 +2771,7 @@ test("Hjælp og log is one place: a log package to send or save, with a name if 
     assert.match(await read('[data-act="help-make"]'), /Lav logpakke/);
     await page.evaluate(() => {
       const r = window.harness.panel.shadowRoot;
-      for (const [id, value] of [["help-text", "Lader ikke"], ["help-name", "Frank"]]) {
+      for (const [id, value] of [["help-text", "Lader ikke"], ["help-name", "Jens"]]) {
         const el = r.querySelector(`#${id}`);
         el.value = value;
         el.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
@@ -2779,7 +2779,7 @@ test("Hjælp og log is one place: a log package to send or save, with a name if 
     });
     await tap('[data-act="help-make"]');
     await waitForCall("help_bundle");
-    assert.equal((await calls("help_bundle"))[0].message, "Lader ikke\n\n— Frank");
+    assert.equal((await calls("help_bundle"))[0].message, "Lader ikke\n\n— Jens");
     await page.waitForFunction(() => window.harness.panel.shadowRoot.querySelector('[data-act="help-send"]'));
     assert.match(await read('[data-act="help-send"]'), /Send logpakke til udvikleren/);
     assert.match(await read('[data-act="help-share"]'), /Gem logpakke som fil/);

@@ -2,6 +2,26 @@
 
 All notable changes to EV Planner. The version is the one in `custom_components/ev_household_planner/manifest.json`.
 
+## [2.5.2b44] - 2026-12-30
+
+### Fixed
+- **Two cars on their own chargers behind one supply limit no longer pick the same night** (PLANREGLER rule 41): with Insight steering, the week plan counted each car at its full power, as if it were alone. Both chose the cheapest night at 11 kW; the limit could give each only about half, and the rest was charged in the evening's dear hours, or a car left short (a week at 16 A: 1.00 kr/kWh with Insight against 0.79 without). Each car is now planned at its share of the room in every hour – the limit, less the guard's margin, the house and a guest – and its hours are laid out at that current. With no room for both at once, they take turns in whole blocks. While the guard's meter has been silent for 5 minutes or more, the joint plan counts a steered car at its least current, as the guard holds it.
+- **No more commands to the chargers than needed** (rule 41): behind a supply limit, a steered car keeps its current in the hour it charges in until it is done, and what it still needs goes next to its own hours, not into a new one. In twelve test runs of three or seven days: about 500 commands against 561 before (618 without Insight).
+- **One charger, two or three cars: the evening question is sent again** (rules 2 and 7; it was never sent since 2.5.2b42). The week plan no longer counts on a cable nobody has said they will move: the car in the charger keeps the night until the household answers "Jeg sætter X i". The coming nights are tried in turn, and Insight asks in the evening when another car should have the night – also with Insight's evening message off, also after a restart in the evening, at most once an evening for a charger, never in the night. An answer counts only for the night it was asked about, and the hour the car in the charger leaves in is still its own. Unanswered, the plan is as without Insight. Before, a car without the cable could be planned for hours it could not have and leave for a long trip with too little.
+- **A long weekday every week is learned as that weekday** (rule 42): a weekday seen three times or more is learned from its own days (three quarters of the weight). A car that drives 200 km every Saturday was planned for an ordinary day and left with too little; at the careful levels the same Saturday raised every other day.
+- **A car whose charger is found each time shares the charger it uses** (rule 2): with Insight steering, it belongs to the charger it is in, else the one at home it was found at the most in its last ten plug-ins. Its reminder no longer asks to take the cable from the car in that charger every evening; the evening question comes instead. Before, the other car never got the night the week plan had given it (80 kWh short in a test week, 52 without Insight; none in that week now).
+- **"Cannot reach X %" waits for a silent meter** (rule 41): a plan made while the guard's meter is silent counts the car at its least current, and its warning now waits for the meter, at most until an hour before the departure. A meter that reports every quarter gave five such messages at night, two for cars that left at their target.
+
+### Changed
+- **Two cars starting in the same minute, with the guard's meter, in every household** (the owner's approval): a car just started that draws nothing yet is no longer taken off the meter's reading as the house, so the two start within the limit instead of over it until the guard turns them down.
+
+Without Insight nothing else has changed (rule 0).
+
+## [2.5.2b43] - 2026-12-28
+
+### Fixed
+- **The plug-in reminder no longer contradicts itself**: with a plan it said "Billigste ladning er i nat 02.00-04.30 … Billigste pris: 0,29 kr./kWh (i nat 00.45-01.00)" – the cheapest single quarter lay outside the hours the plan charges in. It now says when the car charges and about what it costs, as the plug-in message does: "Lader i nat 02.00-04.30, ca. 7,32 kr." The cheapest price is only given when there is no plan; while prices are missing it says the plan is made when they come.
+
 ## [2.5.2b42] - 2026-12-28
 
 ### Changed
@@ -16,7 +36,7 @@ All notable changes to EV Planner. The version is the one in `custom_components/
 ## [2.5.2b41] - 2026-12-28
 
 ### Changed
-- **One "Sparet", and it is true** (Anders, #62): the app showed three amounts saved that were counted three ways – the plan's "Du sparer" (against charging at once, and unknown whenever the week plan steered), the History's receipt (against each day's mean price) and Insight's 30 days (against Insight's day price). Now there is one: what each charge saved against the mean price of the day it charged on, as the History's receipt counts it.
+- **One "Sparet", and it is true** (a user, #62): the app showed three amounts saved that were counted three ways – the plan's "Du sparer" (against charging at once, and unknown whenever the week plan steered), the History's receipt (against each day's mean price) and Insight's 30 days (against Insight's day price). Now there is one: what each charge saved against the mean price of the day it charged on, as the History's receipt counts it.
   - The car's sensor "Sparet denne måned" (was "Besparelse") is that amount for the month. Its attributes `charge_now_cost` and `average_price` are gone.
   - A month from before this version gets its amount from the charges in the History (a charge from before 2.5.2b13 at Insight's mean price of its day, as the History counts it). The sensor shows 0 until the month's first charge.
   - Insight's "Sparet de sidste 30 dage" counts the same way, and its line is drawn from the charges (it was a fixed picture). The month in the car's sheet now shows its amount.
@@ -28,35 +48,35 @@ All notable changes to EV Planner. The version is the one in `custom_components/
 ## [2.5.2b40] - 2026-12-28
 
 ### Fixed
-- **Two cars that start in the same minute each start at their share** (found by the twin of Frank's household): behind a fuse with the guard, two cars told to charge at midnight – the first was started at its full 16 A and turned down to 10 A a moment later, when the second started (a command too many for a Zaptec, which counts them, and a moment over the share). Each car's decision is now made before any is carried out, one at a time, so a car that starts leaves room for the others that start with it; with room for only one, the second waits as before.
+- **Two cars that start in the same minute each start at their share** (found by the twin of a tester's household): behind a fuse with the guard, two cars told to charge at midnight – the first was started at its full 16 A and turned down to 10 A a moment later, when the second started (a command too many for a Zaptec, which counts them, and a moment over the share). Each car's decision is now made before any is carried out, one at a time, so a car that starts leaves room for the others that start with it; with room for only one, the second waits as before.
 - **A car that can only be switched on and off no longer starts into room another car was just given**: told to charge in the same minute as a car whose current is set, it counts that car's room first, and the other way round – either way, with room for one the second waits (before, one order could go over the fuse until the guard stopped a car).
 
 ## [2.5.2b39] - 2026-12-28
 
 ### Fixed
-- **The car's own limit is raised in the stay for its departure, not the day before** (found by the twin of Frank's household): Tuesday's departure at 80 %, Wednesday's at 90 % – at Tuesday's departure (06.00), the car still plugged in from Monday evening, the car's limit went to 90 at once, and the car drove all Tuesday with 90 in its own limit (charged elsewhere, it would have gone to 90). Now a car plugged in since before the last departure gets its limit raised when a charge for the new departure starts (a plan's period, "Lad nu" or a low battery – not a late charge for the last departure, a cheap hour that morning, the charger kept on, or warmth); otherwise when it is plugged in. A restart keeps when the car was plugged in and the last departure. Once raised it stays as before. Meanwhile there is no warning that the car stops at its own limit, and the week plan plans a Fast day over the car's limit as it does a trip's.
+- **The car's own limit is raised in the stay for its departure, not the day before** (found by the twin of a tester's household): Tuesday's departure at 80 %, Wednesday's at 90 % – at Tuesday's departure (06.00), the car still plugged in from Monday evening, the car's limit went to 90 at once, and the car drove all Tuesday with 90 in its own limit (charged elsewhere, it would have gone to 90). Now a car plugged in since before the last departure gets its limit raised when a charge for the new departure starts (a plan's period, "Lad nu" or a low battery – not a late charge for the last departure, a cheap hour that morning, the charger kept on, or warmth); otherwise when it is plugged in. A restart keeps when the car was plugged in and the last departure. Once raised it stays as before. Meanwhile there is no warning that the car stops at its own limit, and the week plan plans a Fast day over the car's limit as it does a trip's.
 
 ## [2.5.2b38] - 2026-12-27
 
 ### Fixed
-- **A car that draws nothing gives its share of the fuse to the others** (Frank, EVP-ZLBS): two cars told to charge at midnight got 11 A each under a 25 A fuse; the Epiq, held at 80 % by the car itself, drew nothing all night, and the Elroq charged at 11 A (6–7 kW). A car told to charge that has drawn nothing for 10 minutes (20 by the car's own sensor) is set to its least current once, keeps no room, and gets its share back once it has drawn for 10 minutes in one go (a car that tops up now and then is left alone).
-- **No "start" again and again to a car that does not charge**: three tries, then the problem is reported; three more tries after 30 minutes, 1 hour and 2 hours (a car asleep, a command lost), then only when something has changed (plugged in again, its level, target, limit or mode). The Epiq got "start" 24 times in a night.
+- **A car that draws nothing gives its share of the fuse to the others** (EVP-ZLBS): two cars told to charge at midnight got 11 A each under a 25 A fuse; one, held at 80 % by the car itself, drew nothing all night, and the other charged at 11 A (6–7 kW). A car told to charge that has drawn nothing for 10 minutes (20 by the car's own sensor) is set to its least current once, keeps no room, and gets its share back once it has drawn for 10 minutes in one go (a car that tops up now and then is left alone).
+- **No "start" again and again to a car that does not charge**: three tries, then the problem is reported; three more tries after 30 minutes, 1 hour and 2 hours (a car asleep, a command lost), then only when something has changed (plugged in again, its level, target, limit or mode). One car got "start" 24 times in a night.
 - **A pause at 0 A is sent again once an hour, not every 15 minutes**, while the charger shows 0 A (a Zaptec counts each command; an Easee's limit still runs out and is renewed every 15 minutes).
 
 ## [2.5.2b37] - 2026-12-26
 
 ### Fixed
-- **A day's own target above the car's limit raises the limit** (Frank, EVP-S34N): Sunday at 90 % in the week plan with the car's own limit at 80 % – the plan bought hours for 90 %, but the car stopped at 80 %. EV Planner now raises the car's limit for that departure, as for a trip, and puts it back after it (it stays when the next day is above as well). Not for a level Insight works out itself; only where EV Planner can set the limit. A limit changed in the car's app meanwhile is the newest: it is not raised again for that departure nor set back over (trips too). A restart while it is raised writes nothing.
+- **A day's own target above the car's limit raises the limit** (EVP-S34N): Sunday at 90 % in the week plan with the car's own limit at 80 % – the plan bought hours for 90 %, but the car stopped at 80 %. EV Planner now raises the car's limit for that departure, as for a trip, and puts it back after it (it stays when the next day is above as well). Not for a level Insight works out itself; only where EV Planner can set the limit. A limit changed in the car's app meanwhile is the newest: it is not raised again for that departure nor set back over (trips too). A restart while it is raised writes nothing.
 
 ## [2.5.2b36] - 2026-12-26
 
 ### Fixed
-- **A car the charger started on plug-in waits for its own period** (Frank, EVP-V9YY): behind a fuse limit with two cars in one stretch, a car the charger started as it was plugged in – its cloud still saying "charging" after EV Planner paused it – was taken as "charging now with a little left" (rule 29) and finished at once at an evening price instead of its period at night. A car's own report now counts only once its own period has begun; one EV Planner lets charge, and one in its period with its sensor behind, finish first as before.
+- **A car the charger started on plug-in waits for its own period** (EVP-V9YY): behind a fuse limit with two cars in one stretch, a car the charger started as it was plugged in – its cloud still saying "charging" after EV Planner paused it – was taken as "charging now with a little left" (rule 29) and finished at once at an evening price instead of its period at night. A car's own report now counts only once its own period has begun; one EV Planner lets charge, and one in its period with its sensor behind, finish first as before.
 
 ## [2.5.2b35] - 2026-12-26
 
 ### Fixed
-- **A pause at 0 A stands** (Frank, EVP-UXAM): a charger whose stop ends the session (Zaptec, OCPP) is paused at 0 A. At a place with a fuse limit, the supply's rest put it back at 16 A because it drew nothing, and the pause set it to 0 A again – every few seconds, for hours. Nothing in EV Planner now turns up a charger held at 0 A while its pause stands; a hold no pause stands behind any more (the car left while Home Assistant was away, or giving the current back failed) gets its current back, tried again each minute.
+- **A pause at 0 A stands** (EVP-UXAM): a charger whose stop ends the session (Zaptec, OCPP) is paused at 0 A. At a place with a fuse limit, the supply's rest put it back at 16 A because it drew nothing, and the pause set it to 0 A again – every few seconds, for hours. Nothing in EV Planner now turns up a charger held at 0 A while its pause stands; a hold no pause stands behind any more (the car left while Home Assistant was away, or giving the current back failed) gets its current back, tried again each minute.
 
 ### Added
 - **"Plugged in at another charger"**: a car set to one charger that is plugged in at another at the same place (the charger it is set to says it has no car, the other got a car within 15 minutes of the car, no other car of the household is there, and this has stood for 10 minutes) is shown on Forside and in "Test opsætning", with "Find selv" as the one-tap fix. Nothing is steered differently until it is tapped.
@@ -65,7 +85,7 @@ All notable changes to EV Planner. The version is the one in `custom_components/
 ## [2.5.2b34] - 2026-12-25
 
 ### Added
-- **"Connected car" per charger** (`sensor.<charger>_connected_car`, Frank): which car is in the charger – its name, a guest, an unknown car or none – also when EV Planner does not steer the charger. Attributes: the car's id, how it was found, when it was plugged in, and whether the charger sees a car.
+- **"Connected car" per charger** (`sensor.<charger>_connected_car`, a tester): which car is in the charger – its name, a guest, an unknown car or none – also when EV Planner does not steer the charger. Attributes: the car's id, how it was found, when it was plugged in, and whether the charger sees a car.
 - **The charger on the car's status**: `charger` and `charger_id` on `sensor.<car>_status` say which charger the car is in, or "Other charger" at a charger EV Planner does not know.
 - Both read what the plans already use (also the new car recognition, when on): nothing is steered by them, and no plan changes.
 
@@ -496,7 +516,7 @@ The first stable 2.5: everything from 2.4.0b1 to 2.5.0b115, tested by households
 ## [2.5.0b107] - 2026-11-28
 
 ### Fixed
-- **The top under the iPhone's clock in Classic** (Frank): with Home Assistant 2026.9 or later the panel draws its own safe areas, but the Classic layout never got them. Its top bar (the menu, the button back to Home Assistant, your profile) and the profile's menu lay under the status bar, and on Android its tab bar under the system's bar (GitHub #40). Classic now keeps clear of both, exactly as the EV Planner layout always has; nothing moves in the EV Planner layout.
+- **The top under the iPhone's clock in Classic** (a tester): with Home Assistant 2026.9 or later the panel draws its own safe areas, but the Classic layout never got them. Its top bar (the menu, the button back to Home Assistant, your profile) and the profile's menu lay under the status bar, and on Android its tab bar under the system's bar (GitHub #40). Classic now keeps clear of both, exactly as the EV Planner layout always has; nothing moves in the EV Planner layout.
 - **The button back to Home Assistant on every page**: Look (as a page on a phone) hid the top bar and the button with it. It has the button too.
 - **Husets døgn** keeps clear of Android's status bar as well.
 
@@ -632,7 +652,7 @@ Only when Insight steers. Without Insight nothing is changed.
 ## [2.5.0b93] - 2026-11-24
 
 ### Changed
-- **The charging speed is learned from a charge of 10 points** once it has ended (30 before): a car that charges from the 50s to 80 % (Frank's Elroq) learns its own speed. While a charge goes on it is still followed from 30 points.
+- **The charging speed is learned from a charge of 10 points** once it has ended (30 before): a car that charges from the 50s to 80 % (a tester's car) learns its own speed. While a charge goes on it is still followed from 30 points.
 - **Insight's hard day is held to how often it held lately** (with Insight): Insight tests itself on the car's last 30 days. When a level held less often than it says (the Tesla: 80 % held on 63 % of the days), the days are asked a higher one, found between the levels tested; never a lower one.
 
 ### Fixed
@@ -651,9 +671,9 @@ Only when Insight steers. Without Insight nothing is changed.
 ## [2.5.0b91] - 2026-11-24
 
 ### Fixed (with Insight steering)
-- **Departures Insight made up** (Frank, the Tesla): a car home at an hour it is usually out got a "departure" in the next hour, with its minimum and a Fast target as requirements, at any price (Frank's Elroq at 3.71 kr. at 18.25; the Tesla a small charge every hour on a Tuesday). The week plan now counts a departure only at a ready-by time, a trip or calendar, or an hour the car is out in at least as many weeks as the household's level. A car home now stays until it is known to leave. PLANREGLER rule 10.
-- **88 % for a Fast 80 % and a car that stops at 80 %** (Frank): Fast is a ceiling as well as a requirement, at the day's ready-by time, and the car's own limit is a ceiling for the week plan. Rule 11.
-- **"Ikke tid nok" though the night had hours enough** (Frank): the week plan now charges as the car does: its own learned speed, band by band, and its learned buffer before each departure. Rule 11.
+- **Departures Insight made up** (a tester, the Tesla): a car home at an hour it is usually out got a "departure" in the next hour, with its minimum and a Fast target as requirements, at any price (a tester's car at 3.71 kr. at 18.25; the Tesla a small charge every hour on a Tuesday). The week plan now counts a departure only at a ready-by time, a trip or calendar, or an hour the car is out in at least as many weeks as the household's level. A car home now stays until it is known to leave. PLANREGLER rule 10.
+- **88 % for a Fast 80 % and a car that stops at 80 %** (a tester): Fast is a ceiling as well as a requirement, at the day's ready-by time, and the car's own limit is a ceiling for the week plan. Rule 11.
+- **"Ikke tid nok" though the night had hours enough** (a tester): the week plan now charges as the car does: its own learned speed, band by band, and its learned buffer before each departure. Rule 11.
 - **A short trip later today took the whole hard day** (the Tesla at 14.00, 2.80 kr.): it takes a typical day now.
 - **Before its days are known** (under 28 days), only the minimum and Fast are requirements, not a hard day from a few trips. Rule 12.
 - **A car on Pause or off was planned**, shown as charging and given the night. It is left out of the week plan. Rule 13.
@@ -666,7 +686,7 @@ Only when Insight steers. Without Insight nothing is changed.
 ## [2.5.0b90] - 2026-11-24
 
 ### Fixed
-- **No menu on a PC** (Frank): on a screen wider than 1100 px the pages' rail lay fixed at the screen's left edge, under Home Assistant's own sidebar, so the menu and the logo were hidden. It lies beside the sidebar now, and follows it when the sidebar is folded.
+- **No menu on a PC** (a tester): on a screen wider than 1100 px the pages' rail lay fixed at the screen's left edge, under Home Assistant's own sidebar, so the menu and the logo were hidden. It lies beside the sidebar now, and follows it when the sidebar is folded.
 - **Opened on Settings with no way out**: the panel remembered the last page. Opened without a page in the address it shows Forside; Settings is never where it opens.
 - **"lader nu" on Pause**: the clock said a car charged when the hour was planned, also on Pause and with the charger off. It says "lader nu" only while the car charges; a car on Pause or off has no planned charge drawn.
 - **Three numbers for one target**: the battery bar said Fast 80 %, the clock 52 % and the quick menu 55 % (a stay's stop rounded to 5). While Insight steers, "Næste afgang" is the household's own next departure (not a time Insight guessed), and the bar, the header and the quick menu show what the car is to have then.
@@ -685,10 +705,10 @@ Only when Insight steers. Without Insight nothing is changed.
 
 ### Fixed
 - **Started and stopped for nothing, with a message each time** (with Insight steering). A car 0.1 % short of the week plan's target was started and was "done" a minute later; and when the week plan's part for a stay ran out on the hour, the car was stopped before the next part was handed on, then started again. Now a car less than 1 % from the week's target is there; the next part is handed on before the car is planned; and a charge under 1 kWh is not said as "Ladet".
-- **"Test opsætning" with Zaptec 0.8** (Frank): Zaptec makes its "Charging" switch unavailable while no car is in the charger, which the test said as "1 svarer ikke". When the charger itself says no car, it is a warning now: "svarer, når en bil er sat i". With a car in it and the switch still silent, it is a fault as before.
+- **"Test opsætning" with Zaptec 0.8** (a tester): Zaptec makes its "Charging" switch unavailable while no car is in the charger, which the test said as "1 svarer ikke". When the charger itself says no car, it is a warning now: "svarer, når en bil er sat i". With a car in it and the switch still silent, it is a fault as before.
 
 ### Added
-- **"Test opsætning" says another charger at home** (a Clever box): "Epiq lader også på en lader, EV Planner ikke kender – styres via bilen", when the car has charged at home this week while its own charger said no car.
+- **"Test opsætning" says another charger at home** (a Clever box): "Bil 2 lader også på en lader, EV Planner ikke kender – styres via bilen", when the car has charged at home this week while its own charger said no car.
 
 ## [2.5.0b88] - 2026-11-24
 
@@ -728,7 +748,7 @@ Only when Insight steers. Without Insight nothing is changed.
 - **"I aften" tells the night.** It said the first charge of any car ("Sæt Mercedes i – den lader 12–13"), though the night was the other car's. Now: the car that has the night, its charge then and when it is ready; a car that is out is to be plugged in "når den kommer hjem"; the day's charges after it.
 - **Each car on Forside shows its next departure as the week does** ("100 % · i morgen 07.00"), with a goal before it small under it ("først 20 % kl. 16.00"), not only the stay's own goal.
 - **Today after the morning's departure** shows the goal of a stay later today ("16.00 ✦20") instead of "kørt", when there is one.
-- **Test opsætning says which charger entity does not answer** (Frank: "Garagelader: 0 mangler, 1 svarer ikke"). "?" names it (Start/stop, I kabel, Effekt, Energi or Strømstyrke, with its entity), and where another entity of the same kind on the same device answers – one the charger's integration put in its place after an update – a button uses it ("Brug …"), and the test runs again.
+- **Test opsætning says which charger entity does not answer** (a tester: "Garagelader: 0 mangler, 1 svarer ikke"). "?" names it (Start/stop, I kabel, Effekt, Energi or Strømstyrke, with its entity), and where another entity of the same kind on the same device answers – one the charger's integration put in its place after an update – a button uses it ("Brug …"), and the test runs again.
 - **The same numbers.** The departure is its own time (07.30, not the hour 07.00) everywhere; the prices show the week plan's charges, and their label the night's charge ("lader kl. 00–06") or "billigst …" – not a charge no car has.
 
 ## [2.5.0b83] - 2026-11-24
@@ -802,7 +822,7 @@ Only when Insight steers. Without Insight nothing is changed.
 - **The house had the wrong colour when the app opened or woke up** (blue-grey in Sand) until another page was opened: three of the house's redraws (waking up, the light changing, Huset) had no theme tint. The tint is now part of the house itself.
 - **The house in Look stood white by day in every theme**: the small houses to choose from were painted in daylight with a search that caught the big one too.
 - **The cars' own photos in Look did not show** until one went back and forth: they waited to load lazily in a sheet that is built off the page.
-- **Frank: the target in a departure's row could not be read on a PC**: Biler's ".x-dep span" (another card of the same name) gave it light grey text on its light pill. It keeps its own colours now, in every theme.
+- **The target in a departure's row could not be read on a PC**: Biler's ".x-dep span" (another card of the same name) gave it light grey text on its light pill. It keeps its own colours now, in every theme.
 - **The charging cable on the wheels jumped in front of the car**: the port went from side to side as the car turned, and the cable was always drawn in front. The port is where the 3D car has it (its left side, near the rear), and the cable goes behind the car when the port faces away.
 
 ### Changed
@@ -881,8 +901,8 @@ Only when Insight steers. Without Insight nothing is changed.
 ## [2.5.0b65] - 2026-11-22
 
 ### Fixed
-- **The battery's handle could not go below the battery** (Frank): at 99 % the handle stayed at 100 %, so a departure set to 100 % could not be set back to 80 %. The target may now go below the battery; the car then simply does not charge.
-- **A departure's target above the car's own limit is reached** (Frank): Morgen at 100 % with the car's limit at 80 % stopped at 80 %. EV Planner raises the car's limit for the departure (when it is a number it can set), and puts it back when the departure is over or its target is lowered again.
+- **The battery's handle could not go below the battery** (a tester): at 99 % the handle stayed at 100 %, so a departure set to 100 % could not be set back to 80 %. The target may now go below the battery; the car then simply does not charge.
+- **A departure's target above the car's own limit is reached** (a tester): Morgen at 100 % with the car's limit at 80 % stopped at 80 %. EV Planner raises the car's limit for the departure (when it is a number it can set), and puts it back when the departure is over or its target is lowered again.
 - **Setting the picture: the bar lay under the quick button.** The quick button steps aside while the picture is set, and the bar sits just over the tabs.
 - **"Lader 00–00"**: a charge within one hour is shown with its minutes ("lader 00.15–00.30"); longer charges keep whole hours.
 
@@ -975,13 +995,13 @@ Only when Insight steers. Without Insight nothing is changed.
 ## [2.5.0b57] - 2026-11-22
 
 ### Changed
-- **The departure picker is over the week plan** (Frank's wish): on a car's page, Afgange comes before the prices, with the picker (Week plan, Morning, Midday …) at its top. While a preset is set, a line says the week plan is off until it, and the week plan's departures before it are struck through.
-- **The cars at the top of Biler** (Frank): each car is a row with its charge, and the whole row opens its page.
+- **The departure picker is over the week plan** (a tester's wish): on a car's page, Afgange comes before the prices, with the picker (Week plan, Morning, Midday …) at its top. While a preset is set, a line says the week plan is off until it, and the week plan's departures before it are struck through.
+- **The cars at the top of Biler** (a tester): each car is a row with its charge, and the whole row opens its page.
 
 ### Fixed
-- **A car at home was shown as out when its charger did not answer** (Frank: the Zaptec's integration was down; its switch was unavailable and its mode still said "disconnected" from before). The car was taken to be at another charger and left out of the home. A charger whose own switch or current is unavailable is no longer believed when it says no car is plugged in: a car whose own location says it is at that place is at home, its charging is the home's, and it says "the charger does not answer", with a note on its page and at the top of Biler.
+- **A car at home was shown as out when its charger did not answer** (a tester: the Zaptec's integration was down; its switch was unavailable and its mode still said "disconnected" from before). The car was taken to be at another charger and left out of the home. A charger whose own switch or current is unavailable is no longer believed when it says no car is plugged in: a car whose own location says it is at that place is at home, its charging is the home's, and it says "the charger does not answer", with a note on its page and at the top of Biler.
 - **A car whose own location says home is shown at home**, also when it is plugged in at a charger at home that EV Planner does not have (it still gets no plan there, and its charging is kept apart).
-- **The battery's handle with a preset** (Frank: Morning at 80 %): the handle changed the car's own target (for Frank the car's own limit), and sprang back to the preset's 80 %. While a preset or a moved departure is the next ready-by time, the handle sets that departure's target, and its name is on the handle.
+- **The battery's handle with a preset** (a tester: Morning at 80 %): the handle changed the car's own target (for this tester the car's own limit), and sprang back to the preset's 80 %. While a preset or a moved departure is the next ready-by time, the handle sets that departure's target, and its name is on the handle.
 
 ## [2.5.0b56] - 2026-11-21
 
@@ -1272,7 +1292,7 @@ Only when Insight steers. Without Insight nothing is changed.
 
 ### Added
 
-- **An afternoon departure** at 15:00 (Frank's wish): home by the afternoon and out again. New households have Morning 06:00, Midday 12:00, Afternoon 15:00 and Evening 18:00; a household's own list gets the afternoon once, after midday, and keeps its own times.
+- **An afternoon departure** at 15:00 (a tester's wish): home by the afternoon and out again. New households have Morning 06:00, Midday 12:00, Afternoon 15:00 and Evening 18:00; a household's own list gets the afternoon once, after midday, and keeps its own times.
 
 ### Changed
 
@@ -1306,7 +1326,7 @@ Only when Insight steers. Without Insight nothing is changed.
 
 ### Fixed
 
-- Frank: a car found at a charger was asked again and again (104 times in an hour and a half). It is asked at most three times per plug-in.
+- A car found at a charger was asked again and again (104 times in an hour and a half). It is asked at most three times per plug-in.
 - No "Paused at …" message when you paused the car yourself.
 - "kr.." at the end of a message.
 - The house's window light and its glow stay on their own wall, the cables are hidden behind roofs, and trees in front of the house are drawn in front of it.
@@ -1324,8 +1344,8 @@ Only when Insight steers. Without Insight nothing is changed.
 
 ### Fixed
 
-- Frank: after a pause the charger stayed at the current the guard had left it at, and charge now started at it. A car's cloud says it charges for a minute or two after the charger has stopped; whether a car charges is now judged by its charger's own meter when there is one. The charger goes back to its full current, and the next start sets what there is room for.
-- Switches in Settings did not show what they were set to until something else was drawn, so a second tap turned them off again (Frank could not turn on "Log and learning"). They are drawn at once; only typing in a field holds the page.
+- After a pause the charger stayed at the current the guard had left it at, and charge now started at it. A car's cloud says it charges for a minute or two after the charger has stopped; whether a car charges is now judged by its charger's own meter when there is one. The charger goes back to its full current, and the next start sets what there is room for.
+- Switches in Settings did not show what they were set to until something else was drawn, so a second tap turned them off again (a tester could not turn on "Log and learning"). They are drawn at once; only typing in a field holds the page.
 
 ## [2.5.0b29] - 2026-11-16
 
@@ -1339,7 +1359,7 @@ Only when Insight steers. Without Insight nothing is changed.
 
 ### Fixed
 
-- Frank: charge now did not start after a pause. The charger's own meter fell at once, the supply's showed the car's current for half a minute more, and the house was taken to draw 17 A, a peak kept for ten minutes. A charger that has just gone down is no longer kept among the house's peaks until the supply's meter has reported since.
+- Charge now did not start after a pause. The charger's own meter fell at once, the supply's showed the car's current for half a minute more, and the house was taken to draw 17 A, a peak kept for ten minutes. A charger that has just gone down is no longer kept among the house's peaks until the supply's meter has reported since.
 - A car waiting for room on the supply said "Waiting for prices". It says "Waiting for room · 3.7 A free".
 - The map of the trips had no map under the roads in a browser (it had in the app): the tiles' address was made with `{z}/{x}/{y}` written as `%7Bz%7D/…`, so no tile was ever asked for by its number (403). Also, the map's token is asked for again when a tile is turned away, and the cars' positions again a minute after a failed fetch.
 
@@ -1358,11 +1378,11 @@ Only when Insight steers. Without Insight nothing is changed.
 
 ### Added
 
-- **A message when a car is plugged in**: which charger, when it is to be ready and how it charges, e.g. "Elroq · Garagelader – Week plan tomorrow 07:00 · 80 %. Charges tonight 01:00-03:30, about 12,40 kr." Once a plug-in, when the car and the charger have found each other and the plan is made. On by default, per car under its messages.
+- **A message when a car is plugged in**: which charger, when it is to be ready and how it charges, e.g. "Bil 1 · Garagelader – Week plan tomorrow 07:00 · 80 %. Charges tonight 01:00-03:30, about 12,40 kr." Once a plug-in, when the car and the charger have found each other and the plan is made. On by default, per car under its messages.
 
 ### Fixed
 
-- Frank: after the oven, the charger stayed at 14 A until the charge was stopped (it went back to a stale "before" value); it was cut to 7 A where 11 A would do (worked out from 11 A while the charger was at 16 A); and it was left at 6 A after the stop (the car's own current, in the seconds before it said it charges, was taken for the house's).
+- After the oven, the charger stayed at 14 A until the charge was stopped (it went back to a stale "before" value); it was cut to 7 A where 11 A would do (worked out from 11 A while the charger was at 16 A); and it was left at 6 A after the stop (the car's own current, in the seconds before it said it charges, was taken for the house's).
 
 ## [2.5.0b27] - 2026-11-16
 
@@ -1391,8 +1411,8 @@ Only when Insight steers. Without Insight nothing is changed.
 ### Fixed
 
 - **"Insight is still learning your rhythm" after a restart.** Tonight's choice is kept from the evening and not changed in the night window, but a restart in the window forgot it until 07:00: the page said it was still learning, and "Wait, or charge" said 0 %. It is read back from the evening. A new choice of how careful is looked at again at once, also in the window.
-- **A car's own charge limit with EV Planner's own steps.** A limit set in the car or its app before EV Planner started (or that the car never took from EV Planner) was not followed: Frank's Elroq stood at 80 % in the car and 90 % in EV Planner. The car's limit is now compared with what EV Planner set, and followed when they differ, except just after EV Planner sent a new one.
-- **The guard gave a charger its current back only through the plan.** A car on *Charge now* (or charging outside its plan) has nothing in the plan to be raised by: Frank's charger stayed at 12 A after a peak. The guard now keeps, for each charger it turns down, what it was at, and gives it back when the house has left room for it for three minutes, whoever charges there (at most every ten minutes for one charger, and not just after the meter was gone, so a house that comes and goes does not make it go up and down). A car whose shared plan has amps for it now gets them from the plan.
+- **A car's own charge limit with EV Planner's own steps.** A limit set in the car or its app before EV Planner started (or that the car never took from EV Planner) was not followed: a tester's car stood at 80 % in the car and 90 % in EV Planner. The car's limit is now compared with what EV Planner set, and followed when they differ, except just after EV Planner sent a new one.
+- **The guard gave a charger its current back only through the plan.** A car on *Charge now* (or charging outside its plan) has nothing in the plan to be raised by: a tester's charger stayed at 12 A after a peak. The guard now keeps, for each charger it turns down, what it was at, and gives it back when the house has left room for it for three minutes, whoever charges there (at most every ten minutes for one charger, and not just after the meter was gone, so a house that comes and goes does not make it go up and down). A car whose shared plan has amps for it now gets them from the plan.
 - **"Plugged in at Garagelader" for a car at another charger, before it was known.** While the car says it is plugged in and its charger says no car is, the charger is not named. The time it has been so is kept over a restart, so a restart does not start the five minutes again.
 
 ### Changed
@@ -1420,7 +1440,7 @@ Only when Insight steers. Without Insight nothing is changed.
 ### Fixed
 
 - **The target slider did not follow a limit changed in the car.** With EV Planner's own steps (1, 5 or 10 %), a charge limit set in the car or its app stayed at EV Planner's old target (90 % in the panel, 80 % in the car). A change made in the car is now the new target; EV Planner's own setting, and the car's late report of the old value just after it, are not taken for one.
-- **"Plugged in at Garagelader" for a car at another charger.** A car whose own cable sensor says plugged in, while its charger has said for five minutes that no car is, is at a charger EV Planner does not know (a public one, or one not added). It now says "Plugged in at another charger", gets no plan, and is not paused or counted there. It stays there until its cable comes out, so a car plugged in at its charger meanwhile is known to be the other car: Frank's Elroq at the garage charger was shown as the Epiq (plugged in at a Clever charger), and the charger charged the Elroq though it was set to pause.
+- **"Plugged in at Garagelader" for a car at another charger.** A car whose own cable sensor says plugged in, while its charger has said for five minutes that no car is, is at a charger EV Planner does not know (a public one, or one not added). It now says "Plugged in at another charger", gets no plan, and is not paused or counted there. It stays there until its cable comes out, so a car plugged in at its charger meanwhile is known to be the other car: a tester's car at the garage charger was shown as the household's other car (plugged in at a Clever charger), and the charger charged it though it was set to pause.
 - **A charger that starts by itself when a car is plugged in** is now told again what the plan says (a pause sent while no car was there is not taken as done).
 - **The guard did not turn down a charger charging a car it did not know.** The supply is what counts: every charger at the place that draws power while none of the household's charging cars is at it (a car taken for another, a car EV Planner does not know, a renter's) is now turned down like a guest's charger when the house goes over the limit, and given its current back when the peak is over. Each charger turned down is given back its own.
 
@@ -1428,7 +1448,7 @@ Only when Insight steers. Without Insight nothing is changed.
 
 ### Fixed
 
-- **"Not quite ready" of a car that was ready.** A target raised and then lowered again in the evening (to where the car already was, so nothing was left to charge) left the first promise standing: the morning said "80 % of 90 % (planned 90 %)" and the car was taught to finish an hour earlier from then on. The promise now follows the target down. Found in Frank's support file.
+- **"Not quite ready" of a car that was ready.** A target raised and then lowered again in the evening (to where the car already was, so nothing was left to charge) left the first promise standing: the morning said "80 % of 90 % (planned 90 %)" and the car was taught to finish an hour earlier from then on. The promise now follows the target down. Found in a tester's support file.
 
 ## [2.5.0b21] - 2026-11-15
 
@@ -1447,7 +1467,7 @@ Only when Insight steers. Without Insight nothing is changed.
 
 ### Fixed
 
-- **"Target steps" did not move when another step was chosen** (a car's rules → Battery): the choice was stored, but the row was not drawn again until the sheet was closed and opened. Reported by Frank.
+- **"Target steps" did not move when another step was chosen** (a car's rules → Battery): the choice was stored, but the row was not drawn again until the sheet was closed and opened. Reported by a tester.
 
 ## [2.5.0b19] - 2026-11-15
 

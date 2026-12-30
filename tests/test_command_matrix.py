@@ -1,6 +1,6 @@
 """Every kind of charger lever, with and without a fuse limit and the guard, through a night (2.5.2b35).
 
-Frank, EVP-UXAM: two parts of EV Planner set a Zaptec's current 0 A and 16 A in turn for eight hours. No test had a
+A tester, EVP-UXAM: two parts of EV Planner set a Zaptec's current 0 A and 16 A in turn for eight hours. No test had a
 Zaptec at a place with a fuse limit. Here every lever meets every supply setting and both kinds of car control, and a
 small world answers what EV Planner sends: the car charges when its charger and its own switch let it, its charger's
 meter shows it, its battery fills, the house switches a kettle on. ``command_guard`` (conftest) fails a run that sends

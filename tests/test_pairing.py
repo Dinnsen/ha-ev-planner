@@ -752,7 +752,7 @@ async def test_at_an_open_place_a_car_nobody_knows_charges_at_once_and_nobody_is
 async def test_a_car_at_home_with_a_charger_that_does_not_answer(
     hass: HomeAssistant, now: datetime, freezer: FrozenDateTimeFactory, switches: SwitchCalls, presses: list[str]
 ) -> None:
-    """Frank (2.5.0b42): the Zaptec's integration was down. Its switch was unavailable and its mode said
+    """A tester (2.5.0b42): the Zaptec's integration was down. Its switch was unavailable and its mode said
     "disconnected" from before, while the Epiq at home said plugged in. The Epiq was taken to be at another
     charger and not shown at home. A charger that does not answer is not believed: the car is at home, and
     the panel says the charger does not answer."""
@@ -797,7 +797,7 @@ async def test_a_car_at_home_with_a_charger_that_does_not_answer(
 async def test_two_cars_of_one_charger_one_at_another_charger(
     hass: HomeAssistant, now: datetime, freezer: FrozenDateTimeFactory, switches: SwitchCalls, presses: list[str]
 ) -> None:
-    """Frank: the Epiq is plugged in at a charger EV Planner does not know; then the Elroq at the garage charger.
+    """The Epiq is plugged in at a charger EV Planner does not know; then the Elroq at the garage charger.
 
     The garage charger is the Elroq's, not the Epiq's, though the Epiq's cable says plugged in: it starts
     by itself, and the Elroq, set to pause, is paused there. The guard turns down a charger that charges a
@@ -1043,3 +1043,20 @@ async def test_two_cars_at_two_chargers(
     assert hass.states.get("sensor.elroq_status").attributes["charger"] == "Garage"
     assert hass.states.get("sensor.epiq_status").attributes["charger"] == "Carport"
     agrees(hass, household)
+
+
+async def test_the_charger_a_car_found_each_time_uses_is_at_home_and_a_free_one_still_gets_the_reminder(
+    home: MockConfigEntry,
+) -> None:
+    """Rule 2 (the review of 2.5.2b44): the charger a car found each time uses is one at home: a week at the summer
+    house does not move it away from the Carport. While another car is in the Carport and the Garage is free, the
+    reminder is not held back for the swap: it can go to the Garage."""
+    household = home.runtime_data
+    elroq, epiq = household.vehicles[ELROQ], household.vehicles[EPIQ]
+    elroq.found_at = [CARPORT, CARPORT, CABIN, CABIN, CABIN, CABIN, CABIN]
+    assert household.usual_charger(elroq) == CARPORT
+    epiq.at_charger, epiq.connected = CARPORT, True
+    assert household._other_charger_free(elroq, CARPORT)  # the Garage is free
+    household.hass.states.async_set("binary_sensor.garage_car", "on")
+    household.chargers[GARAGE].connected = True  # something is in the Garage
+    assert not household._other_charger_free(elroq, CARPORT)

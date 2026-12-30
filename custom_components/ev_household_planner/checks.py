@@ -511,7 +511,7 @@ def _name(household: Household, entity_id: str) -> str:
 
 
 def check_fixed_charger(household: Household, vehicle: Vehicle, now: datetime) -> list[Finding]:
-    """The car is set to one charger and was plugged in at another at the same place (2.5.2b35, Frank EVP-UXAM).
+    """The car is set to one charger and was plugged in at another at the same place (2.5.2b35, EVP-UXAM).
 
     EV Planner then steered the empty charger and left the car's own alone. "Find selv" lets it find the charger
     each time, as with two chargers it should."""

@@ -24,6 +24,7 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
+from itertools import product
 from typing import Any
 
 HOURS = 168
@@ -112,6 +113,9 @@ class WeekCar:
     # its day's, and every ready-by and trip hour is a departure of its own, even a second one in a day.
     required_at: Sequence[float] | None = None
     off_days: Sequence[bool] | None = None  # the days set to "Ingen afgang": only the minimum is asked of them
+    # Its share of a supply limit it shares with cars at other chargers (kWh each hour at the most; rule 0's supply
+    # paragraph). Left out, the plan is as before.
+    supply: Sequence[float] | None = None
 
 
 @dataclass
@@ -327,6 +331,12 @@ class _Plan:
             # What the hour puts in the battery at the level it starts at: the car's own learned speed (rule 11).
             start = car.soc if hour == 0 else levels[hour - 1]
             full = min(full, car.rate(start) * here.share * (car.part[hour] if car.part is not None else 1.0))
+        if car.supply is not None and hour < len(car.supply):
+            # Its share of the supply limit in that hour: two cars behind one fuse do not both get their full power.
+            # The share is from the grid; the battery gets it as the car's learned rate has its power.
+            start = car.soc if hour == 0 else levels[hour - 1]
+            into = min(1.0, car.rate(start) / car.power) if car.rate is not None and car.power > 0 else 1.0
+            full = min(full, car.supply[hour] * into * here.share * (car.part[hour] if car.part is not None else 1.0))
         left = full - self.charge[car.vehicle_id][hour]
         if left <= EPSILON:
             return 0.0
@@ -415,6 +425,325 @@ class _Plan:
         return out[::-1]
 
 
+def _keep_charger(
+    cars: Sequence[WeekCar],
+    hours: Sequence[Hour],
+    day_of: Sequence[int],
+    window: Sequence[int | None] | None,
+    holder: str,
+    owners: Mapping[int, str] | None,
+    always: bool,
+    wait: bool = False,
+) -> tuple[list[WeekCar], Mapping[int, str] | None]:
+    """Rule 2 as before (2.5.0b101-2.5.1b3): the car in the charger keeps the hours it would charge in itself while
+    it is home, and the nights they are in; a night another car requires is not kept for a wish.
+
+    ``wait`` (rule 2, the owner 29/12): until the household has answered the evening question, the car in the
+    charger keeps it: no night is handed over for the other car, and the other cars get no hour outside the nights
+    while it is home (nobody is asked to move the cable then)."""
+    # The car in the charger keeps it until the plug is moved (rule 2; 2.5.0b101): what it would charge by itself
+    # while it is home is its own, and the other cars are planned around those hours. (27/11: the Mercedes was
+    # plugged in under its minimum for five hours and never charged; each hour went to the Tesla, which was not.)
+    mine = next((car for car in cars if car.vehicle_id == holder), None)
+    if mine is not None:
+        own = plan_week([mine], hours, day_of, always=always, window=window, holder=holder, owners=owners)[holder]
+        until = next((index for index in range(1, len(hours)) if not mine.home[index]), len(hours))
+        given = owners or {}
+
+        def another(index: int) -> bool:
+            """The hour is in a night that was given to another car (rule 2)."""
+            key = window[index] if window is not None else None
+            return key is not None and given.get(key, holder) != holder
+
+        # All it would charge in, its cheap hours too (the user, 28/11: "også de billige timer").
+        kept = {index for index in range(until) if own.charge[index] > EPSILON and not another(index)}
+        if kept and window is not None and not wait:
+            # A night another car requires is not kept for a wish (rule 2, the user 1/12; 2.5.1b3): when the other
+            # car leaves without enough unless it has the night, and the car in the charger has what it needs
+            # without it, the car in the charger charges before the night and the night is the other car's.
+            # (1/12: the Mercedes, plugged in at 20 % for 30 %, kept the night for its cheapest 45 minutes; the
+            # Tesla, which must have 100 % at 07.00, got 17-20 and left with 63 %.)
+            given = dict(given)
+            others = [car for car in cars if car.vehicle_id != holder]
+
+            def blocked(car: WeekCar, taken: set[int]) -> WeekCar:
+                return replace(
+                    car,
+                    blocked=[
+                        bool(car.blocked[index] if car.blocked is not None else False) or index in taken
+                        for index in range(len(hours))
+                    ],
+                )
+
+            def shorts(taken: set[int]) -> set[tuple[str, int]]:
+                # The other cars, around the hours and the nights the car in the charger keeps.
+                nights = {key for index in taken if (key := window[index]) is not None}
+                every = taken | {index for index in range(len(hours)) if window[index] in nights}
+                weeks = plan_week(
+                    [blocked(car, every) for car in others],
+                    hours,
+                    day_of,
+                    always=always,
+                    window=window,
+                    owners=given,
+                )
+                return {(vid, hour) for vid, week in weeks.items() for hour in week.short}
+
+            keys: set[int] = {key for index in kept if (key := window[index]) is not None}
+            for key in sorted(keys):
+                span = {index for index in range(len(hours)) if window[index] == key}
+                if key in given or window[0] == key or not span & kept:
+                    continue  # the household's own choice, or the night it is in: the cable is not moved
+                lacking = shorts(kept)
+                if not lacking:
+                    break
+                fixed = lacking - shorts(kept - span)
+                if not fixed:
+                    continue
+                without = plan_week(
+                    [blocked(mine, span)], hours, day_of, always=always, window=window, holder=holder, owners=given
+                )[holder]
+                if set(without.short) - set(own.short):
+                    continue  # the car in the charger needs the night itself
+                own = without
+                given[key] = min(fixed)[0]
+                kept = {index for index in range(until) if own.charge[index] > EPSILON and not another(index)}
+        # Waiting for the answer: its hours at home outside the nights are its own as well.
+        # The hour it leaves in too: the cable is in it until it has actually left (rule 2).
+        day = (
+            {index for index in range(min(until + 1, len(hours))) if window is None or window[index] is None}
+            if wait
+            else set()
+        )
+        if kept:
+            # A night it charges in is its night: not given to another car by need (rule 2), which had the
+            # car in the charger wait for the morning while the night stood unused (27/11, 2.5.0b103).
+            nights = {window[index] for index in kept} if window is not None else set()
+            owners = {**{key: holder for key in nights if key is not None}, **given}
+        if kept or day:
+            cars = [
+                car
+                if car.vehicle_id == holder
+                else replace(
+                    car,
+                    blocked=[
+                        bool(car.blocked[index] if car.blocked is not None else False) or index in kept or index in day
+                        for index in range(len(hours))
+                    ],
+                )
+                for car in cars
+            ]
+    return list(cars), owners
+
+
+NIGHTS_AHEAD = 3  # the nights shared in turn; later ones go by need, and the plan is made again before them
+MAX_TRIES = 9  # the most ways to give the coming nights that are tried together (two cars: three nights)
+MOVE_COST = 3.0  # what moving the cable is worth (kr.): a night is moved to another car only for a bigger saving
+
+
+def _nights_in_turn(
+    cars: Sequence[WeekCar],
+    hours: Sequence[Hour],
+    day_of: Sequence[int],
+    window: Sequence[int | None] | None,
+    holder: str,
+    owners: Mapping[int, str] | None,
+    always: bool,
+    swap: int | None,
+) -> tuple[dict[int, str], list[WeekCar]]:
+    """The coming nights at a shared charger, one car each, and every car planned around the cable.
+
+    The car in the charger keeps it, the night too, unless another car would otherwise leave without enough, or the
+    nights cost less given in turn: each night goes, in order, to the car for which the week then has the fewest
+    departures without enough, then the lowest cost; on a tie it stays with the car the cable is in (fewer moves).
+    A night the household has given a car, and the night that has begun, are not moved. Returns the nights' owners
+    and the cars, each blocked from the hours it has no cable in.
+    """
+    count = len(hours)
+    by_id = {car.vehicle_id: car for car in cars}
+    given = dict(owners or {})
+    keys: list[int] = []
+    spans: dict[int, list[int]] = {}
+    for index in range(count):
+        key = window[index] if window is not None else None
+        if key is not None:
+            if key not in spans:
+                keys.append(key)
+            spans.setdefault(key, []).append(index)
+    if keys and window is not None and window[0] is not None:
+        given.setdefault(window[0], holder)  # the night it is in: the cable is not moved
+    if by_id.get(holder) is not None and window is not None:
+        # A period under way that runs into a night: that night is the car in the charger's (rules 2 and 15).
+        running = by_id[holder].held
+        for index in range(min(count, len(running))):
+            if running[index] <= EPSILON or not by_id[holder].home[index]:
+                break
+            if (night := window[index]) is not None:
+                given.setdefault(night, holder)
+
+    def handover(key: int) -> int:
+        """The hour the cable goes to the car of the night ``key``: the evening question, or the night's start."""
+        begin = spans[key][0]
+        if swap is not None:
+            for index in range(begin - 1, max(-1, begin - 12), -1):
+                if window is not None and window[index] is not None:
+                    break
+                if hours[index].start.hour == swap:
+                    return index
+        return begin
+
+    # A period under way in the charger is charged to its end (rule 15): the cable is not moved before it ends.
+    mine = by_id.get(holder)
+    under_way = 0
+    if mine is not None:
+        while under_way < min(count, len(mine.held)) and mine.held[under_way] > EPSILON and mine.home[under_way]:
+            under_way += 1
+
+    # When each car leaves: a known departure, the end of a stay at home, or a ready-by time; not leaving()'s end of
+    # a day it is home all day, which is no departure (the cable stays in it).
+    departs: dict[str, set[int]] = {}
+    for car in cars:
+        out_at: set[int] = set()
+        for index in range(1, count):
+            if car.gone is not None:
+                if car.gone[index] and not car.gone[index - 1]:
+                    out_at.add(index)
+            elif car.home[index - 1] and not car.home[index]:
+                out_at.add(index)
+            if car.required_at is not None and car.ready is not None and car.ready[index]:
+                out_at.add(index)
+        departs[car.vehicle_id] = out_at
+
+    def begins(key: int) -> int:
+        """The hour the cable is moved for the night ``key``: its hand-over, not before a period under way ends."""
+        return max(handover(key), under_way)
+
+    def cable(assigned: Mapping[int, str]) -> list[str | None]:
+        """Who has the cable in each hour: the car in it now, then each night's car from its hand-over until it
+        leaves; None where it is not known (the charger is free, or a night has no car yet)."""
+        out: list[str | None] = [None] * count
+        moves = {begins(key): key for key in keys if key in assigned}
+        who: str | None = holder
+        for index in range(count):
+            key = window[index] if window is not None else None
+            if index in moves:
+                who = assigned[moves[index]]
+            elif key is not None and key not in assigned and index >= under_way:
+                who = None
+            if who is not None and (not by_id[who].home[index] or index in departs[who]):
+                if index and out[index - 1] == who:
+                    # The hour it leaves in is still its own: the cable is in it until it has actually left, and
+                    # nobody has said they will put another car in after it (rule 2; 29/12: the car without the
+                    # cable was planned 07-08 while the car in the cable left at 07.30, and looked not short).
+                    out[index] = who
+                    who = None
+                    continue
+                who = None  # it has left: the charger is free, and who is put in next is not known
+            out[index] = who
+        return out
+
+    def blocked(car: WeekCar, assigned: Mapping[int, str], held: Sequence[str | None]) -> WeekCar:
+        vid = car.vehicle_id
+        theirs = {index for key, owner in assigned.items() if owner != vid for index in spans.get(key, [])}
+        return replace(
+            car,
+            blocked=[
+                bool(car.blocked[index] if car.blocked is not None else False)
+                or index in theirs
+                or (held[index] is not None and held[index] != vid)
+                for index in range(count)
+            ],
+        )
+
+    # What is left in the batteries at the end is worth the week's middle price: a plan is not cheaper for charging less.
+    known = sorted(hour.cost for hour in hours if hour.price is not None)
+    worth = known[len(known) // 2] if known else 1.0
+
+    def score(assigned: Mapping[int, str]) -> tuple[dict[str, list[int]], float, float]:
+        """The cars planned together around the cable, the nights not given yet by need (as the plan would):
+        departures without enough for each car, how much they lack, and the cost."""
+        held = cable(assigned)
+        weeks = plan_week(
+            [blocked(car, assigned, held) for car in cars], hours, day_of, always=always, window=window, owners=assigned
+        )
+        short: dict[str, list[int]] = {}
+        lacking, cost = 0.0, 0.0
+        for car in cars:
+            week = weeks[car.vehicle_id]
+            # Only the departures before the nights that are not shared in turn: those nights go by need in this
+            # plan, from the levels at its start, and the plan is made again before them.
+            short[car.vehicle_id] = [hour for hour in week.short if hour < horizon]
+            for hour in short[car.vehicle_id]:
+                lacking += max(0.0, car.preferred[min(hour, count - 1)] - (week.soc_typical[hour - 1] if hour else 0))
+            cost += sum(kwh * hours[index].cost for index, kwh in enumerate(week.charge))
+            cost -= (week.soc_typical[-1] if week.soc_typical else car.soc) * worth
+        return short, round(lacking, 1), cost
+
+    # The coming nights not given yet, each with the cars home for most of it; as many as can be tried together.
+    ahead: list[tuple[int, list[str]]] = []
+    tries = 1
+    for key in keys:
+        if key in given:
+            continue
+        members = spans[key]
+        options = [car.vehicle_id for car in cars if sum(car.home[index] for index in members) * 2 >= len(members)]
+        if not options:
+            continue
+        if len(ahead) >= NIGHTS_AHEAD or tries * len(options) > MAX_TRIES:
+            break
+        ahead.append((key, options))
+        tries *= len(options)
+    if not ahead:
+        held = cable(given)
+        return given, [blocked(car, given, held) for car in cars]
+    later = [key for key in keys if key > ahead[-1][0] and key not in given]
+    horizon = spans[later[0]][0] if later else count
+    nexts = {car.vehicle_id: sorted(hour for hour, _day, _need in leaving(car, hours, day_of)) for car in cars}
+
+    def first_after(vid: str, hour: int) -> int | None:
+        return next((leave for leave in nexts[vid] if leave > hour), None)
+
+    # Every way to give the coming nights, each planned with the cars around the cable.
+    tried: dict[tuple[str, ...], tuple[dict[str, list[int]], float, float, list[str | None]]] = {}
+    for choice in product(*(options for _key, options in ahead)):
+        assigned = {**given, **{key: vid for (key, _options), vid in zip(ahead, choice, strict=True)}}
+        held = cable(assigned)
+        # The car the cable is in when each night begins (None: the charger is free, nobody is in it).
+        keepers = [held[begins(key) - 1] if begins(key) > 0 else holder for key, _options in ahead]
+        tried[choice] = (*score(assigned), keepers)
+    best: tuple[int, float, float, tuple[str, ...]] | None = None
+    for choice, (short, lacking, cost, keepers) in tried.items():
+        moves = 0
+        allowed = True
+        for night, ((key, _options), vid, keeper) in enumerate(zip(ahead, choice, keepers, strict=True)):
+            if keeper is None or keeper == vid:
+                continue
+            moves += 1
+            # The car the cable is in needs the night itself when, without it, it leaves without enough the next
+            # time it leaves (not some day later, which a later night can still give it): it keeps it (rule 2).
+            leave = first_after(keeper, spans[key][0])
+            if leave is None or leave not in short.get(keeper, []):
+                continue
+            if any(
+                other[:night] == choice[:night] and other[night] == keeper and leave not in found[0].get(keeper, [])
+                for other, found in tried.items()
+            ):
+                allowed = False
+                break
+        if not allowed:
+            continue
+        # Fewest departures without enough, then the least lacking, then the cost; moving the cable is worth
+        # something too, so it moves only for a real saving.
+        total = sum(len(hours_short) for hours_short in short.values())
+        rank = (total, lacking, round(cost + moves * MOVE_COST, 2), choice)
+        if best is None or rank < best:
+            best = rank
+    if best is not None:
+        given.update({key: vid for (key, _options), vid in zip(ahead, best[3], strict=True)})
+    held = cable(given)
+    return given, [blocked(car, given, held) for car in cars]
+
+
 def _nights_by_need(plan: _Plan, cars: Sequence[WeekCar], free: frozenset[int] = frozenset()) -> set[int]:
     """A night not begun goes to the car that lacks the most when it next leaves (PLANREGLER.md, rule 2; 2.5.0b91).
 
@@ -486,6 +815,8 @@ def plan_week(
     owners: Mapping[int, str] | None = None,
     keep: bool = False,
     free: frozenset[int] = frozenset(),
+    swap: int | None = None,
+    wait: bool = False,
 ) -> dict[str, CarWeek]:
     """The cheapest week for cars that share one charger (or one car alone).
 
@@ -495,96 +826,35 @@ def plan_week(
     ``keep``: the car in the charger has the charger (rule 2; when Insight steers): the hours it would charge in
     while it is home are its own, and so are the nights they are in. A night that went to a car by need, and that
     the car then charges nothing in, is free for the other car (``free``: those nights, the plan is made again).
+    ``swap``: the hour of the day the household is asked to move the cable for a night (Insight's evening question):
+    from then the cable is in the night's car (None: from the night's start).
+    ``wait``: no answer to the evening question yet (the owner 29/12): the car in the charger keeps it, the night too,
+    and the other cars get no hour outside the nights while it is home. With ``swap`` the nights after tonight are
+    shared in turn (each is asked about on its evening); without, ``_keep_charger``.
     """
     if keep and holder is not None and len(cars) > 1:
         # One charger, one cable: a car whose cable is not known is not in it, when another car is (2.5.0b104).
         cars = [
             replace(car, plugged=False) if car.vehicle_id != holder and car.plugged is None else car for car in cars
         ]
-        # The car in the charger keeps it until the plug is moved (rule 2; 2.5.0b101): what it would charge by itself
-        # while it is home is its own, and the other cars are planned around those hours. (27/11: the Mercedes was
-        # plugged in under its minimum for five hours and never charged; each hour went to the Tesla, which was not.)
-        mine = next((car for car in cars if car.vehicle_id == holder), None)
-        if mine is not None:
-            own = plan_week([mine], hours, day_of, always=always, window=window, holder=holder, owners=owners)[holder]
-            until = next((index for index in range(1, len(hours)) if not mine.home[index]), len(hours))
-            given = owners or {}
-
-            def another(index: int) -> bool:
-                """The hour is in a night that was given to another car (rule 2)."""
-                key = window[index] if window is not None else None
-                return key is not None and given.get(key, holder) != holder
-
-            # All it would charge in, its cheap hours too (the user, 28/11: "også de billige timer").
-            kept = {index for index in range(until) if own.charge[index] > EPSILON and not another(index)}
-            if kept and window is not None:
-                # A night another car requires is not kept for a wish (rule 2, the user 1/12; 2.5.1b3): when the other
-                # car leaves without enough unless it has the night, and the car in the charger has what it needs
-                # without it, the car in the charger charges before the night and the night is the other car's.
-                # (1/12: the Mercedes, plugged in at 20 % for 30 %, kept the night for its cheapest 45 minutes; the
-                # Tesla, which must have 100 % at 07.00, got 17-20 and left with 63 %.)
-                given = dict(given)
-                others = [car for car in cars if car.vehicle_id != holder]
-
-                def blocked(car: WeekCar, taken: set[int]) -> WeekCar:
-                    return replace(
-                        car,
-                        blocked=[
-                            bool(car.blocked[index] if car.blocked is not None else False) or index in taken
-                            for index in range(len(hours))
-                        ],
-                    )
-
-                def shorts(taken: set[int]) -> set[tuple[str, int]]:
-                    # The other cars, around the hours and the nights the car in the charger keeps.
-                    nights = {key for index in taken if (key := window[index]) is not None}
-                    every = taken | {index for index in range(len(hours)) if window[index] in nights}
-                    weeks = plan_week(
-                        [blocked(car, every) for car in others],
-                        hours,
-                        day_of,
-                        always=always,
-                        window=window,
-                        owners=given,
-                    )
-                    return {(vid, hour) for vid, week in weeks.items() for hour in week.short}
-
-                keys: set[int] = {key for index in kept if (key := window[index]) is not None}
-                for key in sorted(keys):
-                    span = {index for index in range(len(hours)) if window[index] == key}
-                    if key in given or window[0] == key or not span & kept:
-                        continue  # the household's own choice, or the night it is in: the cable is not moved
-                    lacking = shorts(kept)
-                    if not lacking:
-                        break
-                    fixed = lacking - shorts(kept - span)
-                    if not fixed:
-                        continue
-                    without = plan_week(
-                        [blocked(mine, span)], hours, day_of, always=always, window=window, holder=holder, owners=given
-                    )[holder]
-                    if set(without.short) - set(own.short):
-                        continue  # the car in the charger needs the night itself
-                    own = without
-                    given[key] = min(fixed)[0]
-                    kept = {index for index in range(until) if own.charge[index] > EPSILON and not another(index)}
-            if kept:
-                # A night it charges in is its night: not given to another car by need (rule 2), which had the
-                # car in the charger wait for the morning while the night stood unused (27/11, 2.5.0b103).
-                nights = {window[index] for index in kept} if window is not None else set()
-                owners = {**{key: holder for key in nights if key is not None}, **given}
-                cars = [
-                    car
-                    if car.vehicle_id == holder
-                    else replace(
-                        car,
-                        blocked=[
-                            bool(car.blocked[index] if car.blocked is not None else False) or index in kept
-                            for index in range(len(hours))
-                        ],
-                    )
-                    for car in cars
-                ]
+        if wait and window is not None:
+            # Waiting for the answer (the owner 29/12): tonight is the car in the charger's while it is home for it,
+            # whether it charges in it or not; the plan never counts on a cable nobody has said they will move. With
+            # the question (``swap``) the nights after are shared in turn, as they are asked about on their evenings.
+            tonight = next((key for key in window if key is not None), None)
+            mine = next((car for car in cars if car.vehicle_id == holder), None)
+            if tonight is not None and tonight not in (owners or {}) and mine is not None:
+                span = [index for index, key in enumerate(window) if key == tonight]
+                if sum(mine.home[index] for index in span) * 2 >= len(span):
+                    owners = {**(owners or {}), tonight: holder}
+        if swap is not None and any(car.vehicle_id == holder for car in cars):
+            # The nights in turn (rule 2), when the household is asked in the evening (``swap``): the
+            # car in the charger has it, also the night, until the plug is moved; the coming nights are shared so that
+            # each car leaves with enough, at the lowest cost, moving the cable as seldom as possible. A car that is
+            # home without the cable charges only in a night it is given and after it, while the cable is in it.
+            owners, cars = _nights_in_turn(cars, hours, day_of, window, holder, owners, always, swap)
+        else:
+            cars, owners = _keep_charger(cars, hours, day_of, window, holder, owners, always, wait)
     plan = _Plan(cars, hours, day_of, window, holder, owners)
     needed = _nights_by_need(plan, cars, free)
 
@@ -755,7 +1025,7 @@ def plan_week(
         if unused:
             return plan_week(
                 cars, hours, day_of, always=always, window=window, holder=holder, owners=owners, free=free | unused
-            )
+            )  # the cars are already planned around the cable (keep is not passed again)
     return out
 
 

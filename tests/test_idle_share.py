@@ -1,7 +1,7 @@
-"""A car told to charge that draws nothing gives its share of the supply to the others (2.5.2b38, Frank EVP-ZLBS).
+"""A car told to charge that draws nothing gives its share of the supply to the others (2.5.2b38, EVP-ZLBS).
 
-Two cars behind a 25 A fuse, both told to charge at a low price at midnight: 11 A each. The Epiq, held at 80 % by the
-car itself, drew nothing, yet kept its half all night; the Elroq charged at 11 A (6-7 kW) with room for 16 A.
+Two cars behind a 25 A fuse, both told to charge at a low price at midnight: 11 A each. One, held at 80 % by the car
+itself, drew nothing, yet kept its half all night; the other charged at 11 A (6-7 kW) with room for 16 A.
 A pause at 0 A is not sent again every 15 minutes either, while the charger shows it: a Zaptec counts each command.
 """
 
@@ -182,7 +182,7 @@ async def test_asked_to_start_while_idle_leaves_the_others_alone(
 async def test_two_cars_starting_at_once_each_start_at_their_share(
     hass: HomeAssistant, now: datetime, freezer: FrozenDateTimeFactory, switches: SwitchCalls
 ) -> None:
-    """2.5.2b39, the twin of Frank's household: two cars told to charge in the same minute. The first was started at
+    """2.5.2b39, the twin of a tester's household: two cars told to charge in the same minute. The first was started at
     16 A and turned down to its share a moment later, when the second started: a command too many for a Zaptec, and
     a moment over the share. Each now starts at its share."""
     entry = await _home(hass, now, freezer)
@@ -297,3 +297,34 @@ async def test_two_cars_at_once_with_room_for_one_the_second_waits(
     knob = {TESLA: "input_number.carport_current", SKODA: "input_number.garage_current"}
     amps = sum(float(hass.states.get(knob[v.vehicle_id]).state) for v in told)
     assert amps + house <= 25, f"over the fuse: {amps} A for the cars with {house} A in the house"
+
+
+async def test_a_car_started_a_moment_ago_is_not_taken_off_the_meter_as_the_house(
+    hass: HomeAssistant, now: datetime, freezer: FrozenDateTimeFactory, switches: SwitchCalls
+) -> None:
+    """Rule 0 (the owner's approval 30/12, 2.5.2b44): the first car has just been started and draws nothing on
+    the meter yet. Its current was taken off the meter's 3 A as the house's (0 A), and the two cars' shares were laid
+    out on 25 A with no house: over the fuse until the guard turned them down (29/12: 14 A beside 10 A, 26 A on 25 A
+    with Insight). The house is the reading less the chargers that draw."""
+    entry = await _metered_home(hass, now, freezer)
+    household = entry.runtime_data
+    supply = household.supply
+    hass.states.async_set(SKODA_CABLE, "on")
+    await settle(hass, freezer)
+    await household.async_set_vehicle(TESLA, {"mode": "charge_now"})
+    await settle(hass, freezer)
+    hass.states.async_set("input_number.carport_current", "10", {"min": 0, "max": 16})
+    hass.states.async_set("input_number.garage_current", "0", {"min": 0, "max": 16})
+    hass.states.async_set(METER, "3", {"unit_of_measurement": "A"})
+    for power in ("sensor.carport_power", "sensor.garage_power"):
+        hass.states.async_set(power, "unavailable")  # no charger meter: a car is counted at its setting
+    tesla, skoda = household.vehicles[TESLA], household.vehicles[SKODA]
+    moment = dt_util.now()
+    first = next(channel for channel in supply.channels(moment) if channel.vehicle is tesla)
+    assert not supply._charges(tesla) and first.draw == first.value  # started, and not drawing on the meter yet
+    found = supply._start_shares(skoda, moment)
+    assert found is not None
+    order, shares = found
+    assert order[-1].vehicle is skoda and shares[-1] >= 6
+    # Each is turned to its share as the second starts: with the house's 3 A they fit the 25 A (less the margin).
+    assert 3 + sum(shares) <= 25, f"{shares} A for the cars with 3 A in the house"

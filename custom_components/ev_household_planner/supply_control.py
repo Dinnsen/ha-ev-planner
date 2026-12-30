@@ -91,6 +91,9 @@ EASEE_TTL_MINUTES = 30
 EASEE_RENEW = timedelta(minutes=15)
 # A meter that has not reported for this long has stopped: its last value is no reading.
 METER_STALE = timedelta(minutes=5)
+# A meter seen silent counts as gone for the joint plan this long after (a meter that reports every quarter is silent
+# most of each one): the plan does not go back and forth with each reading (2.5.2b44).
+METER_GONE_HOLD = timedelta(minutes=30)
 # A cut the guard has sent counts as done for this long, while the charger and the meter catch up.
 GUARD_SETTLE = timedelta(seconds=60)
 # A small overload (up to this share above the limit) must last this long before the guard cuts:
@@ -107,7 +110,7 @@ ECHO = timedelta(minutes=2)
 # A car the guard had to stop waits at least this long, then until the meter shows room for it.
 GUARD_PAUSE = timedelta(minutes=5)
 # A car told to charge that has drawn nothing this long gives its share of the supply to the others until it draws
-# (2.5.2b38, Frank: the Epiq held at 80 % by the car itself kept half the fuse all night, the Elroq got 11 A).
+# (2.5.2b38, a tester: one car held at 80 % by the car itself kept half the fuse all night, the other got 11 A).
 IDLE_AFTER = timedelta(minutes=10)
 # ... and gets it back once it has drawn this long in one go.
 IDLE_BACK = timedelta(minutes=10)
@@ -237,6 +240,8 @@ class SupplyControl:
         # The meter had no reading at the guard's last check, and when it last had none.
         self._blind = False
         self._blind_at: datetime | None = None
+        # When the meter was last seen silent for METER_STALE or more (meter_gone).
+        self._gone_at: datetime | None = None
         # A Zaptec charger's own current setting, set back to full once EV Planner turns its installation's.
         self._unclamped: dict[str, datetime] = {}
         # The cars that wait for room on the supply before they are started.
@@ -970,14 +975,23 @@ class SupplyControl:
         speed = vehicle.charge_speed(power)[0]
         curve = vehicle.speeds(power)
 
+        # Steered by the week plan: the energy itself, not rounded up to whole quarters at the car's full power. The
+        # rounding (up to a quarter at 11 kW, 2.75 kWh) was more than the week's hours for the car hold, and the joint
+        # plan put it at 6 A in an hour the week gave the other car; as the car charged, the rounding fell away and the
+        # hour went back: a stop, a start and a current each time (2.5.2b44; a charger that counts its commands).
+        exact = self.household.insight.steers(vehicle)
+
         def grid_kwh(level: float) -> float:
             """Energy from the wall to ``level`` (0 when the car is there already)."""
             if level <= soc:
                 return 0.0
             try:
-                return charge_need(soc, level, vehicle.capacity, power, speed=speed, curve=curve).grid_kwh
+                need = charge_need(soc, level, vehicle.capacity, power, speed=speed, curve=curve)
             except PlanError:
                 return 0.0
+            if exact and need.speed_pct_per_hour > 0:
+                return min(need.grid_kwh, (level - soc) / need.speed_pct_per_hour * power)
+            return need.grid_kwh
 
         want = grid_kwh(vehicle.target)
         if want <= 0:
@@ -988,11 +1002,14 @@ class SupplyControl:
             # A departure at the cheapest prices only: nothing of it must come at any price.
             must = 0.0
         deadline = vehicle.deadline
-        if deadline is not None and elapsed(deadline - BUFFER, now) > timedelta(0):
+        # Steered, the week plan's hours run to the ready-by time and are the plan: the joint plan does not aim an hour
+        # before it, or the week's last hours went to an hour the week did not give the car (an extra start and stop,
+        # often at the evening's prices; 2.5.2b44).
+        if deadline is not None and not exact and elapsed(deadline - BUFFER, now) > timedelta(0):
             deadline -= BUFFER
         # One period (GitHub #33; 2.5.1b2): the car's own period is its hours in the joint plan, as far as the limit
         # allows. The joint plan took the cheapest quarters before the ready-by time and cut the car's one period in
-        # two (Anders, 30/11: 02.45-03.00 and 03.15-05.00 with "Én periode" on).
+        # two (a user, 30/11: 02.45-03.00 and 03.15-05.00 with "Én periode" on).
         # "Lad færdig i ét stræk" that made the car's own plan one period is one period here too, laid in one stretch
         # (rule 25, 2.5.2b27). The car's own periods, not the joint plan's share laid over them.
         laid_over = vehicle.plan
@@ -1033,21 +1050,39 @@ class SupplyControl:
         running: tuple[tuple[datetime, datetime, float], ...] = ()
         if vehicle.decision.control == CONTROL_CHARGE and vehicle.plan is not None and self.plan is not None:
             until = next((seg["end"] for seg in vehicle.plan.segments if seg["start"] <= now < seg["end"]), None)
-            if until is not None:
+            mine = [
+                (start, end, amps)
+                for start, end, amps in self.plan.amps.get(vehicle.vehicle_id, [])
+                if start <= now < end and amps > 0
+            ]
+            # Steered, the car's own plan is the week's hours: a slot the joint plan gave it besides them, right before
+            # more of its time (its own or the joint plan's next slot), is its slot too while it charges in it, or it
+            # was stopped there and started again in the next hour (2.5.2b44). Not a slot apart from the rest: that
+            # is given again as before (the cheapest).
+            ahead = [seg["start"] for seg in vehicle.plan.segments] + [
+                start for start, _end, amps in self.plan.amps.get(vehicle.vehicle_id, []) if amps > 0
+            ]
+            continues = exact and any(
+                end in ahead or any(seg["start"] <= end < seg["end"] for seg in vehicle.plan.segments)
+                for _start, end, _amps in mine
+            )
+            if until is not None or continues:
                 # The slot it charges in now: from there on the joint plan shares as before.
-                running = tuple(
-                    (start, end, amps)
-                    for start, end, amps in self.plan.amps.get(vehicle.vehicle_id, [])
-                    if start <= now < end and amps > 0
-                )
+                running = tuple(mine)
         # The phases the car charges on, not the place's (2.5.2b26): a plug-in hybrid's 16 A on one phase are a third
         # of the kWh they are on three, so the joint plan gave it too little time.
         phases = self.car_phases(vehicle)
         max_amps = self.full_amps(vehicle) if self.current_entity(vehicle) else min(MAX_AMPS, amps_for(power, phases))
+        # Steered, with the guard and a meter that has gone silent: the guard holds the charger at its least current
+        # until the meter is back (_async_blind), so the joint plan counts the car at that, and its hours are long
+        # enough. The week's exact need has no hour's slack: a meter gone the night before a long trip left the car
+        # short (2.5.2b44). Without Insight nothing changes (rule 0).
+        if exact and (raw := self.current_entity(vehicle)) and self.meter_gone(now):
+            max_amps = min(max_amps, self.bounds(self.knob(raw))[0])
         # In one stretch and charging now: with a little left it finishes before the other car takes the room (rule
         # 29; 2.5.2b28), as far as no car ends shorter for it. How little is the joint plan's to say (this slot and a
         # short while). A split plan stops for a cheaper hour, as chosen.
-        # What the car says counts only once its own period has begun (2.5.2b36, Frank EVP-V9YY): a charger that started
+        # What the car says counts only once its own period has begun (2.5.2b36, EVP-V9YY): a charger that started
         # it on plug-in, hours before its period, does not make it "charging now" (PLANREGLER regel 29).
         begun = (own is not None and own["start"] <= now) or any(
             seg["start"] <= now < seg["end"] for seg in laid_over.segments
@@ -1069,6 +1104,9 @@ class SupplyControl:
             running=running,
             one_go=one_go,
             finishing=finishing,
+            steady=exact,
+            week=self.household.insight.week_grid(vehicle) if exact else None,
+            whole=not self.guard,
         )
 
     def replan(self, now: datetime) -> None:
@@ -1141,6 +1179,18 @@ class SupplyControl:
 
     # ------------------------------------------------------------------
     # The current
+
+    def meter_gone(self, now: datetime) -> bool:
+        """The guard's meter has been silent for METER_STALE or more, now or within METER_GONE_HOLD: the guard holds
+        the chargers at their least current while it has no reading. Not a meter that is only starting up."""
+        if not self.guard or not self.meters:
+            return False
+        if self._meter_reading() is None:
+            states = [self.hass.states.get(entity) for entity in self.meters]
+            # A meter with no state yet (Home Assistant starting) is not counted: the plan is as before.
+            if all(state is not None and elapsed(now, state.last_reported) > METER_STALE for state in states):
+                self._gone_at = now
+        return self._gone_at is not None and elapsed(now, self._gone_at) < METER_GONE_HOLD
 
     def _meter_reading(self) -> float | None:
         """The busiest phase as the meter shows it, the cars included (None without a reading)."""
@@ -1347,6 +1397,14 @@ class SupplyControl:
         channels = [channel for channel in self.channels(now) if channel.vehicle is not vehicle]
         # A start goes by the house now: the guard turns it down if the house then needs more.
         peak = self.note_house(now, channels)
+        if peak is not None:
+            # Two cars start in the same minute: one just started draws nothing on the meter yet, so its current is
+            # not taken off the reading as the house's; the house is the reading less the chargers that draw (29/12:
+            # the second car started at 14 A beside the first's 10 A, 26 A on 25 A). With Insight first (2.5.2b44),
+            # for every household since the owner's approval 30/12 (rule 0).
+            drawing = [c for c in channels if c.vehicle is None or self._charges(c.vehicle)]
+            if len(drawing) < len(channels) and (house := self.house_now(drawing)) is not None:
+                peak = max(peak, house)
         if peak is None:
             return None
         held = self._held_amps if self._held_until is not None else 0.0
@@ -1354,7 +1412,7 @@ class SupplyControl:
         high = max(low, min(high, float(round(self.full_amps(vehicle, raw)))))
         tier = 0 if vehicle.settings.get(SET_PRIORITY) == PRIORITY_FIRST else 1
         new = Channel(entity, WHO_CAR, vehicle.name, vehicle, None, 0.0, high, low, high, high, True, tier)
-        # The others that start in the same minute count as well (2.5.2b39, the twin of Frank's household: two cars
+        # The others that start in the same minute count as well (2.5.2b39, the twin of a tester's household: two cars
         # at midnight, the first was started at 16 A and turned down to 10 A a moment later, when the second started).
         coming = self._coming(vehicle, channels, now)
         order = [*reversed(channels), *coming, new]  # the one to keep its current longest first, the new car last
@@ -1636,7 +1694,7 @@ class SupplyControl:
             and elapsed(now, last[1]) < HOLD_RENEW
         ):
             # At 0 A, as shown: sent again only once an hour, in case the charger lost it without showing it (2.5.2b38,
-            # Frank: a Zaptec counts each command; only an Easee limit runs out and is renewed every 15 minutes).
+            # a tester: a Zaptec counts each command; only an Easee limit runs out and is renewed every 15 minutes).
             return True
         return await self._async_set(entity, 0.0, now, "pause", name, None, own=own)
 
@@ -1857,7 +1915,7 @@ class SupplyControl:
             await self._async_set(entity, full, now, "rest", name, None)
 
     def _held_knobs(self) -> set[str]:
-        """What sets the chargers held at 0 A for a pause at this place (2.5.2b35, Frank EVP-UXAM): nothing else
+        """What sets the chargers held at 0 A for a pause at this place (2.5.2b35, EVP-UXAM): nothing else
         sets them until the pause is over; the supply's rest put them back at 16 A every few seconds."""
         out: set[str] = set()
         for charger in self.household.chargers.values():

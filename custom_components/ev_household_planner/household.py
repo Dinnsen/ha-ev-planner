@@ -334,7 +334,7 @@ SETTINGS_DEFAULTS: dict[str, Any] = {
     # Guests at the household's chargers (GitHub #46; 2.5.1b4): off hides the guest everywhere and the "A guest"
     # answer to "which car?".
     "guests": True,
-    # "Sparet" shown in the app (Anders, #62; 2.5.2b41): off hides every amount saved.
+    # "Sparet" shown in the app (a user, #62; 2.5.2b41): off hides every amount saved.
     "show_savings": True,
     "quiet_from": "22:00",
     "quiet_to": "06:00",
@@ -741,6 +741,11 @@ def read_trip(text: str, start: datetime) -> tuple[datetime, float | None, float
             if 10 <= value <= 32:
                 climate = value
     return departure, target, climate
+
+
+# A "cannot reach" from a plan made while the guard's meter is silent waits for the meter, at most until this long
+# before the departure (2.5.2b44).
+SHORT_HOLD_BEFORE = timedelta(hours=1)
 
 
 class Household(DataUpdateCoordinator[None]):
@@ -1901,8 +1906,8 @@ class Household(DataUpdateCoordinator[None]):
             charging = False
         elif charging and vehicle.paused_by == CONTROL_CHARGER and self._charger_stopped(vehicle):
             # Paused by its charger's switch, which is off and measures nothing: a car whose cloud is read every
-            # few minutes goes on saying it charges. It is paused now, not when the car is read again (Frank, 1/12:
-            # paused 33 s after the cable, "Pause ved 33 %" 5 minutes later; 2.5.1b7).
+            # few minutes goes on saying it charges. It is paused now, not when the car is read again (a tester,
+            # 1/12: paused 33 s after the cable, "Pause ved 33 %" 5 minutes later; 2.5.1b7).
             charging = False
         if charging is not None and vehicle.charging is not None and charging != vehicle.charging:
             vehicle.charging_changed_at = dt_util.now()
@@ -1954,7 +1959,7 @@ class Household(DataUpdateCoordinator[None]):
     def _limit_for_departure(self, vehicle: Vehicle, limit: float, step: float, now: datetime) -> bool:
         """The car's limit changed in its app, and the next departure has a target of its own: that departure's.
 
-        PLANREGLER.md, rule 22 (Frank, support #9; the owner 12/12): the change is that date's target in the week plan
+        PLANREGLER.md, rule 22 (a tester, support #9; the owner 12/12): the change is that date's target in the week plan
         (a change for that date only), and once its departure has passed the car's limit is set back to what the plan
         says then. A departure without a target of its own keeps the car's limit as the target, as before. True when
         it was taken so.
@@ -2058,6 +2063,46 @@ class Household(DataUpdateCoordinator[None]):
         vehicle.elsewhere = elsewhere
         self.events.add(now, "elsewhere" if elsewhere else "elsewhere_ended", vehicle=vehicle.name)
         return True
+
+    def _note_found(self) -> None:
+        """Each car whose charger is found each time: the charger it was found at, once for each plug-in (stored)."""
+        added = [vehicle.note_found() for vehicle in self.vehicles.values()]  # each car, not the first only
+        if any(added):
+            self.async_save()
+
+    def week_charger(self, vehicle: Vehicle) -> str | None:
+        """The charger the car is at, for what the week plan and its messages ask of it: the one it is at now. Steered
+        by the week plan, a car whose charger is found each time is at the one it uses also while it is not plugged in
+        (30/12, 2.5.2b44; rule 2): the charger at home it was found at the most in its last plug-ins. Without the week
+        plan steering the car, as before (rule 0)."""
+        if vehicle.charger_id or not vehicle.finds_charger:
+            return vehicle.charger_id
+        if not self.insight.steers(vehicle):
+            return None
+        return self.usual_charger(vehicle)
+
+    def usual_charger(self, vehicle: Vehicle) -> str | None:
+        """The charger at home a car whose charger is found each time uses (rule 2): a summer house's chargers do not
+        count, so a week there does not move it away from the one it shares at home (the review of 2.5.2b44)."""
+        home = self.sites.get(SITE_HOME)
+        chargers = {cid: charger for cid, charger in self.chargers.items() if self.pairing.site_of(charger) is home}
+        return vehicle.usual_charger(chargers)
+
+    def _other_charger_free(self, vehicle: Vehicle, charger_id: str) -> bool:
+        """A car whose charger is found each time: another charger at home that no car of the household is in, and no
+        guest has tonight, so its reminder can send it there (the review of 2.5.2b44)."""
+        home = self.sites.get(SITE_HOME)
+        for cid, charger in self.chargers.items():
+            if cid == charger_id or self.pairing.site_of(charger) is not home:
+                continue
+            if any(other.charger_id == cid and other.connected is True for other in self.vehicles.values()):
+                continue
+            if self.guest.charger_id == cid and self.guest.session_active(self.now()):
+                continue
+            if charger.connected is True:
+                continue  # something is in it
+            return True
+        return False
 
     def charger_silent(self, charger: Charger) -> bool:
         """The charger does not answer: the entities EV Planner starts and stops it with are unavailable."""
@@ -2783,7 +2828,7 @@ class Household(DataUpdateCoordinator[None]):
         planned = to_float(night.get("planned_soc")) or 0.0
         if vehicle.target_entity and vehicle.target_from_car is not None:
             # A car stops at its own limit: a plan that promised more is not late there, and teaches no buffer
-            # (2.5.0b92; Frank's Elroq learned 60 minutes).
+            # (2.5.0b92; a tester's car learned 60 minutes).
             planned = min(planned, vehicle.target_from_car)
         target = to_float(night.get("target")) or vehicle.target
         speed = to_float(night.get("speed")) or 0.0
@@ -2861,6 +2906,18 @@ class Household(DataUpdateCoordinator[None]):
             return
         key = deadline.isoformat()
         if vehicle.warned_for == key:
+            return
+        now = self.now()
+        if (
+            self.insight.steers(vehicle)
+            and deadline - now > SHORT_HOLD_BEFORE
+            and self.supply_of(vehicle).meter_gone(now)
+        ):
+            # Steered, and the guard's meter is silent: the guard holds the charger at its least current, and the
+            # plan counts the car at that until the meter is back (rule 41). A plan made so is no shortfall to tell at
+            # 02.00: the warning waits for the meter, and it goes when the plan made with it is still short, or an
+            # hour before the departure (30/12: a meter that reports every quarter gave five at night, two of them for
+            # cars that left at their target). Without Insight as before (rule 0).
             return
         vehicle.warned_for = key
         self.async_save()
@@ -2998,6 +3055,7 @@ class Household(DataUpdateCoordinator[None]):
             self._recognition_write()
         elif self.pairing.resolve(now):
             self.async_save()
+        self._note_found()
         if (car := self.guest.yield_to_household(now, self.vehicles.values())) is not None:
             self.events.add(now, "guest_released", reason="household_car", vehicle=car)
         for vehicle in self.vehicles.values():
@@ -3089,6 +3147,7 @@ class Household(DataUpdateCoordinator[None]):
         elif self.pairing.resolve(now):
             self.async_save()
             replan = True
+        self._note_found()
         if not self.recognition.steers:
             await self.pairing.async_follow_up(now)
         if await self.solar.async_refresh_forecast(now):  # the forecast is the home's
@@ -4001,7 +4060,7 @@ class Household(DataUpdateCoordinator[None]):
         """Switch a charger on again that was off for a car that has let go of it, once nothing holds it off: a car
         paused by it, a charger held for a car nobody knows (2.5.2b28), or the guest (2.5.2b28, GitHub #43).
 
-        PalleRaa (14/12): one Easee for a BMW i3s (paused by the charger) and a Tesla (by its own switch). The BMW
+        A tester (14/12): one Easee for a BMW i3s (paused by the charger) and a Tesla (by its own switch). The BMW
         unplugged left the Easee off, and the Tesla could not charge at it, whatever its plan said.
         """
         entity = charger.switch_entity
@@ -4347,7 +4406,7 @@ class Household(DataUpdateCoordinator[None]):
             await self._async_apply(vehicle, force=True)
         elif vehicle.problem_tries < len(PROBLEM_BACKOFF):
             # Still wrong with nothing changed (a car asleep, a command lost): a few more tries, further apart each
-            # time, then no more until something changes (2.5.2b38, Frank: the Epiq, held at 80 % by the car itself,
+            # time, then no more until something changes (2.5.2b38, a tester: a car held at 80 % by the car itself
             # got "start" 24 times in a night). It is still looked at, and the problem ends when it does.
             await self._async_apply(vehicle, force=True)
             vehicle.problem_tries += 1
@@ -4456,7 +4515,7 @@ class Household(DataUpdateCoordinator[None]):
                 await self._async_live(vehicle, now)
             elif vehicle.live_active:
                 # Not updated any more (the car is out, and its messages are off away; or live is turned off): the
-                # one on the phone goes, rather than stand still (Frank, 2/12: 58 % all day, the car at 80 %; 2.5.1b5).
+                # one on the phone goes, rather than stand still (a tester, 2/12: 58 % all day, the car at 80 %; 2.5.1b5).
                 await self._async_end_live(vehicle)
             return
         if vehicle.live_active:
@@ -4757,11 +4816,21 @@ class Household(DataUpdateCoordinator[None]):
         any car below its target)."""
         if vehicle.connected is True or vehicle.at_home is False or self._guest_has_its_charger(vehicle, now):
             return False
-        if vehicle.charger_id and any(
-            other is not vehicle and other.charger_id == vehicle.charger_id and other.connected is True
-            for other in self.vehicles.values()
+        charger_id = self.week_charger(vehicle)
+        if (
+            charger_id
+            and any(
+                other is not vehicle and other.charger_id == charger_id and other.connected is True
+                for other in self.vehicles.values()
+            )
+            and not (
+                vehicle.charger_id is None and vehicle.finds_charger and self._other_charger_free(vehicle, charger_id)
+            )
         ):
-            return False  # another car of the household is in its charger: Insight's evening asks about the swap
+            # Another car of the household is in its charger: Insight's evening asks about the swap. Steered, a car
+            # whose charger is found each time is at the one it uses (30/12, 2.5.2b44): not reminded each evening to
+            # take the cable from the car in it.
+            return False
         soc = vehicle.current_soc
         below = (to_float(vehicle.settings.get(SET_REMINDER_SOC)) or 0.0) if vehicle.settings.get(SET_REMINDER) else 0.0
         if soc is not None and soc < below:
@@ -4784,7 +4853,7 @@ class Household(DataUpdateCoordinator[None]):
         if self.settings.get("guests") is False:
             return False
         charger, start = self.guest.charger, self.guest.plan_start
-        if charger is None or charger.charger_id != vehicle.charger_id:
+        if charger is None or charger.charger_id != self.week_charger(vehicle):
             return False
         if self.guest.status(now) not in (GUEST_PLANNED, GUEST_CHARGING, GUEST_STOPPED):
             return False
@@ -4809,18 +4878,23 @@ class Household(DataUpdateCoordinator[None]):
         self.async_save()
         soc = vehicle.current_soc
         plan = vehicle.plan
-        if plan is not None and plan.segments:
+        planned = plan is not None and bool(plan.segments) and not plan.fallback
+        if planned and plan is not None:
+            # When it charges and about what it costs, as the plug-in message says it (2.5.2b43).
             text = self._text(
                 "reminder_plan",
                 name=vehicle.name,
                 soc=self._num(soc, 0),
                 window=self._plan_windows(plan),
-                energy=self._num(plan.energy, 0),
                 cost=self._money(plan.cost),
             )
         else:
             text = self._text("reminder", name=vehicle.name, soc=self._num(soc, 0))
-        if cheapest is not None:
+            if plan is not None and plan.fallback:
+                text = f"{text} " + self._text("plug_prices")  # no prices yet: no hours or kroner to give
+        # The cheapest quarter only without a plan: with one it may lie outside the hours the plan charges in, and the
+        # two times read as a contradiction (2.5.2b43: "02.00-04.30" and "Billigste pris … 00.45-01.00").
+        if cheapest is not None and not planned and not (plan is not None and plan.fallback):
             text = f"{text} " + self._text(
                 "reminder_cheapest",
                 price=self._money(cheapest.price),
@@ -5084,7 +5158,10 @@ class Household(DataUpdateCoordinator[None]):
                 )
                 return
             if action == f"{ACTION_SWAP_NIGHT}_{vehicle_id}":
-                self.events.add(dt_util.now(), "insight_swap", vehicle=self.vehicles[vehicle_id].name)
+                # "I'll plug it in": the night is that car's, and the week plan shares the nights from now (rule 2).
+                self.config_entry.async_create_task(
+                    self.hass, self.insight.async_swap_night(vehicle_id, dt_util.now()), f"{DOMAIN} swap the night"
+                )
                 return
         for vehicle_id in self.vehicles:
             if action == f"{ACTION_CHARGE_NOW}_{vehicle_id}":
@@ -5595,7 +5672,7 @@ class Household(DataUpdateCoordinator[None]):
         """A new target for the trip that is set (a preset or a moved departure); its time is kept.
 
         The battery's handle while a preset is the next departure: it sets that departure's target, not the
-        car's own limit (Frank: Morning at 80 %, the handle moved the car's limit and sprang back).
+        car's own limit (a tester: Morning at 80 %, the handle moved the car's limit and sprang back).
         """
         vehicle = self.vehicles.get(vehicle_id)
         if vehicle is None:
@@ -5642,7 +5719,7 @@ class Household(DataUpdateCoordinator[None]):
     async def _async_trip_limit(self, vehicle: Vehicle, now: datetime, *, fresh: bool = False) -> None:
         """A trip's target above the car's own limit raises the limit; when the trip is over it is put back.
 
-        Frank (2.5.0b65): Morgen at 100 % with the car's limit at 80 %: the car stopped at 80 % and the page said
+        A tester (2.5.0b65): Morgen at 100 % with the car's limit at 80 %: the car stopped at 80 % and the page said
         so, but nothing raised it. Only a limit EV Planner can set (a number), and only for the trip's own target,
         and for a low-price step's level while the step charges (PLANREGLER.md, rules 11 and 18; 2.5.0b110).
         """
@@ -5665,7 +5742,7 @@ class Household(DataUpdateCoordinator[None]):
             # too (PLANREGLER.md, rule 11; 2.5.0b105). Put back when it is over, as for a trip.
             wanted = vehicle.calendar_target
         by_day = False
-        # The household's own target for the departure's day (2.5.2b37, Frank: Sunday 90 % in the week plan, the car's
+        # The household's own target for the departure's day (2.5.2b37, a tester: Sunday 90 % in the week plan, the car's
         # limit 80 %; the car stopped at 80): raised as for a trip, and put back after the departure. Not a level
         # Insight works out itself (an Auto day when it steers): the car's limit stays its ceiling (rule 11).
         if (
@@ -5705,7 +5782,7 @@ class Household(DataUpdateCoordinator[None]):
         raised_at = dt_util.parse_datetime(str(raised.get("at"))) if isinstance(raised, Mapping) else None
         ahead = raised_at is not None and now < raised_at
         # A trip's or a day's target is raised in the stay that ends with its departure, not in the one before it
-        # (2.5.2b39, the twin of Frank's household: Tuesday's departure at 80 %, Wednesday's at 90 %; at 06.00 on
+        # (2.5.2b39, the twin of a tester's household: Tuesday's departure at 80 %, Wednesday's at 90 %; at 06.00 on
         # Tuesday, the car still plugged in from Monday evening, the limit went to 90 and the car drove all Tuesday with
         # 90 in its own limit). Plugged in since before the last departure, it is raised only when a charge for this one
         # starts (a plan's period, "Lad nu", a low battery or a low price; not a late charge for the last departure, nor
@@ -5992,7 +6069,7 @@ class Household(DataUpdateCoordinator[None]):
         return self._money(value)
 
     def _note_wrong_charger(self, now: datetime) -> None:
-        """A car with a charger chosen for it, plugged in at another charger at the same place (2.5.2b35, Frank
+        """A car with a charger chosen for it, plugged in at another charger at the same place (2.5.2b35,
         EVP-UXAM: a second charger came, and both cars were still set to the first). Only on clear evidence: the
         chosen charger says it has no car, and exactly one other charger there got a car within WRONG_CHARGER_WINDOW
         of the car's own report. Nothing is steered by it: "Test opsætning" and Forside offer "Find selv"."""
@@ -6150,7 +6227,7 @@ TEXT_EN: dict[str, str] = {
     "live_charging": "Charging to {target} %",
     "reminder_title": "Plug in {name}",
     "reminder": "{name} is at {soc} % and not plugged in.",
-    "reminder_plan": "{name} is at {soc} % and not plugged in. The cheapest charge is {window}: about {energy} kWh for {cost}.",
+    "reminder_plan": "{name} is at {soc} % and not plugged in. Charges {window}, about {cost}.",
     "action_charge_now": "Charge now",
     "action_follow": "Follow the plan",
     "plug_when": "{source} \u2013 {day}{time}",
@@ -6231,7 +6308,7 @@ TEXT_DA: dict[str, str] = {
     "live_charging": "Lader til {target} %",
     "reminder_title": "Sæt {name} til",
     "reminder": "{name} er på {soc} % og ikke tilsluttet.",
-    "reminder_plan": "{name} er på {soc} % og ikke tilsluttet. Billigste ladning er {window}: ca. {energy} kWh for {cost}.",
+    "reminder_plan": "{name} er på {soc} % og ikke tilsluttet. Lader {window}, ca. {cost}.",
     "action_charge_now": "Lad nu",
     "action_follow": "Følg planen",
     "plug_when": "{source} \u2013 {day}kl. {time}",

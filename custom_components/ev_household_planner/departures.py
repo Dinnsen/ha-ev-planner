@@ -33,7 +33,7 @@ AFTERNOON = "afternoon"
 DEFAULT_DEPARTURES: tuple[dict[str, Any], ...] = (
     {"id": "morning", "day": DAY_NEXT, "time": "06:00", "price": PRICE_NORMAL},
     {"id": "midday", "day": DAY_NEXT, "time": "12:00", "price": PRICE_NORMAL},
-    # Home by the afternoon and out again (since 2.5.0b32; Frank's wish).
+    # Home by the afternoon and out again (since 2.5.0b32; a tester's wish).
     {"id": AFTERNOON, "day": DAY_NEXT, "time": "15:00", "price": PRICE_NORMAL},
     {"id": "evening", "day": DAY_NEXT, "time": "18:00", "price": PRICE_NORMAL},
     {"id": "tomorrow_afternoon", "day": DAY_TOMORROW, "time": "17:00", "price": PRICE_NORMAL},

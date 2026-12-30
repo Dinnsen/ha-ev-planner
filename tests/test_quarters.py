@@ -16,7 +16,7 @@ def price(moment: datetime) -> float:
 
 
 def test_the_week_plans_hours_in_quarters_and_nothing_chosen_again() -> None:
-    """Franks Elroq: 26 points to Fast 80 % at 9.1 %/h of 82 kWh, three hours given by the week plan."""
+    """A tester's car: 26 points to Fast 80 % at 9.1 %/h of 82 kWh, three hours given by the week plan."""
     parts = [(NIGHT + timedelta(hours=h), 7.46) for h in (3, 4)] + [(NIGHT + timedelta(hours=5), 6.4)]
     plan = lay_out(parts, NIGHT - timedelta(hours=3), soc=44.3, power=8.31, rate=lambda level: 7.46, price_at=price)
     starts = [(s.hour, s.minute, e.hour, e.minute) for s, e in plan.segments]

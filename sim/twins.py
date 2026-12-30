@@ -8,8 +8,8 @@ yardsticks are what went wrong for that household: commands a charger counts, ch
 ready, charging at an evening price that should have waited, a fuse share kept by a car that draws nothing, a
 car's limit raised and not put back.
 
-The nights are made from the households' own logs (Frank: EVP-UXAM, CAD7, V9YY, S34N, ZLBS, 24-27 December 2026;
-Christian: his own Home Assistant). The prices are the simulator's typical Danish day, the house its own shape.
+The nights are made from the households' own logs (a tester's: EVP-UXAM, CAD7, V9YY, S34N, ZLBS, 24-27 December
+2026; the owner's own Home Assistant). The prices are the simulator's typical Danish day, the house its own shape.
 """
 
 from __future__ import annotations
@@ -421,8 +421,8 @@ async def run_twin(hass: HomeAssistant, freezer: FrozenDateTimeFactory, twin: Tw
 # The households
 
 
-def _frank_house(local: datetime) -> float:
-    """Frank's meter (EVP-ZLBS): 2-3 A at night, the evening's cooking and a sauna-like 15 A now and then."""
+def _zaptec_house(local: datetime) -> float:
+    """The household's meter (EVP-ZLBS): 2-3 A at night, the evening's cooking and a sauna-like 15 A now and then."""
     hour = local.hour + local.minute / 60
     if 17 <= hour < 19:
         return 9.0 if local.minute % 20 < 12 else 4.0
@@ -431,9 +431,9 @@ def _frank_house(local: datetime) -> float:
     return 2.5
 
 
-def _frank_evening_parts(local: datetime) -> dict[str, float]:
-    """An ordinary weekday evening, by what draws: the house at rest (2.5 A on the busiest phase, Frank's meter at
-    night), cooking from 17 (the hob and the oven, on and off), the dishwasher after dinner, the washing machine at
+def _evening_parts(local: datetime) -> dict[str, float]:
+    """An ordinary weekday evening, by what draws: the house at rest (2.5 A on the busiest phase, the household's meter
+    at night), cooking from 17 (the hob and the oven, on and off), the dishwasher after dinner, the washing machine at
     nine, and the morning (kettle, coffee)."""
     hour = local.hour + local.minute / 60
     parts = {"rest": 2.5}
@@ -448,48 +448,48 @@ def _frank_evening_parts(local: datetime) -> dict[str, float]:
     return parts
 
 
-def _frank_evening_house(local: datetime) -> float:
-    return sum(_frank_evening_parts(local).values())
+def _evening_house(local: datetime) -> float:
+    return sum(_evening_parts(local).values())
 
 
-def _frank_price(local: datetime) -> float:
-    """Frank's night of 26-27 December (kr/kWh): 1.0-1.8 in the evening, 0.40-0.44 at night."""
+def _zaptec_price(local: datetime) -> float:
+    """The night of 26-27 December (kr/kWh): 1.0-1.8 in the evening, 0.40-0.44 at night."""
     by_hour = {17: 1.55, 18: 1.02, 19: 1.0, 20: 0.95, 21: 0.8, 22: 0.62, 23: 0.44, 0: 0.41, 1: 0.40, 2: 0.39, 3: 0.37,
                4: 0.38, 5: 0.45, 6: 0.7, 7: 0.95, 8: 1.1}  # fmt: skip
     return by_hour.get(local.hour, 1.2)
 
 
-def _frank_chargers() -> list[TwinCharger]:
+def _zaptec_chargers() -> list[TwinCharger]:
     return [TwinCharger("garage", "Garagelader", zaptec=True), TwinCharger("gavl", "Gavllader", zaptec=True)]
 
 
-def frank_twins() -> list[Twin]:
-    """Frank: an Elroq and an Epiq (Škoda's cloud a few minutes late), two Zaptec Go 2 behind 25 A with a meter
+def zaptec_twins() -> list[Twin]:
+    """Two cars (their cloud a few minutes late), two Zaptecs behind 25 A with a meter
     and the guard, the fuse shared by need, places wait 15 minutes; no Insight."""
-    day = date(2026, 12, 26)  # Saturday: Sunday has 90 % in his week plan
+    day = date(2026, 12, 26)  # Saturday: Sunday has 90 % in the week plan
     week = {"mon": 80, "tue": 80, "wed": 90, "thu": 80, "fri": 80, "sat": 80, "sun": 90}
     low = {"low_price_charging": True, "low_price_level": 0.42}
     common: dict[str, Any] = {
         "day": day,
-        "chargers": _frank_chargers(),
-        "house": _frank_house,
+        "chargers": _zaptec_chargers(),
+        "house": _zaptec_house,
         "fuse": 25.0,
         "guard": True,
         "meter": True,
         "share": "need",
         "wait": 15,
         "ready_by": "06:00",
-        "price": _frank_price,
+        "price": _zaptec_price,
     }
     return [
-        # 26-27 December as it was: the Epiq at the gable at 18.28, started by the Zaptec; held at 80 % by its own
-        # battery care; the Elroq in the garage; Sunday at 90 % (above the Elroq's own 80 %).
+        # 26-27 December as it was: car 2 at the gable at 18.28, started by the Zaptec; held at 80 % by its own
+        # battery care; car 1 in the garage; Sunday at 90 % (above car 1's own 80 %).
         Twin(
-            name="frank-26-december",
+            name="two-cars-26-december",
             cars=[
                 TwinCar(
-                    "elroq",
-                    "Elroq",
+                    "car1",
+                    "Bil 1",
                     "garage",
                     "18:17",
                     "10:59",
@@ -500,8 +500,8 @@ def frank_twins() -> list[Twin]:
                     settings={"day_targets": week, **low},
                 ),
                 TwinCar(
-                    "epiq",
-                    "Epiq",
+                    "car2",
+                    "Bil 2",
                     "gavl",
                     "18:28",
                     "10:00",
@@ -519,11 +519,11 @@ def frank_twins() -> list[Twin]:
         # An ordinary Monday: both cars home from work with a low battery, cooking, dishes and washing in the evening,
         # 80 % by 06.00 on Tuesday. The night they must share the fuse for hours (the page's night).
         Twin(
-            name="frank-ordinary-evening",
+            name="two-cars-ordinary-evening",
             cars=[
                 TwinCar(
-                    "elroq",
-                    "Elroq",
+                    "car1",
+                    "Bil 1",
                     "garage",
                     "17:10",
                     "07:30",
@@ -534,8 +534,8 @@ def frank_twins() -> list[Twin]:
                     settings={"day_targets": week, **low},
                 ),
                 TwinCar(
-                    "epiq",
-                    "Epiq",
+                    "car2",
+                    "Bil 2",
                     "gavl",
                     "17:55",
                     "07:40",
@@ -548,18 +548,16 @@ def frank_twins() -> list[Twin]:
                     settings={"day_targets": week, **low},
                 ),
             ],
-            **(
-                common | {"day": date(2026, 12, 28), "house": _frank_evening_house, "house_parts": _frank_evening_parts}
-            ),
+            **(common | {"day": date(2026, 12, 28), "house": _evening_house, "house_parts": _evening_parts}),
         ),
-        # Sunday at 90 % with nothing else that raises the limit (no low price): the day target alone raises the
-        # Elroq's own 80 % (2.5.2b37), and puts it back after the departure.
+        # Sunday at 90 % with nothing else that raises the limit (no low price): the day target alone raises
+        # car 1's own 80 % (2.5.2b37), and puts it back after the departure.
         Twin(
-            name="frank-sunday-90",
+            name="sunday-90",
             cars=[
                 TwinCar(
-                    "elroq",
-                    "Elroq",
+                    "car1",
+                    "Bil 1",
                     "garage",
                     "18:17",
                     "10:59",
@@ -572,13 +570,13 @@ def frank_twins() -> list[Twin]:
             ],
             **common,
         ),
-        # Both at once on "Lad nu" at midnight, the Epiq held at 80 % by the car: the Elroq gets the room.
+        # Both at once on "Lad nu" at midnight, car 2 held at 80 % by the car itself: car 1 gets the room.
         Twin(
-            name="frank-both-charge-now",
+            name="both-charge-now",
             cars=[
                 TwinCar(
-                    "elroq",
-                    "Elroq",
+                    "car1",
+                    "Bil 1",
                     "garage",
                     "17:30",
                     "08:00",
@@ -589,8 +587,8 @@ def frank_twins() -> list[Twin]:
                     settings={"day_targets": week},
                 ),
                 TwinCar(
-                    "epiq",
-                    "Epiq",
+                    "car2",
+                    "Bil 2",
                     "gavl",
                     "17:40",
                     "08:00",
@@ -603,16 +601,16 @@ def frank_twins() -> list[Twin]:
                     settings={"day_targets": week},
                 ),
             ],
-            mode_sets=[("23:59", "elroq", "charge_now"), ("23:59", "epiq", "charge_now")],
+            mode_sets=[("23:59", "car1", "charge_now"), ("23:59", "car2", "charge_now")],
             **common,
         ),
         # One car, set to the garage, plugged in at the gable (before "Find selv").
         Twin(
-            name="frank-one-car-found",
+            name="one-car-found",
             cars=[
                 TwinCar(
-                    "elroq",
-                    "Elroq",
+                    "car1",
+                    "Bil 1",
                     "gavl",
                     "18:00",
                     "08:00",
@@ -628,19 +626,19 @@ def frank_twins() -> list[Twin]:
     ]
 
 
-def _christian_house(local: datetime) -> float:
+def _switch_house(local: datetime) -> float:
     return 3.0
 
 
-def christian_twins() -> list[Twin]:
-    """Christian: a Tesla and a Mercedes EQB on one OK charger (an EVBox) that cannot set its current or say
+def switch_charger_twins() -> list[Twin]:
+    """The owner's: a Tesla and a Mercedes EQB on one OK charger (an EVBox) that cannot set its current or say
     whether a car is in it; EV Planner switches it. No fuse limit, no meter."""
     day = date(2026, 12, 29)  # a Tuesday
     ok = [TwinCharger("carport", "Carport", current=False, plug_sensor=False, meter=False)]
-    common: dict[str, Any] = {"day": day, "chargers": ok, "house": _christian_house, "ready_by": "07:00"}
+    common: dict[str, Any] = {"day": day, "chargers": ok, "house": _switch_house, "ready_by": "07:00"}
     return [
         Twin(
-            name="christian-tesla-night",
+            name="switch-charger-tesla",
             cars=[
                 TwinCar(
                     "tesla",
@@ -658,7 +656,7 @@ def christian_twins() -> list[Twin]:
             **common,
         ),
         Twin(
-            name="christian-mercedes-night",
+            name="switch-charger-mercedes",
             cars=[
                 TwinCar(
                     "eqb",
@@ -681,4 +679,4 @@ def christian_twins() -> list[Twin]:
 
 
 def twins() -> list[Twin]:
-    return [*frank_twins(), *christian_twins()]
+    return [*zaptec_twins(), *switch_charger_twins()]
