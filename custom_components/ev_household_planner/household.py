@@ -2064,6 +2064,23 @@ class Household(DataUpdateCoordinator[None]):
         self.events.add(now, "elsewhere" if elsewhere else "elsewhere_ended", vehicle=vehicle.name)
         return True
 
+    def _note_found(self) -> None:
+        """Each car whose charger is found each time: the charger it was found at, once for each plug-in (stored)."""
+        added = [vehicle.note_found() for vehicle in self.vehicles.values()]  # each car, not the first only
+        if any(added):
+            self.async_save()
+
+    def week_charger(self, vehicle: Vehicle) -> str | None:
+        """The charger the car is at, for what the week plan and its messages ask of it: the one it is at now. Steered
+        by the week plan, a car whose charger is found each time is at the one it uses also while it is not plugged in
+        (30/12, 2.5.2bNN; rule 2): the charger it was found at the most in its last plug-ins. Without the week plan
+        steering, as before (rule 0)."""
+        if vehicle.charger_id or not vehicle.finds_charger:
+            return vehicle.charger_id
+        if not (self.settings.get(SET_INSIGHT) and self.settings.get(SET_INSIGHT_USE)):
+            return None
+        return vehicle.usual_charger(self.chargers)
+
     def charger_silent(self, charger: Charger) -> bool:
         """The charger does not answer: the entities EV Planner starts and stops it with are unavailable."""
         for entity in (charger.switch_entity, charger.config.get(CONF_CURRENT_ENTITY)):
@@ -3015,6 +3032,7 @@ class Household(DataUpdateCoordinator[None]):
             self._recognition_write()
         elif self.pairing.resolve(now):
             self.async_save()
+        self._note_found()
         if (car := self.guest.yield_to_household(now, self.vehicles.values())) is not None:
             self.events.add(now, "guest_released", reason="household_car", vehicle=car)
         for vehicle in self.vehicles.values():
@@ -3106,6 +3124,7 @@ class Household(DataUpdateCoordinator[None]):
         elif self.pairing.resolve(now):
             self.async_save()
             replan = True
+        self._note_found()
         if not self.recognition.steers:
             await self.pairing.async_follow_up(now)
         if await self.solar.async_refresh_forecast(now):  # the forecast is the home's
@@ -4774,11 +4793,15 @@ class Household(DataUpdateCoordinator[None]):
         any car below its target)."""
         if vehicle.connected is True or vehicle.at_home is False or self._guest_has_its_charger(vehicle, now):
             return False
-        if vehicle.charger_id and any(
-            other is not vehicle and other.charger_id == vehicle.charger_id and other.connected is True
+        charger_id = self.week_charger(vehicle)
+        if charger_id and any(
+            other is not vehicle and other.charger_id == charger_id and other.connected is True
             for other in self.vehicles.values()
         ):
-            return False  # another car of the household is in its charger: Insight's evening asks about the swap
+            # Another car of the household is in its charger: Insight's evening asks about the swap. Steered, a car
+            # whose charger is found each time is at the one it uses (30/12, 2.5.2bNN): not reminded each evening to
+            # take the cable from the car in it.
+            return False
         soc = vehicle.current_soc
         below = (to_float(vehicle.settings.get(SET_REMINDER_SOC)) or 0.0) if vehicle.settings.get(SET_REMINDER) else 0.0
         if soc is not None and soc < below:
@@ -4801,7 +4824,7 @@ class Household(DataUpdateCoordinator[None]):
         if self.settings.get("guests") is False:
             return False
         charger, start = self.guest.charger, self.guest.plan_start
-        if charger is None or charger.charger_id != vehicle.charger_id:
+        if charger is None or charger.charger_id != self.week_charger(vehicle):
             return False
         if self.guest.status(now) not in (GUEST_PLANNED, GUEST_CHARGING, GUEST_STOPPED):
             return False

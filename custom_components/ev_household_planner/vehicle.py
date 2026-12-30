@@ -49,6 +49,7 @@ from .const import (
     DEFAULT_CHARGE_POWER,
     DEFAULT_UNPLUGGED_STATES,
     DEFAULT_VEHICLE_SETTINGS,
+    FOUND_AT_KEPT,
     HISTORY_LIMIT,
     MODE_CHARGE_NOW,
     MODE_OFF,
@@ -398,6 +399,11 @@ class Vehicle:
     plug_noted: datetime | None = None
     # The charger the car is at now: its own when it has one, else the one it was found at.
     at_charger: str | None = None
+    # A car whose charger is found each time: the chargers it was found at, one for each plug-in, the latest last
+    # (30/12, 2.5.2bNN): the week plan has it at the one it uses, also while it is not plugged in.
+    found_at: list[str] = field(default_factory=list)
+    # The charger the latest plug-in was counted for in ``found_at`` (not stored: the stored ``at_charger`` sets it).
+    found_noted: str | None = None
     # When the car was last asked to report, to find the charger it is at.
     refreshed_at: datetime | None = None
     # Charging power in kW as the car reports it, when it does.
@@ -725,6 +731,44 @@ class Vehicle:
     def charger_id(self) -> str | None:
         """The charger the car is at now."""
         return self.at_charger
+
+    def note_found(self) -> bool:
+        """A car whose charger is found each time: the charger it was found at counts once for each plug-in. True when
+        one was added (to be stored)."""
+        if not self.finds_charger:
+            return False
+        if self.at_charger is None:
+            self.found_noted = None
+            return False
+        if self.at_charger == self.found_noted or self.connected is False:
+            return False  # counted already, or the cable is out (a car without a plug sensor: found by its charger)
+        self.found_noted = self.at_charger
+        self.found_at = [*self.found_at, self.at_charger][-FOUND_AT_KEPT:]
+        return True
+
+    def usual_charger(self, chargers: Mapping[str, Any]) -> str | None:
+        """The charger a car whose charger is found each time uses (30/12, 2.5.2bNN): the one it was found at the most
+        in its last plug-ins, the latest of them on a tie. With none counted yet (a car from before), the chargers its
+        last charges at home were at, by name, where the name is one charger's. None: not known (a new car)."""
+        if not self.finds_charger:
+            return None
+        found = [cid for cid in self.found_at if cid in chargers][-FOUND_AT_KEPT:]
+        if not found:
+            names: dict[str, list[str]] = {}
+            for cid, charger in chargers.items():
+                names.setdefault(str(getattr(charger, "name", "") or ""), []).append(cid)
+            for entry in self.history:
+                if len(found) >= FOUND_AT_KEPT:
+                    break
+                ids = names.get(str(entry.get("charger") or ""))
+                if entry.get("elsewhere") or not ids or len(ids) != 1:
+                    continue
+                found.insert(0, ids[0])  # the history is the latest first
+        if not found:
+            return None
+        counts = {cid: found.count(cid) for cid in found}
+        most = max(counts.values())
+        return next(cid for cid in reversed(found) if counts[cid] == most)
 
     @property
     def control_backup(self) -> bool:
@@ -1473,6 +1517,7 @@ class Vehicle:
             "last_sent": self.last_sent,
             "paused_by": self.paused_by,
             "at_charger": self.at_charger if self.finds_charger else None,
+            "found_at": self.found_at[-FOUND_AT_KEPT:],
             "elsewhere": self.elsewhere,
             "odd_since": self.odd_since.isoformat() if self.odd_since else None,
             "other_charger_at": self.other_charger_at.isoformat() if self.other_charger_at else None,
@@ -1530,6 +1575,10 @@ class Vehicle:
         if self.finds_charger and isinstance(at_charger, str):
             # Checked against the chargers there are when the household starts.
             self.at_charger = at_charger
+            self.found_noted = at_charger  # the plug-in under way is counted already
+        found_at = data.get("found_at")
+        if isinstance(found_at, list):
+            self.found_at = [str(item) for item in found_at if isinstance(item, str)][-FOUND_AT_KEPT:]
         self.elsewhere = data.get("elsewhere") is True
         log = data.get("other_charger_log")
         self.other_charger_log = (
