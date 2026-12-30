@@ -740,8 +740,8 @@ class Vehicle:
         if self.at_charger is None:
             self.found_noted = None
             return False
-        if self.at_charger == self.found_noted or self.connected is not True:
-            return False
+        if self.at_charger == self.found_noted or self.connected is False:
+            return False  # counted already, or the cable is out (a car without a plug sensor: found by its charger)
         self.found_noted = self.at_charger
         self.found_at = [*self.found_at, self.at_charger][-FOUND_AT_KEPT:]
         return True
