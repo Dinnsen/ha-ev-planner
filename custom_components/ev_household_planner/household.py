@@ -2073,13 +2073,36 @@ class Household(DataUpdateCoordinator[None]):
     def week_charger(self, vehicle: Vehicle) -> str | None:
         """The charger the car is at, for what the week plan and its messages ask of it: the one it is at now. Steered
         by the week plan, a car whose charger is found each time is at the one it uses also while it is not plugged in
-        (30/12, 2.5.2b44; rule 2): the charger it was found at the most in its last plug-ins. Without the week plan
-        steering, as before (rule 0)."""
+        (30/12, 2.5.2b44; rule 2): the charger at home it was found at the most in its last plug-ins. Without the week
+        plan steering the car, as before (rule 0)."""
         if vehicle.charger_id or not vehicle.finds_charger:
             return vehicle.charger_id
-        if not (self.settings.get(SET_INSIGHT) and self.settings.get(SET_INSIGHT_USE)):
+        if not self.insight.steers(vehicle):
             return None
-        return vehicle.usual_charger(self.chargers)
+        return self.usual_charger(vehicle)
+
+    def usual_charger(self, vehicle: Vehicle) -> str | None:
+        """The charger at home a car whose charger is found each time uses (rule 2): a summer house's chargers do not
+        count, so a week there does not move it away from the one it shares at home (the review of 2.5.2b44)."""
+        home = self.sites.get(SITE_HOME)
+        chargers = {cid: charger for cid, charger in self.chargers.items() if self.pairing.site_of(charger) is home}
+        return vehicle.usual_charger(chargers)
+
+    def _other_charger_free(self, vehicle: Vehicle, charger_id: str) -> bool:
+        """A car whose charger is found each time: another charger at home that no car of the household is in, and no
+        guest has tonight, so its reminder can send it there (the review of 2.5.2b44)."""
+        home = self.sites.get(SITE_HOME)
+        for cid, charger in self.chargers.items():
+            if cid == charger_id or self.pairing.site_of(charger) is not home:
+                continue
+            if any(other.charger_id == cid and other.connected is True for other in self.vehicles.values()):
+                continue
+            if self.guest.charger_id == cid and self.guest.session_active(self.now()):
+                continue
+            if charger.connected is True:
+                continue  # something is in it
+            return True
+        return False
 
     def charger_silent(self, charger: Charger) -> bool:
         """The charger does not answer: the entities EV Planner starts and stops it with are unavailable."""
@@ -4794,9 +4817,15 @@ class Household(DataUpdateCoordinator[None]):
         if vehicle.connected is True or vehicle.at_home is False or self._guest_has_its_charger(vehicle, now):
             return False
         charger_id = self.week_charger(vehicle)
-        if charger_id and any(
-            other is not vehicle and other.charger_id == charger_id and other.connected is True
-            for other in self.vehicles.values()
+        if (
+            charger_id
+            and any(
+                other is not vehicle and other.charger_id == charger_id and other.connected is True
+                for other in self.vehicles.values()
+            )
+            and not (
+                vehicle.charger_id is None and vehicle.finds_charger and self._other_charger_free(vehicle, charger_id)
+            )
         ):
             # Another car of the household is in its charger: Insight's evening asks about the swap. Steered, a car
             # whose charger is found each time is at the one it uses (30/12, 2.5.2b44): not reminded each evening to

@@ -51,12 +51,11 @@ den fælles plan, så langt grænsen tillader. Før tog den fælles plan de bill
 - Test: `tests/test_supply_ha.py::test_one_period_stays_one_period_on_a_shared_supply`
 
 Med vagtens måler, for alle husstande også uden Insight (godkendt af brugeren 30/12; 2.5.2b44): starter to biler i samme
-minut, regnes en bil, der lige er startet og endnu ikke trækker strøm, ikke af målerens tal som husets; huset er
+minut, regnes en bil, der lige er startet og endnu ikke trækker strøm, ikke af målerens tal som husets: huset er
 målerens tal minus de ladere, der trækker. (Før startede den anden bil, som om huset intet brugte: 12 + 12 A ved siden
-af husets 3 A på 25 A, til vagten skruede ned.)
+af 3 A i huset på 25 A, til vagten skruede ned.)
 
 - Test: `tests/test_idle_share.py::test_a_car_started_a_moment_ago_is_not_taken_off_the_meter_as_the_house`
-
 - Test: `tests/test_freeze_supply.py::test_with_a_supply_limit_nothing_changes`
 - Test: `tests/test_freeze_supply.py::test_with_insight_steering_the_supply_limit_still_holds`
 - Facit: `tests/golden/with_supply.json` (lavet af 2.5.0b91). Ændres kun efter aftale med brugeren.
@@ -162,14 +161,15 @@ fire første punkter og en bil uden fast lader godkendt af brugeren 30/12, 2.5.2
   næste gang kører, men kun hvis den lader i den. Ellers er natten fri for den anden. En nat, husstanden selv har
   givet en bil (Insights spørgsmål), er dens.
 - **En bil uden fast lader.** Når Insight styrer, hører en bil, hvis lader findes hver gang, til den lader, den bruger:
-  den, den sidder i nu, ellers den, den er fundet ved flest gange af sine sidste 10 tilslutninger (ved lige mange den
-  seneste). En bil fra før, der ikke har nogen talt endnu, tæller sine sidste ladninger hjemme ved laderens navn. Deler
-  den laderen med en anden bil, gælder reglen og aftenens spørgsmål som ved en fast delt lader: bilen i laderen har
-  den, og bilens påmindelse beder ikke om at tage stikket fra den bil, der sidder i; spørgsmålet kommer i stedet.
-  Sidder den ved en anden lader (fx en, hvis bil er væk), planlægges den dér. En ny bil, der ikke er fundet nogen
-  steder endnu, planlægges som før, som om den havde sin egen lader. Uden Insight er intet ændret (regel 0); de fundne
-  ladere gemmes, intet slettes. (30/12: tre biler, to ladere bag 16 A; Bil 3's påmindelse kl. 18 tog stikket fra Bil 2
-  hver aften, og Bil 2 manglede 80 kWh på en uge, mod 52 uden Insight.)
+  den, den sidder i nu, ellers den, den er fundet ved flest gange af sine sidste 10 tilslutninger hjemme (ved lige
+  mange den seneste). En bil fra før, der ikke har nogen talt endnu, tæller sine sidste ladninger hjemme ved laderens
+  navn. Deler den laderen med en anden bil, gælder reglen og aftenens spørgsmål som ved en fast delt lader: bilen i
+  laderen har den, og bilens påmindelse beder ikke om at tage stikket fra den bil, der sidder i; spørgsmålet kommer i
+  stedet, medmindre en anden lader hjemme er fri (godkendt af brugeren 30/12). Sidder den ved en anden lader (fx en,
+  hvis bil er væk), planlægges den dér. En ny bil, der ikke er fundet nogen steder endnu, planlægges som før, som om
+  den havde sin egen lader. Uden Insight er intet ændret (regel 0); de fundne ladere gemmes, intet slettes. (30/12:
+  tre biler, to ladere bag 16 A; Bil 3's påmindelse kl. 18 tog stikket fra Bil 2 hver aften, og Bil 2 manglede 80 kWh
+  på en uge, mod 52 uden Insight.)
 
 Om en bil under sit minimum skal lade med det samme, vælger brugeren under bilens regler ("Lad ved lavt batteri",
 regel 14); ellers lades minimum i de billigste timer før afgangen. Uden Insight er det som før (regel 0): inde i
@@ -205,6 +205,7 @@ og Mercedesen i laderen stod til kl. 7, dyrere end natten. (Regel 17 findes ikke
 - Test: `tests/test_found_charger.py::test_steered_a_car_found_each_time_shares_the_charger_it_uses`
 - Test: `tests/test_found_charger.py::test_steered_a_car_at_another_charger_now_is_planned_at_that_one`
 - Test: `tests/test_found_charger.py::test_the_household_counts_the_charger_a_car_found_each_time_is_found_at_and_keeps_it`
+- Test: `tests/test_pairing.py::test_the_charger_a_car_found_each_time_uses_is_at_home_and_a_free_one_still_gets_the_reminder`
 
 ## Regel 3 – Ingen ladetid, der ikke kan ske
 

@@ -1,4 +1,4 @@
-"""Fix 3: a weekday's own days decide its hard day (proposed rule, handoff/PROPOSAL-fix3.md).
+"""PLANREGLER.md, rule 42 (2.5.2b44): a weekday's own days decide its hard day.
 
 A car that drives 80 km on weekdays and 200 km every Saturday: before the fix the same weekday weighed three times
 another day, so Saturdays were a third of the weight whatever was seen. At a level under about two thirds (the level the

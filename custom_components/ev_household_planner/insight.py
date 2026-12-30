@@ -41,6 +41,7 @@ from .const import (
     ACTION_KEEP_NIGHT,
     ACTION_SWAP_NIGHT,
     AMOUNT_FILL,
+    CONF_CURRENT_ENTITY,
     DOMAIN,
     ERROR_LIMIT_NOT_ABOVE_SOC,
     GUEST_POWER,
@@ -1099,7 +1100,7 @@ class Insight:
         for vehicle in self.household.vehicles.values():
             charger = vehicle.fixed_charger
             if charger is None and vehicle.finds_charger and steering:
-                charger = self.household.week_charger(vehicle)
+                charger = vehicle.charger_id or self.household.usual_charger(vehicle)
             shared.setdefault(charger or f"own {vehicle.vehicle_id}", []).append(vehicle)
         return list(shared.values())
 
@@ -2034,9 +2035,13 @@ class Insight:
                 _supply, indices, sharers = places.setdefault(id(supply), (supply, set(), {}))
                 indices.add(index)
                 phases = supply.car_phases(vehicle)
-                sharers[car.vehicle_id] = Sharer(
-                    index, amps_for(car.power, phases), phases, supply.current_entity(vehicle) is not None
+                # A car whose charger is found each time and that is not plugged in: by the charger it uses (the
+                # review of 2.5.2b44: it was taken for one whose current cannot be set, its full current or nothing).
+                usual = self.household.chargers.get(self.household.week_charger(vehicle) or "")
+                settable = supply.current_entity(vehicle) is not None or bool(
+                    usual is not None and usual.config.get(CONF_CURRENT_ENTITY)
                 )
+                sharers[car.vehicle_id] = Sharer(index, amps_for(car.power, phases), phases, settable)
         out: list[tuple[list[int], list[float], dict[str, Sharer]]] = []
         for supply, indices, sharers in places.values():
             limit = supply.limit - (max(supply.margin, PLAN_MARGIN) if supply.guard else 0.0)

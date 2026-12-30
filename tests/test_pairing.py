@@ -1043,3 +1043,20 @@ async def test_two_cars_at_two_chargers(
     assert hass.states.get("sensor.elroq_status").attributes["charger"] == "Garage"
     assert hass.states.get("sensor.epiq_status").attributes["charger"] == "Carport"
     agrees(hass, household)
+
+
+async def test_the_charger_a_car_found_each_time_uses_is_at_home_and_a_free_one_still_gets_the_reminder(
+    home: MockConfigEntry,
+) -> None:
+    """Rule 2 (the review of 2.5.2b44): the charger a car found each time uses is one at home: a week at the summer
+    house does not move it away from the Carport. While another car is in the Carport and the Garage is free, the
+    reminder is not held back for the swap: it can go to the Garage."""
+    household = home.runtime_data
+    elroq, epiq = household.vehicles[ELROQ], household.vehicles[EPIQ]
+    elroq.found_at = [CARPORT, CARPORT, CABIN, CABIN, CABIN, CABIN, CABIN]
+    assert household.usual_charger(elroq) == CARPORT
+    epiq.at_charger, epiq.connected = CARPORT, True
+    assert household._other_charger_free(elroq, CARPORT)  # the Garage is free
+    household.hass.states.async_set("binary_sensor.garage_car", "on")
+    household.chargers[GARAGE].connected = True  # something is in the Garage
+    assert not household._other_charger_free(elroq, CARPORT)

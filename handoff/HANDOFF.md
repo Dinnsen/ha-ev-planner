@@ -112,6 +112,15 @@ This file is for the next Claude session. Reply to the user in Danish. Do not sp
   Siden er animeret: natten (two-cars-26-december), "ét minut", vagten at lege med, reglerne, kommando-vagten,
   simulatoren, tvillingerne før/efter og arbejdsgangen. Nætterne på den nyeste version optages af build_site.py
   (`TWIN_TRACE_DIR`); nætterne før rettelserne (b33, b36) ligger i `scripts/site/data/`.
+- **2.5.2b44 (Insight bag en fælles sikring, delt lader, ugedage; godkendt 30/12):** regel 41 (`share.py`,
+  `insight._supply_rooms`, ugeplanens loft `supply[h]×rate/power`, `quarters.lay_out power_at`, hele blokke; den fælles
+  plan følger ugeplanens timer: `SharedCar.week` fra `Insight.week_grid()`, `whole` uden vagt; færre kommandoer;
+  `SupplyControl.meter_gone`/`METER_GONE_HOLD`: en styret bil regnes ved mindste strøm, og "kan ikke nå" venter på
+  måleren, `household.SHORT_HOLD_BEFORE`). Regel 2 ny ordlyd (`plan_week(wait=True)`, nætter på skift, spørgsmålet
+  `_swap_needed`/`_proposal`/`async_swap_night`/`_handover_hour`/`_async_ask_late`, `_asked_tonight`; en bil, hvis lader
+  findes hver gang: `Vehicle.found_at`/`usual_charger`, `Household.week_charger`, `Insight.groups`). Regel 42
+  (`insight_model.OWN_SHARE`/`PARITY_MIN`). For alle husstande: to starter i samme minut (`_start_shares`: huset er
+  målerens tal minus de ladere, der trækker). Forslag og målinger: `handoff/PROPOSAL-insight.md`.
 - **2.5.2b42 (udvikleren, 28/12):** `Household.plug_needed` er det ene svar for påmindelse, aftenbesked, "I aften"
   og Insights aftenbesked (regel 0 og 7, aftalt 28/12); `_guest_tonight`; `Notifier.send` dropper `FOR_TONIGHT` i
   de stille timer. Ikoner: `notifications.icon_data` (iPhone: farvet glyf, ingen `group`; Android: som før, med
