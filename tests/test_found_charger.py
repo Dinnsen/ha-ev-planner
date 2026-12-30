@@ -1,4 +1,4 @@
-"""A car whose charger is found each time, at a charger it shares (30/12, 2.5.2bNN; PLANREGLER.md, rule 2).
+"""A car whose charger is found each time, at a charger it shares (30/12, 2.5.2b44; PLANREGLER.md, rule 2).
 
 A household with three cars and two chargers: one car has its own, one has the other, and the third has no charger of
 its own ("found each time") and uses the second car's. Steered by the week plan, the third car was planned as if it had
@@ -115,7 +115,7 @@ async def start(hass: HomeAssistant, entry: MockConfigEntry) -> None:
 async def test_steered_a_car_found_each_time_shares_the_charger_it_uses(
     hass: HomeAssistant, now: datetime, notify: NotifyCalls
 ) -> None:
-    """Rule 2 (30/12, 2.5.2bNN). Steered by the week plan, a car whose charger is found each time shares the charger it
+    """Rule 2 (30/12, 2.5.2b44). Steered by the week plan, a car whose charger is found each time shares the charger it
     uses with that charger's own car: the car in the charger keeps it, its reminder does not take the cable from that
     car (``plug_needed``), and the evening asks about the swap as at any shared charger. Without the week plan
     steering, and for a new car nobody knows the charger of, it is a charger of its own, as before (rule 0)."""
@@ -166,7 +166,7 @@ async def test_steered_a_car_found_each_time_shares_the_charger_it_uses(
 
 
 async def test_steered_a_car_at_another_charger_now_is_planned_at_that_one(hass: HomeAssistant) -> None:
-    """The charger it is at now goes first (30/12, 2.5.2bNN): a car found each time that is plugged in at the Garage
+    """The charger it is at now goes first (30/12, 2.5.2b44): a car found each time that is plugged in at the Garage
     (its own car away) is planned at the Garage, not with the car at the Carport it usually uses."""
     entry = entry_with(
         charger_sub(),
@@ -198,7 +198,7 @@ async def test_steered_a_car_at_another_charger_now_is_planned_at_that_one(hass:
 async def test_the_household_counts_the_charger_a_car_found_each_time_is_found_at_and_keeps_it(
     hass: HomeAssistant, now: datetime, freezer: FrozenDateTimeFactory, hass_storage: dict[str, Any]
 ) -> None:
-    """The household counts the charger the car was found at once for each plug-in, and stores it (30/12, 2.5.2bNN):
+    """The household counts the charger the car was found at once for each plug-in, and stores it (30/12, 2.5.2b44):
     the Tesla, found each time, plugged in with the Carport free, is found there; unplugged and plugged in again, it
     counts twice. Nothing else is changed by it (rule 0)."""
     entry = entry_with(

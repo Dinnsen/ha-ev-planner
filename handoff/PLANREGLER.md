@@ -44,10 +44,18 @@ aften"-besked, der blev holdt tilbage i de stille timer, smides væk og kommer i
 - Test: `tests/test_notifications.py::test_the_evening_status_goes_at_its_time_also_when_the_car_is_plugged_in`
 
 Med en forsyningsgrænse (load balancing) gælder det samme: uden Insight er den fælles plan under grænsen og den strøm,
-den sætter, som før. Med Insight holder grænsen altid, huset først (2.5.0b92).
+den sætter, som før. Med Insight holder grænsen altid, huset først (2.5.0b92). Ugeplanen regner hver bil ved den del af
+grænsen, den kan få (regel 41; 2.5.2b44).
 Undtagelse, godkendt af brugeren 1/12 (GitHub #33; 2.5.1b2): en bil med "Én periode" beholder sin ene periode i
 den fælles plan, så langt grænsen tillader. Før tog den fælles plan de billigste kvarterer og delte perioden.
 - Test: `tests/test_supply_ha.py::test_one_period_stays_one_period_on_a_shared_supply`
+
+Med vagtens måler, for alle husstande også uden Insight (godkendt af brugeren 30/12; 2.5.2b44): starter to biler i samme
+minut, regnes en bil, der lige er startet og endnu ikke trækker strøm, ikke af målerens tal som husets; huset er
+målerens tal minus de ladere, der trækker. (Før startede den anden bil, som om huset intet brugte: 12 + 12 A ved siden
+af husets 3 A på 25 A, til vagten skruede ned.)
+
+- Test: `tests/test_idle_share.py::test_a_car_started_a_moment_ago_is_not_taken_off_the_meter_as_the_house`
 
 - Test: `tests/test_freeze_supply.py::test_with_a_supply_limit_nothing_changes`
 - Test: `tests/test_freeze_supply.py::test_with_insight_steering_the_supply_limit_still_holds`
@@ -88,14 +96,15 @@ kontrollen af, at bilen startede, sendes ikke igen (K4 erstatter den).
 
 Når Insight styrer, er ugeplanen den eneste plan (godkendt af brugeren 24/11 og 27/11; samlet til ét afsnit i
 2.5.0b104). Den vælger de billigste timer med bilens lærte hastighed og buffer (regel 11), krav før ønsker (regel 4) og
-prisloftet brugt én gang. Når den lægges, lægges hver bils ophold ud i kvarterer **én gang**, og laderen og alle
-skærme (Forside, Bilernes uge, bilens side, Læring, beskeder) følger de perioder, til planen lægges igen (regel 6).
-Intet regnes om imellem. Bilen stopper, når den har sit mål, og under 1 % fra målet startes den ikke. Er periodene
-brugt, og bilen ikke nået målet, fordi den ladede langsommere, lægges planen igen én gang. En tur og en kalenderaftale
-er afgange i ugeplanen med deres eget mål. Med "Sammenhængende" lægges tiden som én periode. Holdes laderen nede for
-huset (forsyningsgrænsen), lægges opholdet ud igen ved den strøm, der er. De sidste minutter af en time startes ikke
-for deres egen skyld. En ladning under 1 kWh giver ingen "Ladet"-besked. En advarsel om, at bilen ikke når målet,
-står under Forside-uret.
+prisloftet brugt én gang. Når den lægges, lægges hver bils ophold ud i kvarterer **én gang**, og laderen og alle skærme
+(Forside, Bilernes uge, bilens side, Læring, beskeder) følger de perioder, til planen lægges igen (regel 6). Intet
+regnes om imellem. Bilen stopper, når den har sit mål, og under 1 % fra målet startes den ikke. Er periodene brugt, og
+bilen ikke nået målet, fordi den ladede langsommere, lægges planen igen én gang. En tur og en kalenderaftale er afgange
+i ugeplanen med deres eget mål. Med "Sammenhængende" lægges tiden som én periode. Holdes laderen nede for huset
+(forsyningsgrænsen), lægges opholdet ud igen ved den strøm, der er. Bag en grænse på forsyningen er hver time af
+opholdet lagt ud ved bilens del af grænsen i den time; holdt nede til ikke under den følges perioderne (regel 41;
+2.5.2b44). De sidste minutter af en time startes ikke for deres egen skyld. En ladning under 1 kWh giver ingen
+"Ladet"-besked. En advarsel om, at bilen ikke når målet, står under Forside-uret.
 
 Baggrund: 24/11 viste tre skærme tre planer; 26/11 stoppede ladninger før målet; 27/11 manglede en time i bilens plan,
 og skærmene var uenige. Alle kom af, at bilens plan blev regnet om fra ugeplanens timer hvert minut.
@@ -117,14 +126,34 @@ og skærmene var uenige. Alle kom af, at bilens plan blev regnet om fra ugeplane
 
 ## Regel 2 – Bilen i laderen har laderen
 
-Ved en delt lader. Når Insight styrer (godkendt af brugeren 27/11; 2.5.0b103 samler den gamle regel 2 og regel 17):
+Ved en delt lader. Når Insight styrer (godkendt af brugeren 27/11; 2.5.0b103 samler den gamle regel 2 og regel 17; de
+fire første punkter og en bil uden fast lader godkendt af brugeren 30/12, 2.5.2b44):
 
-- **Bilen i laderen har laderen, også natten, til brugeren flytter stikket.** De timer, den selv ville lade i, mens
-  den er hjemme, er dens, og den anden bil planlægges uden om dem.
-  **Undtagelse (godkendt af brugeren 1/12; 2.5.1b3):** en nat, den anden bil kræver, beholdes ikke for et ønske.
-  Kører den anden bil ellers uden nok ved sin næste afgang, og når bilen i laderen sit uden natten, lader bilen i
-  laderen før natten, og natten går til den anden bil. (1/12: Mercedesen sad i på 20 % til 30 % og beholdt natten for
-  sine billigste 45 minutter; Teslaen, der skulle have 100 % kl. 07, fik 17-20 og kørte med 63 %.)
+- **Bilen i laderen har laderen, også natten, til brugeren flytter stikket.** Indtil husstanden har svaret "Jeg sætter
+  X i", er aftenens nat bilen i laderens, så længe den er hjemme i natten, også når den ikke lader i den: planen
+  regner aldrig med et kabel, som ingen har sagt, de vil flytte. En bil, der er hjemme uden kabel, lader ikke, mens en
+  anden bil sidder i laderen og er hjemme. Timen, bilen i laderen kører i, er stadig dens: kablet sidder i den, til den
+  er kørt (kører den kl. 7.30, lader en anden bil ikke kl. 7-8, før nogen har sagt, de sætter den i). En dag, bilen i
+  laderen er hjemme hele dagen, beholder den kablet over midnat.
+- **Nætterne på skift (brugeren 29/12).** Kan aftenens spørgsmål sendes (Insight styrer, der er telefoner, beskeden er
+  ikke slået fra, bilernes dage er lært, og spørgsmålets tid ligger før natten), regner ugeplanen de kommende nætter på
+  skift: de næste tre nætter (to ved tre biler) prøves sammen, og ugeplanen vælger den fordeling, der giver færrest
+  afgange uden nok inden de nætter, der ikke er fordelt, derefter mindst for lidt, derefter den laveste pris for ugen;
+  hver flytning af stikket skal spare mindst 3 kr. Bilen i laderen beholder altid en nat, den ellers selv kører uden
+  nok efter, næste gang den kører. Kablet regnes flyttet fra spørgsmålets tid, rundet op til hel time (kl. 19.30: fra
+  kl. 20), og aldrig før en periode i gang er slut (regel 15); en periode i gang, der løber ind i natten, gør natten
+  til bilens. Kan spørgsmålet ikke sendes, regnes nætterne ikke på skift: bilen i laderen har laderen som i første
+  punkt, og de nætter, den ikke lader i, går efter behov som før.
+- **Spørgsmålet.** Vil nætterne på skift give aftenens nat til en anden bil, så den lader i natten eller i opholdet
+  efter, mens bilen i laderen er hjemme, spørger Insight "Sæt X i laderen i aften: ugeplanen lader den til N % inden
+  kl. …" med "Jeg sætter X i" og "Behold Y". Det sendes, når Insight styrer, også når Insights aftenbesked er slået
+  fra; ved aftenbeskedens tid, eller senere samme aften, når en bil kommer hjem eller sættes i (eller EV Planner er
+  startet igen); højst ét spørgsmål om aftenen for en lader, aldrig i natten, ikke for en nat, der er svaret for, og
+  ikke til en bil, der har sit mål.
+- **Svaret.** "Jeg sætter X i": natten er X's fra svaret og flyttes ikke igen, hvad ugeplanen end finder senere; de
+  følgende nætter regnes på skift (kablet flyttet fra spørgsmålets tid). "Behold Y": natten er Y's. Ubesvaret er
+  natten bilen i laderens (første punkt), så et ubesvaret spørgsmål koster intet ekstra. Et svar gælder kun den nat,
+  der blev spurgt om, og kun til den er slut: et tryk på aftenens spørgsmål næste morgen gør intet.
 - **En bil uden kabel lader ikke nu.** Vides den ikke at være sat til, får den ikke den time, der er nu; den får
   besked om at blive sat til og står som ventende, ikke som ladende. Kommer dens time, og kablet stadig ikke sidder
   i, lægges planen igen uden om den.
@@ -132,6 +161,15 @@ Ved en delt lader. Når Insight styrer (godkendt af brugeren 27/11; 2.5.0b103 sa
   laderen ikke i natten, eller sidder ingen bil i, foreslår planen natten til den bil, der mangler mest, når den
   næste gang kører, men kun hvis den lader i den. Ellers er natten fri for den anden. En nat, husstanden selv har
   givet en bil (Insights spørgsmål), er dens.
+- **En bil uden fast lader.** Når Insight styrer, hører en bil, hvis lader findes hver gang, til den lader, den bruger:
+  den, den sidder i nu, ellers den, den er fundet ved flest gange af sine sidste 10 tilslutninger (ved lige mange den
+  seneste). En bil fra før, der ikke har nogen talt endnu, tæller sine sidste ladninger hjemme ved laderens navn. Deler
+  den laderen med en anden bil, gælder reglen og aftenens spørgsmål som ved en fast delt lader: bilen i laderen har
+  den, og bilens påmindelse beder ikke om at tage stikket fra den bil, der sidder i; spørgsmålet kommer i stedet.
+  Sidder den ved en anden lader (fx en, hvis bil er væk), planlægges den dér. En ny bil, der ikke er fundet nogen
+  steder endnu, planlægges som før, som om den havde sin egen lader. Uden Insight er intet ændret (regel 0); de fundne
+  ladere gemmes, intet slettes. (30/12: tre biler, to ladere bag 16 A; Bil 3's påmindelse kl. 18 tog stikket fra Bil 2
+  hver aften, og Bil 2 manglede 80 kWh på en uge, mod 52 uden Insight.)
 
 Om en bil under sit minimum skal lade med det samme, vælger brugeren under bilens regler ("Lad ved lavt batteri",
 regel 14); ellers lades minimum i de billigste timer før afgangen. Uden Insight er det som før (regel 0): inde i
@@ -149,6 +187,24 @@ og Mercedesen i laderen stod til kl. 7, dyrere end natten. (Regel 17 findes ikke
 - Test: `tests/test_insight.py::test_the_cable_decides_who_charges_now_and_every_screen_has_the_cars_own_periods`
 - Test: `tests/test_weekplan.py::test_the_car_in_the_charger_has_the_night_it_charges_in`
 - Test: `tests/test_weekplan.py::test_a_night_another_car_requires_is_not_kept_for_a_wish`
+- Test: `tests/test_weekplan.py::test_a_car_without_the_cable_charges_only_in_a_night_it_is_given`
+- Test: `tests/test_weekplan.py::test_waiting_for_the_answer_the_car_in_the_charger_keeps_tonight`
+- Test: `tests/test_weekplan.py::test_waiting_for_the_answer_tonight_stays_with_the_car_in_the_charger_also_when_it_needs_nothing`
+- Test: `tests/test_weekplan.py::test_the_nights_in_turn_keep_rule_2s_cases`
+- Test: `tests/test_weekplan.py::test_the_nights_in_turn_do_not_starve_the_car_without_the_cable`
+- Test: `tests/test_weekplan.py::test_a_car_home_all_day_keeps_the_cable_past_midnight`
+- Test: `tests/test_weekplan.py::test_a_period_under_way_in_the_charger_is_not_cut_by_the_hand_over` (også regel 15)
+- Test: `tests/test_weekplan.py::test_an_answered_night_is_never_moved`
+- Test: `tests/test_insight.py::test_the_evening_asks_about_the_swap_when_the_week_plan_gives_the_night_to_the_other_car`
+- Test: `tests/test_insight.py::test_the_swap_question_goes_also_with_the_evening_message_off_and_the_plan_waits_for_the_answer`
+- Test: `tests/test_insight.py::test_the_nights_are_shared_in_turn_only_when_the_question_can_be_asked`
+- Test: `tests/test_weekplan.py::test_the_car_in_the_charger_keeps_the_cable_in_the_hour_it_leaves_in`
+- Test: `tests/test_insight.py::test_a_late_answer_to_the_swap_question_is_not_the_next_nights`
+- Test: `tests/test_found_charger.py::test_the_charger_found_counts_once_for_each_plug_in_and_is_kept_over_a_restart`
+- Test: `tests/test_found_charger.py::test_the_charger_it_uses_is_the_one_it_was_found_at_the_most`
+- Test: `tests/test_found_charger.py::test_steered_a_car_found_each_time_shares_the_charger_it_uses`
+- Test: `tests/test_found_charger.py::test_steered_a_car_at_another_charger_now_is_planned_at_that_one`
+- Test: `tests/test_found_charger.py::test_the_household_counts_the_charger_a_car_found_each_time_is_found_at_and_keeps_it`
 
 ## Regel 3 – Ingen ladetid, der ikke kan ske
 
@@ -215,6 +271,14 @@ ugeplanens egen grund (målet og hvornår), når ugeplanen styrer.
 
 - Test: `tests/test_insight.py::test_the_evening_which_car_and_the_hold`
 
+Ved en delt lader sendes Insights spørgsmål om at flytte stikket, når Insight styrer, også når aftenbeskeden er slået
+fra (brugeren 29/12, 2.5.2b44; regel 2): ved aftenbeskedens tid, eller senere samme aften, når en bil kommer hjem eller
+sættes i, eller EV Planner er startet igen. Højst ét om aftenen for en lader, aldrig i natten. Det sendes igen, når
+nattens bil ikke sidder i, og en anden bil gør, som i 2.5.2b41, men ikke til en bil, der har sit mål (2.5.2b42).
+
+- Test: `tests/test_insight.py::test_the_swap_question_is_asked_when_a_car_comes_home_after_its_time_once_an_evening`
+- Test: `tests/test_insight.py::test_the_swap_question_is_asked_after_a_restart_in_the_evening`
+
 - Test: `tests/test_curator.py::test_yesterdays_five_messages_become_three`
 - Test: `tests/test_curator.py::test_jeg_vaelger_selv_is_unchanged`
 - Test: `tests/test_curator.py::test_live_answers_and_problems_are_never_held`
@@ -277,10 +341,12 @@ laderen fra Mercedesen og fik lagt en ny ugeplan.) Kun når Insight styrer.
 
 Et Fast-mål er både krav og loft ved dagens klar-tid; når klar-tiden er passeret, er dagens krav slut. Bilens egen
 ladegrænse er loft for ugeplanen (EV Planner hæver den kun til en tur). En tur senere i dag, der ikke er en klar-tid,
-får en typisk dags behov, ikke hele den hårde dags. Ugeplanen regner med bilens egen lærte ladehastighed, bånd for
-bånd, og med dens lærte buffer før hver afgang, som bilens egen planlægger gør (2.5.0b91). EV Planner hæver bilens
-egen ladegrænse til en tur og til et trin i "Lad ved lav pris", mens trinnet lader, og sætter den tilbage bagefter
-(godkendt af brugeren 28/11; regel 18; 2.5.0b110). Et Fast-mål ved dets klar-tid er stadig loft, også for et trin.
+får en typisk dags behov, ikke hele den hårde dags. Ugeplanen regner med bilens egen lærte ladehastighed, bånd for bånd,
+og med dens lærte buffer før hver afgang, som bilens egen planlægger gør (2.5.0b91), aldrig over den del af
+forsyningens grænse, bilen kan få i timen, regnet i batteriet med samme hastighed (regel 41; 2.5.2b44). EV Planner hæver
+bilens egen ladegrænse til en tur og til et trin i "Lad ved lav pris", mens trinnet lader, og sætter den tilbage
+bagefter (godkendt af brugeren 28/11; regel 18; 2.5.0b110). Et Fast-mål ved dets klar-tid er stadig loft, også for et
+trin.
 
 - Test: `tests/test_weekplan.py::test_fast_is_a_ceiling_as_well_as_a_requirement_and_the_cars_own_limit_too`
 - Test: `tests/test_weekplan.py::test_the_cars_own_speed_and_buffer`
@@ -507,10 +573,11 @@ uændret).
 Brugeren 12/12 (2.5.2b23, GitHub #55, #56): Bag en grænse på forsyningen laves den fælles plan for bilerne om ved hver
 ny måling. Lader en bil lige nu i sin plan, beholder den det, den havde i det tidsrum, den lader i nu (en time eller et
 kvarter), så vidt den stadig har brug for det, og grænsen giver plads; de andre bilers del af det tidsrum er som før.
-Fra næste tidsrum deler den fælles plan som før. Grænsen og vagten går altid forud. Før kunne restbehovet lægges i en
-lidt billigere time senere, så bilen blev stoppet nu og startet igen lidt efter. (Holdt fast til periodens slutning
-kunne en bil, planen regnede forkert på, nå for lidt; systemtesten 12/12.) Uden en grænse på forsyningen, og med Insight
-slået til uden at styre, er intet ændret; facit er uændret.
+Fra næste tidsrum deler den fælles plan som før. Styrer ugeplanen, beholder bilen sin strøm i tidsrummet, til den er
+færdig, og et tidsrum lige før mere af dens tid er dens (regel 41; 2.5.2b44). Grænsen og vagten går altid forud. Før
+kunne restbehovet lægges i en lidt billigere time senere, så bilen blev stoppet nu og startet igen lidt efter. (Holdt
+fast til periodens slutning kunne en bil, planen regnede forkert på, nå for lidt; systemtesten 12/12.) Uden en grænse på
+forsyningen, og med Insight slået til uden at styre, er intet ændret; facit er uændret.
 
 - Test: `tests/test_supply.py::test_a_car_charging_now_goes_on_in_the_slot_it_charges_in`
 - Test: `tests/test_supply.py::test_a_car_charging_now_gets_no_more_than_the_limit_leaves`
@@ -869,6 +936,76 @@ Insight. En bil, hvis SoC kommer i tide, eller uden noget at tælle med, er som 
 - Test: `tests/test_soc_estimate.py::test_without_the_estimate_it_charged_far_past_the_target`
 - Test: `tests/test_soc_estimate.py::test_a_reading_with_its_own_time_and_an_old_reading_that_comes_again`
 - Test: `tests/test_soc_estimate.py::test_the_selftest_says_a_late_level_needs_a_meter_on_the_charger`
+
+## Regel 41 – Ugeplanen regner med den del af forsyningens grænse, bilen kan få
+
+Brugeren 30/12 (2.5.2b44): Når Insight styrer, og husstanden har en grænse på forsyningen, regner ugeplanen hver bil
+ved den del af grænsen, den kan få i hver time: grænsen, minus det, den fælles plan holder fri (vagtens margen, mindst
+2 A med vagten), minus huset (målerens prognose, ellers reserven) og en gæst, der lader, delt med de biler ved
+husstandens andre ladere bag samme grænse, der lader i samme time. En bil, der er ude eller ikke skal lade, tager
+ingen del, og ingen time gives ud mere end én gang. Delen er fra nettet; i batteriet regnes den med bilens lærte
+hastighed i forhold til dens effekt. Er der ikke plads til, at bilerne lader på én gang (6 A hver), skiftes de i hele
+blokke: den bil, der kører først, får de første timer, den anden timerne efter, ikke et skift hver time. En lader, hvis
+strøm ikke kan sættes, tager sin fulde strøm eller intet. Aldrig mere end bilen og laderen kan. Det gælder også en bil
+alene bag en stram grænse: en bil på én fase ved 16 A bag 16 A, med huset på samme fase, får ikke sine 16 A. En bil
+regnes bag grænsen ved sin egen lader, ikke dér, hvor den er nu. Hver times del af bilens perioder lægges ud ved den
+times del, så den fælles plan har de timer og den strøm, bilen fik; holdes bilen nede til ikke under sin del, følges
+perioderne, som de blev lagt. Grænsen og vagten går altid først. (28/12: to biler bag 16 A valgte begge lørdag nat ved
+11 kW; den ene ladede i aftentimerne til 2,14 kr./kWh.)
+
+Når ugeplanen styrer, sendes der ikke flere kommandoer til laderne end nødvendigt (brugeren 30/12, 2.5.2b44; en tester
+havde fejl fra for mange kommandoer til en lader, der tæller dem). Bag en grænse på forsyningen regner den fælles plan
+en styret bil ved det, den skal have, ikke rundet op til hele kvarterer, og til klar-tiden, ikke en time før (ugeplanen
+har sin egen lærte buffer, regel 11). Skal bilen have mere end ugeplanens timer rummer, lægges det først i timerne lige
+ved siden af dem, den har, så den lader længere i ét stræk, og først derefter i den billigste time. Lader bilen i sin
+time, beholder den sin strøm, til den er færdig, også når det, der mangler, bliver mindre, og den stoppes ikke i en time
+uden for ugeplanens timer, når mere af dens tid følger lige efter. I ugeplanens timer får hver styret bil først sin egen
+del af timen fra nettet, hvor bilernes dele kan lade på én gang (hver mindst 6 A), så en bil før den i køen ikke tager
+den del, ugeplanen gav den anden; ellers skiftes bilerne i timen som før. Uden vagt sættes laderne i hele ampere, og de
+rundede strømme tager aldrig mere end pladsen. Har vagtens måler tiet i 5 minutter eller mere, holder vagten laderne på
+deres mindste strøm, til den er tilbage; så regner den fælles plan en styret bil ved den mindste strøm, til en halv time
+efter måleren sidst var væk, så timerne rækker (29/12: en måler væk natten før en lang lørdag gav en bil 9,5 kWh for
+lidt). En plan lavet sådan siger ikke "kan ikke nå X %": beskeden venter på måleren og sendes, når planen med måleren
+stadig ikke når målet, eller senest en time før afgangen (30/12: en måler, der melder hvert kvarter, gav 5 sådanne
+beskeder om natten, 2 af dem for biler, der kørte med målet). En måler uden tilstand endnu (Home Assistant starter) er
+ikke væk. Grænsen og vagten går altid først. Uden Insight, og med Insight slået til uden at styre, er intet ændret;
+facit er uændret.
+
+- Test: `tests/test_shared_fuse.py::test_two_cars_behind_16_a_with_insight_cost_no_more_per_kwh_and_are_not_short`
+- Test: `tests/test_shared_fuse.py::test_the_room_is_shared_evenly_and_a_car_that_takes_less_leaves_the_rest`
+- Test: `tests/test_shared_fuse.py::test_a_cars_share_of_the_supply_caps_what_each_hour_gives_it`
+- Test: `tests/test_shared_fuse.py::test_each_cars_share_counts_the_cars_at_home_or_charging_the_house_the_margin_and_a_guest`
+- Test: `tests/test_shared_fuse.py::test_a_car_alone_on_one_phase_behind_16_a_is_planned_at_the_room_it_has`
+- Test: `tests/test_shared_fuse.py::test_with_the_guard_the_share_leaves_the_joint_plans_margin`
+- Test: `tests/test_shared_fuse.py::test_the_share_is_from_the_grid_and_the_battery_gets_it_at_the_cars_rate`
+- Test: `tests/test_shared_fuse.py::test_each_hours_part_is_laid_out_at_that_hours_share`
+- Test: `tests/test_shared_fuse.py::test_the_shares_never_give_an_hour_out_more_than_the_room`
+- Test: `tests/test_shared_fuse.py::test_cars_that_cannot_charge_at_once_take_turns_in_whole_blocks`
+- Test: `tests/test_shared_fuse.py::test_a_charger_that_can_only_be_switched_takes_its_most_or_nothing`
+- Test: `tests/test_shared_commands.py::test_two_cars_behind_16_a_with_insight_send_no_more_commands_than_without`
+- Test: `tests/test_shared_commands.py::test_a_steered_cars_rest_goes_next_to_its_own_hours_not_into_a_new_time`
+- Test: `tests/test_shared_commands.py::test_a_steered_car_charging_keeps_its_current_in_the_slot_until_it_is_done`
+- Test: `tests/test_shared_commands.py::test_a_steered_car_gets_the_part_of_an_hour_the_week_gave_it`
+- Test: `tests/test_meter_gone.py::test_two_cars_behind_25_a_with_the_meter_are_ready_for_a_long_saturday`
+- Test: `tests/test_meter_gone.py::test_a_meter_counts_as_gone_after_five_silent_minutes_and_for_half_an_hour_after`
+- Test: `tests/test_meter_gone.py::test_cannot_reach_waits_for_a_silent_meter`
+
+## Regel 42 – Ugedagens egne dage bestemmer dens hårde dag
+
+Insight lærer, hvad hver ugedag tager, af bilens egne dage (brugeren 30/12, 2.5.2b44). Er en ugedag set mindst 3 gange
+(i den slags uge, når "lige og ulige uger" er slået til, regel 20), vejer dens egne dage tre fjerdedele og alle andre
+dage en fjerdedel; nyere uger vejer mest, som før. Indtil da tæller samme ugedag 3 gange så meget som en anden dag, som
+før. En fast lang tur samme ugedag hver uge (fx 200 km hver lørdag) er derfor den ugedags hårde og typiske dag på alle
+trin under "Hvor forsigtig", og den løfter ikke de andre dages hårde dag. En lang tur en gang imellem (fx hver fjerde
+lørdag) er kun ugedagens hårde dag på de forsigtige trin. En tur, mønstret ikke kan kende, sættes som en tur eller i
+kalenderen (regel 4). Uden Insight bruges det ikke (regel 0); facit er uændret.
+
+- Test: `tests/test_weekday_learning.py::test_a_long_weekday_every_week_is_that_weekdays_hard_day`
+- Test: `tests/test_weekday_learning.py::test_the_week_plan_has_the_car_ready_for_its_long_saturday`
+- Test: `tests/test_weekday_learning.py::test_a_trip_now_and_then_is_not_asked_of_every_week`
+- Test: `tests/test_weekday_learning.py::test_until_a_weekday_is_seen_often_enough_it_counts_three_times`
+- Test: `tests/test_weekday_learning.py::test_alternate_weeks_are_still_learned_apart`
+- Test: `tests/test_weekday_learning.py::test_one_long_day_is_a_hard_day_only_at_the_careful_levels_and_not_for_long`
 
 ## Vagten
 

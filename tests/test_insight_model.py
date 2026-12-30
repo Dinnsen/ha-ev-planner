@@ -85,7 +85,7 @@ def test_needs_are_km_at_the_days_temperature_or_what_the_battery_fell() -> None
 def test_quantile_weighs_the_same_weekday_and_newer_weeks() -> None:
     assert quantile([], 0, 0.9, TODAY) is None
     past = history()
-    # A weekday seen often enough is learned from its own days above all (fix 3): Wednesdays take 25 every week, so a
+    # A weekday seen often enough is learned from its own days above all (rule 42): Wednesdays take 25 every week, so a
     # typical Wednesday is 25, and a Sunday the car stands still is 0. (Before, the same weekday was a third of the
     # weight: a typical Wednesday was 15, a Sunday 5.)
     assert quantile(past, 2, 0.5, TODAY) == 25.0
@@ -105,7 +105,7 @@ def test_a_cars_floor_and_how_long_it_can_wait() -> None:
     assert not car("a", 20.0, days=10).ripe and low.ripe
     assert low.floor(1) == low.need(1, 0.9) + 6.0
     assert low.reach == 0
-    # Monday's hard day is a Monday's (15), not Wednesday's 25 (fix 3): 46 kWh lasts two nights, then Wednesday.
+    # Monday's hard day is a Monday's (15), not Wednesday's 25 (rule 42): 46 kWh lasts two nights, then Wednesday.
     assert car("a", 46.0).reach == 2
     assert light("a", 46.0).reach == 4
     # A trip tomorrow that the pattern cannot know: the car must have it, but never more than its target.

@@ -1092,7 +1092,7 @@ class Insight:
         """The cars that share a charger; a car with its own charger is a group of one.
 
         Steered by the week plan, a car whose charger is found each time is with the charger it uses (30/12,
-        2.5.2bNN; rule 2): the one it is at, else the one it was found at the most. Before, it was planned as if it had
+        2.5.2b44; rule 2): the one it is at, else the one it was found at the most. Before, it was planned as if it had
         a charger of its own, and its reminder took the cable from the car in that charger every evening."""
         shared: dict[str, list[Vehicle]] = {}
         steering = self.enabled and bool(self.household.settings.get(SET_INSIGHT_USE))
@@ -2162,7 +2162,7 @@ class Insight:
             ):
                 proposal = None
             if self.week and proposal is not None:
-                # The nights in turn would give tonight to a car not in the charger: ask about the swap (fix2).
+                # The nights in turn would give tonight to a car not in the charger: ask about the swap (rule 2).
                 pick, both = proposal["vehicle"], False
             elif self.week:
                 # The week plan decides: the car that charges the most before tomorrow's noon, or none.
@@ -2235,7 +2235,7 @@ class Insight:
             if swap_only and (actions is None or self.in_window(now)):
                 continue  # the evening message is off: only the question about the swap
             if actions is not None:
-                # One question a evening for a charger (rule 7, proposal fix2): also when it is asked later.
+                # One question a evening for a charger (rule 7): also when it is asked later.
                 before = self.data.get("asked")
                 asked: dict[str, str] = dict(before) if isinstance(before, Mapping) else {}
                 which, evening = ",".join(sorted(names)), self._evening(now)
@@ -2269,7 +2269,7 @@ class Insight:
 
     async def _async_ask_late(self, now: datetime) -> None:
         """The question about moving the cable, after its time and before the night, when it has not been asked this
-        evening: a car that comes home or is plugged in later, or EV Planner started again (rule 7, proposal fix2).
+        evening: a car that comes home or is plugged in later, or EV Planner started again (rule 7).
         At most one a evening, never in the night."""
         if not self.household.settings.get(SET_INSIGHT_USE) or not self.week.get("proposals") or self.in_window(now):
             return
@@ -2290,7 +2290,7 @@ class Insight:
         """The hour of the day from which the week plan counts the cable as moved for a night the evening question
         asks about: the question's time, rounded up to the hour (19.30: from 20). None when the question cannot be
         asked: Insight does not steer, the cars' days are still being learned, there are no phones to ask (or the
-        message is turned off), or its time is in the night (rule 2, proposal fix2)."""
+        message is turned off), or its time is in the night (rule 2)."""
         household = self.household
         if not household.settings.get(SET_INSIGHT_USE) or not household.notifier.sends(f"{DOMAIN}_insight"):
             return None
@@ -2362,7 +2362,7 @@ class Insight:
     def _swapped_night(
         self, hours: Sequence[Hour], window: Sequence[int | None] | None, now: datetime, ids: Sequence[str]
     ) -> dict[int, str]:
-        """The night the household said it would plug a car in for ("I'll plug X in"), while it lasts (fix2)."""
+        """The night the household said it would plug a car in for ("I'll plug X in"), while it lasts (rule 2)."""
         swap = self.data.get("swap")
         if not isinstance(swap, Mapping) or not window:
             return {}
@@ -2388,7 +2388,7 @@ class Insight:
         style: Mapping[str, Any],
         swap_at: int,
     ) -> dict[str, Any] | None:
-        """The nights in turn as they would be if the household moved the cable (rule 2, fix2): the car tonight's
+        """The nights in turn as they would be if the household moved the cable (rule 2): the car tonight's
         night would be given, when it is not the one in the charger. Only asked about, never planned on, until it is
         answered (the owner 29/12)."""
         if not window or window[0] is not None:
@@ -2443,7 +2443,7 @@ class Insight:
 
     async def async_swap_night(self, vehicle_id: str, now: datetime) -> None:
         """The answer "I'll plug it in" to the evening question: tonight's night is that car's, and the nights are
-        shared in turn from now (rule 2, fix2; the owner 29/12). Only for the night it was asked for."""
+        shared in turn from now (rule 2; the owner 29/12). Only for the night it was asked for."""
         if not self._asked_tonight(vehicle_id, now):
             _LOGGER.debug("An answer to an earlier evening's question is not tonight's: %s not swapped", vehicle_id)
             return

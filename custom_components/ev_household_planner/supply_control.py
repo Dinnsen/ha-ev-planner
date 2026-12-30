@@ -92,7 +92,7 @@ EASEE_RENEW = timedelta(minutes=15)
 # A meter that has not reported for this long has stopped: its last value is no reading.
 METER_STALE = timedelta(minutes=5)
 # A meter seen silent counts as gone for the joint plan this long after (a meter that reports every quarter is silent
-# most of each one): the plan does not go back and forth with each reading (2.5.2bNN).
+# most of each one): the plan does not go back and forth with each reading (2.5.2b44).
 METER_GONE_HOLD = timedelta(minutes=30)
 # A cut the guard has sent counts as done for this long, while the charger and the meter catch up.
 GUARD_SETTLE = timedelta(seconds=60)
@@ -978,7 +978,7 @@ class SupplyControl:
         # Steered by the week plan: the energy itself, not rounded up to whole quarters at the car's full power. The
         # rounding (up to a quarter at 11 kW, 2.75 kWh) was more than the week's hours for the car hold, and the joint
         # plan put it at 6 A in an hour the week gave the other car; as the car charged, the rounding fell away and the
-        # hour went back: a stop, a start and a current each time (2.5.2bNN; a charger that counts its commands).
+        # hour went back: a stop, a start and a current each time (2.5.2b44; a charger that counts its commands).
         exact = self.household.insight.steers(vehicle)
 
         def grid_kwh(level: float) -> float:
@@ -1004,7 +1004,7 @@ class SupplyControl:
         deadline = vehicle.deadline
         # Steered, the week plan's hours run to the ready-by time and are the plan: the joint plan does not aim an hour
         # before it, or the week's last hours went to an hour the week did not give the car (an extra start and stop,
-        # often at the evening's prices; 2.5.2bNN).
+        # often at the evening's prices; 2.5.2b44).
         if deadline is not None and not exact and elapsed(deadline - BUFFER, now) > timedelta(0):
             deadline -= BUFFER
         # One period (GitHub #33; 2.5.1b2): the car's own period is its hours in the joint plan, as far as the limit
@@ -1057,7 +1057,7 @@ class SupplyControl:
             ]
             # Steered, the car's own plan is the week's hours: a slot the joint plan gave it besides them, right before
             # more of its time (its own or the joint plan's next slot), is its slot too while it charges in it, or it
-            # was stopped there and started again in the next hour (2.5.2bNN). Not a slot apart from the rest: that
+            # was stopped there and started again in the next hour (2.5.2b44). Not a slot apart from the rest: that
             # is given again as before (the cheapest).
             ahead = [seg["start"] for seg in vehicle.plan.segments] + [
                 start for start, _end, amps in self.plan.amps.get(vehicle.vehicle_id, []) if amps > 0
@@ -1076,7 +1076,7 @@ class SupplyControl:
         # Steered, with the guard and a meter that has gone silent: the guard holds the charger at its least current
         # until the meter is back (_async_blind), so the joint plan counts the car at that, and its hours are long
         # enough. The week's exact need has no hour's slack: a meter gone the night before a long trip left the car
-        # short (2.5.2bNN). Without Insight nothing changes (rule 0).
+        # short (2.5.2b44). Without Insight nothing changes (rule 0).
         if exact and (raw := self.current_entity(vehicle)) and self.meter_gone(now):
             max_amps = min(max_amps, self.bounds(self.knob(raw))[0])
         # In one stretch and charging now: with a little left it finishes before the other car takes the room (rule
@@ -1400,7 +1400,7 @@ class SupplyControl:
         if peak is not None:
             # Two cars start in the same minute: one just started draws nothing on the meter yet, so its current is
             # not taken off the reading as the house's; the house is the reading less the chargers that draw (29/12:
-            # the second car started at 14 A beside the first's 10 A, 26 A on 25 A). With Insight first (2.5.2bNN),
+            # the second car started at 14 A beside the first's 10 A, 26 A on 25 A). With Insight first (2.5.2b44),
             # for every household since the owner's approval 30/12 (rule 0).
             drawing = [c for c in channels if c.vehicle is None or self._charges(c.vehicle)]
             if len(drawing) < len(channels) and (house := self.house_now(drawing)) is not None:

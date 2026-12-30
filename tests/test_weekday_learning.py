@@ -122,7 +122,7 @@ def test_alternate_weeks_are_still_learned_apart() -> None:
 
 
 def test_one_long_day_is_a_hard_day_only_at_the_careful_levels_and_not_for_long() -> None:
-    """A single 250 km Tuesday (the household did not put it in as a trip): known trade-off of fix 3.
+    """A single 250 km Tuesday (the household did not put it in as a trip): known trade-off of rule 42.
 
     With 90 days logged it is never a hard day at the bold and middle levels, at 90 % only the week after, and at
     95 % for as long as it is in the log (one Tuesday of 13 is more than 5 %). With only 28 days logged one Tuesday is a

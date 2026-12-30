@@ -852,7 +852,7 @@ def test_low_prices_in_steps_each_hour_to_its_steps_level() -> None:
 
 
 def test_a_car_without_the_cable_charges_only_in_a_night_it_is_given() -> None:
-    """PLANREGLER.md, rule 2 (proposal fix2). Two cars at one charger: the first is in it on Friday at 16.00, the
+    """PLANREGLER.md, rule 2. Two cars at one charger: the first is in it on Friday at 16.00, the
     second, home without the cable, leaves Saturday at 08.00 for a long trip. It was planned in the evening from 16 to
     21 while the first held the cable (nobody is asked to move it then), so it never looked short, the first kept the
     night for a wish, and the second left at about 30 %. Now it has no cable in the evening: it needs the night, the
@@ -904,7 +904,7 @@ def test_a_car_without_the_cable_charges_only_in_a_night_it_is_given() -> None:
 
 
 def test_waiting_for_the_answer_the_car_in_the_charger_keeps_tonight() -> None:
-    """PLANREGLER.md, rule 2 (proposal fix2, the owner 29/12). Until the evening question is answered, the car in the
+    """PLANREGLER.md, rule 2 (the owner 29/12). Until the evening question is answered, the car in the
     charger keeps it, tonight too, and the other car gets no hour outside the night while it holds the cable: nothing
     is planned that costs anything if the cable is not moved. Answered "I'll plug it in", tonight is the other car's."""
     start = datetime(2026, 11, 20, 16)  # Friday
@@ -957,7 +957,7 @@ def test_waiting_for_the_answer_the_car_in_the_charger_keeps_tonight() -> None:
 
 
 def test_the_nights_in_turn_keep_rule_2s_cases(monkeypatch) -> None:
-    """PLANREGLER.md, rule 2 (proposal fix2): with the evening question (``swap``), the nights in turn keep what rule 2
+    """PLANREGLER.md, rule 2: with the evening question (``swap``), the nights in turn keep what rule 2
     already says: the car in the charger has the night it charges in (27/11), a night the other car requires is not
     kept for a wish, and the car in the charger that needs the night itself keeps it (1/12)."""
     original = plan_week
@@ -983,7 +983,7 @@ def _a_week(start: datetime, count: int, price) -> tuple[list[Hour], list[int]]:
 
 
 def test_a_car_home_all_day_keeps_the_cable_past_midnight() -> None:
-    """PLANREGLER.md, rule 2 (proposal fix2). Friday 16.00, both cars home all weekend; the first is in the charger and
+    """PLANREGLER.md, rule 2. Friday 16.00, both cars home all weekend; the first is in the charger and
     keeps the nights. A day a car is home all day counts its driving at the day's end, and that was taken as the car
     leaving: the charger looked free at midnight, and the second car was planned at Sunday's cheap noon while the
     cable was still in the first, hours nobody is asked to move the cable for."""
@@ -1023,7 +1023,7 @@ def test_a_car_home_all_day_keeps_the_cable_past_midnight() -> None:
 
 
 def test_the_nights_in_turn_do_not_starve_the_car_without_the_cable() -> None:
-    """PLANREGLER.md, rule 2 (proposal fix2). Two commuters home from 21 to 07, 20 kWh a day each; the first is in the
+    """PLANREGLER.md, rule 2. Two commuters home from 21 to 07, 20 kWh a day each; the first is in the
     charger at 50 %, the second at 10 %. In turn (second, first, second) nobody is short. The nights were given one at
     a time with the later ones by need from the levels at the start, and the car in the charger kept a night whenever
     it was short some day later in the week: the first car had all three, and the second left short three days
@@ -1055,7 +1055,7 @@ def test_the_nights_in_turn_do_not_starve_the_car_without_the_cable() -> None:
 
 
 def test_a_period_under_way_in_the_charger_is_not_cut_by_the_hand_over() -> None:
-    """PLANREGLER.md, rules 2 and 15 (proposal fix2). 17.00: the car in the charger is charging a period to 21. The
+    """PLANREGLER.md, rules 2 and 15. 17.00: the car in the charger is charging a period to 21. The
     other car needs tonight, which the evening question asks about; the cable was counted as moved from the
     question's hour, and the period under way was cut at it. It is charged to its end: the cable is moved after."""
     start = datetime(2026, 11, 20, 17)  # Friday
@@ -1082,7 +1082,7 @@ def test_a_period_under_way_in_the_charger_is_not_cut_by_the_hand_over() -> None
 
 
 def test_an_answered_night_is_never_moved() -> None:
-    """PLANREGLER.md, rule 2 (proposal fix2). Answered "I'll plug it in", the night is that car's, whatever the plan
+    """PLANREGLER.md, rule 2. Answered "I'll plug it in", the night is that car's, whatever the plan
     finds when it is made again (the cable moved, an hour later, other prices): 40 households, two cars, one charger."""
     rng = random.Random(7)
     for _trial in range(40):
@@ -1130,7 +1130,7 @@ def test_an_answered_night_is_never_moved() -> None:
 
 
 def test_waiting_for_the_answer_tonight_stays_with_the_car_in_the_charger_also_when_it_needs_nothing() -> None:
-    """PLANREGLER.md, rule 2 (proposal fix2, the owner 29/12). The car in the charger is full and charges nothing
+    """PLANREGLER.md, rule 2 (the owner 29/12). The car in the charger is full and charges nothing
     tonight; the other needs the night. Until the household answers, the plan does not count on the cable being
     moved: nothing is planned for the other car tonight (the question asks for it), and it is told as short."""
     start = datetime(2026, 11, 20, 16)  # Friday

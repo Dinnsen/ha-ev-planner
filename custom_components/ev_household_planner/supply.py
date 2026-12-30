@@ -275,11 +275,11 @@ class SharedCar:
     # ``FINISH_WITHIN`` at its current, it finishes now, before another car takes the room, when no car ends shorter. Two cars taking turns behind
     # a limit: the one charging was stopped at the hour's end with a few minutes left, and started again hours later.
     finishing: bool = False
-    # Steered by Insight's week plan (2.5.2bNN; a charger that counts its commands): charging now, it keeps the current
+    # Steered by Insight's week plan (2.5.2b44; a charger that counts its commands): charging now, it keeps the current
     # it had in the slot it charges in until it is done, not turned down a step each quarter as what is left falls
     # (9, 8, 7, 6 A in one hour). It is done sooner in the slot; the others' share of the slot is as it was.
     steady: bool = False
-    # Steered by the week plan behind a supply limit (rule 41; 2.5.2bNN): what the week gives the car from the grid in a
+    # Steered by the week plan behind a supply limit (rule 41; 2.5.2b44): what the week gives the car from the grid in a
     # slot (kWh). In the week's hours the joint plan first gives it no more than that, so a car before it in the queue
     # does not take the part of the room the week gave this one (29/12: the first car took all 12 A at 00-01, and the
     # other car's week hours 23-01 went to 05-07, where the week plan was made again and it got 5 of 14 kWh). What it
@@ -499,7 +499,7 @@ def _plan_supply(
 
     slot_ends = {slot.start: slot.end for slot in usable}
     # Steered by the week plan (``steady``), what a car still needs beyond the week's hours goes first in the slots
-    # next to the ones it has, cheapest first, and only then anywhere (2.5.2bNN: a new time to charge is a start, a
+    # next to the ones it has, cheapest first, and only then anywhere (2.5.2b44: a new time to charge is a start, a
     # stop and a current for a charger that counts its commands). Without a steered car the passes are as before.
     steered = any(car.steady for car in cars)
     passes: list[tuple[dict[str, float], str]] = []

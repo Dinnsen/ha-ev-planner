@@ -438,7 +438,7 @@ def _keep_charger(
     """Rule 2 as before (2.5.0b101-2.5.1b3): the car in the charger keeps the hours it would charge in itself while
     it is home, and the nights they are in; a night another car requires is not kept for a wish.
 
-    ``wait`` (proposal fix2, the owner 29/12): until the household has answered the evening question, the car in the
+    ``wait`` (rule 2, the owner 29/12): until the household has answered the evening question, the car in the
     charger keeps it: no night is handed over for the other car, and the other cars get no hour outside the nights
     while it is home (nobody is asked to move the cable then)."""
     # The car in the charger keeps it until the plug is moved (rule 2; 2.5.0b101): what it would charge by itself
@@ -848,7 +848,7 @@ def plan_week(
                 if sum(mine.home[index] for index in span) * 2 >= len(span):
                     owners = {**(owners or {}), tonight: holder}
         if swap is not None and any(car.vehicle_id == holder for car in cars):
-            # The nights in turn (rule 2, proposal fix2), when the household is asked in the evening (``swap``): the
+            # The nights in turn (rule 2), when the household is asked in the evening (``swap``): the
             # car in the charger has it, also the night, until the plug is moved; the coming nights are shared so that
             # each car leaves with enough, at the lowest cost, moving the cable as seldom as possible. A car that is
             # home without the cable charges only in a night it is given and after it, while the cable is in it.

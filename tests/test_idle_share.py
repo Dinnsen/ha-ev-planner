@@ -302,7 +302,7 @@ async def test_two_cars_at_once_with_room_for_one_the_second_waits(
 async def test_a_car_started_a_moment_ago_is_not_taken_off_the_meter_as_the_house(
     hass: HomeAssistant, now: datetime, freezer: FrozenDateTimeFactory, switches: SwitchCalls
 ) -> None:
-    """Rule 0 (the owner's approval 30/12, 2.5.2bNN): the first car has just been started and draws nothing on
+    """Rule 0 (the owner's approval 30/12, 2.5.2b44): the first car has just been started and draws nothing on
     the meter yet. Its current was taken off the meter's 3 A as the house's (0 A), and the two cars' shares were laid
     out on 25 A with no house: over the fuse until the guard turned them down (29/12: 14 A beside 10 A, 26 A on 25 A
     with Insight). The house is the reading less the chargers that draw."""

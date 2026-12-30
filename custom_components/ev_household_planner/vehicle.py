@@ -400,7 +400,7 @@ class Vehicle:
     # The charger the car is at now: its own when it has one, else the one it was found at.
     at_charger: str | None = None
     # A car whose charger is found each time: the chargers it was found at, one for each plug-in, the latest last
-    # (30/12, 2.5.2bNN): the week plan has it at the one it uses, also while it is not plugged in.
+    # (30/12, 2.5.2b44): the week plan has it at the one it uses, also while it is not plugged in.
     found_at: list[str] = field(default_factory=list)
     # The charger the latest plug-in was counted for in ``found_at`` (not stored: the stored ``at_charger`` sets it).
     found_noted: str | None = None
@@ -747,7 +747,7 @@ class Vehicle:
         return True
 
     def usual_charger(self, chargers: Mapping[str, Any]) -> str | None:
-        """The charger a car whose charger is found each time uses (30/12, 2.5.2bNN): the one it was found at the most
+        """The charger a car whose charger is found each time uses (30/12, 2.5.2b44): the one it was found at the most
         in its last plug-ins, the latest of them on a tie. With none counted yet (a car from before), the chargers its
         last charges at home were at, by name, where the name is one charger's. None: not known (a new car)."""
         if not self.finds_charger:

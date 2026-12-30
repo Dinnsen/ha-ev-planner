@@ -595,7 +595,7 @@ async def test_the_evening_which_car_and_the_hold(
         time=planner.time_text(tesla.week_deadline, now),
     )
     # Plugged in already: nothing to say. (The Mercedes has what it aims for: with the nights in turn, a Mercedes
-    # at 70 % for 80 % would get tonight, the Tesla charging 20-21 at the same price; proposal fix2, rule 2.)
+    # at 70 % for 80 % would get tonight, the Tesla charging 20-21 at the same price; rule 2.)
     set_tesla(hass, soc=50, cable=True)
     await planner.async_set_vehicle(MERCEDES, {"manual_soc": 80})
     await hass.async_block_till_done()
@@ -647,7 +647,7 @@ async def test_the_evening_which_car_and_the_hold(
 async def test_the_evening_asks_about_the_swap_when_the_week_plan_gives_the_night_to_the_other_car(
     hass: HomeAssistant, init_integration: MockConfigEntry, now: datetime, notify: NotifyCalls
 ) -> None:
-    """PLANREGLER.md, rules 2 and 7 (proposal fix2). The week plan gives tonight's night to the car that is not in the
+    """PLANREGLER.md, rules 2 and 7. The week plan gives tonight's night to the car that is not in the
     shared charger: the evening asks about the swap, with its two answers. Since 2.5.2b42 a car whose charger is taken
     was never asked for (``plug_needed``), so the night went unused and the other car left without it."""
     planner = init_integration.runtime_data
@@ -689,7 +689,7 @@ async def test_the_evening_asks_about_the_swap_when_the_week_plan_gives_the_nigh
 async def test_the_swap_question_goes_also_with_the_evening_message_off_and_the_plan_waits_for_the_answer(
     hass: HomeAssistant, init_integration: MockConfigEntry, now: datetime, notify: NotifyCalls
 ) -> None:
-    """PLANREGLER.md, rules 2 and 7 (proposal fix2, the owner 29/12). At a shared charger the question about moving
+    """PLANREGLER.md, rules 2 and 7 (the owner 29/12). At a shared charger the question about moving
     the cable is sent whenever the week plan steers, also with the evening message off, never in the night. Until it
     is answered, the car in the charger keeps it, the night too, and the other car gets no hour outside the night;
     answered "I'll plug it in", the night is the other car's."""
@@ -1639,7 +1639,7 @@ async def test_the_forecast_is_learned_from_the_price_sensor_it_came_from(
 async def test_the_nights_are_shared_in_turn_only_when_the_question_can_be_asked(
     hass: HomeAssistant, init_integration: MockConfigEntry, now: datetime, notify: NotifyCalls
 ) -> None:
-    """PLANREGLER.md, rule 2 (proposal fix2). The nights in turn count on the evening question: the cable is counted
+    """PLANREGLER.md, rule 2. The nights in turn count on the evening question: the cable is counted
     as moved from its time (19.30: from 20, not 19), and only where it can be asked. With no phones, the message
     turned off, its time in the night, or the cars' days still being learned, nobody would be asked: the car in the
     charger keeps it, and the other car gets nothing tonight."""
@@ -1681,7 +1681,7 @@ async def test_the_nights_are_shared_in_turn_only_when_the_question_can_be_asked
 async def test_the_swap_question_is_asked_when_a_car_comes_home_after_its_time_once_an_evening(
     hass: HomeAssistant, init_integration: MockConfigEntry, now: datetime, notify: NotifyCalls
 ) -> None:
-    """PLANREGLER.md, rule 7 (proposal fix2). The question goes at 19.30; a car that comes home or is plugged in after
+    """PLANREGLER.md, rule 7. The question goes at 19.30; a car that comes home or is plugged in after
     it (or EV Planner started again) was never asked about. It is asked then, if the plan needs it, once an evening
     for a charger, never in the night."""
     planner = init_integration.runtime_data

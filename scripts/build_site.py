@@ -195,6 +195,16 @@ RULES: dict[str, tuple[str, str]] = {
         "Bilens niveau skønnes mellem sene målinger.",
         "The car's level is estimated between late readings.",
     ),
+    "41": (
+        "Bag en fælles sikring regner ugeplanen hver bil ved den del, den kan få, og sender ikke flere kommandoer end "
+        "nødvendigt.",
+        "Behind a shared fuse the week plan counts each car at the share it can have, and sends no more commands than "
+        "needed.",
+    ),
+    "42": (
+        "En ugedag, der er set nok gange, læres af sine egne dage.",
+        "A weekday seen often enough is learned from its own days.",
+    ),
 }
 
 # Test files by what they test, for the page's overview (a file that fits nothing counts under "the rest").

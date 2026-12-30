@@ -224,7 +224,7 @@ async def test_a_meter_counts_as_gone_after_five_silent_minutes_and_for_half_an_
 async def test_cannot_reach_waits_for_a_silent_meter(
     hass: HomeAssistant, now: datetime, steered: bool, gone: bool, hours_left: float, sent: bool
 ) -> None:
-    """Rule 41 (30/12, 2.5.2bNN): while the guard's meter is silent, a steered car is planned at its least current, and
+    """Rule 41 (30/12, 2.5.2b44): while the guard's meter is silent, a steered car is planned at its least current, and
     a "cannot reach" from that plan waits for the meter, at most until an hour before the departure. A meter that
     reports every quarter gave five such messages at night, two of them for cars that left at their target."""
     entry = _adjustable(supply_limit=25, supply_reserve=6, supply_margin=1, supply_meter=[METER], supply_guard=True)

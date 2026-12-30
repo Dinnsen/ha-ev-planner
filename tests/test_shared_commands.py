@@ -1,4 +1,4 @@
-"""Commands to the chargers behind one supply limit with Insight's week plan steering (2.5.2bNN).
+"""Commands to the chargers behind one supply limit with Insight's week plan steering (2.5.2b44).
 
 A charger that counts its commands (a tester's household had faults from too many) gets no more with Insight than
 without. The causes, each with a test: the joint plan rounded a steered car's need up to whole quarters at its full

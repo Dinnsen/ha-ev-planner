@@ -23,7 +23,7 @@ from typing import Any
 DEFAULT_KWH_KM = 0.18
 HALF_LIFE_WEEKS = 6.0
 SAME_WEEKDAY = 3.0
-# "Ugedagens egne dage bestemmer dens hårde dag" (fix 3): a weekday seen PARITY_MIN times is learned from its own days
+# "Ugedagens egne dage bestemmer dens hårde dag" (rule 42): a weekday seen PARITY_MIN times is learned from its own days
 # above all; they weigh this share of the whole, the other days the rest. Until then the same weekday counts
 # SAME_WEEKDAY times as much as another day, as before. With only that, a weekday was about a third of the weight
 # whatever was seen: a Saturday of 200 km every week was planned as an ordinary day at a level under two thirds (the
@@ -122,7 +122,7 @@ def quantile(
 ) -> float | None:
     """What a weekday stays under ``p`` of the time (kWh), weighing the same weekday and newer weeks most.
 
-    A weekday seen ``PARITY_MIN`` times weighs ``OWN_SHARE`` of the whole (its own days decide its hard day; fix 3);
+    A weekday seen ``PARITY_MIN`` times weighs ``OWN_SHARE`` of the whole (its own days decide its hard day; rule 42);
     until then it counts ``SAME_WEEKDAY`` times as much as another day.
 
     ``parity`` (0 even, 1 odd; None: both): the same weekday of that kind of week weighs the most, once it has been
@@ -143,7 +143,7 @@ def quantile(
     own = sum(age(day) for day, _ in history if same(day))
     rest = sum(age(day) for day, _ in history if not same(day))
     if sum(same(day) for day, _ in history) >= PARITY_MIN and own > 0 and rest > 0:
-        # Seen often enough: the weekday's own days are OWN_SHARE of the whole (fix 3).
+        # Seen often enough: the weekday's own days are OWN_SHARE of the whole (rule 42).
         def weigh(day: date) -> float:
             return age(day) * (OWN_SHARE / own if same(day) else (1 - OWN_SHARE) / rest)
 

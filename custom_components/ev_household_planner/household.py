@@ -744,7 +744,7 @@ def read_trip(text: str, start: datetime) -> tuple[datetime, float | None, float
 
 
 # A "cannot reach" from a plan made while the guard's meter is silent waits for the meter, at most until this long
-# before the departure (2.5.2bNN).
+# before the departure (2.5.2b44).
 SHORT_HOLD_BEFORE = timedelta(hours=1)
 
 
@@ -2073,7 +2073,7 @@ class Household(DataUpdateCoordinator[None]):
     def week_charger(self, vehicle: Vehicle) -> str | None:
         """The charger the car is at, for what the week plan and its messages ask of it: the one it is at now. Steered
         by the week plan, a car whose charger is found each time is at the one it uses also while it is not plugged in
-        (30/12, 2.5.2bNN; rule 2): the charger it was found at the most in its last plug-ins. Without the week plan
+        (30/12, 2.5.2b44; rule 2): the charger it was found at the most in its last plug-ins. Without the week plan
         steering, as before (rule 0)."""
         if vehicle.charger_id or not vehicle.finds_charger:
             return vehicle.charger_id
@@ -4799,7 +4799,7 @@ class Household(DataUpdateCoordinator[None]):
             for other in self.vehicles.values()
         ):
             # Another car of the household is in its charger: Insight's evening asks about the swap. Steered, a car
-            # whose charger is found each time is at the one it uses (30/12, 2.5.2bNN): not reminded each evening to
+            # whose charger is found each time is at the one it uses (30/12, 2.5.2b44): not reminded each evening to
             # take the cable from the car in it.
             return False
         soc = vehicle.current_soc
@@ -5129,7 +5129,7 @@ class Household(DataUpdateCoordinator[None]):
                 )
                 return
             if action == f"{ACTION_SWAP_NIGHT}_{vehicle_id}":
-                # "I'll plug it in": the night is that car's, and the week plan shares the nights from now (fix2).
+                # "I'll plug it in": the night is that car's, and the week plan shares the nights from now (rule 2).
                 self.config_entry.async_create_task(
                     self.hass, self.insight.async_swap_night(vehicle_id, dt_util.now()), f"{DOMAIN} swap the night"
                 )
