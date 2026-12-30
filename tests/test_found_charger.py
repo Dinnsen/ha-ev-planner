@@ -9,9 +9,11 @@ short, against 52 without Insight). The car is now at the charger it was found a
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timedelta
 from types import SimpleNamespace
+from typing import Any
 
+from freezegun.api import FrozenDateTimeFactory
 from homeassistant.config_entries import ConfigSubentryDataWithId
 from homeassistant.core import HomeAssistant
 from pytest_homeassistant_custom_component.common import MockConfigEntry
@@ -28,6 +30,7 @@ from .conftest import (
     charger_sub,
     entry_with,
     mercedes_data,
+    move,
     set_tesla,
     tesla_data,
     vehicle_sub,
@@ -190,3 +193,42 @@ async def test_steered_a_car_at_another_charger_now_is_planned_at_that_one(hass:
     assert groups() == [[MERCEDES], [TESLA]]
     mercedes.at_charger = None
     assert groups() == [sorted([MERCEDES, TESLA])]
+
+
+async def test_the_household_counts_the_charger_a_car_found_each_time_is_found_at_and_keeps_it(
+    hass: HomeAssistant, now: datetime, freezer: FrozenDateTimeFactory, hass_storage: dict[str, Any]
+) -> None:
+    """The household counts the charger the car was found at once for each plug-in, and stores it (30/12, 2.5.2bNN):
+    the Tesla, found each time, plugged in with the Carport free, is found there; unplugged and plugged in again, it
+    counts twice. Nothing else is changed by it (rule 0)."""
+    entry = entry_with(
+        charger_sub(),
+        vehicle_sub(TESLA, "Tesla", tesla_data(charger=CHARGER_AUTO)),
+        vehicle_sub(MERCEDES, "Mercedes", mercedes_data()),
+    )
+    set_tesla(hass, soc=50, cable=False)
+    await start(hass, entry)
+    planner = entry.runtime_data
+    tesla = planner.vehicles[TESLA]
+    moment = now
+    for _ in range(2):
+        set_tesla(hass, soc=50, cable=True)
+        for _minute in range(6):
+            moment += timedelta(minutes=1)
+            await move(hass, freezer, moment)
+        assert tesla.at_charger == CARPORT
+        set_tesla(hass, soc=50, cable=False)
+        for _minute in range(3):
+            moment += timedelta(minutes=1)
+            await move(hass, freezer, moment)
+        assert tesla.at_charger is None
+    assert tesla.found_at == [CARPORT, CARPORT]
+    await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+    stored = [
+        value["data"]["vehicles"][TESLA]
+        for value in hass_storage.values()
+        if isinstance(value.get("data"), dict) and TESLA in (value["data"].get("vehicles") or {})
+    ]
+    assert stored
+    assert stored[0]["found_at"] == [CARPORT, CARPORT]
